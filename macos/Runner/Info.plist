@@ -28,5 +28,11 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSCameraUsageDescription</key>
+	<string>FrameCast uses your selected camera to include your webcam in tutorial recordings.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>FrameCast uses your selected microphone to record tutorial narration.</string>
+	<key>NSCameraUseContinuityCameraDeviceType</key>
+	<true/>
 </dict>
 </plist>
