@@ -1,0 +1,190 @@
+import AVFoundation
+import os
+
+// Inputs are lock-protected. All scheduler and writer state is confined to queue.
+final class FrameSynchronizer: @unchecked Sendable {
+  typealias Frame = (time: CMTime, image: CVPixelBuffer)
+  typealias Audio = (time: CMTime, sample: CMSampleBuffer)
+  private struct Inputs {
+    var camera: [Frame] = []
+    var screen: [Frame] = []
+    var audio: [Audio] = []
+    var failure: String?
+    var received = [0, 0]
+    var dropped = 0
+  }
+  private let inputs = OSAllocatedUnfairLock(uncheckedState: Inputs())
+  private let queue = DispatchQueue(label: "FrameCast.render", qos: .userInitiated)
+  private let compositor: VideoCompositor
+  private var timer: DispatchSourceTimer?
+  private var writer: VideoWriter?
+  private var lastIndex: Int64 = -1
+  private var epoch = CMTime.zero
+  private var lastMeter = CMTime.zero
+  private var lastSound = CMTime.zero
+  private var lastLog = CMTime.zero
+  private var rendered = 0
+  private var written = 0
+  private var ready = false
+  private var failed = false
+
+  enum Event {
+    case ready, level(Double, Int64), failure(String), disconnected(String)
+  }
+
+  init() throws { compositor = try VideoCompositor() }
+
+  static var now: CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
+
+  static func hostTime(_ pts: CMTime, _ clock: CMClock?) -> CMTime {
+    guard let clock else { return pts }
+    return CMSyncConvertTime(pts, from: clock, to: CMClockGetHostTimeClock())
+  }
+
+  static func index(elapsed: CMTime) -> Int64 {
+    CMTimeConvertScale(elapsed, timescale: 30, method: .roundTowardNegativeInfinity).value
+  }
+
+  func video(_ image: CVPixelBuffer, at time: CMTime, camera: Bool) {
+    guard time.isNumeric else { return }
+    inputs.withLockUnchecked { values in
+      values.received[camera ? 0 : 1] += 1
+      if camera {
+        if values.camera.count == 4 { values.camera.removeFirst() }
+        values.camera.append((time, image))
+      } else {
+        if values.screen.count == 3 { values.screen.removeFirst() }
+        values.screen.append((time, image))
+      }
+    }
+  }
+
+  func audio(_ sample: CMSampleBuffer, at time: CMTime) {
+    guard time.isNumeric else { return }
+    inputs.withLockUnchecked { values in
+      if values.audio.count >= 32 { values.audio.removeFirst(); values.dropped += 1 }
+      values.audio.append((time, sample))
+    }
+  }
+
+  func disconnected(_ message: String) { inputs.withLockUnchecked { $0.failure = message } }
+
+  func run(texture: PreviewTexture, emit: @escaping (Event) -> Void) {
+    queue.async {
+      self.epoch = Self.now
+      self.lastLog = self.epoch
+      let timer = DispatchSource.makeTimerSource(queue: self.queue)
+      timer.schedule(deadline: .now() + .milliseconds(4), repeating: .nanoseconds(33_333_333), leeway: .milliseconds(1))
+      timer.setEventHandler { [weak self] in
+        guard let self, !self.failed else { return }
+        do {
+          try autoreleasepool { try self.tick(texture, emit) }
+        } catch {
+          self.failed = true
+          emit(.failure(error.localizedDescription))
+        }
+      }
+      self.timer = timer
+      timer.resume()
+    }
+  }
+
+  private func tick(_ texture: PreviewTexture, _ emit: (Event) -> Void) throws {
+    // One short shared delay allows devices to deliver samples stamped before the output tick.
+    let index = Self.index(elapsed: Self.now - epoch) - 2
+    guard index > lastIndex else { return }
+    let time = epoch + CMTime(value: index, timescale: 30)
+    let snapshot = inputs.withLockUnchecked { values -> (Frame?, Frame?, [Audio], String?) in
+      values.dropped += Int(index - lastIndex - 1)
+      let audio = Array(values.audio.prefix { $0.time <= time })
+      values.audio.removeFirst(audio.count)
+      // Fast sources may already have evicted the ideal sample. Use the nearest retained one.
+      return (values.camera.last { $0.time <= time } ?? values.camera.first,
+              values.screen.last { $0.time <= time } ?? values.screen.first,
+              audio, values.failure)
+    }
+    lastIndex = index
+    if let failure = snapshot.3 { failed = true; emit(.disconnected(failure)); return }
+    if let last = snapshot.2.last { lastSound = last.time }
+    guard let camera = snapshot.0, let screen = snapshot.1, lastSound > .zero,
+          (time - lastSound).seconds < 3, (time - camera.time).seconds < 3 else {
+      if ready || (time - epoch).seconds > 12 {
+        throw MediaFailure("Waiting for media timed out. Check your camera, microphone and screen access.")
+      }
+      return
+    }
+    if let writer, (time - writer.start).seconds > 5 {
+      let latestVideo = writer.lastVideo.isValid ? writer.lastVideo : writer.start
+      let latestAudio = writer.lastAudio.isValid ? writer.lastAudio : writer.start
+      if (time - min(latestAudio, latestVideo)).seconds > 5 {
+        throw MediaFailure("The encoder stalled. Check disk space and device availability.")
+      }
+    }
+    for audio in snapshot.2 { try writer?.append(audio.sample, at: audio.time) }
+    if (time - lastMeter).seconds >= 0.099, let audio = snapshot.2.last {
+      lastMeter = time
+      emit(.level(Self.level(audio.sample), writer.map { Int64((time - $0.start).seconds * 1000) } ?? 0))
+    }
+    guard let frame = try compositor.render(screen: screen.image, camera: camera.image) else {
+      inputs.withLockUnchecked { $0.dropped += 1 }
+      return
+    }
+    texture.publish(frame)
+    try writer?.append(frame, at: time)
+    if !ready { ready = true; emit(.ready) }
+    rendered += 1
+    #if DEBUG
+    let interval = (time - lastLog).seconds
+    if interval >= 5 {
+      let counts = inputs.withLockUnchecked { values in
+        defer { values.received = [0, 0]; values.dropped = 0 }
+        return values.received + [values.dropped]
+      }
+      let total = writer?.written ?? 0
+      let delta = writer.map { ($0.lastAudio - $0.lastVideo).seconds } ?? 0
+      NSLog("FPS camera %.1f screen %.1f composed %.1f written %.1f | drops %d writer %d | %.1fs A/V %.3fs",
+        Double(counts[0])/interval, Double(counts[1])/interval, Double(rendered)/interval,
+        Double(total-written)/interval, counts[2], writer?.dropped ?? 0,
+        writer.map { (time - $0.start).seconds } ?? 0, delta)
+      written = total
+      rendered = 0
+      lastLog = time
+    }
+    #endif
+  }
+
+  private static func level(_ sample: CMSampleBuffer) -> Double {
+    guard let block = sample.dataBuffer else { return 0 }
+    var bytes: UnsafeMutablePointer<Int8>?
+    var count = 0
+    guard CMBlockBufferGetDataPointer(block, atOffset: 0, lengthAtOffsetOut: &count,
+      totalLengthOut: nil, dataPointerOut: &bytes) == noErr, let bytes, count >= 2 else { return 0 }
+    let pcm = UnsafeRawBufferPointer(start: bytes, count: count).bindMemory(to: Int16.self)
+    let power = pcm.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(pcm.count)
+    return max(0, min(1, 1 + 10 * log10(max(power, 1) / 1073741824) / 60))
+  }
+
+  func record() async throws {
+    try await withCheckedThrowingContinuation { (reply: CheckedContinuation<Void, Error>) in
+      queue.async {
+        do {
+          guard self.ready, !self.failed, self.writer == nil else { throw MediaFailure("Preview unavailable.") }
+          self.writer = try VideoWriter(start: Self.now)
+          reply.resume()
+        } catch { reply.resume(throwing: error) }
+      }
+    }
+  }
+
+  func stop() async -> VideoWriter? {
+    await withCheckedContinuation { reply in
+      queue.async {
+        self.timer?.cancel()
+        self.timer = nil
+        let writer = self.writer
+        self.writer = nil
+        reply.resume(returning: writer)
+      }
+    }
+  }
+}
