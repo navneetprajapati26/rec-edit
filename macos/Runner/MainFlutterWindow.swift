@@ -2,12 +2,13 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+  private var projects: ProjectBridge?
   private var recorderBridge: RecorderBridge?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     self.contentViewController = flutterViewController
-    setContentSize(NSSize(width: 1100, height: 700))
+    setContentSize(NSSize(width: 1240, height: 780))
     center()
 
     RegisterGeneratedPlugins(registry: flutterViewController)
@@ -16,7 +17,12 @@ class MainFlutterWindow: NSWindow {
     let registrar = flutterViewController.registrar(forPlugin: "FrameCastRecorder")
     let bridge = RecorderBridge(messenger: messenger, registrar: registrar)
     (NSApp.delegate as? AppDelegate)?.recorder = bridge.recorder
-    contentMinSize = NSSize(width: 760, height: 520)
+    contentMinSize = NSSize(width: 940, height: 640)
+    let projects = ProjectBridge(registrar.textures, messenger: messenger)
+    projects.window = self
+    self.projects = projects
+    (NSApp.delegate as? AppDelegate)?.projects = projects
+    ProjectApiSetup.setUp(binaryMessenger: messenger, api: projects)
     recorderBridge = bridge
     RecorderHostApiSetup.setUp(binaryMessenger: messenger, api: bridge)
 
@@ -24,19 +30,17 @@ class MainFlutterWindow: NSWindow {
   }
 
   override func close() {
-    if let manager = recorderBridge?.recorder, manager.status.state != .idle {
-      Task {
-        await manager.shutdown()
-        self.finishClose()
-      }
-      return
+    Task { @MainActor in
+      guard await projects?.allowExit() != false else { return }
+      await recorderBridge?.recorder.shutdown()
+      finishClose()
     }
-    finishClose()
   }
 
   private func finishClose() {
     recorderBridge?.stopTestTimer()
     if let controller = contentViewController as? FlutterViewController {
+      ProjectApiSetup.setUp(binaryMessenger: controller.engine.binaryMessenger, api: nil)
       RecorderHostApiSetup.setUp(binaryMessenger: controller.engine.binaryMessenger, api: nil)
     }
     recorderBridge = nil

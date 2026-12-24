@@ -15,7 +15,7 @@ final class FrameSynchronizer: @unchecked Sendable {
   }
   private let inputs = OSAllocatedUnfairLock(uncheckedState: Inputs())
   private let queue = DispatchQueue(label: "FrameCast.render", qos: .userInitiated)
-  private let compositor: VideoCompositor
+  private var compositor: VideoCompositor
   private var timer: DispatchSourceTimer?
   private var writer: VideoWriter?
   private var lastIndex: Int64 = -1
@@ -32,7 +32,10 @@ final class FrameSynchronizer: @unchecked Sendable {
     case ready, level(Double, Int64), failure(String), disconnected(String)
   }
 
-  init() throws { compositor = try VideoCompositor() }
+  private var screenSize = CGSize.zero
+  private var cameraSize = CGSize.zero
+
+  init(layout: CanvasLayout = .init()) throws { compositor = try VideoCompositor(layout: layout) }
 
   static var now: CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
 
@@ -125,12 +128,16 @@ final class FrameSynchronizer: @unchecked Sendable {
       lastMeter = time
       emit(.level(Self.level(audio.sample), writer.map { Int64((time - $0.start).seconds * 1000) } ?? 0))
     }
+    if !ready {
+      screenSize = CGSize(width: CVPixelBufferGetWidth(screen.image), height: CVPixelBufferGetHeight(screen.image))
+      cameraSize = CGSize(width: CVPixelBufferGetWidth(camera.image), height: CVPixelBufferGetHeight(camera.image))
+    }
+    try writer?.append(screen.image, webcam: camera.image, at: time, screenTime: screen.time, cameraTime: camera.time)
     guard let frame = try compositor.render(screen: screen.image, camera: camera.image) else {
       inputs.withLockUnchecked { $0.dropped += 1 }
       return
     }
     texture.publish(frame)
-    try writer?.append(frame, at: time)
     if !ready { ready = true; emit(.ready) }
     rendered += 1
     #if DEBUG
@@ -164,12 +171,37 @@ final class FrameSynchronizer: @unchecked Sendable {
     return max(0, min(1, 1 + 10 * log10(max(power, 1) / 1073741824) / 60))
   }
 
+  func updateLayout(_ layout: CanvasLayout) async throws {
+    try await withCheckedThrowingContinuation { (reply: CheckedContinuation<Void, Error>) in
+      queue.async {
+        do {
+          guard self.writer == nil, self.ready, !self.failed else { throw MediaFailure("Preview unavailable.") }
+          // Keep the pixel pool and CIContext during drags. A new aspect ratio needs new buffers.
+          if self.compositor.layout.size(shortSide: 1080) == layout.size(shortSide: 1080) {
+            self.compositor.layout = layout
+          } else {
+            self.compositor = try VideoCompositor(layout: layout)
+          }
+          reply.resume()
+        } catch { reply.resume(throwing: error) }
+      }
+    }
+  }
+
   func record() async throws {
+    let snapshot: CanvasLayout? = await withCheckedContinuation { reply in
+      queue.async {
+        reply.resume(returning: self.ready && !self.failed && self.writer == nil ? self.compositor.layout : nil)
+      }
+    }
+    guard let snapshot else { throw MediaFailure("Preview unavailable.") }
+    let (project, folder) = try await ProjectStorageService.shared.create(layout: snapshot)
     try await withCheckedThrowingContinuation { (reply: CheckedContinuation<Void, Error>) in
       queue.async {
         do {
           guard self.ready, !self.failed, self.writer == nil else { throw MediaFailure("Preview unavailable.") }
-          self.writer = try VideoWriter(start: Self.now)
+          self.writer = try VideoWriter(start: Self.now, directory: folder.appendingPathComponent("Media"),
+            screenSize: self.screenSize, cameraSize: self.cameraSize, projectID: project.id)
           reply.resume()
         } catch { reply.resume(throwing: error) }
       }

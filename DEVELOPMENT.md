@@ -8,8 +8,8 @@ Each row is a separate proposed phase. Begin an implementation phase only on exp
 | 1 · Project foundation | Build the dark macOS shell, session model, dependencies and native media directories | Complete |
 | 2 · Typed recorder bridge | Fetch system metadata and exercise native timer callbacks through Pigeon | Complete |
 | 3 · Media setup | Check/request native permissions and refresh typed camera, microphone, display and window choices | Complete |
-| 4 · Recording and playback | Select devices, preview a single native composite, record synchronized MOV and play in AVKit | Implemented · live hardware acceptance pending |
-| 5 · Editing and export | Trim ends, remove middle segments and export MP4 | Pending |
+| 4 · Recording and playback | Select devices, preview a single native composite, record synchronized MOV and play in AVKit | Implemented · user verified except 15-minute recording and Activity Monitor checks |
+| 5 · Editing and export | Project library, independent layers, non-destructive cuts and MP4 export | Implemented · manual acceptance pending |
 
 ## Historical Phase 0 baseline
 
@@ -17,7 +17,7 @@ The existing Flutter scaffold uses the package name sr_tool. The project SDK is 
 
 The installed SDK's SCStream.h marks the base screen stream API available from macOS 12.3. Propose raising the minimum to 12.3 when introducing capture. Verify individual symbols and dependency minimums in that phase. If retaining 12.0 support is required, guard the capture feature and report its availability to Flutter.
 
-## Proposed execution flow
+## Historical Phase 0 proposal
 
 1. A Flutter control calls a Riverpod controller. The controller calls the generated Pigeon host API. Swift owns capture session lifetimes and reports status, errors, source IDs, texture IDs and finished file locations through typed messages.
 2. ScreenCaptureKit provides display or window samples. AVFoundation supplies camera and microphone samples. Drive composition from screen frames, reusing the latest camera image. Schedule output ticks if the screen stream pauses on static content so the camera continues moving.
@@ -201,3 +201,86 @@ The debug application launched directly. macOS privacy preflight did not report 
 3. Who retains the rendered pixel buffer while Flutter and AVAssetWriter use it?
 4. Why does a main-actor recorder need a transition guard across await?
 5. Why does playback wait for finishWriting and track validation?
+
+## Phase 5 implementation report
+
+The developer verified Phase 4 except for the 15-minute tutorial and Activity Monitor memory check. Both remain pending. Earlier verification notes describe the builds tested at that time.
+
+### Workflow and ownership
+
+FrameCast opens the searchable recording library. New Recording retains the existing device selection, permission checks, live composited preview and minimized recording workflow. Choose a preset and adjust the layout before recording. Stop finalizes the project and opens the editor. Adjust layers, background, audio and timeline, then close and resume later or render an MP4. Export leaves the sources and edit decisions available for another version.
+
+1. Flutter sends settings and commands from Riverpod through generated Pigeon methods. Project documents and layout snapshots cross as JSON strings. Swift validates documents. Pixels stay in native buffers exposed through Flutter textures.
+2. ScreenCaptureKit and AVFoundation feed the existing bounded scheduler. The live preview uses Core Image. AVAssetWriter now stores independent H.264 screen and camera tracks plus AAC microphone audio in one fragmented MOV with shared timing. This preserves pixels for later layout changes.
+3. The sandbox default is Application Support/FrameCast/Projects/<UUID>/. Use Reveal in Finder to locate it. Media/sources.mov holds the take. project.json stores track timing, layout and retained ranges. Backups/previous.json protects the previous document. Cache and thumbnail.jpg are derived. A custom folder applies to future projects and uses a security-scoped bookmark. Earlier FrameCast movies and imports are copied into managed storage, requiring additional disk space.
+4. The editor maps edited milliseconds to retained source intervals. AVMutableComposition inserts corresponding track intersections and preserves offsets. A custom AVVideoCompositing implementation applies shared Core Image transforms and masks. AVPlayer feeds the editor texture. Preview and MP4 export use the same composition and audio mix.
+5. Swift Codable supplies JSON encoding and decoding. An actor serializes storage changes. The main actor owns panels and player lifetime. Revision checks coalesce saves with a 450 ms delay and normal quit requests a flush. A serial compositor and background reader/writer keep rendering off the UI thread. Export writes a temporary file and validates it before replacement. AVAssetReader and AVAssetWriter provide codec and bitrate control.
+
+### File guide
+
+| Files relative to the indicated directory | Responsibility |
+| --- | --- |
+| lib/main.dart | Theme and library entry point |
+| lib/features/library/library_screen.dart, workspace.dart, settings.dart | Library navigation and actions, Riverpod state and thumbnails, device and storage defaults and presets |
+| lib/features/setup/setup_controller.dart, setup_screen.dart, studio/studio_screen.dart | Device defaults, setup panel, live layout and recording handoff |
+| lib/features/editor/edit_model.dart, editor_controller.dart | Range arithmetic, layouts and bounded undo history, playback coordination and saves |
+| lib/features/editor/editor_screen.dart, layout_controls.dart, timeline_view.dart, export_dialog.dart | Player and shortcuts, layer controls, waveform and trim gestures, export options and progress |
+| pigeons/recorder.dart, lib/generated/recorder.g.dart, macos/Runner/Recorder.g.swift | Contract and generated clients and handlers |
+| macos/Runner.xcodeproj/project.pbxproj, macos/Runner/MainFlutterWindow.swift, AppDelegate.swift, DebugProfile.entitlements, Release.entitlements | Runner source membership, bridge registration, quit handling and sandboxed file access |
+| macos/Runner/Media/Capture/ScreenCaptureManager.swift | Screen resolution cap |
+| Media/Recording/FrameSynchronizer.swift, RecordingManager.swift, VideoWriter.swift under Runner | Timed sample handoff, project lifecycle and multitrack encoding |
+| Media/Composition/VideoCompositor.swift, LayerRenderer.swift | Live texture rendering and shared layer geometry and styling |
+| Media/Editing/Project.swift, ProjectStorageService.swift, ProjectBridge.swift | Versioned model, file operations and recovery, native panels and commands |
+| Media/Editing/EditComposition.swift, EditorSession.swift, MediaCache.swift, MovieExport.swift | Timeline and compositor, player and saves, thumbnails and waveform, MP4 pipeline |
+| test/widget_test.dart, test/editor_test.dart, macos/RunnerTests/RunnerTests.swift | Flutter navigation, edit logic and native fixture tests |
+| AGENTS.md, DEVELOPMENT.md, docs/phase_5/01 through 12 | Working agreement, acceptance report and architecture lessons |
+
+### Executed checks
+
+| Command | Result |
+| --- | --- |
+| `fvm dart run pigeon --input pigeons/recorder.dart` | Generated both bindings |
+| `fvm flutter analyze` | No issues |
+| `fvm flutter test` | 8 passed |
+| `xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug -destination 'platform=macOS,arch=arm64' -parallel-testing-enabled NO` | 6 passed |
+| `fvm flutter build macos --debug` | Passed |
+| `fvm flutter build macos` | Passed, 46.9 MB release bundle |
+
+Checked release entitlements for sandbox, user-selected file access and bookmarks. Generated fixtures exercised multitrack recording, static content, timestamps, invalid transitions, project migration, backup recovery, missing media, paused playback, autosave, library operations, thumbnails, waveform, cuts, flattened reimport and 720p H.264 export. Checks included decoded pixels and audio metadata. Early cancellation preserved the existing file. CoreMedia emitted diagnostics during fixture tests. Synthetic audio cannot establish audible synchronization.
+
+### Manual acceptance on the Mac — all pending for Phase 5
+
+Launch the same build each time with `open build/macos/Build/Products/Release/FrameCast.app`. If macOS requests a restart after granting screen access, quit FrameCast completely and reopen that build.
+
+- [ ] Check previous recordings in the library. Open an old flattened movie and verify playback and cuts. Independent layer controls require separate source tracks.
+- [ ] Select a screen or window, camera, microphone and YouTube layout. Compare preview with the intended framing.
+- [ ] Record a 15-minute Android Studio tutorial with FrameCast minimized. Clap on camera near both ends.
+- [ ] Track memory in Activity Monitor during recording and after stopping. Investigate sustained growth across repeated takes.
+- [ ] Stop and confirm automatic editor opening. Check both claps for audio drift and verify webcam motion during static screen content.
+- [ ] Resize the webcam, move the screen, change color and corner radius. Save and reapply a custom preset.
+- [ ] Trim both ends, remove multiple middle segments, undo and redo. Play across every cut and check sound and picture.
+- [ ] Quit without exporting, reopen the project and verify all saved edits. Continue editing.
+- [ ] Export MP4 through the save panel. Open externally in QuickTime Player and verify duration, framing, cuts, sync and sound. Reopen the source project and export another version. Confirm earlier recordings remain accessible.
+- [ ] Cancel during active encoding over a disposable existing destination. Verify the original destination and project remain intact.
+- [ ] Choose external storage, quit, safely eject it and relaunch. Check offline reporting. Reconnect and verify access after relaunch.
+- [ ] Exercise HEVC and 4K on supported hardware. Check real device disconnects and recovery with disposable projects.
+
+### Limits and debugging
+
+Undo history lasts for the session. Reopening restores the saved decisions. Shared background images live in FrameCast/Backgrounds and must accompany projects moved to another Mac. Presets are app preferences. Fragmentation improves interrupted recording recovery only when readable samples survive. Restore missing media before trying metadata recovery. Codec support and throughput depend on hardware. Source frame rate selection rounds to an integer. Recheck available space before imports and exports.
+
+Start with [architecture](docs/phase_5/12_final_architecture.md), then read lessons 01, 03, 02, 08, 07 and 10. Follow Project.swift → ProjectStorageService.swift → VideoWriter.swift → edit_model.dart → EditComposition.swift → EditorSession.swift → MovieExport.swift.
+
+### Review questions
+
+1. Why preserve the original offsets of all three tracks?
+2. How does a playhead position map back to source time after two cuts?
+3. Which layout values should remain unchanged when switching output resolution?
+4. How do the storage actor, revision checks and atomic writes protect different parts of a save?
+5. When can an export safely replace an existing destination?
+
+## Phase 5 follow-up · live layout and frame trimming
+
+Implemented automatic live view after source selection, editable placeholders, live layer updates, explicit window targeting for minimize, frame stepping, viewport-based timeline rendering, playhead zoom and split selection. See [studio controls](docs/phase_5/06_layout_editor.md) and [frame trimming](docs/phase_5/08_timeline_editing.md).
+
+Regenerated Pigeon and reran the verification commands above. Analysis was clean, 9 Flutter tests and 6 native tests passed, and debug and release builds succeeded (47.1 MB release). Tests cover a portrait texture change during synthetic preview and a one-frame trim with undo. Verify live camera and background changes, minimize from windowed and full-screen modes while recording, and compare real playback with exported cut boundaries. The previous hardware checklist remains pending.

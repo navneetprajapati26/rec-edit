@@ -6,15 +6,18 @@ FrameCast is a local macOS application for recording YouTube tutorials. Its deve
 
 Capture one selected display or application window, a webcam and microphone audio. Show the live combined image, record it with synchronized sound, play it back, trim the beginning and end, remove unwanted middle segments and export the retained material as MP4.
 
-Use one predefined 16:9 canvas with a dark navy background. Put the large screen image on the left and a square webcam image at the bottom-right. Round the corners of both images and leave the area above the webcam empty. Exclude dynamic layout editing and additional video effects.
+Use the 1920 × 1080 YouTube Tutorial layout by default. Place the screen at (6, 8) in a 1632 × 1064 aspect-fit box and the camera at (1646, 810) in a 262 × 262 aspect-fill box. Use a #0D1721 canvas and 32-pixel rounded corners. Support independent layout changes, preset snapshots, alternate aspect ratios, backgrounds and non-destructive timeline and microphone edits.
+
+Preserve original recordings, including legacy flattened movies. Keep flattened projects editable for timeline, audio and export, with independent layer controls disabled. Store versioned project metadata atomically with a previous valid backup. Changing libraries must preserve registered locations. Require explicit confirmation for permanent deletion from Trash. Validate exports before replacing any destination.
 
 ## Architecture
 
 - Build the application UI in Flutter and manage UI state with Riverpod.
 - Use generated Pigeon Dart and Swift interfaces for commands, identifiers, metadata, state and errors. Keep raw frames native.
 - Implement media processing in Swift. Use ScreenCaptureKit for screen or window capture and AVFoundation for camera and microphone capture.
-- Composite with Core Image. Present the composite through a Flutter Texture and encode the composite and microphone audio with AVAssetWriter.
-- Use AVKit for native playback and end trimming, and AVAssetExportSession for final MP4 export.
+- Use a common host timeline and one AVAssetWriter MOV with independent screen, camera and microphone tracks. Keep live preview native with Flutter Texture.
+- Share Core Image layout rendering between recording preview, editor playback and MP4 output. Use AVMutableComposition for synchronized retained ranges, AVPlayer with video output for editor textures and AVAssetReader/AVAssetWriter for controlled MP4 export.
+- Keep project data in Application Support or a user-authorized library with security-scoped bookmarks. Preserve the recording marker and recovery paths. Flush pending edits on exit.
 - Exclude FFmpeg, third-party screen recording packages, backends, cloud services and AI features.
 
 ## Working agreement

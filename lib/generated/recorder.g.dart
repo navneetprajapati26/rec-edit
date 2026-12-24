@@ -142,6 +142,35 @@ enum PlayerCommand {
   reveal;
 }
 
+enum LibraryAction {
+  rename,
+  duplicate,
+  trash,
+  restore,
+  deletePermanently,
+  reveal,
+  recover;
+}
+
+enum FolderAction {
+  choose,
+  useDefault,
+  reveal,
+  inspect;
+}
+
+enum EditorAction {
+  playPause,
+  seek,
+  rate,
+  mute,
+  fullscreen,
+  minimize,
+  reveal,
+  openExport,
+  revealExport;
+}
+
 class SystemInformation {
   SystemInformation({
     required this.macOSVersion,
@@ -528,6 +557,8 @@ class RecordingConfiguration {
     required this.microphoneId,
     required this.kind,
     required this.sourceId,
+    this.layoutJson,
+    this.captureHeight,
   });
 
   String cameraId;
@@ -538,12 +569,18 @@ class RecordingConfiguration {
 
   String sourceId;
 
+  String? layoutJson;
+
+  int? captureHeight;
+
   List<Object?> _toList() {
     return <Object?>[
       cameraId,
       microphoneId,
       kind,
       sourceId,
+      layoutJson,
+      captureHeight,
     ];
   }
 
@@ -557,6 +594,8 @@ class RecordingConfiguration {
       microphoneId: result[1]! as String,
       kind: result[2]! as SourceKind,
       sourceId: result[3]! as String,
+      layoutJson: result[4] as String?,
+      captureHeight: result[5] as int?,
     );
   }
 
@@ -569,7 +608,7 @@ class RecordingConfiguration {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(cameraId, other.cameraId) && _deepEquals(microphoneId, other.microphoneId) && _deepEquals(kind, other.kind) && _deepEquals(sourceId, other.sourceId);
+    return _deepEquals(cameraId, other.cameraId) && _deepEquals(microphoneId, other.microphoneId) && _deepEquals(kind, other.kind) && _deepEquals(sourceId, other.sourceId) && _deepEquals(layoutJson, other.layoutJson) && _deepEquals(captureHeight, other.captureHeight);
   }
 
   @override
@@ -578,7 +617,7 @@ class RecordingConfiguration {
 
   @override
   String toString() {
-    return 'RecordingConfiguration(cameraId: $cameraId, microphoneId: $microphoneId, kind: $kind, sourceId: $sourceId)';
+    return 'RecordingConfiguration(cameraId: $cameraId, microphoneId: $microphoneId, kind: $kind, sourceId: $sourceId, layoutJson: $layoutJson, captureHeight: $captureHeight)';
   }
 }
 
@@ -737,6 +776,66 @@ class RecordingError {
   }
 }
 
+class ExportOptions {
+  ExportOptions({
+    required this.height,
+    required this.fps,
+    required this.hevc,
+    required this.mbps,
+  });
+
+  int height;
+
+  int fps;
+
+  bool hevc;
+
+  int mbps;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      height,
+      fps,
+      hevc,
+      mbps,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static ExportOptions decode(Object result) {
+    result as List<Object?>;
+    return ExportOptions(
+      height: result[0]! as int,
+      fps: result[1]! as int,
+      hevc: result[2]! as bool,
+      mbps: result[3]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! ExportOptions || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(height, other.height) && _deepEquals(fps, other.fps) && _deepEquals(hevc, other.hevc) && _deepEquals(mbps, other.mbps);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'ExportOptions(height: $height, fps: $fps, hevc: $hevc, mbps: $mbps)';
+  }
+}
+
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -760,38 +859,50 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is PlayerCommand) {
       buffer.putUint8(133);
       writeValue(buffer, value.index);
-    }    else if (value is SystemInformation) {
+    }    else if (value is LibraryAction) {
       buffer.putUint8(134);
-      writeValue(buffer, value.encode());
-    }    else if (value is RecorderPermissions) {
+      writeValue(buffer, value.index);
+    }    else if (value is FolderAction) {
       buffer.putUint8(135);
-      writeValue(buffer, value.encode());
-    }    else if (value is CameraDevice) {
+      writeValue(buffer, value.index);
+    }    else if (value is EditorAction) {
       buffer.putUint8(136);
-      writeValue(buffer, value.encode());
-    }    else if (value is MicrophoneDevice) {
+      writeValue(buffer, value.index);
+    }    else if (value is SystemInformation) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    }    else if (value is DisplayDevice) {
+    }    else if (value is RecorderPermissions) {
       buffer.putUint8(138);
       writeValue(buffer, value.encode());
-    }    else if (value is WindowDevice) {
+    }    else if (value is CameraDevice) {
       buffer.putUint8(139);
       writeValue(buffer, value.encode());
-    }    else if (value is DeviceInventory) {
+    }    else if (value is MicrophoneDevice) {
       buffer.putUint8(140);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingConfiguration) {
+    }    else if (value is DisplayDevice) {
       buffer.putUint8(141);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingResult) {
+    }    else if (value is WindowDevice) {
       buffer.putUint8(142);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingStatus) {
+    }    else if (value is DeviceInventory) {
       buffer.putUint8(143);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingError) {
+    }    else if (value is RecordingConfiguration) {
       buffer.putUint8(144);
+      writeValue(buffer, value.encode());
+    }    else if (value is RecordingResult) {
+      buffer.putUint8(145);
+      writeValue(buffer, value.encode());
+    }    else if (value is RecordingStatus) {
+      buffer.putUint8(146);
+      writeValue(buffer, value.encode());
+    }    else if (value is RecordingError) {
+      buffer.putUint8(147);
+      writeValue(buffer, value.encode());
+    }    else if (value is ExportOptions) {
+      buffer.putUint8(148);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -817,27 +928,38 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : PlayerCommand.values[value];
       case 134:
-        return SystemInformation.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : LibraryAction.values[value];
       case 135:
-        return RecorderPermissions.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : FolderAction.values[value];
       case 136:
-        return CameraDevice.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : EditorAction.values[value];
       case 137:
-        return MicrophoneDevice.decode(readValue(buffer)!);
+        return SystemInformation.decode(readValue(buffer)!);
       case 138:
-        return DisplayDevice.decode(readValue(buffer)!);
+        return RecorderPermissions.decode(readValue(buffer)!);
       case 139:
-        return WindowDevice.decode(readValue(buffer)!);
+        return CameraDevice.decode(readValue(buffer)!);
       case 140:
-        return DeviceInventory.decode(readValue(buffer)!);
+        return MicrophoneDevice.decode(readValue(buffer)!);
       case 141:
-        return RecordingConfiguration.decode(readValue(buffer)!);
+        return DisplayDevice.decode(readValue(buffer)!);
       case 142:
-        return RecordingResult.decode(readValue(buffer)!);
+        return WindowDevice.decode(readValue(buffer)!);
       case 143:
-        return RecordingStatus.decode(readValue(buffer)!);
+        return DeviceInventory.decode(readValue(buffer)!);
       case 144:
+        return RecordingConfiguration.decode(readValue(buffer)!);
+      case 145:
+        return RecordingResult.decode(readValue(buffer)!);
+      case 146:
+        return RecordingStatus.decode(readValue(buffer)!);
+      case 147:
         return RecordingError.decode(readValue(buffer)!);
+      case 148:
+        return ExportOptions.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -1049,6 +1171,23 @@ class RecorderHostApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> updatePreviewLayout(String layoutJson) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.updatePreviewLayout$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[layoutJson]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
         pigeonVar_replyList,
@@ -1405,6 +1544,375 @@ abstract class RecorderFlutterApi {
           final String arg_message = args[0]! as String;
           try {
             api.onNativeError(arg_message);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+  }
+}
+
+class ProjectApi {
+  /// Constructor for [ProjectApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  ProjectApi({
+      BinaryMessenger? binaryMessenger, 
+      String messageChannelSuffix = '', 
+      })
+      : pigeonVar_binaryMessenger = binaryMessenger,
+        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+
+  Future<List<String>> projects() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.projects$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return (pigeonVar_replyValue! as List<Object?>).cast<String>();
+  }
+
+  Future<String> manage(String id, LibraryAction action, String name) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.manage$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id, action, name]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<String?> importMovie() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.importMovie$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as String?;
+  }
+
+  Future<String?> chooseBackground() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.chooseBackground$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as String?;
+  }
+
+  Future<String> backgroundPath(String id) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.backgroundPath$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<String> storage(FolderAction action) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.storage$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[action]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<String> preferences() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.preferences$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<void> setPreferences(String json) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.setPreferences$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[json]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<String> openProject(String id) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.openProject$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<void> updateEdit(String id, String editJson, int revision) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.updateEdit$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id, editJson, revision]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> saveProject() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.saveProject$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> closeProject() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.closeProject$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> editorCommand(EditorAction action, double value) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.editorCommand$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[action, value]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<String> editorStatus() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.editorStatus$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<String> thumbnail(String id, int timeMs, int generation) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.thumbnail$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id, timeMs, generation]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<List<double>> waveform(String id) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.waveform$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return (pigeonVar_replyValue! as List<Object?>).cast<double>();
+  }
+
+  Future<String?> exportMovie(ExportOptions options, String name) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.exportMovie$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[options, name]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as String?;
+  }
+
+  Future<void> cancelExport() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.cancelExport$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+}
+
+abstract class EditorLifecycle {
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  Future<void> flushEdits();
+
+  static void setUp(EditorLifecycle? api, {
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) 
+{
+    messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.sr_tool.EditorLifecycle.flushEdits$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          try {
+            await api.flushEdits();
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);

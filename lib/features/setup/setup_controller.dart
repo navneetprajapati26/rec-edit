@@ -2,13 +2,23 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
 import '../../generated/recorder.g.dart';
+import '../library/workspace.dart';
 
 final setupProvider = ChangeNotifierProvider.autoDispose(
-  (ref) => SetupController(RecorderHostApi())..refresh(),
+  (ref) =>
+      SetupController(RecorderHostApi(), ref.read(workspaceProvider).prefs)
+        ..refresh(),
 );
 
 class SetupController extends ChangeNotifier {
-  SetupController(this.host);
+  SetupController(this.host, [Map<String, dynamic> defaults = const {}]) {
+    if ((defaults['camera'] ?? '') != '') {
+      selection['Camera'] = defaults['camera'];
+    }
+    if ((defaults['mic'] ?? '') != '') {
+      selection['Microphone'] = defaults['mic'];
+    }
+  }
   final RecorderHostApi host;
   RecorderPermissions? permissions;
   DeviceInventory? inventory;

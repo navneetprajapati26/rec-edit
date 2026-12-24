@@ -25,7 +25,8 @@ final class ScreenCaptureManager: NSObject, SCStreamOutput, SCStreamDelegate {
     let settings = SCStreamConfiguration()
     let size = filter.contentRect.size
     guard size.width > 0, size.height > 0 else { throw MediaFailure("Empty screen source.") }
-    let scale = min(CGFloat(filter.pointPixelScale), 3840 / size.width, 2160 / size.height)
+    let height = CGFloat(min(2160,max(720,config.captureHeight ?? 2160)))
+    let scale = min(CGFloat(filter.pointPixelScale), height * 16 / 9 / size.width, height / size.height)
     settings.width = max(2, Int(size.width * scale))
     settings.height = max(2, Int(size.height * scale))
     settings.showsCursor = true

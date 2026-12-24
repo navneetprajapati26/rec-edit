@@ -17,6 +17,9 @@ final class RecorderBridge: RecorderHostApi {
   func startPreview(configuration: RecordingConfiguration) async throws -> Int64 {
     try await recorder.start(configuration)
   }
+  func updatePreviewLayout(layoutJson: String) async throws {
+    try await recorder.updatePreviewLayout(CanvasLayout.decode(layoutJson))
+  }
   func stopPreview() async throws { try await recorder.reset(previewOnly: true) }
   func startRecording() async throws { try await recorder.record() }
   func stopRecording() async throws -> RecordingResult { try await recorder.finish() }

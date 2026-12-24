@@ -1,0 +1,253 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
+import '../../generated/recorder.g.dart';
+import 'edit_model.dart';
+
+class EditorController extends ChangeNotifier implements EditorLifecycle {
+  EditorController(this.api, this.project)
+    : history = EditHistory(project['edit']) {
+    EditorLifecycle.setUp(this);
+    _timer = Timer.periodic(const Duration(milliseconds: 100), (_) => _poll());
+    _waveform();
+  }
+  final ProjectApi api;
+  final Json project;
+  final EditHistory history;
+  String get id => project['id'];
+  Json get edit => history.value;
+  Json get layout => edit['layout'];
+  Timeline get timeline => Timeline(edit['ranges']);
+  int get duration => timeline.duration;
+  late final grid = FrameGrid(project['fps']);
+  int _seekVersion = 0;
+  void step(int delta) {
+    selected = 'layout';
+    seek(grid.time(grid.index(position) + delta));
+  }
+
+  int position = 0, revision = 0, saved = 0;
+  int token = DateTime.now().microsecondsSinceEpoch;
+  int? markIn, markOut;
+  String selected = 'layout';
+  bool playing = false, muted = false, scrubbing = false;
+  double speed = 1, progress = 0;
+  List<double> peaks = [];
+  String? error, saveError;
+  bool _closed = false, _polling = false;
+  late final Timer _timer;
+  Future<void>? _sending;
+  int _submitted = 0;
+  Timer? _refresh;
+  bool get layerSelected => selected == 'screen' || selected == 'camera';
+  String get saveLabel => saveError != null
+      ? 'Save failed'
+      : saved < revision
+      ? 'Saving…'
+      : 'Saved';
+
+  Future<void> _waveform() async {
+    try {
+      peaks = await api.waveform(id);
+      if (!_closed) notifyListeners();
+    } catch (e) {
+      debugPrint('Waveform unavailable: $e');
+    }
+  }
+
+  Future<void> _poll() async {
+    if (_closed || _polling) return;
+    _polling = true;
+    try {
+      final version = _seekVersion;
+      final info = jsonDecode(await api.editorStatus());
+      if (_closed || info['position'] == null) return;
+      final old = (position, playing, saved, progress, saveError, error);
+      if (!scrubbing &&
+          version == _seekVersion &&
+          (playing || info["playing"] == true)) {
+        position = (info['position'] as int).clamp(0, duration);
+      }
+      playing = info['playing'];
+      saved = info['saved'];
+      progress = (info['progress'] as num).toDouble();
+      if (info['saveError'] != '') {
+        saveError = info['saveError'];
+      } else if (saved == revision) {
+        saveError = null;
+      }
+      if (info['error'] != '') error = info['error'];
+      if (old != (position, playing, saved, progress, saveError, error)) {
+        notifyListeners();
+      }
+    } catch (e) {
+      if (!_closed) {
+        error = e.toString();
+        notifyListeners();
+      }
+    } finally {
+      _polling = false;
+    }
+  }
+
+  void select(String key) {
+    selected = key;
+    notifyListeners();
+  }
+
+  Future<void> command(EditorAction action, [double value = 0]) async {
+    try {
+      await api.editorCommand(action, value);
+    } catch (e) {
+      if (!_closed) {
+        error = e.toString();
+        notifyListeners();
+      }
+    }
+  }
+
+  void seek(int ms) {
+    _seekVersion++;
+    playing = false;
+    position = grid.snap(ms, duration);
+    notifyListeners();
+    command(EditorAction.seek, position.toDouble());
+  }
+
+  void mark(bool start) {
+    final boundary = grid.snap(position, duration);
+    if (start && boundary == duration || !start && boundary == 0) return;
+    if (start) {
+      markIn = boundary;
+      if ((markOut ?? duration) <= boundary) markOut = null;
+    } else {
+      markOut = boundary;
+      if ((markIn ?? 0) >= boundary) markIn = null;
+    }
+    selected = 'layout';
+    notifyListeners();
+  }
+
+  void clear() {
+    markIn = null;
+    markOut = null;
+    selected = 'layout';
+    notifyListeners();
+  }
+
+  void change(void Function(Json) fn) {
+    final before = edit;
+    history.change(fn);
+    if (before != edit) _updated();
+  }
+
+  void changeLayout(void Function(Json) fn) =>
+      change((value) => fn(value['layout']));
+  void _updated() {
+    revision++;
+    saveError = null;
+    position = position.clamp(0, duration);
+    _sending ??= _send();
+    _refresh?.cancel();
+    _refresh = Timer(const Duration(milliseconds: 550), () {
+      token++;
+      notifyListeners();
+    });
+    notifyListeners();
+  }
+
+  Future<void> _send() async {
+    try {
+      while (!_closed && _submitted < revision) {
+        final next = revision;
+        await api.updateEdit(id, jsonEncode(edit), next);
+        _submitted = next;
+      }
+    } catch (e) {
+      saveError = e.toString();
+      if (!_closed) notifyListeners();
+    } finally {
+      _sending = null;
+    }
+  }
+
+  @override
+  Future<void> flushEdits() => flush();
+
+  Future<void> flush() async {
+    await _sending;
+    if (_submitted < revision) {
+      _sending = _send();
+      await _sending;
+    }
+    if (_submitted < revision) throw StateError(saveError ?? 'Save failed');
+    await api.saveProject();
+    saved = _submitted;
+    saveError = null;
+    if (!_closed) notifyListeners();
+  }
+
+  void undo(bool redo) {
+    if (redo) {
+      history.redo();
+    } else {
+      history.undo();
+    }
+    markIn = markOut = null;
+    _updated();
+  }
+
+  void cut(String action) {
+    final t = timeline;
+    final start = markIn ?? 0, end = markOut ?? duration;
+    final split = grid.snap(position, duration);
+    if (action == 'delete' && markIn == null && markOut == null) return;
+    final next = switch (action) {
+      'split' => t.split(split),
+      'reset' => <List<int>>[
+        [0, project['duration']],
+      ],
+      'trim' => t.slice(start, end),
+      _ => t.remove(start, end),
+    };
+    if (Timeline(next).duration < grid.time(1) - 1 ||
+        jsonEncode(next) == jsonEncode(t.ranges)) {
+      error = action == 'split'
+          ? 'Place the playhead inside a clip.'
+          : 'Keep at least one frame.';
+      notifyListeners();
+      return;
+    }
+    error = null;
+    markIn = markOut = null;
+    change((state) => state['ranges'] = next);
+    selected = 'layout';
+    if (action == 'split') {
+      markIn = split;
+      final right = t.slice(split, t.duration).first;
+      markOut = split + right[1] - right[0];
+    }
+    final target = action == 'split'
+        ? split
+        : action == 'trim'
+        ? 0
+        : start;
+    final version = ++_seekVersion;
+    position = target.clamp(0, duration);
+    notifyListeners();
+    _sending?.then((_) {
+      if (!_closed && version == _seekVersion) seek(target);
+    });
+  }
+
+  @override
+  void dispose() {
+    EditorLifecycle.setUp(null);
+    _closed = true;
+    _timer.cancel();
+    _refresh?.cancel();
+    super.dispose();
+  }
+}
