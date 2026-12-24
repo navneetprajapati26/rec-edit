@@ -1,5 +1,5 @@
 import FlutterMacOS
-import Foundation
+import AppKit
 
 // Lifecycle mutations are serialized on the main actor. The capture delegates never wait for it.
 @MainActor
@@ -11,6 +11,7 @@ final class RecordingManager {
   private var devices: CameraCaptureManager?
   private var screen: ScreenCaptureManager?
   private var frames: FrameSynchronizer?
+  private var stopButton: NSStatusItem?
   private var activity: NSObjectProtocol?
   private(set) var current: RecordingResult?
   private var state = RecorderState.idle
@@ -46,7 +47,26 @@ final class RecordingManager {
   private func transition(_ next: RecorderState) {
     precondition(Self.allows(state, next))
     state = next
+    if next == .recording {
+      let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+      item.button?.title = "Stop FrameCast"
+      item.button?.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: "Stop recording")
+      item.button?.imagePosition = .imageLeading
+      item.button?.target = self
+      item.button?.action = #selector(stopFromMenu)
+      stopButton = item
+    } else if let item = stopButton {
+      NSStatusBar.system.removeStatusItem(item)
+      stopButton = nil
+    }
     Task { [callbacks] in try? await callbacks.onRecordingStateChanged(state: next) }
+  }
+
+  @objc private func stopFromMenu() {
+    guard state == .recording, !changing else { return }
+    NSApp.activate(ignoringOtherApps: true)
+    NSApp.windows.first(where: { $0 is MainFlutterWindow })?.deminiaturize(nil)
+    Task { _ = try? await finish() }
   }
 
   private func begin(_ expected: RecorderState) throws {
@@ -62,7 +82,7 @@ final class RecordingManager {
     current = nil
     pendingFailure = nil
     do {
-      let frames = try await Task.detached { try FrameSynchronizer() }.value
+      let frames = try await Task.detached { try FrameSynchronizer(layout: CanvasLayout.decode(config.layoutJson)) }.value
       self.frames = frames
       let texture = PreviewTexture(registry)
       guard texture.id != 0 else { throw MediaFailure("Could not register the live preview.") }
@@ -123,6 +143,11 @@ final class RecordingManager {
       await fail(message)
       changing = false
     }
+  }
+
+  func updatePreviewLayout(_ layout: CanvasLayout) async throws {
+    guard state == .previewing, !changing, let frames else { throw MediaFailure("Preview unavailable.") }
+    try await frames.updateLayout(layout)
   }
 
   func record() async throws {

@@ -107,12 +107,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Media setup')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(6),
             children: [
               permission('Camera access', PermissionKind.camera, p?.camera),
               permission(
@@ -139,6 +138,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 for (final d in devices?.microphones ?? <MicrophoneDevice>[])
                   d.id: d.name,
               }),
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('Select one display or window'),
+              ),
               picker('Display', p?.screenRecording, {
                 for (final d in devices?.displays ?? <DisplayDevice>[])
                   d.id: d.name,

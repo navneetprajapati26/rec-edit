@@ -32,6 +32,16 @@ struct RunnerTests {
       frames.audio(try silence(at: time), at: time)
       try await Task.sleep(for: .milliseconds(35))
     }
+    var portrait = CanvasLayout(width: 1080, height: 1920)
+    try await frames.updateLayout(portrait)
+    portrait.color = "F7B381"
+    try await frames.updateLayout(portrait)
+    for _ in 0..<30 {
+      if let buffer = texture.copyPixelBuffer()?.takeRetainedValue(), CVPixelBufferGetHeight(buffer) == 1920 { break }
+      try await Task.sleep(for: .milliseconds(30))
+    }
+    let changed = try #require(texture.copyPixelBuffer()?.takeRetainedValue())
+    #expect(CVPixelBufferGetWidth(changed) == 1080 && CVPixelBufferGetHeight(changed) == 1920)
     _ = await frames.stop()
     #expect(registry.updates > 1)
     #expect(texture.copyPixelBuffer()?.takeRetainedValue() != nil)
@@ -99,10 +109,10 @@ struct RunnerTests {
     CVPixelBufferUnlockBaseAddress(frame, .readOnly)
     #expect(navy < 60 && webcam > 230 && desktop > 230)
     let start = FrameSynchronizer.now
-    let writer = try VideoWriter(start: start, directory: FileManager.default.temporaryDirectory)
+    let writer = try VideoWriter(start: start, directory: FileManager.default.temporaryDirectory, cameraSize: CGSize(width: 320,height: 180))
     for index in 0..<30 {
       let time = start + CMTime(value: Int64(index), timescale: 30)
-      try writer.append(frame, at: time)
+      try writer.append(frame, webcam: image, at: time)
       try writer.append(silence(at: time), at: time)
       try await Task.sleep(for: .milliseconds(33))
     }
@@ -115,6 +125,116 @@ struct RunnerTests {
     let decoded = try await generator.image(at: .zero).image
     #expect(decoded.width == 1920 && decoded.height == 1080)
     try await verifyPlayer(url)
+    try await verifyProject(url)
+  }
+
+  private func verifyProject(_ source: URL) async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let (project, folder) = try await storage.create(layout: .init())
+    let url = folder.appendingPathComponent(project.media)
+    try FileManager.default.copyItem(at: source, to: url)
+    var saved = try await storage.finalize(project.id)
+    #expect(saved.trackIDs.count == 3)
+    saved.edit.ranges = [[0,300],[500,850]]
+    saved.edit.layout.camera.x = 800
+    try await storage.save(saved.id, edit: saved.edit)
+    let reopened = try ProjectStorageService.read(folder)
+    #expect(reopened.edit == saved.edit)
+    #expect(reopened.editedDuration == 650)
+    let previous = try MovieProject.decode(Data(contentsOf: folder.appendingPathComponent("Backups/previous.json")))
+    #expect(previous.editedDuration > reopened.editedDuration)
+    let timeline = try await EditComposition.make(reopened,url)
+    try await verifyEditor(reopened,url,timeline,storage)
+    let output = base.appendingPathComponent("test.mp4")
+    let settings = ExportOptions(height: 720,fps: 30,hevc: false,mbps: 4)
+    try await MovieExport().write(timeline,edit: reopened.edit,options: settings,to: output)
+    let asset = AVURLAsset(url: output)
+    let image = try await AVAssetImageGenerator(asset: asset).image(at: CMTime(value: 2,timescale: 5)).image
+    #expect(image.width == 1280 && image.height == 720)
+    // The fixture contains a white desktop. A dimensions-only test would miss a blank render.
+    let pixels = CIImage(cgImage: image)
+    var sample = [UInt8](repeating: 0,count: 4)
+    CIContext().render(pixels,toBitmap: &sample,rowBytes: 4,bounds: CGRect(x: 420,y: 360,width: 1,height: 1),
+                       format: .RGBA8,colorSpace: VideoLayout.space)
+    #expect(sample[0] > 200)
+    let legacy = try await storage.add(output)
+    #expect(legacy.flattened && legacy.channels > 0)
+    let cache = MediaCache(storage: storage)
+    let thumbnail = try await cache.thumbnail(legacy.id,time: -1,token: 0,timeline: nil,project: nil)
+    #expect(FileManager.default.fileExists(atPath: thumbnail))
+    let peaks = try await cache.waveform(legacy.id)
+    #expect(!peaks.isEmpty)
+    let copy = try await storage.manage(legacy.id,action: .duplicate,name: "")
+    _ = try await storage.manage(copy,action: .rename,name: "Reopened")
+    _ = try await storage.manage(copy,action: .trash,name: "")
+    _ = try await storage.manage(copy,action: .restore,name: "")
+    let (restored, flatSource) = try await storage.load(copy)
+    #expect(restored.name == "Reopened")
+    var trimmed = restored
+    trimmed.edit.ranges = [[50,200],[300,550]]
+    let flat = try await EditComposition.make(trimmed,flatSource)
+    let second = base.appendingPathComponent("flattened.mp4")
+    try await MovieExport().write(flat,edit: trimmed.edit,options: settings,to: second)
+    #expect(FileManager.default.fileExists(atPath: second.path))
+    let original = try Data(contentsOf: output)
+    let cancelled = MovieExport()
+    cancelled.cancel()
+    do {
+      try await cancelled.write(timeline,edit: reopened.edit,options: settings,to: output)
+      Issue.record("Cancelled export succeeded")
+    } catch is CancellationError {}
+    let intact = try Data(contentsOf: output)
+    #expect(original == intact)
+    let metadata = folder.appendingPathComponent("project.json")
+    try Data("invalid".utf8).write(to: metadata,options: .atomic)
+    _ = try await storage.manage(project.id,action: .recover,name: "")
+    let recovered = try ProjectStorageService.read(folder)
+    #expect(recovered.status == "ready")
+    #expect(recovered.edit.ranges == reopened.edit.ranges)
+    try FileManager.default.removeItem(at: url)
+    do {
+      _ = try await storage.load(project.id)
+      Issue.record("Missing media should fail")
+    } catch is MediaFailure {}
+  }
+
+  @MainActor private func verifyEditor(_ project: MovieProject, _ url: URL, _ timeline: EditComposition,
+                                        _ storage: ProjectStorageService) async throws {
+    let registry = TestRegistry()
+    let session = EditorSession(project,url: url,timeline: timeline,registry: registry,storage: storage)
+    defer { session.close() }
+    for _ in 0..<50 {
+      if registry.updates > 0 { break }
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(registry.updates > 0)
+    let first = registry.updates
+    var changed = project.edit
+    changed.layout.color = "FF0000"
+    try await session.apply(changed,number: 1)
+    try await Task.sleep(for: .milliseconds(850))
+    #expect(registry.updates > first)
+    let (latest, _) = try await storage.load(project.id)
+    #expect(latest.edit == changed)
+    session.command(.playPause,0)
+    try await Task.sleep(for: .milliseconds(350))
+    #expect(session.player.currentTime().seconds > 0)
+  }
+
+  @Test func projectSchema() throws {
+    var project = MovieProject(name: "Sample")
+    project.version = 0
+    let migrated = try MovieProject.decode(JSONEncoder().encode(project))
+    #expect(migrated.version == 1)
+    project.version = 99
+    #expect(throws: MediaFailure.self) { try MovieProject.decode(JSONEncoder().encode(project)) }
+    #expect(CanvasLayout().size(shortSide: 720) == CGSize(width: 1280, height: 720))
+    var portrait = CanvasLayout()
+    portrait.width = 1080
+    portrait.height = 1920
+    #expect(portrait.size(shortSide: 1080) == CGSize(width: 1080, height: 1920))
   }
 
   @MainActor private func verifyPlayer(_ url: URL) async throws {

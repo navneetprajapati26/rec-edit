@@ -95,11 +95,15 @@ class RecordingConfiguration {
     required this.microphoneId,
     required this.kind,
     required this.sourceId,
+    this.layoutJson,
+    this.captureHeight,
   });
   String cameraId;
   String microphoneId;
   SourceKind kind;
   String sourceId;
+  String? layoutJson;
+  int? captureHeight;
 }
 
 class RecordingResult {
@@ -147,6 +151,8 @@ abstract class RecorderHostApi {
   @async
   void stopPreview();
   @async
+  void updatePreviewLayout(String layoutJson);
+  @async
   void startRecording();
   @async
   RecordingResult stopRecording();
@@ -173,4 +179,85 @@ abstract class RecorderFlutterApi {
   void onDeviceDisconnected(String device);
   void onTimerTick(int tick);
   void onNativeError(String message);
+}
+
+enum LibraryAction {
+  rename,
+  duplicate,
+  trash,
+  restore,
+  deletePermanently,
+  reveal,
+  recover,
+}
+
+enum FolderAction { choose, useDefault, reveal, inspect }
+
+enum EditorAction {
+  playPause,
+  seek,
+  rate,
+  mute,
+  fullscreen,
+  minimize,
+  reveal,
+  openExport,
+  revealExport,
+}
+
+class ExportOptions {
+  ExportOptions({
+    required this.height,
+    required this.fps,
+    required this.hevc,
+    required this.mbps,
+  });
+  int height;
+  int fps;
+  bool hevc;
+  int mbps;
+}
+
+@HostApi()
+abstract class ProjectApi {
+  @async
+  List<String> projects();
+  @async
+  String manage(String id, LibraryAction action, String name);
+  @async
+  String? importMovie();
+  @async
+  String? chooseBackground();
+  @async
+  String backgroundPath(String id);
+  @async
+  String storage(FolderAction action);
+  String preferences();
+  void setPreferences(String json);
+  @async
+  String openProject(String id);
+  @async
+  void updateEdit(String id, String editJson, int revision);
+  @async
+  void saveProject();
+  @async
+  void closeProject();
+  @async
+  void editorCommand(EditorAction action, double value);
+  @async
+  String editorStatus();
+  @async
+  String thumbnail(String id, int timeMs, int generation);
+  @async
+  List<double> waveform(String id);
+  @async
+  String? exportMovie(ExportOptions options, String name);
+  @async
+  void cancelExport();
+}
+
+@FlutterApi()
+abstract class EditorLifecycle {
+  @async
+  void flushEdits();
 }

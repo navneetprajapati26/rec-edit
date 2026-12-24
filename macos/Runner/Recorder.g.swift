@@ -223,6 +223,35 @@ enum PlayerCommand: Int, CaseIterable {
   case reveal = 2
 }
 
+enum LibraryAction: Int, CaseIterable {
+  case rename = 0
+  case duplicate = 1
+  case trash = 2
+  case restore = 3
+  case deletePermanently = 4
+  case reveal = 5
+  case recover = 6
+}
+
+enum FolderAction: Int, CaseIterable {
+  case choose = 0
+  case useDefault = 1
+  case reveal = 2
+  case inspect = 3
+}
+
+enum EditorAction: Int, CaseIterable {
+  case playPause = 0
+  case seek = 1
+  case rate = 2
+  case mute = 3
+  case fullscreen = 4
+  case minimize = 5
+  case reveal = 6
+  case openExport = 7
+  case revealExport = 8
+}
+
 /// Generated class from Pigeon that represents data sent in messages.
 struct SystemInformation: Hashable, CustomStringConvertible {
   var macOSVersion: String
@@ -539,6 +568,8 @@ struct RecordingConfiguration: Hashable, CustomStringConvertible {
   var microphoneId: String
   var kind: SourceKind
   var sourceId: String
+  var layoutJson: String? = nil
+  var captureHeight: Int64? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -547,12 +578,16 @@ struct RecordingConfiguration: Hashable, CustomStringConvertible {
     let microphoneId = pigeonVar_list[1] as! String
     let kind = pigeonVar_list[2] as! SourceKind
     let sourceId = pigeonVar_list[3] as! String
+    let layoutJson: String? = nilOrValue(pigeonVar_list[4])
+    let captureHeight: Int64? = nilOrValue(pigeonVar_list[5])
 
     return RecordingConfiguration(
       cameraId: cameraId,
       microphoneId: microphoneId,
       kind: kind,
-      sourceId: sourceId
+      sourceId: sourceId,
+      layoutJson: layoutJson,
+      captureHeight: captureHeight
     )
   }
   func toList() -> [Any?] {
@@ -561,13 +596,15 @@ struct RecordingConfiguration: Hashable, CustomStringConvertible {
       microphoneId,
       kind,
       sourceId,
+      layoutJson,
+      captureHeight,
     ]
   }
   static func == (lhs: RecordingConfiguration, rhs: RecordingConfiguration) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return RecorderPigeonInternal.deepEquals(lhs.cameraId, rhs.cameraId) && RecorderPigeonInternal.deepEquals(lhs.microphoneId, rhs.microphoneId) && RecorderPigeonInternal.deepEquals(lhs.kind, rhs.kind) && RecorderPigeonInternal.deepEquals(lhs.sourceId, rhs.sourceId)
+    return RecorderPigeonInternal.deepEquals(lhs.cameraId, rhs.cameraId) && RecorderPigeonInternal.deepEquals(lhs.microphoneId, rhs.microphoneId) && RecorderPigeonInternal.deepEquals(lhs.kind, rhs.kind) && RecorderPigeonInternal.deepEquals(lhs.sourceId, rhs.sourceId) && RecorderPigeonInternal.deepEquals(lhs.layoutJson, rhs.layoutJson) && RecorderPigeonInternal.deepEquals(lhs.captureHeight, rhs.captureHeight)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -576,10 +613,12 @@ struct RecordingConfiguration: Hashable, CustomStringConvertible {
     RecorderPigeonInternal.deepHash(value: microphoneId, hasher: &hasher)
     RecorderPigeonInternal.deepHash(value: kind, hasher: &hasher)
     RecorderPigeonInternal.deepHash(value: sourceId, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: layoutJson, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: captureHeight, hasher: &hasher)
   }
 
   public var description: String {
-    return "RecordingConfiguration(cameraId: \(String(describing: cameraId)), microphoneId: \(String(describing: microphoneId)), kind: \(String(describing: kind)), sourceId: \(String(describing: sourceId)))"
+    return "RecordingConfiguration(cameraId: \(String(describing: cameraId)), microphoneId: \(String(describing: microphoneId)), kind: \(String(describing: kind)), sourceId: \(String(describing: sourceId)), layoutJson: \(String(describing: layoutJson)), captureHeight: \(String(describing: captureHeight)))"
   }
 }
 
@@ -708,6 +747,56 @@ struct RecordingError: Hashable, CustomStringConvertible {
   }
 }
 
+/// Generated class from Pigeon that represents data sent in messages.
+struct ExportOptions: Hashable, CustomStringConvertible {
+  var height: Int64
+  var fps: Int64
+  var hevc: Bool
+  var mbps: Int64
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> ExportOptions? {
+    let height = pigeonVar_list[0] as! Int64
+    let fps = pigeonVar_list[1] as! Int64
+    let hevc = pigeonVar_list[2] as! Bool
+    let mbps = pigeonVar_list[3] as! Int64
+
+    return ExportOptions(
+      height: height,
+      fps: fps,
+      hevc: hevc,
+      mbps: mbps
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      height,
+      fps,
+      hevc,
+      mbps,
+    ]
+  }
+  static func == (lhs: ExportOptions, rhs: ExportOptions) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.height, rhs.height) && RecorderPigeonInternal.deepEquals(lhs.fps, rhs.fps) && RecorderPigeonInternal.deepEquals(lhs.hevc, rhs.hevc) && RecorderPigeonInternal.deepEquals(lhs.mbps, rhs.mbps)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("ExportOptions")
+    RecorderPigeonInternal.deepHash(value: height, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: fps, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: hevc, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: mbps, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "ExportOptions(height: \(String(describing: height)), fps: \(String(describing: fps)), hevc: \(String(describing: hevc)), mbps: \(String(describing: mbps)))"
+  }
+}
+
 private class RecorderPigeonCodecReader: FlutterStandardReader {
   override func readValue(ofType type: UInt8) -> Any? {
     switch type {
@@ -742,27 +831,47 @@ private class RecorderPigeonCodecReader: FlutterStandardReader {
       }
       return nil
     case 134:
-      return SystemInformation.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return LibraryAction(rawValue: enumResultAsInt)
+      }
+      return nil
     case 135:
-      return RecorderPermissions.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return FolderAction(rawValue: enumResultAsInt)
+      }
+      return nil
     case 136:
-      return CameraDevice.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return EditorAction(rawValue: enumResultAsInt)
+      }
+      return nil
     case 137:
-      return MicrophoneDevice.fromList(self.readValue() as! [Any?])
+      return SystemInformation.fromList(self.readValue() as! [Any?])
     case 138:
-      return DisplayDevice.fromList(self.readValue() as! [Any?])
+      return RecorderPermissions.fromList(self.readValue() as! [Any?])
     case 139:
-      return WindowDevice.fromList(self.readValue() as! [Any?])
+      return CameraDevice.fromList(self.readValue() as! [Any?])
     case 140:
-      return DeviceInventory.fromList(self.readValue() as! [Any?])
+      return MicrophoneDevice.fromList(self.readValue() as! [Any?])
     case 141:
-      return RecordingConfiguration.fromList(self.readValue() as! [Any?])
+      return DisplayDevice.fromList(self.readValue() as! [Any?])
     case 142:
-      return RecordingResult.fromList(self.readValue() as! [Any?])
+      return WindowDevice.fromList(self.readValue() as! [Any?])
     case 143:
-      return RecordingStatus.fromList(self.readValue() as! [Any?])
+      return DeviceInventory.fromList(self.readValue() as! [Any?])
     case 144:
+      return RecordingConfiguration.fromList(self.readValue() as! [Any?])
+    case 145:
+      return RecordingResult.fromList(self.readValue() as! [Any?])
+    case 146:
+      return RecordingStatus.fromList(self.readValue() as! [Any?])
+    case 147:
       return RecordingError.fromList(self.readValue() as! [Any?])
+    case 148:
+      return ExportOptions.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -786,38 +895,50 @@ private class RecorderPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? PlayerCommand {
       super.writeByte(133)
       super.writeValue(value.rawValue)
-    } else if let value = value as? SystemInformation {
+    } else if let value = value as? LibraryAction {
       super.writeByte(134)
-      super.writeValue(value.toList())
-    } else if let value = value as? RecorderPermissions {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? FolderAction {
       super.writeByte(135)
-      super.writeValue(value.toList())
-    } else if let value = value as? CameraDevice {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? EditorAction {
       super.writeByte(136)
-      super.writeValue(value.toList())
-    } else if let value = value as? MicrophoneDevice {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? SystemInformation {
       super.writeByte(137)
       super.writeValue(value.toList())
-    } else if let value = value as? DisplayDevice {
+    } else if let value = value as? RecorderPermissions {
       super.writeByte(138)
       super.writeValue(value.toList())
-    } else if let value = value as? WindowDevice {
+    } else if let value = value as? CameraDevice {
       super.writeByte(139)
       super.writeValue(value.toList())
-    } else if let value = value as? DeviceInventory {
+    } else if let value = value as? MicrophoneDevice {
       super.writeByte(140)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingConfiguration {
+    } else if let value = value as? DisplayDevice {
       super.writeByte(141)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingResult {
+    } else if let value = value as? WindowDevice {
       super.writeByte(142)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingStatus {
+    } else if let value = value as? DeviceInventory {
       super.writeByte(143)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingError {
+    } else if let value = value as? RecordingConfiguration {
       super.writeByte(144)
+      super.writeValue(value.toList())
+    } else if let value = value as? RecordingResult {
+      super.writeByte(145)
+      super.writeValue(value.toList())
+    } else if let value = value as? RecordingStatus {
+      super.writeByte(146)
+      super.writeValue(value.toList())
+    } else if let value = value as? RecordingError {
+      super.writeByte(147)
+      super.writeValue(value.toList())
+    } else if let value = value as? ExportOptions {
+      super.writeByte(148)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -853,6 +974,7 @@ protocol RecorderHostApi {
   func refreshDevices() async throws -> DeviceInventory
   func startPreview(configuration: RecordingConfiguration) async throws -> Int64
   func stopPreview() async throws
+  func updatePreviewLayout(layoutJson: String) async throws
   func startRecording() async throws
   func stopRecording() async throws -> RecordingResult
   func getRecordingStatus() async throws -> RecordingStatus
@@ -1031,6 +1153,23 @@ class RecorderHostApiSetup {
       }
     } else {
       stopPreviewChannel.setMessageHandler(nil)
+    }
+    let updatePreviewLayoutChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.updatePreviewLayout\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      updatePreviewLayoutChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let layoutJsonArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            try await api.updatePreviewLayout(layoutJson: layoutJsonArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      updatePreviewLayoutChannel.setMessageHandler(nil)
     }
     let startRecordingChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.startRecording\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
@@ -1340,6 +1479,366 @@ class RecorderFlutterApi: RecorderFlutterApiProtocol {
       let channelName: String = "dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onNativeError\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage([messageArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+}
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol ProjectApi {
+  func projects() async throws -> [String]
+  func manage(id: String, action: LibraryAction, name: String) async throws -> String
+  func importMovie() async throws -> String?
+  func chooseBackground() async throws -> String?
+  func backgroundPath(id: String) async throws -> String
+  func storage(action: FolderAction) async throws -> String
+  func preferences() throws -> String
+  func setPreferences(json: String) throws
+  func openProject(id: String) async throws -> String
+  func updateEdit(id: String, editJson: String, revision: Int64) async throws
+  func saveProject() async throws
+  func closeProject() async throws
+  func editorCommand(action: EditorAction, value: Double) async throws
+  func editorStatus() async throws -> String
+  func thumbnail(id: String, timeMs: Int64, generation: Int64) async throws -> String
+  func waveform(id: String) async throws -> [Double]
+  func exportMovie(options: ExportOptions, name: String) async throws -> String?
+  func cancelExport() async throws
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class ProjectApiSetup {
+  static var codec: FlutterStandardMessageCodec { RecorderPigeonCodec.shared }
+  /// Sets up an instance of `ProjectApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: ProjectApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let projectsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.projects\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      projectsChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.projects()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      projectsChannel.setMessageHandler(nil)
+    }
+    let manageChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.manage\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      manageChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let idArg = args[0] as! String
+        let actionArg = args[1] as! LibraryAction
+        let nameArg = args[2] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.manage(id: idArg, action: actionArg, name: nameArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      manageChannel.setMessageHandler(nil)
+    }
+    let importMovieChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.importMovie\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      importMovieChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.importMovie()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      importMovieChannel.setMessageHandler(nil)
+    }
+    let chooseBackgroundChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.chooseBackground\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      chooseBackgroundChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.chooseBackground()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      chooseBackgroundChannel.setMessageHandler(nil)
+    }
+    let backgroundPathChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.backgroundPath\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      backgroundPathChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let idArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.backgroundPath(id: idArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      backgroundPathChannel.setMessageHandler(nil)
+    }
+    let storageChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.storage\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      storageChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let actionArg = args[0] as! FolderAction
+        Task { @MainActor in
+          do {
+            let result = try await api.storage(action: actionArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      storageChannel.setMessageHandler(nil)
+    }
+    let preferencesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.preferences\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      preferencesChannel.setMessageHandler { _, reply in
+        do {
+          let result = try api.preferences()
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      preferencesChannel.setMessageHandler(nil)
+    }
+    let setPreferencesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.setPreferences\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setPreferencesChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let jsonArg = args[0] as! String
+        do {
+          try api.setPreferences(json: jsonArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      setPreferencesChannel.setMessageHandler(nil)
+    }
+    let openProjectChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.openProject\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      openProjectChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let idArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.openProject(id: idArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      openProjectChannel.setMessageHandler(nil)
+    }
+    let updateEditChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.updateEdit\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      updateEditChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let idArg = args[0] as! String
+        let editJsonArg = args[1] as! String
+        let revisionArg = args[2] as! Int64
+        Task { @MainActor in
+          do {
+            try await api.updateEdit(id: idArg, editJson: editJsonArg, revision: revisionArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      updateEditChannel.setMessageHandler(nil)
+    }
+    let saveProjectChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.saveProject\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      saveProjectChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            try await api.saveProject()
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      saveProjectChannel.setMessageHandler(nil)
+    }
+    let closeProjectChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.closeProject\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      closeProjectChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            try await api.closeProject()
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      closeProjectChannel.setMessageHandler(nil)
+    }
+    let editorCommandChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.editorCommand\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      editorCommandChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let actionArg = args[0] as! EditorAction
+        let valueArg = args[1] as! Double
+        Task { @MainActor in
+          do {
+            try await api.editorCommand(action: actionArg, value: valueArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      editorCommandChannel.setMessageHandler(nil)
+    }
+    let editorStatusChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.editorStatus\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      editorStatusChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.editorStatus()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      editorStatusChannel.setMessageHandler(nil)
+    }
+    let thumbnailChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.thumbnail\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      thumbnailChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let idArg = args[0] as! String
+        let timeMsArg = args[1] as! Int64
+        let generationArg = args[2] as! Int64
+        Task { @MainActor in
+          do {
+            let result = try await api.thumbnail(id: idArg, timeMs: timeMsArg, generation: generationArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      thumbnailChannel.setMessageHandler(nil)
+    }
+    let waveformChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.waveform\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      waveformChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let idArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.waveform(id: idArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      waveformChannel.setMessageHandler(nil)
+    }
+    let exportMovieChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.exportMovie\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      exportMovieChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let optionsArg = args[0] as! ExportOptions
+        let nameArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.exportMovie(options: optionsArg, name: nameArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      exportMovieChannel.setMessageHandler(nil)
+    }
+    let cancelExportChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.cancelExport\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      cancelExportChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            try await api.cancelExport()
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      cancelExportChannel.setMessageHandler(nil)
+    }
+  }
+}
+
+/// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
+protocol EditorLifecycleProtocol {
+  @MainActor func flushEdits() async throws
+}
+class EditorLifecycle: EditorLifecycleProtocol {
+  private let binaryMessenger: FlutterBinaryMessenger
+  private let messageChannelSuffix: String
+  init(binaryMessenger: FlutterBinaryMessenger, messageChannelSuffix: String = "") {
+    self.binaryMessenger = binaryMessenger
+    self.messageChannelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+  }
+  var codec: RecorderPigeonCodec {
+    return RecorderPigeonCodec.shared
+  }
+  @MainActor func flushEdits() async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.sr_tool.EditorLifecycle.flushEdits\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage(nil) { response in
         guard let listResponse = response as? [Any?] else {
           continuation.resume(throwing: createConnectionError(withChannelName: channelName))
           return

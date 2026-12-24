@@ -1,0 +1,166 @@
+import AVFoundation
+
+extension Encodable {
+  func jsonString() throws -> String {
+    String(decoding: try JSONEncoder().encode(self), as: UTF8.self)
+  }
+}
+
+struct LayerStyle: Codable, Equatable {
+  var x, y, width, height: Double
+  var radius = 32.0
+  var border = 0.0
+  var borderColor = "FFFFFF"
+  var matte = "0D1721"
+  var padding = 0.0
+  var fill = false
+  var mirror = false
+  var visible = true
+  var locked = true
+  var shape = "rounded"
+
+  var valid: Bool {
+    [x, y, width, height, radius, border, padding].allSatisfy { $0.isFinite && $0 >= 0 && $0 <= 16384 }
+      && width >= 1 && height >= 1
+  }
+}
+
+struct CanvasLayout: Codable, Equatable {
+  var width = 1920.0
+  var height = 1080.0
+  var color = "0D1721"
+  var gradient: String?
+  var imageID: String?
+  var screen = LayerStyle(x: 6, y: 8, width: 1632, height: 1064)
+  var camera = LayerStyle(x: 1646, y: 810, width: 262, height: 262, fill: true)
+
+  func size(shortSide: Int) -> CGSize {
+    let factor = Double(shortSide) / min(width, height)
+    func even(_ length: Double) -> Double { max(2, (length * factor / 2).rounded() * 2) }
+    return CGSize(width: even(width), height: even(height))
+  }
+
+  func validate() throws {
+    if let imageID, UUID(uuidString: imageID) == nil { throw MediaFailure("Invalid background reference.") }
+    guard (64...8192).contains(width), (64...8192).contains(height),
+          max(width, height) <= 3 * min(width, height), screen.valid, camera.valid else {
+      throw MediaFailure("Invalid canvas or layer dimensions.")
+    }
+  }
+
+  static func decode(_ json: String?) throws -> Self {
+    guard let json else { return .init() }
+    let value = try JSONDecoder().decode(Self.self, from: Data(json.utf8))
+    try value.validate()
+    return value
+  }
+}
+
+struct EditState: Codable, Equatable {
+  var layout = CanvasLayout()
+  // Half-open source intervals in integer milliseconds.
+  var ranges: [[Int64]] = []
+  var volume = 1.0
+  var muted = false
+
+  func validate(_ duration: Int64) throws {
+    try layout.validate()
+    guard (0...1).contains(volume), !ranges.isEmpty else { throw MediaFailure("Invalid volume or empty timeline.") }
+    var end: Int64 = 0
+    for pair in ranges {
+      guard pair.count == 2, pair[0] >= end, pair[0] < pair[1], pair[1] <= duration else {
+        throw MediaFailure("Invalid or overlapping source ranges.")
+      }
+      end = pair[1]
+    }
+  }
+
+  var duration: Int64 { ranges.reduce(0) { $0 + ($1[1] - $1[0]) } }
+}
+
+struct MovieProject: Codable {
+  var version = 1
+  var id = UUID().uuidString
+  var name: String
+  var created = Date().timeIntervalSince1970
+  var modified = Date().timeIntervalSince1970
+  var duration: Int64 = 0
+  var editedDuration: Int64 = 0
+  var media = "Media/sources.mov"
+  var flattened = false
+  var status = "recording"
+  var width = 0
+  var height = 0
+  var fps = 30.0
+  var audioRate = 0.0
+  var channels = 0
+  var firstSampleOffsets: [String: Double]?
+  var trackOffsets: [String: Double] = [:]
+  var trackIDs: [String: Int32] = [:]
+  var edit = EditState()
+  var lastExport: String?
+  var exportedAt: Double?
+  var legacy: String?
+  var thumbnail = "thumbnail.jpg"
+
+  static func decode(_ data: Data) throws -> Self {
+    let header = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    guard let version = header?["version"] as? Int, version == 1 || version == 0 else {
+      throw MediaFailure("Unsupported project schema. Update FrameCast before opening this project.")
+    }
+    var json = header!
+    if version == 0 {
+      json["version"] = 1
+      json["thumbnail"] = "thumbnail.jpg"
+      json["editedDuration"] = json["duration"]
+    }
+    var project = try JSONDecoder().decode(Self.self, from: JSONSerialization.data(withJSONObject: json))
+    guard UUID(uuidString: project.id) != nil, project.media.hasPrefix("Media/"),
+          project.media.split(separator: "/").count == 2, !project.media.contains(".."),
+          project.thumbnail == "thumbnail.jpg", project.duration >= 0 else {
+      throw MediaFailure("Invalid project metadata.")
+    }
+    if project.status == "ready" {
+      try project.edit.validate(project.duration)
+      project.editedDuration = project.edit.duration
+    }
+    return project
+  }
+
+  mutating func inspect(_ url: URL) async throws {
+    let asset = AVURLAsset(url: url)
+    let video = try await asset.loadTracks(withMediaType: .video)
+    let audio = try await asset.loadTracks(withMediaType: .audio)
+    let length = try await asset.load(.duration)
+    guard length.isNumeric, length.seconds >= 0.04, length.seconds < 1e8,
+          try await asset.load(.isPlayable), let first = video.first,
+          flattened || (video.count >= 2 && !audio.isEmpty) else {
+      throw MediaFailure("Movie is incomplete or unreadable. Reveal its folder to inspect the original files.")
+    }
+    let dimensions = try await first.load(.naturalSize).applying(first.load(.preferredTransform))
+    width = Int(abs(dimensions.width))
+    height = Int(abs(dimensions.height))
+    fps = Double(try await first.load(.nominalFrameRate))
+    duration = Int64((length.seconds * 1000).rounded(.down))
+    if edit.ranges.isEmpty { edit.ranges = [[0, duration]] }
+    try edit.validate(duration)
+    editedDuration = edit.duration
+    if flattened {
+      edit.layout.width = Double(max(64, width))
+      edit.layout.height = Double(max(64, height))
+      edit.layout.screen = LayerStyle(x: 0, y: 0, width: edit.layout.width, height: edit.layout.height, radius: 0)
+      edit.layout.camera.visible = false
+    }
+    for (key, track) in [("screen", first), ("camera", flattened ? nil : video.last), ("audio", audio.first)] {
+      guard let track else { continue }
+      trackIDs[key] = track.trackID
+      trackOffsets[key] = try await track.load(.timeRange).start.seconds
+    }
+    if let track = audio.first, let format = try await track.load(.formatDescriptions).first,
+       let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee {
+      audioRate = asbd.mSampleRate
+      channels = Int(asbd.mChannelsPerFrame)
+    }
+    status = "ready"
+  }
+}
