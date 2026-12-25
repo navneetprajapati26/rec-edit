@@ -32,7 +32,20 @@ class _SilencePanelState extends State<SilencePanel> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('$label   $value ${key == "threshold" ? "dBFS" : "ms"}'),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(fontSize: 12, color: muted),
+                ),
+              ),
+              Text(
+                '$value ${key == "threshold" ? "dBFS" : "ms"}',
+                style: timeStyle,
+              ),
+            ],
+          ),
           Slider(
             value: value.toDouble(),
             min: min.toDouble(),
@@ -44,46 +57,58 @@ class _SilencePanelState extends State<SilencePanel> {
       );
     }
 
-    return SizedBox(
-      width: 312,
-      child: Material(
-        color: panel,
-        child: Column(
-          children: [
-            Row(
-              children: [
-                const SizedBox(width: 14),
-                const Text('Remove Silence'),
-                const Spacer(),
-                tool(
-                  'Close panel',
-                  Icons.close,
-                  e.transition
-                      ? null
-                      : () => run(() async {
-                          if (preview) await e.preview(null);
-                          e.cancelAnalysis();
-                          e.showSilence = false;
-                          e.refresh();
-                        }),
-                ),
-              ],
-            ),
-            if (running) LinearProgressIndicator(value: op!.progress),
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.all(12),
-                itemCount: 1 + (p?.cuts.length ?? rows.length),
-                itemBuilder: (_, i) {
-                  if (i > 0) {
-                    final index = i - 1;
-                    final r = p?.cuts[index] ?? rows[index]['editedCut'];
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: p == null
-                          ? null
-                          : Checkbox(
-                              value: !p.excluded.contains(index),
+    return Material(
+      color: panel,
+      child: Column(
+        children: [
+          PanelBar(
+            'Remove Silence',
+            actions: [
+              tool(
+                'Close panel',
+                Icons.close_rounded,
+                e.transition
+                    ? null
+                    : () => run(() async {
+                        if (preview) await e.preview(null);
+                        e.cancelAnalysis();
+                        e.showSilence = false;
+                        e.refresh();
+                      }),
+              ),
+            ],
+          ),
+          if (running) LinearProgressIndicator(value: op!.progress),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.all(14),
+              itemCount: 1 + (p?.cuts.length ?? rows.length),
+              itemBuilder: (_, i) {
+                if (i > 0) {
+                  final index = i - 1;
+                  final r = p?.cuts[index] ?? rows[index]['editedCut'];
+                  final included = p != null && !p.excluded.contains(index);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: secondary,
+                        borderRadius: radius,
+                        border: Border.all(
+                          color: included
+                              ? accent.withValues(alpha: 0.45)
+                              : line,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          if (p != null)
+                            Checkbox(
+                              value: included,
                               onChanged: e.blocked
                                   ? null
                                   : (v) {
@@ -95,109 +120,184 @@ class _SilencePanelState extends State<SilencePanel> {
                                       e.refresh();
                                     },
                             ),
-                      title: Text(
-                        '${timestamp(r[0], precise: true)}\n${timestamp(r[1], precise: true)}',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      trailing: tool(
-                        'Play section',
-                        Icons.play_arrow,
-                        e.blocked ? null : () => e.playSection(r[0], r[1]),
-                      ),
-                    );
-                  }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (p == null && !running) ...[
-                        choices<String>(
-                          config['mode'],
-                          const {
-                            'conservative': 'Conservative',
-                            'balanced': 'Balanced',
-                            'aggressive': 'Aggressive',
-                          },
-                          (v) => setState(
-                            () => config = SilenceRemovalService.settings({
-                              'mode': v,
-                            }),
+                          Expanded(
+                            child: Text(
+                              '${timestamp(r[0], precise: true)} – ${timestamp(r[1], precise: true)}',
+                              style: timeStyle,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
-                        slider('Threshold', 'threshold', -90, -10, 1),
-                        slider('Minimum silence', 'minimum', 100, 6000, 100),
-                        slider('Before speech', 'before', 0, 1000, 50),
-                        slider('After speech', 'after', 0, 1000, 50),
-                        slider('Remaining pause', 'pause', 0, 2000, 50),
-                        SwitchListTile(
-                          title: const Text('Adaptive floor'),
-                          value: config['adaptive'],
-                          onChanged: (v) =>
-                              setState(() => config['adaptive'] = v),
-                        ),
-                        FilledButton(
-                          onPressed: () => run(() async {
-                            e.analyze(config);
-                          }),
-                          child: const Text('Analyze'),
-                        ),
-                      ],
-                      if (running)
-                        TextButton(
-                          onPressed: e.cancelAnalysis,
-                          child: Text(
-                            'Cancel · ${(op!.progress * 100).round()}%',
+                          IconButton(
+                            tooltip: 'Play section',
+                            onPressed: e.blocked
+                                ? null
+                                : () => e.playSection(r[0], r[1]),
+                            icon: const Icon(
+                              Icons.play_arrow_rounded,
+                              size: 18,
+                            ),
                           ),
-                        ),
-                      if (op?.state == 'cancelled')
-                        const Text('Analysis cancelled'),
-                      if (op?.error != null) Text(op!.error!),
-                      if (op?.result != null)
-                        Text('${rows.length} quiet sections'),
-                      if (p != null) ...[
-                        Text(
-                          '${p.cuts.length - p.excluded.length} selected · ${p.settings['mode']}',
-                        ),
-                        Text(
-                          '${timestamp(p.base.duration, precise: true)} → ${timestamp(p.after, precise: true)}',
-                        ),
-                        Text(
-                          'Save ${timestamp(p.base.duration - p.after, precise: true)}',
-                          style: const TextStyle(color: accent),
-                        ),
-                        Wrap(
+                        ],
+                      ),
+                    ),
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (p == null && !running) ...[
+                      ModernCard(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (final all in [true, false])
-                              TextButton(
-                                onPressed: e.blocked
-                                    ? null
-                                    : () {
-                                        p.excluded.clear();
-                                        if (!all) {
-                                          p.excluded.addAll(
-                                            List.generate(
-                                              p.cuts.length,
-                                              (i) => i,
-                                            ),
-                                          );
-                                        }
-                                        e.refresh();
-                                      },
-                                child: Text(
-                                  all ? 'Select all' : 'Deselect all',
-                                ),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final mode in const [
+                                  ('conservative', 'Conservative'),
+                                  ('balanced', 'Balanced'),
+                                  ('aggressive', 'Aggressive'),
+                                ])
+                                  ChoiceChip(
+                                    label: Text(mode.$2),
+                                    selected: config['mode'] == mode.$1,
+                                    onSelected: (_) => setState(
+                                      () => config =
+                                          SilenceRemovalService.settings({
+                                            'mode': mode.$1,
+                                          }),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            slider('Threshold', 'threshold', -90, -10, 1),
+                            slider('Minimum silence', 'minimum', 100, 6000, 100),
+                            slider('Before speech', 'before', 0, 1000, 50),
+                            slider('After speech', 'after', 0, 1000, 50),
+                            slider('Remaining pause', 'pause', 0, 2000, 50),
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text(
+                                'Adaptive noise floor',
+                                style: TextStyle(fontSize: 13),
                               ),
+                              value: config['adaptive'],
+                              onChanged: (v) =>
+                                  setState(() => config['adaptive'] = v),
+                            ),
                           ],
                         ),
-                      ],
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        icon: const Icon(Icons.graphic_eq_rounded, size: 18),
+                        onPressed: () => run(() async {
+                          e.analyze(config);
+                        }),
+                        label: const Text('Analyze audio'),
+                      ),
                     ],
-                  );
-                },
-              ),
+                    if (running)
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.stop_rounded, size: 16),
+                        onPressed: e.cancelAnalysis,
+                        label: Text(
+                          'Cancel · ${(op!.progress * 100).round()}%',
+                        ),
+                      ),
+                    if (op?.state == 'cancelled')
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          'Analysis cancelled',
+                          style: TextStyle(color: warn),
+                        ),
+                      ),
+                    if (op?.error != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          op!.error!,
+                          style: const TextStyle(color: recordRed),
+                        ),
+                      ),
+                    if (p != null) ...[
+                      ModernCard(
+                        color: accentSoft,
+                        borderColor: accent.withValues(alpha: 0.4),
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${p.cuts.length - p.excluded.length} quiet cuts selected',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${timestamp(p.base.duration, precise: true)} → ${timestamp(p.after, precise: true)}',
+                              style: timeStyle,
+                            ),
+                            const SizedBox(height: 4),
+                            StatusPill(
+                              label:
+                                  'Save ${timestamp(p.base.duration - p.after, precise: true)}',
+                              color: success,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          TextButton(
+                            onPressed: e.blocked
+                                ? null
+                                : () {
+                                    p.excluded.clear();
+                                    e.refresh();
+                                  },
+                            child: const Text('Select all'),
+                          ),
+                          TextButton(
+                            onPressed: e.blocked
+                                ? null
+                                : () {
+                                    p.excluded.addAll(
+                                      List.generate(p.cuts.length, (i) => i),
+                                    );
+                                    e.refresh();
+                                  },
+                            child: const Text('Deselect all'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                );
+              },
             ),
-            if (p != null)
-              Wrap(
+          ),
+          if (p != null)
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: const BoxDecoration(
+                color: secondary,
+                border: Border(top: BorderSide(color: line)),
+              ),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
                 children: [
-                  TextButton(
+                  OutlinedButton(
                     onPressed: e.transition || p.after == p.base.duration
                         ? null
                         : () => run(() => e.preview(preview ? null : p)),
@@ -221,8 +321,8 @@ class _SilencePanelState extends State<SilencePanel> {
                   ),
                 ],
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

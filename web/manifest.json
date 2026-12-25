@@ -1,13 +1,14 @@
 {
-    "name": "sr_tool",
-    "short_name": "sr_tool",
+    "name": "FrameCast",
+    "short_name": "FrameCast",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#181818",
+    "theme_color": "#0D1721",
+    "description": "Local-first screen recording, webcam recording, non-destructive video editing and MP4 export.",
+    "orientation": "any",
     "prefer_related_applications": false,
+    "categories": ["productivity", "video", "utilities"],
     "icons": [
         {
             "src": "icons/Icon-192.png",

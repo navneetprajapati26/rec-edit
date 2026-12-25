@@ -12,6 +12,7 @@ Each row is a separate proposed phase. Begin an implementation phase only on exp
 | 5 · Editing and export | Project library, independent layers, non-destructive cuts and MP4 export | Implemented · manual acceptance pending |
 | 6 · Local MCP and silence editing | Authenticated MCP tools, local analysis and reversible proposals | Implemented · Mac and client acceptance pending |
 | 7 · Desktop workspace and MCP control | Resizable editor, native frame sampling, visual analysis, batch edits and snapshots | Implemented in part · automated checks passed, manual acceptance pending |
+| 8 · Cross-platform FrameCast | Shared interfaces, responsive UI, Web engine (recording/editing/storage/WebCodecs MP4), MCP bridge, Android Kotlin engine | Implemented · automated checks & builds passed, manual hardware acceptance pending |
 
 ## Historical Phase 0 baseline
 
@@ -347,3 +348,17 @@ See [the architecture and manual checklist](docs/phase_7/README.md), [tool refer
 Keep earlier manual checks open, especially a 15-minute recording and Activity Monitor profiling. Verify real devices, older libraries, end-to-end control from a connected third-party assistant, permission revocation, and frame correspondence between the actual preview, MCP images and exported MP4. The SDK transport and native sampler have separate automated coverage.
 
 Editor screenshots reconstruct the program monitor and timeline. Original composites from old projects without saved initial geometry use the tutorial preset. Independent layer transforms require separate tracks. Rotation, anchors, shadows and layer reordering are unsupported. Recording tools depend on the studio being open. Local start approvals and export destination selection are intentional. Analysis and export use status polling and cancellation. Full client progress notifications and an MCP documentation resource remain outstanding.
+
+
+## Phase 8 · Cross-platform FrameCast report
+
+See [docs/phase_8/](docs/phase_8/01_cross_platform_architecture.md) (20 architecture and learning guides) and [TESTING.md](TESTING.md) (executed automated checks vs pending manual device tests).
+
+### Summary
+- **Branch**: `feat/phase-8-cross-platform` (preserving all prior uncommitted work from `master`).
+- **Phase 8A**: Centralized platform interfaces (`lib/core/platform/capabilities.dart`, `services.dart`, `responsive.dart`, `portable_project.dart`, `media_widgets*.dart`, `platform_selection.dart`, `native_backend.dart`, `web_backend.dart`). Only 4 `*_io.dart`/`native_backend.dart` files inside `lib/` import `dart:io`.
+- **Phase 8B**: Responsive design across compact (`< 600 px`), medium (`600–899`), expanded (`900–1199`), desktop (`1200–1599`), and large desktop (`>= 1600`) for `LibraryScreen`, `StudioScreen`, `EditorScreen`, and `TimelineView`.
+- **Phase 8C–8E**: Modern `dart:js_interop` Web engine (`web/framecast_storage.js`, `web/framecast_mp4.js`, `web/framecast_media.js`) delivering `getDisplayMedia`/`getUserMedia` independent multi-stream `MediaRecorder` capture, background-safe recording, OPFS + IndexedDB persistence, File System Access API folder/save support, Web Audio waveform & adaptive silence detection, arbitrary-timestamp frame extraction, and WebCodecs H.264/AAC ISO BMFF MP4 export (with honest WebM fallback).
+- **Phase 8F**: Standalone pure-Dart loopback MCP bridge (`tools/framecast_mcp_bridge/`) with one-time pairing codes, Origin validation, Bearer token auth, HTTP + stdio MCP, and WebSocket image forwarding. Browser pairing UI added to `McpSettings`.
+- **Phase 8G–8H**: Pigeon Kotlin codegen (`Recorder.g.kt`) plus native Android services (`PermissionManager`, `DeviceDiscoveryManager`, `RecordingForegroundService`, `ScreenCaptureService`, `CameraCaptureService`, `AudioCaptureService`, `RecordingManager`, `ProjectStorageService`, `AudioAnalysisService`, `VideoExportService`, `RecorderBridge`, `ProjectBridge`, `MainActivity`).
+- **Phase 8I**: 31/31 Flutter tests passing (including 10 responsive viewports for `LibraryScreen` and 4 for `EditorScreen`), standalone MCP bridge test passing, macOS release and Web release (with Wasm dry run) built cleanly.

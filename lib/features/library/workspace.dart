@@ -1,11 +1,12 @@
 import 'desktop.dart';
 
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/platform/media_widgets.dart';
+import '../../core/platform/platform_selection.dart';
 import '../../generated/recorder.g.dart';
 import '../editor/edit_model.dart';
 
@@ -13,7 +14,7 @@ export 'desktop.dart';
 
 const resolutions = {720: '720p', 1080: '1080p', 1440: '1440p', 2160: '4K'};
 final workspaceProvider = ChangeNotifierProvider(
-  (ref) => Workspace(ProjectApi())..reload(),
+  (ref) => Workspace(ref.read(platformBundleProvider).projectApi)..reload(),
 );
 
 class Workspace extends ChangeNotifier {
@@ -115,7 +116,7 @@ Future<String?> askName(
             autofocus: true,
             initialValue: initial,
             onChanged: (v) => name = v,
-            onFieldSubmitted: (_) => submit,
+            onFieldSubmitted: (_) => submit(),
           ),
         ),
         actions: [
@@ -138,7 +139,10 @@ Widget tool(
 }) => IconButton(
   tooltip: label,
   onPressed: action,
-  icon: Icon(icon, size: 19, color: color),
+  constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+  padding: const EdgeInsets.all(4),
+  visualDensity: VisualDensity.compact,
+  icon: Icon(icon, size: 18, color: color),
 );
 
 Widget choices<T>(
@@ -193,7 +197,7 @@ class _ThumbnailState extends State<Thumbnail> {
       widget.time,
       widget.token,
     );
-    if (widget.time < 0) await FileImage(File(file)).evict();
+    if (widget.time < 0 && file.isNotEmpty) await evictPlatformImage(file);
     return file;
   }
 
@@ -201,14 +205,14 @@ class _ThumbnailState extends State<Thumbnail> {
   Widget build(BuildContext context) => FutureBuilder<String>(
     future: path,
     builder: (context, snapshot) {
-      if (!snapshot.hasData) {
+      if (!snapshot.hasData || snapshot.data!.isEmpty) {
         return const ColoredBox(
           color: Color(0xff17191e),
           child: Center(child: Icon(Icons.movie_outlined, color: muted)),
         );
       }
-      return Image.file(
-        File(snapshot.data!),
+      return platformImage(
+        snapshot.data!,
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
       );

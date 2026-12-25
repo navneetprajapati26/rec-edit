@@ -16,7 +16,7 @@ part 'workbench.dart';
 class EditorController extends ChangeNotifier implements EditorLifecycle {
   EditorController(this.api, this.project)
     : history = EditHistory(project['edit']) {
-    EditorLifecycle.setUp(this);
+    if (!kIsWeb) EditorLifecycle.setUp(this);
     _timer = Timer.periodic(const Duration(milliseconds: 100), (_) => _poll());
     _waveform();
   }
@@ -296,7 +296,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
   @override
   void dispose() {
-    EditorLifecycle.setUp(null);
+    if (!kIsWeb) EditorLifecycle.setUp(null);
     _closed = true;
     cancelAnalysis();
     _timer.cancel();

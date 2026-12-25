@@ -8,6 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/platform/media_widgets.dart';
+import '../../core/platform/platform_selection.dart';
+import '../../core/platform/responsive.dart';
 import '../../generated/recorder.g.dart';
 import '../library/workspace.dart';
 import 'edit_model.dart';
@@ -298,6 +301,476 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         builder: (context, _) {
           final flat = e.project['flattened'] as bool;
           final size = MediaQuery.sizeOf(context);
+          final metrics = ResponsiveMetrics.of(context);
+          final isCompact = metrics.size.width < 820;
+          final failure = e.saveError ?? e.error;
+
+          void showMobileSheet(
+            String title,
+            WidgetBuilder builder,
+          ) {
+            showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              backgroundColor: panel,
+              builder: (ctx) => SafeArea(
+                child: SizedBox(
+                  height: size.height * 0.65,
+                  child: Column(
+                    children: [
+                      PanelBar(
+                        title,
+                        actions: [
+                          tool('Close', Icons.close, () => Navigator.pop(ctx)),
+                        ],
+                      ),
+                      Expanded(
+                        child: ListenableBuilder(
+                          listenable: e,
+                          builder: (sheetCtx, _) => builder(sheetCtx),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
+
+          if (isCompact) {
+            return Scaffold(
+              body: SafeArea(
+                child: Column(
+                  children: [
+                    // Modern mobile top bar
+                    Container(
+                      color: panel,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            tooltip: 'Back',
+                            onPressed: leaving ? null : close,
+                            icon: const Icon(Icons.arrow_back_rounded),
+                          ),
+                          Expanded(
+                            child: TextButton(
+                              onPressed: rename,
+                              child: Text(
+                                e.project['name'],
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Undo',
+                            onPressed: e.history.undoStack.isEmpty
+                                ? null
+                                : () => e.undo(false),
+                            icon: const Icon(Icons.undo_rounded, size: 20),
+                          ),
+                          IconButton(
+                            tooltip: 'Redo',
+                            onPressed: e.history.redoStack.isEmpty
+                                ? null
+                                : () => e.undo(true),
+                            icon: const Icon(Icons.redo_rounded, size: 20),
+                          ),
+                          const SizedBox(width: 4),
+                          Container(
+                            decoration: const BoxDecoration(
+                              color: accent,
+                              borderRadius: pillRadius,
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                borderRadius: pillRadius,
+                                onTap: e.blocked ? null : export,
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 8,
+                                  ),
+                                  child: Text(
+                                    'Export',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (failure != null)
+                      Container(
+                        color: secondary,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                failure,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: warn,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                            tool(
+                              'Dismiss',
+                              Icons.close_rounded,
+                              () => setState(() => e.error = null),
+                            ),
+                          ],
+                        ),
+                      ),
+                    // Rounded upper preview stage
+                    Expanded(
+                      flex: 5,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          full ? 0 : 10,
+                          full ? 0 : 10,
+                          full ? 0 : 10,
+                          full ? 0 : 6,
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(full ? 0 : 16),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(
+                                full ? 0 : 16,
+                              ),
+                              border: full ? null : Border.all(color: line),
+                            ),
+                            child: Monitor(
+                              v,
+                              LayerCanvas(
+                                layout: e.layout,
+                                selected: full ? 'layout' : e.selected,
+                                editable: !flat && !full && !e.blocked,
+                                snap: v.snap,
+                                safe: v.safe && !full,
+                                select: (k) {
+                                  v.track = k;
+                                  e.select(k);
+                                },
+                                begin: e.history.begin,
+                                end: () {
+                                  e.history.end();
+                                  e.refresh();
+                                },
+                                change: e.changeLayout,
+                                child: platformPreviewSurface(
+                                  textureId: texture,
+                                  surfaceKind: 'editor',
+                                  layout: e.layout,
+                                ),
+                              ),
+                              e.refresh,
+                              full: full,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    // Modern transport capsule
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: panel,
+                          borderRadius: pillRadius,
+                          border: Border.all(color: line),
+                        ),
+                        child: Row(
+                          children: [
+                            IconButton(
+                              tooltip: 'Back 5s',
+                              onPressed: () => e.seek(e.position - 5000),
+                              icon: const Icon(Icons.replay_5_rounded, size: 20),
+                            ),
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: const BoxDecoration(
+                                color: accent,
+                                shape: BoxShape.circle,
+                              ),
+                              child: IconButton(
+                                tooltip: 'Play/Pause',
+                                padding: EdgeInsets.zero,
+                                onPressed: () =>
+                                    e.command(EditorAction.playPause),
+                                icon: Icon(
+                                  e.playing
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                  color: Colors.white,
+                                  size: 22,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Forward 5s',
+                              onPressed: () => e.seek(e.position + 5000),
+                              icon: const Icon(
+                                Icons.forward_5_rounded,
+                                size: 20,
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                '${timestamp(e.position)}  /  ${timestamp(e.duration)}',
+                                textAlign: TextAlign.center,
+                                style: timeStyle,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Fullscreen',
+                              onPressed: fullscreen,
+                              icon: Icon(
+                                full
+                                    ? Icons.fullscreen_exit_rounded
+                                    : Icons.fullscreen_rounded,
+                                size: 20,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    // Scrollable timeline card
+                    if (!full)
+                      Expanded(
+                        flex: 3,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
+                          child: TimelineView(e),
+                        ),
+                      ),
+                    // Elevated modern bottom editing dock
+                    if (!full)
+                      Container(
+                        decoration: const BoxDecoration(
+                          color: panel,
+                          border: Border(top: BorderSide(color: line)),
+                        ),
+                        height: 76,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
+                          children: [
+                            for (final item
+                                in <(String, IconData, VoidCallback)>[
+                                  (
+                                    'Split',
+                                    Icons.content_cut_rounded,
+                                    () => e.cut('split'),
+                                  ),
+                                  (
+                                    'Trim',
+                                    Icons.crop_rounded,
+                                    () => e.mark(
+                                      e.markIn == null || e.markOut != null,
+                                    ),
+                                  ),
+                                  (
+                                    'Delete',
+                                    Icons.delete_outline_rounded,
+                                    () => e.cut('delete'),
+                                  ),
+                                  (
+                                    'Layout',
+                                    Icons.dashboard_rounded,
+                                    () {
+                                      e.select('layout');
+                                      showMobileSheet(
+                                        'Layout & Canvas',
+                                        (_) => SingleChildScrollView(
+                                          padding: const EdgeInsets.all(14),
+                                          child: LayoutControls(
+                                            layout: e.layout,
+                                            change: e.changeLayout,
+                                            history: e.history,
+                                            selected: e.selected,
+                                            select: e.select,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  if (!flat)
+                                    (
+                                      'Camera',
+                                      Icons.videocam_rounded,
+                                      () {
+                                        e.select('camera');
+                                        showMobileSheet(
+                                          'Camera Layer',
+                                          (_) => SingleChildScrollView(
+                                            padding: const EdgeInsets.all(14),
+                                            child: LayoutControls(
+                                              layout: e.layout,
+                                              change: e.changeLayout,
+                                              history: e.history,
+                                              selected: e.selected,
+                                              select: e.select,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  if (!flat)
+                                    (
+                                      'Screen',
+                                      Icons.desktop_windows_rounded,
+                                      () {
+                                        e.select('screen');
+                                        showMobileSheet(
+                                          'Screen Layer',
+                                          (_) => SingleChildScrollView(
+                                            padding: const EdgeInsets.all(14),
+                                            child: LayoutControls(
+                                              layout: e.layout,
+                                              change: e.changeLayout,
+                                              history: e.history,
+                                              selected: e.selected,
+                                              select: e.select,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  (
+                                    'Audio',
+                                    Icons.volume_up_rounded,
+                                    () => showMobileSheet(
+                                      'Audio',
+                                      (_) => ListView(
+                                        padding: const EdgeInsets.all(16),
+                                        children: [
+                                          SwitchListTile(
+                                            title: const Text(
+                                              'Mute project audio',
+                                            ),
+                                            value: e.edit['muted'] == true,
+                                            onChanged: (val) => e.change(
+                                              (s) => s['muted'] = val,
+                                            ),
+                                          ),
+                                          Slider(
+                                            value: (e.edit['volume'] as num)
+                                                .toDouble(),
+                                            onChanged: (val) => e.change(
+                                              (s) => s['volume'] = val,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  (
+                                    'Silence',
+                                    Icons.graphic_eq_rounded,
+                                    () => showMobileSheet(
+                                      'Remove Silence',
+                                      (_) => SilencePanel(e),
+                                    ),
+                                  ),
+                                  (
+                                    'MCP',
+                                    Icons.hub_rounded,
+                                    () => showMobileSheet(
+                                      'MCP Integration',
+                                      (_) => const SingleChildScrollView(
+                                        padding: EdgeInsets.all(12),
+                                        child: McpSettings(),
+                                      ),
+                                    ),
+                                  ),
+                                  ('Export', Icons.ios_share_rounded, export),
+                                ])
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                child: Material(
+                                  color: secondary,
+                                  borderRadius: radius,
+                                  child: InkWell(
+                                    borderRadius: radius,
+                                    onTap: item.$3,
+                                    child: Container(
+                                      width: 62,
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        borderRadius: radius,
+                                        border: Border.all(color: line),
+                                      ),
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            item.$2,
+                                            size: 19,
+                                            color: accent,
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            item.$1,
+                                            style: const TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          }
+
           final right =
               !full &&
               (v.properties || e.showSilence) &&
@@ -309,7 +782,6 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                       v.maximized.isEmpty &&
                       size.width > v.left + (right ? v.right : 0) + 425) ||
                   v.maximized == 'left');
-          final failure = e.saveError ?? e.error;
           return Scaffold(
             body: Column(
               children: [
@@ -318,21 +790,18 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                     color: panel,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
-                      vertical: 10,
+                      vertical: 8,
                     ),
                     child: Row(
                       children: [
                         tool(
                           'Back to library',
-                          Icons.arrow_back,
+                          Icons.arrow_back_rounded,
                           leaving ? null : close,
                         ),
-                        const Icon(
-                          Icons.filter_center_focus,
-                          color: accent,
-                          size: 18,
-                        ),
-                        if (size.width >= 1180)
+                        const SizedBox(width: 4),
+                        const BrandMark(size: 24),
+                        if (size.width >= 1260)
                           const Text('  FrameCast  ', style: panelTitle),
                         tool('Projects', Icons.view_sidebar_outlined, () {
                           v.browser = !v.browser;
@@ -424,7 +893,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                             ),
                           ),
                         ),
-                        if (size.width < 1160)
+                        if (size.width < 1260)
                           tool('Remove Silence', Icons.graphic_eq, () {
                             v.properties = true;
                             e.showSilence = true;
@@ -454,7 +923,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                               : () => e.undo(true),
                         ),
                         tool(
-                          'Reveal recording in Finder',
+                          ref
+                              .read(platformBundleProvider)
+                              .capabilities
+                              .fileManagerLabel,
                           Icons.folder_open,
                           () => e.command(EditorAction.reveal),
                         ),
@@ -608,7 +1080,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                           e.refresh();
                                         },
                                         change: e.changeLayout,
-                                        child: Texture(textureId: texture),
+                                        child: platformPreviewSurface(
+                                          textureId: texture,
+                                          surfaceKind: 'editor',
+                                          layout: e.layout,
+                                        ),
                                       ),
                                       e.refresh,
                                       full: full,

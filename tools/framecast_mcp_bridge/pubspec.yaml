@@ -1,0 +1,7 @@
+name: framecast_mcp_bridge
+description: Standalone loopback-only MCP bridge connecting external AI clients to FrameCast Web and Android via authenticated WebSocket pairing.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.10.0

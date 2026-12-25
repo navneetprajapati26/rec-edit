@@ -1,0 +1,119 @@
+enum PlatformKind { macos, web, android, other }
+
+class PlatformCapabilities {
+  const PlatformCapabilities({
+    required this.platform,
+    required this.displayName,
+    required this.screenCapture,
+    required this.cameraCapture,
+    required this.microphoneCapture,
+    required this.simultaneousCapture,
+    required this.supportedVideoCodecs,
+    required this.supportedAudioCodecs,
+    required this.supportedContainers,
+    required this.supportedExportFormats,
+    required this.h264Encoding,
+    required this.hevcEncoding,
+    required this.hardwareAcceleration,
+    required this.maxRecordingHeight,
+    required this.maxRecordingFps,
+    required this.browserStorage,
+    required this.persistentDirectoryAccess,
+    required this.embeddedMcpServer,
+    required this.mcpBridgeAvailable,
+    required this.backgroundRecordingNote,
+    required this.webglAvailable,
+    required this.webCodecsAvailable,
+    required this.nativeFrameExtraction,
+    required this.supportsRevealInFileManager,
+    required this.supportsFileSystemPicker,
+    required this.supportsOpfs,
+    required this.supportsIndexedDb,
+    required this.supportsMediaStore,
+    required this.supportsLocalNotifications,
+    required this.storageLabel,
+    required this.fileManagerLabel,
+    required this.disabledReasons,
+  });
+
+  final PlatformKind platform;
+  final String displayName;
+  final bool screenCapture;
+  final bool cameraCapture;
+  final bool microphoneCapture;
+  final bool simultaneousCapture;
+  final List<String> supportedVideoCodecs;
+  final List<String> supportedAudioCodecs;
+  final List<String> supportedContainers;
+  final List<String> supportedExportFormats;
+  final bool h264Encoding;
+  final bool hevcEncoding;
+  final bool hardwareAcceleration;
+  final int maxRecordingHeight;
+  final int maxRecordingFps;
+  final bool browserStorage;
+  final bool persistentDirectoryAccess;
+  final bool embeddedMcpServer;
+  final bool mcpBridgeAvailable;
+  final String backgroundRecordingNote;
+  final bool webglAvailable;
+  final bool webCodecsAvailable;
+  final bool nativeFrameExtraction;
+  final bool supportsRevealInFileManager;
+  final bool supportsFileSystemPicker;
+  final bool supportsOpfs;
+  final bool supportsIndexedDb;
+  final bool supportsMediaStore;
+  final bool supportsLocalNotifications;
+  final String storageLabel;
+  final String fileManagerLabel;
+  final Map<String, String> disabledReasons;
+
+  bool get isWeb => platform == PlatformKind.web;
+  bool get isMacOS => platform == PlatformKind.macos;
+  bool get isAndroid => platform == PlatformKind.android;
+  bool get isDesktop => platform == PlatformKind.macos;
+  bool get isMobile => platform == PlatformKind.android;
+
+  String? reasonUnavailable(String feature) => disabledReasons[feature];
+
+  Map<String, dynamic> toJson() => {
+    'platform': platform.name,
+    'displayName': displayName,
+    'screenCapture': screenCapture,
+    'cameraCapture': cameraCapture,
+    'microphoneCapture': microphoneCapture,
+    'simultaneousCapture': simultaneousCapture,
+    'supportedVideoCodecs': supportedVideoCodecs,
+    'supportedAudioCodecs': supportedAudioCodecs,
+    'supportedContainers': supportedContainers,
+    'supportedExportFormats': supportedExportFormats,
+    'h264Encoding': h264Encoding,
+    'hevcEncoding': hevcEncoding,
+    'hardwareAcceleration': hardwareAcceleration,
+    'maxRecordingHeight': maxRecordingHeight,
+    'maxRecordingFps': maxRecordingFps,
+    'browserStorage': browserStorage,
+    'persistentDirectoryAccess': persistentDirectoryAccess,
+    'embeddedMcpServer': embeddedMcpServer,
+    'mcpBridgeAvailable': mcpBridgeAvailable,
+    'backgroundRecordingNote': backgroundRecordingNote,
+    'webglAvailable': webglAvailable,
+    'webCodecsAvailable': webCodecsAvailable,
+    'nativeFrameExtraction': nativeFrameExtraction,
+    'supportsRevealInFileManager': supportsRevealInFileManager,
+    'supportsFileSystemPicker': supportsFileSystemPicker,
+    'supportsOpfs': supportsOpfs,
+    'supportsIndexedDb': supportsIndexedDb,
+    'supportsMediaStore': supportsMediaStore,
+    'supportsLocalNotifications': supportsLocalNotifications,
+    'storageLabel': storageLabel,
+    'fileManagerLabel': fileManagerLabel,
+    'disabledReasons': disabledReasons,
+  };
+}
+
+abstract class PlatformCapabilitiesService {
+  PlatformCapabilities current();
+  Future<PlatformCapabilities> detect();
+}
