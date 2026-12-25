@@ -80,6 +80,7 @@ class EditHistory {
   final undoStack = <Json>[];
   final redoStack = <Json>[];
   Json? _before;
+  bool get grouping => _before != null;
   void begin() => _before ??= value;
   void end() {
     final old = _before;

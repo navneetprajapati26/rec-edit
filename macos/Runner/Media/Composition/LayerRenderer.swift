@@ -33,6 +33,12 @@ final class LayerRenderer {
   private func place(_ image: CIImage, style: LayerStyle, layout: CanvasLayout,
                      over base: CIImage, canvas: CGRect) throws -> CIImage {
     guard style.visible else { return base }
+    var image = image
+    if let c=style.crop {
+      let r=image.extent
+      image=image.cropped(to:CGRect(x:r.minX+c[0]*r.width,y:r.minY+c[3]*r.height,
+        width:r.width*(1-c[0]-c[2]),height:r.height*(1-c[1]-c[3])))
+    }
     let scale = canvas.width/layout.width
     var box = CGRect(x: style.x * scale, y: canvas.height - (style.y + style.height) * scale,
                      width: style.width * scale, height: style.height * scale)
@@ -61,8 +67,12 @@ final class LayerRenderer {
     }
     let bounds = !style.fill && stroke == 0 && pad == 0 && style.matte == layout.color && layout.gradient == nil
       ? target : box
+    let strength = style.opacity ?? 1
+    let alpha = try mask(bounds,radius,canvas).applyingFilter("CIColorMatrix",parameters:[
+      "inputRVector":CIVector(x:strength,y:0,z:0,w:0),"inputGVector":CIVector(x:0,y:strength,z:0,w:0),
+      "inputBVector":CIVector(x:0,y:0,z:strength,w:0)])
     return layer.applyingFilter("CIBlendWithMask", parameters: [
-      kCIInputBackgroundImageKey: base, kCIInputMaskImageKey: try mask(bounds,radius,canvas)
+      kCIInputBackgroundImageKey: base, kCIInputMaskImageKey: alpha
     ]).cropped(to: canvas)
   }
 

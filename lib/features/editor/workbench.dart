@@ -1,0 +1,165 @@
+part of 'editor_controller.dart';
+
+class Workbench {
+  double left = 204, right = 280, height = 210, zoom = 0;
+  bool browser = true,
+      properties = true,
+      timeline = true,
+      safe = false,
+      snap = true;
+  String workspace = 'Editing',
+      tool = 'Select',
+      track = 'screen',
+      maximized = '';
+  int quality = 720;
+  final locks = <String>{};
+  void restore(Json? value) {
+    if (value == null) return;
+    left = (value['left'] as num).toDouble().clamp(160, 360);
+    right = (value['right'] as num).toDouble().clamp(254, 410);
+    height = (value['height'] as num).toDouble().clamp(168, 480);
+    browser = value['browser'];
+    properties = value['properties'];
+    timeline = value['timeline'];
+    workspace = value['workspace'];
+  }
+
+  Json get json => {
+    'left': left,
+    'right': right,
+    'height': height,
+    'browser': browser,
+    'properties': properties,
+    'timeline': timeline,
+    'workspace': workspace,
+  };
+  void switchTo(String value) {
+    workspace = value;
+    maximized = '';
+    browser = value == 'Editing';
+    properties = true;
+    timeline = value != 'Layout';
+    height = value == 'Audio' ? 290 : 210;
+  }
+}
+
+extension WorkbenchEditing on EditorController {
+  void markAt(int time) {
+    if (blocked || time >= duration) return;
+    change(
+      (state) => runEdit(
+        state,
+        {'action': 'add_marker', 'timestampMs': time},
+        project['duration'],
+        {},
+      ),
+    );
+  }
+
+  Future<void> quality(int height) async {
+    if (![360, 540, 720, 1080].contains(height)) {
+      throw const FormatException('Choose 360, 540, 720 or 1080');
+    }
+    await api.previewQuality(height);
+    view.quality = height;
+    refresh();
+  }
+
+  Future<void> commitDraft(Json next, int base) async {
+    if (blocked || revision != base || history.grouping) {
+      throw const FormatException('Editor changed');
+    }
+    transition = true;
+    refresh();
+    try {
+      await flush();
+      if (_closed || base != revision) {
+        throw const FormatException('Stale revision');
+      }
+      final version = revision + 1;
+      await api.updateEdit(id, jsonEncode(next), version);
+      try {
+        await api.saveProject();
+      } catch (_) {
+        await api.updateEdit(id, jsonEncode(edit), version + 1);
+        revision = _submitted = version + 1;
+        await api.saveProject();
+        rethrow;
+      }
+      history.change((v) {
+        v.clear();
+        v.addAll(clone(next));
+      });
+      revision = _submitted = saved = version;
+      proposal = null;
+      operation = null;
+      drafts.clear();
+      markIn = markOut = null;
+      position = position.clamp(0, duration);
+      token++;
+    } finally {
+      transition = false;
+      refresh();
+    }
+  }
+
+  Json exportEstimate(Json config) {
+    final int h = config['height'];
+    final factor = h / min(layout['width'] as num, layout['height'] as num);
+    final int ms = config['selected'] == true
+        ? (markOut ?? duration) - (markIn ?? 0)
+        : duration;
+    return {
+      ...config,
+      'durationMs': ms,
+      'widthPx': (layout['width'] * factor / 2).round() * 2,
+      'heightPx': (layout['height'] * factor / 2).round() * 2,
+      'estimatedBytes':
+          ((config['mbps'] + (config['omitAudio'] == true ? 0 : .192)) *
+                  ms *
+                  125)
+              .round(),
+    };
+  }
+
+  Future<String?> render(Json config) async {
+    await flush();
+    final selection = config['selected'] == true
+        ? timeline.slice(markIn ?? 0, markOut ?? duration)
+        : null;
+    if (selection != null && selection.isEmpty) {
+      throw const FormatException('Empty selection');
+    }
+    final result = await api.exportMovie(
+      ExportOptions(
+        height: config['height'],
+        fps: config['fps'],
+        hevc: config['codec'] == 'HEVC',
+        mbps: config['mbps'],
+        rangeJson: selection == null ? null : jsonEncode(selection),
+        omitAudio: config['omitAudio'],
+      ),
+      config['filename'],
+    );
+    return result;
+  }
+
+  Future<void> exportJob() async {
+    externalBusy = true;
+    refresh();
+    exportStatus = {'operationId': uniqueId(), 'state': 'saving'};
+    try {
+      final path = await render(exportConfig);
+      exportStatus.addAll(
+        path == null
+            ? {'state': 'cancelled'}
+            : {'state': 'completed', ...jsonDecode(await api.exportMetadata())},
+      );
+    } catch (_) {
+      exportStatus['state'] = 'failed';
+    } finally {
+      externalBusy = false;
+      refresh();
+    }
+  }
+}

@@ -211,15 +211,45 @@ class ExportOptions {
     required this.fps,
     required this.hevc,
     required this.mbps,
+    this.rangeJson,
+    this.omitAudio,
   });
   int height;
   int fps;
   bool hevc;
   int mbps;
+  String? rangeJson;
+  bool? omitAudio;
 }
 
 @HostApi()
 abstract class ProjectApi {
+  @async
+  List<FrameSample> sampleFrames(
+    String id,
+    String editJson,
+    String source,
+    List<int> times,
+    int width,
+    int height,
+    bool png,
+    double quality,
+    bool measure,
+  );
+  @async
+  void previewQuality(int height);
+  @async
+  String exportMetadata();
+
+  @async
+  String mcpCredential(bool rotate);
+  @async
+  List<QuietSection> analyzeAudio(AudioRequest request);
+  double analysisProgress(String operation);
+  void cancelAnalysis(String operation);
+  @async
+  void previewRanges(String id, String? editJson);
+
   @async
   List<String> projects();
   @async
@@ -260,4 +290,71 @@ abstract class ProjectApi {
 abstract class EditorLifecycle {
   @async
   void flushEdits();
+}
+
+class AudioSpan {
+  AudioSpan({required this.start, required this.end});
+  int start;
+  int end;
+}
+
+class AudioRequest {
+  AudioRequest({
+    required this.operation,
+    required this.projectId,
+    required this.spans,
+    required this.threshold,
+    required this.minimum,
+    required this.before,
+    required this.after,
+    required this.pause,
+    required this.adaptive,
+  });
+  String operation;
+  String projectId;
+  List<AudioSpan> spans;
+  double threshold;
+  int minimum;
+  int before;
+  int after;
+  int pause;
+  bool adaptive;
+}
+
+class QuietSection {
+  QuietSection({
+    required this.start,
+    required this.end,
+    required this.duration,
+    required this.dbfs,
+    required this.cutStart,
+    required this.cutEnd,
+  });
+  int start;
+  int end;
+  int duration;
+  double dbfs;
+  int cutStart;
+  int cutEnd;
+}
+
+@FlutterApi()
+abstract class McpLifecycle {
+  @async
+  void stopServer();
+}
+
+class FrameSample {
+  FrameSample({
+    required this.image,
+    required this.actualMs,
+    required this.width,
+    required this.height,
+    required this.change,
+  });
+  Uint8List image;
+  int actualMs;
+  int width;
+  int height;
+  double change;
 }

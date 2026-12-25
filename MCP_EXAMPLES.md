@@ -1,0 +1,42 @@
+# Editing tutorials through FrameCast
+
+Enable MCP in FrameCast and connect an image-capable client using [the local setup guide](docs/phase_6/README.md). Start with active-project access. Grant library access only for workflows that need other projects. You can paste these prompts individually.
+
+1. **Browse** — Open the latest ready recording. Request screen frames every 30 seconds in groups of at most 24. Label them with the actual timestamps.
+2. **Check one frame** — Show me the current composite at 155000 edited milliseconds. Tell me which source timestamp that maps to.
+3. **Review the timeline** — Render the complete timeline with waveform, cuts, markers and playhead. Then show a closer view around the longest cut.
+4. **Review pauses** — Analyze silences longer than two seconds. Check the screen before, during and after each. Preserve typing, builds and reading time. Propose cuts for inactive portions and wait for me.
+5. **Trim ends** — Preview one plan trimming five seconds from the start and ten from the end. Show the resulting duration before applying.
+6. **Adjust the camera** — Scale my webcam by 1.25, make it circular, add a 4 px white border and align it bottom right with a 32 px margin. Show the preview and flag any covered code.
+7. **Change colors** — Set the background to #23163B and round both frames to 28 px. Show the proposed composite at the playhead.
+8. **Compare designs** — Make three separate preview-only layout proposals. Compare a small square camera, a larger circle and a portrait crop at the same time. Keep my current edit.
+9. **Save a preset** — Save the current layout as Flutter Tutorial and make that the default recording preset.
+10. **Go vertical** — Preview a 1080 × 1920 canvas with a square webcam centered above my screen. Keep the complete screen visible.
+11. **Check a section** — Sample screen activity from 300000 to 480000 edited milliseconds. Show representative frames of the longest low-motion intervals.
+12. **Finish a tutorial** — Save a named snapshot. Propose one batch shortening static pauses, resizing my webcam and changing the background. Show the final frame and duration. After approval apply that proposal and export a 1080p H.264 MP4. Wait for the local save panel and report the result.
+13. **Undo** — Check whether the last change is our batch. If it is, undo once and show the restored timeline. Otherwise ask me before changing anything.
+14. **Compare versions** — Use get_before_after_frame at the playhead. Show the original and edited composites from corresponding source time side by side.
+15. **Reuse a layout** — Open my previous recording, preview the saved YouTube preset with conservative pause cuts and prepare export settings. Leave export pending.
+
+## Example batch
+
+Call `execute_edit_plan` with the active ID and revision. Commands see the result of earlier commands. Replace the sample revision and ID first.
+
+```json
+{
+  "projectId": "example-projectId",
+  "revision": 0,
+  "previewOnly": true,
+  "includeImage": true,
+  "commands": [
+    {"action":"trim_start","durationMs":5000},
+    {"action":"trim_end","durationMs":10000},
+    {"action":"update_layout","changes":{
+      "canvas":{"backgroundColor":"23163B"},
+      "webcam":{"alignment":"bottomRight","margin":32,"cornerRadius":24}
+    }}
+  ]
+}
+```
+
+Review the returned image and durations. Pass the projectId and proposalId to `apply_edit_plan` only after review. A stale proposal requires a new preview. Standalone Phase 6 cut tools use `preview_edits` and `apply_edits` instead. See [all tool schemas](MCP_TOOLS.md).

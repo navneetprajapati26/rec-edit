@@ -1,17 +1,17 @@
-# sr_tool
+# FrameCast
 
-A new Flutter project.
+A local macOS tutorial recorder and non-destructive video editor. Flutter and Riverpod drive the desktop workspace. Swift handles screen, camera, microphone, composition and export. Original movies stay in the local recording library.
 
-## Getting Started
+## Run on macOS
 
-This project is a starting point for a Flutter application.
+Use the project Flutter SDK through FVM. Run `fvm flutter pub get` and `fvm flutter run -d macos`. Grant camera, microphone and screen recording access to FrameCast. Fully quit and reopen FrameCast if macOS requests a restart.
 
-A few resources to get you started if this is your first Flutter project:
+Start in the recording library. Choose New Recording to set up devices or open a layered recording to adjust the canvas and cut linked tracks. Choose Export to save an MP4.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+- [Development status and verification](DEVELOPMENT.md)
+- [Workspace and native pipeline](docs/phase_7/README.md)
+- [Local MCP client setup and silence analysis](docs/phase_6/README.md)
+- [Tool schemas and permission requirements](MCP_TOOLS.md)
+- [Editing prompts and batch example](MCP_EXAMPLES.md)
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Keep MCP disabled when unused. Regenerate the token if it has been shared. Review image permissions before connecting a third-party client.

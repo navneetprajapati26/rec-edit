@@ -5,6 +5,28 @@ import Testing
 @testable import FrameCast
 
 struct RunnerTests {
+  @Test func quietWindows() {
+    #expect(QuietDetector.db(0) == -120)
+    #expect(abs(QuietDetector.db(0.01) + 20) < 0.001)
+    let options = AudioRequest(operation:"a",projectId:"p",spans:[],threshold:-40,minimum:1500,before:200,after:250,pause:300,adaptive:true)
+    var d = QuietDetector(options)
+    var ms:Int64 = 0
+    func feed(_ n:Int,_ power:Double) {
+      for _ in 0..<n { d.window(ms,ms+20,power); ms += 20 }
+    }
+    feed(100,0);feed(100,0.1);feed(20,0);feed(100,0.02)
+    feed(150,0.000001);feed(50,0.01);feed(90,0)
+    d.finish()
+    #expect(d.result.count == 3)
+    #expect(d.result.first?.cutStart == 250 && d.result.first?.cutEnd == 1800)
+    #expect(d.result[1].duration == 3000)
+    #expect(d.result.last?.end == ms)
+    var voice = QuietDetector(options)
+    for i:Int64 in 0..<300 { voice.window(i*20,i*20+20,0.1) }
+    voice.finish()
+    #expect(voice.result.isEmpty)
+  }
+
   @Test func layout() {
     let layout = VideoLayout()
     let box = layout.coreImageRect(layout.camera)
@@ -205,6 +227,49 @@ struct RunnerTests {
     let registry = TestRegistry()
     let session = EditorSession(project,url: url,timeline: timeline,registry: registry,storage: storage)
     defer { session.close() }
+    let sampler=FrameSampler()
+    let settings=try project.edit.jsonString()
+    let images=try await sampler.sample(project,url:url,editJson:settings,source:"composite",times:[100,350],width:640,height:360,png:true,quality:1,measure:false)
+    #expect(images.count==2 && images[0].width==640 && images[0].height==360)
+    #expect(abs(images[1].actualMs-350)<=35)
+    #expect(images[0].image.data.starts(with:[137,80,78,71]))
+    for source in ["screen","webcam"] {
+      let raw=try await sampler.sample(project,url:url,editJson:settings,source:source,times:[0],width:320,height:240,png:false,quality:0.85,measure:false)
+      #expect(raw[0].image.data.starts(with:[255,216]))
+      let luma=try await sampler.sample(project,url:url,editJson:settings,source:source,times:[100,200],width:160,height:90,png:false,quality:0.85,measure:true)
+      #expect(luma[1].change < 0.05 && luma[1].image.data.isEmpty)
+    }
+    #expect(FrameSampler.difference([0,255],[255,0]) == 1)
+    let service = AudioAnalysisService()
+    let options = AudioRequest(operation:"test",projectId:project.id,spans:[AudioSpan(start:0,end:300),AudioSpan(start:500,end:850)],threshold:-40,minimum:100,before:20,after:20,pause:50,adaptive:true)
+    let silence = try await service.analyze(options,project,url)
+    #expect(!silence.isEmpty && silence.allSatisfy { $0.end <= 300 || $0.start >= 500 })
+    #expect(service.fraction("test") == 1)
+    var repeated = options
+    repeated.operation = "cached"
+    let cached = try await service.analyze(repeated,project,url)
+    #expect(cached == silence)
+    var longMinimum = options
+    longMinimum.minimum = 1500
+    let filtered = try await service.analyze(longMinimum,project,url)
+    #expect(filtered.isEmpty)
+    var long = options
+    long.operation = "cancel"
+    long.spans = Array(repeating: AudioSpan(start:0,end:300),count:100)
+    let pending = Task { try await service.analyze(long,project,url) }
+    try await Task.sleep(for: .milliseconds(10))
+    service.cancel("cancel")
+    do {
+      _ = try await pending.value
+      Issue.record("Cancelled analysis completed")
+    } catch is CancellationError {}
+    var draft = project.edit
+    draft.ranges = [[0,200]]
+    try await session.preview(draft)
+    #expect(session.previewing && session.project.edit == project.edit)
+    try await session.flush()
+    try await session.preview(nil)
+    #expect(!session.previewing && session.timeline.duration == timeline.duration)
     for _ in 0..<50 {
       if registry.updates > 0 { break }
       try await Task.sleep(for: .milliseconds(50))

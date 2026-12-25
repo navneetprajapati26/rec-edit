@@ -63,7 +63,12 @@ actor MediaCache {
       try fm.createDirectory(at: parent,withIntermediateDirectories: true)
       let old = try fm.contentsOfDirectory(at: parent,includingPropertiesForKeys: nil).filter { $0.pathExtension == "jpg" }
       if old.count >= 160 {
-        for file in old where !file.lastPathComponent.hasPrefix("\(token)-") { try? fm.removeItem(at: file) }
+        // Evict old generations first, then the oldest tiles even during a single long edit.
+        let ordered = old.map { file in
+          (file, file.lastPathComponent.hasPrefix("\(token)-"),
+           (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
+        }.sorted { a, b in a.1 == b.1 ? a.2 < b.2 : !a.1 }
+        for entry in ordered.prefix(old.count - 159) { try? fm.removeItem(at: entry.0) }
       }
     }
     let data = NSMutableData()

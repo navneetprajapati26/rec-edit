@@ -753,6 +753,8 @@ struct ExportOptions: Hashable, CustomStringConvertible {
   var fps: Int64
   var hevc: Bool
   var mbps: Int64
+  var rangeJson: String? = nil
+  var omitAudio: Bool? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -761,12 +763,16 @@ struct ExportOptions: Hashable, CustomStringConvertible {
     let fps = pigeonVar_list[1] as! Int64
     let hevc = pigeonVar_list[2] as! Bool
     let mbps = pigeonVar_list[3] as! Int64
+    let rangeJson: String? = nilOrValue(pigeonVar_list[4])
+    let omitAudio: Bool? = nilOrValue(pigeonVar_list[5])
 
     return ExportOptions(
       height: height,
       fps: fps,
       hevc: hevc,
-      mbps: mbps
+      mbps: mbps,
+      rangeJson: rangeJson,
+      omitAudio: omitAudio
     )
   }
   func toList() -> [Any?] {
@@ -775,13 +781,15 @@ struct ExportOptions: Hashable, CustomStringConvertible {
       fps,
       hevc,
       mbps,
+      rangeJson,
+      omitAudio,
     ]
   }
   static func == (lhs: ExportOptions, rhs: ExportOptions) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return RecorderPigeonInternal.deepEquals(lhs.height, rhs.height) && RecorderPigeonInternal.deepEquals(lhs.fps, rhs.fps) && RecorderPigeonInternal.deepEquals(lhs.hevc, rhs.hevc) && RecorderPigeonInternal.deepEquals(lhs.mbps, rhs.mbps)
+    return RecorderPigeonInternal.deepEquals(lhs.height, rhs.height) && RecorderPigeonInternal.deepEquals(lhs.fps, rhs.fps) && RecorderPigeonInternal.deepEquals(lhs.hevc, rhs.hevc) && RecorderPigeonInternal.deepEquals(lhs.mbps, rhs.mbps) && RecorderPigeonInternal.deepEquals(lhs.rangeJson, rhs.rangeJson) && RecorderPigeonInternal.deepEquals(lhs.omitAudio, rhs.omitAudio)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -790,10 +798,242 @@ struct ExportOptions: Hashable, CustomStringConvertible {
     RecorderPigeonInternal.deepHash(value: fps, hasher: &hasher)
     RecorderPigeonInternal.deepHash(value: hevc, hasher: &hasher)
     RecorderPigeonInternal.deepHash(value: mbps, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: rangeJson, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: omitAudio, hasher: &hasher)
   }
 
   public var description: String {
-    return "ExportOptions(height: \(String(describing: height)), fps: \(String(describing: fps)), hevc: \(String(describing: hevc)), mbps: \(String(describing: mbps)))"
+    return "ExportOptions(height: \(String(describing: height)), fps: \(String(describing: fps)), hevc: \(String(describing: hevc)), mbps: \(String(describing: mbps)), rangeJson: \(String(describing: rangeJson)), omitAudio: \(String(describing: omitAudio)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct AudioSpan: Hashable, CustomStringConvertible {
+  var start: Int64
+  var end: Int64
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> AudioSpan? {
+    let start = pigeonVar_list[0] as! Int64
+    let end = pigeonVar_list[1] as! Int64
+
+    return AudioSpan(
+      start: start,
+      end: end
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      start,
+      end,
+    ]
+  }
+  static func == (lhs: AudioSpan, rhs: AudioSpan) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.start, rhs.start) && RecorderPigeonInternal.deepEquals(lhs.end, rhs.end)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("AudioSpan")
+    RecorderPigeonInternal.deepHash(value: start, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: end, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "AudioSpan(start: \(String(describing: start)), end: \(String(describing: end)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct AudioRequest: Hashable, CustomStringConvertible {
+  var operation: String
+  var projectId: String
+  var spans: [AudioSpan]
+  var threshold: Double
+  var minimum: Int64
+  var before: Int64
+  var after: Int64
+  var pause: Int64
+  var adaptive: Bool
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> AudioRequest? {
+    let operation = pigeonVar_list[0] as! String
+    let projectId = pigeonVar_list[1] as! String
+    let spans = pigeonVar_list[2] as! [AudioSpan]
+    let threshold = pigeonVar_list[3] as! Double
+    let minimum = pigeonVar_list[4] as! Int64
+    let before = pigeonVar_list[5] as! Int64
+    let after = pigeonVar_list[6] as! Int64
+    let pause = pigeonVar_list[7] as! Int64
+    let adaptive = pigeonVar_list[8] as! Bool
+
+    return AudioRequest(
+      operation: operation,
+      projectId: projectId,
+      spans: spans,
+      threshold: threshold,
+      minimum: minimum,
+      before: before,
+      after: after,
+      pause: pause,
+      adaptive: adaptive
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      operation,
+      projectId,
+      spans,
+      threshold,
+      minimum,
+      before,
+      after,
+      pause,
+      adaptive,
+    ]
+  }
+  static func == (lhs: AudioRequest, rhs: AudioRequest) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.operation, rhs.operation) && RecorderPigeonInternal.deepEquals(lhs.projectId, rhs.projectId) && RecorderPigeonInternal.deepEquals(lhs.spans, rhs.spans) && RecorderPigeonInternal.deepEquals(lhs.threshold, rhs.threshold) && RecorderPigeonInternal.deepEquals(lhs.minimum, rhs.minimum) && RecorderPigeonInternal.deepEquals(lhs.before, rhs.before) && RecorderPigeonInternal.deepEquals(lhs.after, rhs.after) && RecorderPigeonInternal.deepEquals(lhs.pause, rhs.pause) && RecorderPigeonInternal.deepEquals(lhs.adaptive, rhs.adaptive)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("AudioRequest")
+    RecorderPigeonInternal.deepHash(value: operation, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: projectId, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: spans, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: threshold, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: minimum, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: before, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: after, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: pause, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: adaptive, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "AudioRequest(operation: \(String(describing: operation)), projectId: \(String(describing: projectId)), spans: \(String(describing: spans)), threshold: \(String(describing: threshold)), minimum: \(String(describing: minimum)), before: \(String(describing: before)), after: \(String(describing: after)), pause: \(String(describing: pause)), adaptive: \(String(describing: adaptive)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct QuietSection: Hashable, CustomStringConvertible {
+  var start: Int64
+  var end: Int64
+  var duration: Int64
+  var dbfs: Double
+  var cutStart: Int64
+  var cutEnd: Int64
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> QuietSection? {
+    let start = pigeonVar_list[0] as! Int64
+    let end = pigeonVar_list[1] as! Int64
+    let duration = pigeonVar_list[2] as! Int64
+    let dbfs = pigeonVar_list[3] as! Double
+    let cutStart = pigeonVar_list[4] as! Int64
+    let cutEnd = pigeonVar_list[5] as! Int64
+
+    return QuietSection(
+      start: start,
+      end: end,
+      duration: duration,
+      dbfs: dbfs,
+      cutStart: cutStart,
+      cutEnd: cutEnd
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      start,
+      end,
+      duration,
+      dbfs,
+      cutStart,
+      cutEnd,
+    ]
+  }
+  static func == (lhs: QuietSection, rhs: QuietSection) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.start, rhs.start) && RecorderPigeonInternal.deepEquals(lhs.end, rhs.end) && RecorderPigeonInternal.deepEquals(lhs.duration, rhs.duration) && RecorderPigeonInternal.deepEquals(lhs.dbfs, rhs.dbfs) && RecorderPigeonInternal.deepEquals(lhs.cutStart, rhs.cutStart) && RecorderPigeonInternal.deepEquals(lhs.cutEnd, rhs.cutEnd)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("QuietSection")
+    RecorderPigeonInternal.deepHash(value: start, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: end, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: duration, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: dbfs, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: cutStart, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: cutEnd, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "QuietSection(start: \(String(describing: start)), end: \(String(describing: end)), duration: \(String(describing: duration)), dbfs: \(String(describing: dbfs)), cutStart: \(String(describing: cutStart)), cutEnd: \(String(describing: cutEnd)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct FrameSample: Hashable, CustomStringConvertible {
+  var image: FlutterStandardTypedData
+  var actualMs: Int64
+  var width: Int64
+  var height: Int64
+  var change: Double
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> FrameSample? {
+    let image = pigeonVar_list[0] as! FlutterStandardTypedData
+    let actualMs = pigeonVar_list[1] as! Int64
+    let width = pigeonVar_list[2] as! Int64
+    let height = pigeonVar_list[3] as! Int64
+    let change = pigeonVar_list[4] as! Double
+
+    return FrameSample(
+      image: image,
+      actualMs: actualMs,
+      width: width,
+      height: height,
+      change: change
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      image,
+      actualMs,
+      width,
+      height,
+      change,
+    ]
+  }
+  static func == (lhs: FrameSample, rhs: FrameSample) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.image, rhs.image) && RecorderPigeonInternal.deepEquals(lhs.actualMs, rhs.actualMs) && RecorderPigeonInternal.deepEquals(lhs.width, rhs.width) && RecorderPigeonInternal.deepEquals(lhs.height, rhs.height) && RecorderPigeonInternal.deepEquals(lhs.change, rhs.change)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("FrameSample")
+    RecorderPigeonInternal.deepHash(value: image, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: actualMs, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: width, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: height, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: change, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "FrameSample(image: \(String(describing: image)), actualMs: \(String(describing: actualMs)), width: \(String(describing: width)), height: \(String(describing: height)), change: \(String(describing: change)))"
   }
 }
 
@@ -872,6 +1112,14 @@ private class RecorderPigeonCodecReader: FlutterStandardReader {
       return RecordingError.fromList(self.readValue() as! [Any?])
     case 148:
       return ExportOptions.fromList(self.readValue() as! [Any?])
+    case 149:
+      return AudioSpan.fromList(self.readValue() as! [Any?])
+    case 150:
+      return AudioRequest.fromList(self.readValue() as! [Any?])
+    case 151:
+      return QuietSection.fromList(self.readValue() as! [Any?])
+    case 152:
+      return FrameSample.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -939,6 +1187,18 @@ private class RecorderPigeonCodecWriter: FlutterStandardWriter {
       super.writeValue(value.toList())
     } else if let value = value as? ExportOptions {
       super.writeByte(148)
+      super.writeValue(value.toList())
+    } else if let value = value as? AudioSpan {
+      super.writeByte(149)
+      super.writeValue(value.toList())
+    } else if let value = value as? AudioRequest {
+      super.writeByte(150)
+      super.writeValue(value.toList())
+    } else if let value = value as? QuietSection {
+      super.writeByte(151)
+      super.writeValue(value.toList())
+    } else if let value = value as? FrameSample {
+      super.writeByte(152)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -1497,6 +1757,14 @@ class RecorderFlutterApi: RecorderFlutterApiProtocol {
 }
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol ProjectApi {
+  func sampleFrames(id: String, editJson: String, source: String, times: [Int64], width: Int64, height: Int64, png: Bool, quality: Double, measure: Bool) async throws -> [FrameSample]
+  func previewQuality(height: Int64) async throws
+  func exportMetadata() async throws -> String
+  func mcpCredential(rotate: Bool) async throws -> String
+  func analyzeAudio(request: AudioRequest) async throws -> [QuietSection]
+  func analysisProgress(operation: String) throws -> Double
+  func cancelAnalysis(operation: String) throws
+  func previewRanges(id: String, editJson: String?) async throws
   func projects() async throws -> [String]
   func manage(id: String, action: LibraryAction, name: String) async throws -> String
   func importMovie() async throws -> String?
@@ -1523,6 +1791,145 @@ class ProjectApiSetup {
   /// Sets up an instance of `ProjectApi` to handle messages through the `binaryMessenger`.
   static func setUp(binaryMessenger: FlutterBinaryMessenger, api: ProjectApi?, messageChannelSuffix: String = "") {
     let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let sampleFramesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.sampleFrames\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      sampleFramesChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let idArg = args[0] as! String
+        let editJsonArg = args[1] as! String
+        let sourceArg = args[2] as! String
+        let timesArg = args[3] as! [Int64]
+        let widthArg = args[4] as! Int64
+        let heightArg = args[5] as! Int64
+        let pngArg = args[6] as! Bool
+        let qualityArg = args[7] as! Double
+        let measureArg = args[8] as! Bool
+        Task { @MainActor in
+          do {
+            let result = try await api.sampleFrames(id: idArg, editJson: editJsonArg, source: sourceArg, times: timesArg, width: widthArg, height: heightArg, png: pngArg, quality: qualityArg, measure: measureArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      sampleFramesChannel.setMessageHandler(nil)
+    }
+    let previewQualityChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.previewQuality\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      previewQualityChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let heightArg = args[0] as! Int64
+        Task { @MainActor in
+          do {
+            try await api.previewQuality(height: heightArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      previewQualityChannel.setMessageHandler(nil)
+    }
+    let exportMetadataChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.exportMetadata\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      exportMetadataChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.exportMetadata()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      exportMetadataChannel.setMessageHandler(nil)
+    }
+    let mcpCredentialChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.mcpCredential\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      mcpCredentialChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let rotateArg = args[0] as! Bool
+        Task { @MainActor in
+          do {
+            let result = try await api.mcpCredential(rotate: rotateArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      mcpCredentialChannel.setMessageHandler(nil)
+    }
+    let analyzeAudioChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.analyzeAudio\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      analyzeAudioChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let requestArg = args[0] as! AudioRequest
+        Task { @MainActor in
+          do {
+            let result = try await api.analyzeAudio(request: requestArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      analyzeAudioChannel.setMessageHandler(nil)
+    }
+    let analysisProgressChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.analysisProgress\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      analysisProgressChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let operationArg = args[0] as! String
+        do {
+          let result = try api.analysisProgress(operation: operationArg)
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      analysisProgressChannel.setMessageHandler(nil)
+    }
+    let cancelAnalysisChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.cancelAnalysis\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      cancelAnalysisChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let operationArg = args[0] as! String
+        do {
+          try api.cancelAnalysis(operation: operationArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      cancelAnalysisChannel.setMessageHandler(nil)
+    }
+    let previewRangesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.previewRanges\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      previewRangesChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let idArg = args[0] as! String
+        let editJsonArg: String? = nilOrValue(args[1])
+        Task { @MainActor in
+          do {
+            try await api.previewRanges(id: idArg, editJson: editJsonArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      previewRangesChannel.setMessageHandler(nil)
+    }
     let projectsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.projects\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       projectsChannel.setMessageHandler { _, reply in
@@ -1837,6 +2244,42 @@ class EditorLifecycle: EditorLifecycleProtocol {
   @MainActor func flushEdits() async throws {
     return try await withCheckedThrowingContinuation { continuation in
       let channelName: String = "dev.flutter.pigeon.sr_tool.EditorLifecycle.flushEdits\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage(nil) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+}
+
+/// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
+protocol McpLifecycleProtocol {
+  @MainActor func stopServer() async throws
+}
+class McpLifecycle: McpLifecycleProtocol {
+  private let binaryMessenger: FlutterBinaryMessenger
+  private let messageChannelSuffix: String
+  init(binaryMessenger: FlutterBinaryMessenger, messageChannelSuffix: String = "") {
+    self.binaryMessenger = binaryMessenger
+    self.messageChannelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+  }
+  var codec: RecorderPigeonCodec {
+    return RecorderPigeonCodec.shared
+  }
+  @MainActor func stopServer() async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.sr_tool.McpLifecycle.stopServer\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage(nil) { response in
         guard let listResponse = response as? [Any?] else {

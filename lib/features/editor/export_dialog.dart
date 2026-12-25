@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -18,20 +19,35 @@ class ExportDialog extends StatefulWidget {
 
 class _ExportDialogState extends State<ExportDialog> {
   EditorController get e => widget.editor;
-  late int height = widget.workspace.prefs['height'] ?? 1080;
-  late String codec = widget.workspace.prefs['codec'] ?? 'H.264';
-  late String quality = widget.workspace.prefs['quality'] ?? 'High';
-  int fps = 30, custom = 14;
-  late String name = e.project['name'].toString().replaceAll(
-    RegExp(r'[:/]'),
-    '-',
-  );
+  late int height = e.exportConfig['height'];
+  late String codec = e.exportConfig['codec'];
+  late String quality = 'Custom';
+  late int fps = e.exportConfig['fps'], custom = e.exportConfig['mbps'];
+  late bool selected = e.exportConfig['selected'],
+      omit = e.exportConfig['omitAudio'];
+  late String name = e.exportConfig['filename'];
+  Json get config => {
+    'filename': name,
+    'fps': fps,
+    'height': height,
+    'codec': codec,
+    'mbps': bitrate,
+    'selected': selected,
+    'omitAudio': omit,
+  };
+  @override
+  void dispose() {
+    e.exportConfig = config;
+    super.dispose();
+  }
+
   final clock = Stopwatch();
   bool busy = false;
   String? result, error;
   int get bitrate => quality == 'Custom'
       ? custom
       : ((quality == 'High' ? 14 : 8) * pow(height / 1080, 1.65)).round();
+  Future<Json> _metadata() async => jsonDecode(await e.api.exportMetadata());
   Future<void> export() async {
     setState(() {
       busy = true;
@@ -42,15 +58,11 @@ class _ExportDialogState extends State<ExportDialog> {
       clock
         ..reset()
         ..start();
-      result = await e.api.exportMovie(
-        ExportOptions(
-          height: height,
-          fps: fps,
-          hevc: codec == 'HEVC',
-          mbps: bitrate,
-        ),
-        name,
-      );
+      e.exportConfig = config;
+      result = await e.render(config);
+      e.exportStatus = result == null
+          ? {'state': 'cancelled'}
+          : {'state': 'completed', ...await _metadata()};
     } catch (ex) {
       error = ex.toString();
     } finally {
@@ -91,13 +103,13 @@ class _ExportDialogState extends State<ExportDialog> {
       child: AlertDialog(
         title: Text(result == null ? 'Export MP4' : 'Export complete'),
         content: SizedBox(
-          width: 460,
+          width: 760,
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(
-                  height: 150,
+                  height: 246,
                   child: AspectRatio(
                     aspectRatio: e.layout['width'] / e.layout['height'],
                     child: Texture(textureId: widget.texture),
@@ -127,6 +139,25 @@ class _ExportDialogState extends State<ExportDialog> {
                     },
                   )
                 else ...[
+                  const PanelBar('Output   /   MP4'),
+                  ListTile(
+                    title: Text(
+                      'Source   ${e.project["width"]} × ${e.project["height"]}    ·    ${e.project["fps"]} fps    ·    ${timestamp(e.project["duration"], precise: true)}',
+                    ),
+                    subtitle: Text(
+                      'Edited    ${timestamp(e.duration, precise: true)}    ·    Choose location in macOS Save panel',
+                    ),
+                    trailing: OutlinedButton(
+                      onPressed: () => setState(() {
+                        height = 1080;
+                        fps = 30;
+                        codec = 'H.264';
+                        quality = 'High';
+                        omit = false;
+                      }),
+                      child: const Text('YouTube 1080p'),
+                    ),
+                  ),
                   TextFormField(
                     initialValue: name,
                     onChanged: (v) => name = v,
@@ -139,6 +170,7 @@ class _ExportDialogState extends State<ExportDialog> {
                   }, (v) => codec = v),
                   option('Frame rate', fps, {
                     30: '30 fps',
+                    if (fps != source && fps != 30) fps: '$fps fps',
                     if (source != 30) source: '$source fps · source',
                   }, (v) => fps = v),
                   option('Quality', quality, {
@@ -148,12 +180,28 @@ class _ExportDialogState extends State<ExportDialog> {
                     Slider(
                       value: custom.toDouble(),
                       min: 1,
-                      max: 120,
-                      divisions: 119,
+                      max: 200,
+                      divisions: 199,
                       onChanged: (v) => setState(() => custom = v.round()),
                     ),
+                  if (e.markIn != null || e.markOut != null)
+                    SwitchListTile(
+                      title: Text(
+                        'Only marked range    ${timestamp(e.markIn ?? 0, precise: true)} – ${timestamp(e.markOut ?? e.duration, precise: true)}',
+                      ),
+                      value: selected,
+                      onChanged: (v) => setState(() => selected = v),
+                    ),
+                  if (e.project['channels'] > 0)
+                    SwitchListTile(
+                      title: const Text(
+                        'Include audio   ·   AAC 48 kHz   ·   192 kbps',
+                      ),
+                      value: !omit,
+                      onChanged: (v) => setState(() => omit = !v),
+                    ),
                   Text(
-                    '$w × $h   ·   $bitrate Mbps   ·   ≈ ${((bitrate + .192) * e.duration / 8000).toStringAsFixed(1)} MB',
+                    '$w × $h   ·   $bitrate Mbps   ·   ≈ ${(e.exportEstimate(config)['estimatedBytes'] / 1000000).toStringAsFixed(1)} MB',
                   ),
                   if (w > e.project['width'] || h > e.project['height'])
                     const Text(

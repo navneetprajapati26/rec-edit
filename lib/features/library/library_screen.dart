@@ -1,4 +1,8 @@
+import '../mcp/integration.dart';
+import '../mcp/settings.dart';
+
 import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +22,37 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+  late final integration = ref.read(integrationProvider);
+  @override
+  void initState() {
+    super.initState();
+    integration.libraryContext = context;
+    integration.open = (id) async {
+      if (busy || ModalRoute.of(context)?.isCurrent != true) {
+        throw const FormatException('Return to library first');
+      }
+      final opened = Completer<void>();
+      unawaited(
+        run(() async {
+          try {
+            await edit(id, opened: opened);
+          } catch (error, stack) {
+            if (!opened.isCompleted) opened.completeError(error, stack);
+            rethrow;
+          }
+        }),
+      );
+      await opened.future;
+    };
+  }
+
+  @override
+  void dispose() {
+    integration.libraryContext = null;
+    integration.open = null;
+    super.dispose();
+  }
+
   int page = 0;
   bool grid = true;
   String query = '', sort = 'Last modified';
@@ -28,6 +63,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     'Layout Presets',
     'Trash',
     'Settings',
+    'Favorites',
+    'MCP Integration',
   ];
   static const icons = [
     Icons.video_library_outlined,
@@ -35,6 +72,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     Icons.dashboard_outlined,
     Icons.delete_outline,
     Icons.settings_outlined,
+    Icons.star_border,
+    Icons.hub_outlined,
   ];
   Workspace get workspace => ref.read(workspaceProvider);
 
@@ -53,26 +92,45 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
   }
 
-  Future<void> edit(String id) async {
+  Future<void> edit(
+    String id, {
+    bool export = false,
+    Completer<void>? opened,
+  }) async {
     final api = workspace.api;
     final data = jsonDecode(await api.openProject(id)) as Json;
     if (!mounted) {
       await api.closeProject();
+      opened?.completeError(const FormatException('Library closed'));
       return;
     }
-    await Navigator.push(
+    final closed = Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => EditorScreen(data)),
+      MaterialPageRoute<String>(
+        builder: (_) => EditorScreen({...data, 'export': export}),
+      ),
     );
+    if (opened != null) {
+      await WidgetsBinding.instance.endOfFrame;
+      opened.complete();
+    }
+    final next = await closed;
+    if (!mounted || next == null) return;
+    if (next == '@record') {
+      await recordFlow();
+    } else {
+      await edit(next);
+    }
   }
 
-  void record() => run(() async {
+  void record() => run(recordFlow);
+  Future<void> recordFlow() async {
     final id = await Navigator.push<String>(
       context,
       MaterialPageRoute(builder: (_) => const StudioScreen()),
     );
     if (id != null && mounted) await edit(id);
-  });
+  }
 
   Future<void> action(Json item, LibraryAction action) async {
     final title = item['name'] as String;
@@ -119,7 +177,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
     final date = MaterialLocalizations.of(context).formatMediumDate(modified);
     final id = item['id'] as String;
-    final options = <LibraryAction, String>{
+    final options = <Object, String>{
+      if (!trash && ready) ...{
+        'open': 'Open',
+        'favorite': workspace.favorite(id)
+            ? 'Remove from Favorites'
+            : 'Add to Favorites',
+        'export': 'Export…',
+        'info': 'Project Properties',
+      },
       if (!trash && ready) ...{
         LibraryAction.rename: 'Rename',
         LibraryAction.duplicate: 'Duplicate',
@@ -141,8 +207,42 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       }
     }
 
+    void dispatch(Object selection) {
+      if (selection is LibraryAction) {
+        action(item, selection);
+        return;
+      }
+      if (selection == 'open') {
+        open();
+        return;
+      }
+      if (selection == 'favorite') {
+        workspace.star(id, !workspace.favorite(id));
+        return;
+      }
+      if (selection == 'export') {
+        run(() => edit(id, export: true));
+        return;
+      }
+      showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(item['name']),
+          content: SelectableText(
+            '${item["width"]} × ${item["height"]}   ·   ${timestamp(item["duration"], precise: true)}\n${item["flat"] ? "Flattened" : "Layered"}   ·   ${item["bytes"]} bytes\nModified  $modified',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      );
+    }
+
     final thumbnail = ClipRRect(
-      borderRadius: BorderRadius.circular(9),
+      borderRadius: radius,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -196,7 +296,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               const SizedBox(height: 5),
               Text(
                 ready
-                    ? '$date · ${item['flat'] ? 'Flattened' : 'Layered'}'
+                    ? '$date  ·  ${item['width'] ?? 0}×${item['height'] ?? 0}  ·  ${((item['bytes'] ?? 0) / 1048576).toStringAsFixed(1)} MB'
                     : 'Recovery needed · ${item['status']}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -208,10 +308,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ],
           ),
         ),
-        PopupMenuButton<LibraryAction>(
+        if (ready && !trash)
+          tool(
+            'Favorite',
+            workspace.favorite(id) ? Icons.star : Icons.star_border,
+            () => workspace.star(id, !workspace.favorite(id)),
+            color: workspace.favorite(id) ? warn : muted,
+          ),
+        PopupMenuButton<Object>(
           tooltip: 'Recording actions',
           icon: const Icon(Icons.more_horiz),
-          onSelected: (v) => action(item, v),
+          onSelected: dispatch,
           itemBuilder: (_) => [
             for (final e in options.entries)
               PopupMenuItem(value: e.key, child: Text(e.value)),
@@ -222,7 +329,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return GestureDetector(
       onSecondaryTapDown: (details) async {
         final point = details.globalPosition;
-        final selection = await showMenu<LibraryAction>(
+        final selection = await showMenu<Object>(
           context: context,
           position: RelativeRect.fromSize(
             point & Size.zero,
@@ -233,13 +340,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               PopupMenuItem(value: e.key, child: Text(e.value)),
           ],
         );
-        if (selection != null && mounted) action(item, selection);
+        if (selection != null && mounted) dispatch(selection);
       },
       child: Material(
         color: panel,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: radius,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: radius,
           onTap: open,
           onDoubleTap: open,
           child: Padding(
@@ -270,6 +377,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         .where(
           (p) =>
               p['trash'] == (page == 3) &&
+              (page != 5 || model.favorite(p['id'])) &&
               (p['name'] as String).toLowerCase().contains(query.toLowerCase()),
         )
         .toList();
@@ -305,6 +413,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 for (final s in ['Last modified', 'Newest', 'Oldest', 'Name'])
                   s: s,
               }, (v) => setState(() => sort = v)),
+            ),
+            TextButton.icon(
+              onPressed: entries.isEmpty || page == 3
+                  ? null
+                  : () => run(() => edit(entries.first['id'])),
+              icon: const Icon(Icons.folder_open, size: 16),
+              label: const Text('Open Project'),
             ),
             tool(
               grid ? 'List view' : 'Grid view',
@@ -386,12 +501,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 decoration: const BoxDecoration(color: panel),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
-                  vertical: 24,
+                  vertical: 16,
                 ),
                 child: Column(
                   children: [
                     const Padding(
-                      padding: EdgeInsets.only(left: 12, bottom: 34),
+                      padding: EdgeInsets.only(left: 12, bottom: 18),
                       child: Row(
                         children: [
                           Icon(
@@ -416,7 +531,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       ),
                     ),
                     for (var i = 0; i < sections.length; i++) ...[
-                      if (i == 4) const Spacer(),
+                      if (i == 4) const Divider(),
                       Material(
                         color: panel,
                         child: ListTile(
@@ -491,6 +606,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             ? const Center(child: CircularProgressIndicator())
                             : page == 2
                             ? const PresetsScreen()
+                            : page == 6
+                            ? const SingleChildScrollView(child: McpSettings())
                             : page == 4
                             ? const SettingsScreen()
                             : KeyedSubtree(

@@ -1,3 +1,5 @@
+import 'desktop.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,10 +9,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../generated/recorder.g.dart';
 import '../editor/edit_model.dart';
 
-const accent = Color(0xff91b6ff);
-const panel = Color(0xff202228);
-const muted = Color(0xffa5abb9);
-const line = Color(0xff34363d);
+export 'desktop.dart';
+
 const resolutions = {720: '720p', 1080: '1080p', 1440: '1440p', 2160: '4K'};
 final workspaceProvider = ChangeNotifierProvider(
   (ref) => Workspace(ProjectApi())..reload(),
@@ -48,6 +48,17 @@ class Workspace extends ChangeNotifier {
       loading = false;
       notifyListeners();
     }
+  }
+
+  bool favorite(String id) => (prefs['favorites'] ?? []).contains(id);
+  Future<void> star(String id, bool yes) {
+    final ids = Set<String>.from(prefs['favorites'] ?? []);
+    if (yes) {
+      ids.add(id);
+    } else {
+      ids.remove(id);
+    }
+    return setting('favorites', ids.toList());
   }
 
   Future<void> setting(String key, dynamic value) async {
@@ -141,7 +152,7 @@ Widget choices<T>(
     hint: Text(hint),
     isExpanded: true,
     isDense: true,
-    borderRadius: BorderRadius.circular(10),
+    borderRadius: BorderRadius.circular(4),
     items: [
       for (final entry in values.entries)
         DropdownMenuItem(

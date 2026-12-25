@@ -1,0 +1,303 @@
+import '../editor/edit_model.dart';
+import 'catalog.dart';
+
+typedef Invoke = Future<Json> Function(String client, String name, Json args);
+final descriptions = {
+  for (final n in extraTools) n: describe(n),
+  'list_projects':
+      'List authorized non-trash projects. Use offset and limit to page.',
+  'get_active_project': 'Read the currently open recording, or null.',
+  'open_project': 'Open a permitted recording from the library. Close other projects first.',
+  'get_project_details': 'Read active project dimensions, media tracks, audio, timing and edit revision.',
+  'get_timeline': 'Read retained and removed source intervals with edited offsets. Times are milliseconds, end exclusive.',
+  'analyze_silence': 'Start local microphone analysis on an edited interval. Poll get_operation_status for source and edited results.',
+  'suggest_silence_cuts': 'Start analysis and propose protected pause cuts. Poll get_operation_status. No edits are committed.',
+  'trim_video': 'Propose keeping only [start,end) in edited milliseconds.',
+  'remove_ranges':
+      'Propose removing one or more [start,end) ranges in edited milliseconds.',
+  'preview_edits': 'Display a proposal in the editor without saving. Set restore to return to the current timeline.',
+  'apply_edits': 'Apply accepted cuts in one undo step, subject to local approval. Optional exclude lists zero-based cut indices.',
+  'undo_edit': 'Undo one edit in the open project, subject to local approval.',
+  'redo_edit': 'Redo one edit in the open project, subject to local approval.',
+  'save_project': 'Flush existing non-destructive edits to project metadata.',
+  'get_operation_status': 'Read progress, completion, detected sections and proposal for the latest operation.',
+  'cancel_operation': 'Cancel the specified active microphone analysis.',
+};
+
+String describe(String n) {
+  final about = n.replaceAll('_', ' ');
+  if (images.contains(n) || graphs.contains(n)) {
+    return '$about. Returns encoded MCP image content and timestamp metadata. Edited milliseconds unless original is selected. Requires image permissions.';
+  }
+  if (visual.contains(n)) {
+    return '$about. Returns sampled luma differences, in milliseconds. Requires visual analysis access.';
+  }
+  if (commands.containsKey(n) || n == 'execute_edit_plan') {
+    return '$about. Uses edited milliseconds unless specified. Preview only by default. Set previewOnly false for one undoable edit with permission. Returns revision, proposal and change summary.';
+  }
+  return '$about. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.';
+}
+
+Json integer(int min, int max, String text) => {
+  'type': 'integer',
+  'minimum': min,
+  'maximum': max,
+  'description': text,
+};
+final ms = integer(0, 864000000, 'Edited milliseconds, exclusive end');
+final identifier = {'type': 'string', 'minLength': 1, 'maxLength': 128};
+Json object(Json fields, List<String> required) => {
+  'type': 'object',
+  'properties': fields,
+  'required': required,
+  'additionalProperties': false,
+};
+Json schema(String name) {
+  if (extraTools.contains(name)) return extendedSchema(name);
+  final fields = <String, dynamic>{'projectId': identifier};
+  final required = ['projectId'];
+  switch (name) {
+    case 'list_projects':
+      return object({
+        'offset': integer(0, 1000000, 'Page offset'),
+        'limit': integer(1, 100, 'Page size'),
+      }, []);
+    case 'get_active_project':
+      return object({}, []);
+    case 'analyze_silence':
+    case 'suggest_silence_cuts':
+      fields.addAll({
+        'start': ms,
+        'end': ms,
+        'mode': {
+          'type': 'string',
+          'enum': ['balanced', 'conservative', 'aggressive'],
+        },
+        'threshold': {
+          'type': 'number',
+          'minimum': -90,
+          'maximum': -10,
+          'description': 'Silence threshold in dBFS',
+        },
+        'minimum': integer(100, 60000, 'Minimum quiet duration in ms'),
+        'before': integer(0, 5000, 'Protect before speech in ms'),
+        'after': integer(0, 5000, 'Protect after speech in ms'),
+        'pause': integer(0, 10000, 'Minimum retained pause in ms'),
+        'adaptive': {'type': 'boolean'},
+      });
+    case 'trim_video':
+      fields.addAll({'start': ms, 'end': ms});
+      required.addAll(['start', 'end']);
+    case 'remove_ranges':
+      fields['ranges'] = {
+        'type': 'array',
+        'minItems': 1,
+        'maxItems': 500,
+        'items': object({'start': ms, 'end': ms}, ['start', 'end']),
+      };
+      required.add('ranges');
+    case 'preview_edits':
+    case 'apply_edits':
+      fields['proposalId'] = identifier;
+      required.add('proposalId');
+      if (name == 'preview_edits') {
+        fields['restore'] = {'type': 'boolean'};
+      } else {
+        fields['exclude'] = {
+          'type': 'array',
+          'items': integer(0, 1000000, 'Cut index'),
+          'maxItems': 500,
+        };
+      }
+    case 'get_operation_status':
+    case 'cancel_operation':
+      fields['operationId'] = identifier;
+      required.add('operationId');
+  }
+  return object(fields, required);
+}
+
+void validate(dynamic value, Json rule, [String field = 'arguments']) {
+  Never invalid() => throw FormatException('Invalid $field');
+  if (rule['oneOf'] != null) {
+    if (value is! Map || !commands.containsKey(value['action'])) invalid();
+    final args = Map<String, dynamic>.from(value)..remove('action');
+    validate(args, commands[value['action']]!);
+    return;
+  }
+  switch (rule['type']) {
+    case 'object':
+      if (value is! Map) invalid();
+      final props = rule['properties'] as Json;
+      for (final key in rule['required']) {
+        if (!value.containsKey(key)) throw FormatException('Missing $key');
+      }
+      for (final key in value.keys) {
+        if (!props.containsKey(key)) invalid();
+        validate(value[key], props[key], key);
+      }
+    case 'array':
+      if (value is! List ||
+          value.length < (rule['minItems'] ?? 0) ||
+          value.length > rule['maxItems']) {
+        invalid();
+      }
+      for (final item in value) {
+        validate(item, rule['items'], field);
+      }
+    case 'string':
+      if (value is! String ||
+          value.isEmpty ||
+          value.length > 128 ||
+          rule['enum'] != null && !rule['enum'].contains(value)) {
+        invalid();
+      }
+    case 'boolean':
+      if (value is! bool) invalid();
+    default:
+      if (value is! num ||
+          !value.isFinite ||
+          rule['type'] == 'integer' && value is! int ||
+          value < rule['minimum'] ||
+          value > rule['maximum']) {
+        invalid();
+      }
+  }
+}
+
+// Optional fields allow responses to vary by source, operation state and mode.
+Json responseSchema(String n) {
+  const list = {'type': 'array'},
+      obj = {'type': 'object'},
+      intType = {'type': 'integer'},
+      str = {'type': 'string'};
+  return {
+    'type': 'object',
+    'additionalProperties': true,
+    'description': descriptions[n],
+    'properties': {
+      'revision': intType,
+      'projectId': str,
+      if (capture.contains(n)) ...{
+        'devices': n.startsWith('get_available_') ? list : obj,
+        'status': str,
+        'durationMs': intType,
+      },
+      if (n == 'get_application_status' ||
+          n == 'get_available_capabilities') ...{
+        'tools': list,
+        'permissions': obj,
+        'unsupported': list,
+      },
+      if (presetWrites.contains(n) || n == 'list_layout_presets') 'names': list,
+      if (n == 'get_layout_preset') 'layout': obj,
+      if (projectActions.contains(n)) ...{'closed': flag, 'favorite': flag},
+      if (n == 'inspect_silence') ...{
+        'section': obj,
+        'activity': obj,
+        'frames': list,
+      },
+      if (exports.contains(n)) ...{
+        'widthPx': intType,
+        'heightPx': intType,
+        'durationMs': intType,
+        'estimatedBytes': intType,
+        'presets': obj,
+        'codecs': list,
+        'cancelRequested': flag,
+      },
+      if ([
+        'open_project',
+        'get_project_details',
+        'undo_edit',
+        'redo_edit',
+        'save_project',
+        'apply_edits',
+        'preview_edits',
+      ].contains(n)) ...{
+        'name': str,
+        'duration': intType,
+        'editedDuration': intType,
+        'sources': list,
+        'preview': flag,
+      },
+      if (n.contains('silence') ||
+          n.contains('operation') ||
+          n == 'exclude_silence_segment') ...{
+        'operationId': str,
+        'proposalId': str,
+        'sections': list,
+        'removedMs': intType,
+      },
+
+      if (images.contains(n)) ...{
+        'frames': list,
+        'timestamps': list,
+        'columns': intType,
+      },
+      if (graphs.contains(n)) ...{
+        'width': intType,
+        'height': intType,
+        'startMs': intType,
+        'endMs': intType,
+        'pixelsPerMs': {'type': 'number'},
+      },
+      if (visual.contains(n)) ...{
+        'samples': list,
+        'metric': str,
+        'intervalMs': intType,
+      },
+      if (playback.contains(n)) ...{
+        'positionMs': intType,
+        'durationMs': intType,
+        'playing': flag,
+        'workspace': str,
+      },
+      if (commands.containsKey(n) ||
+          [
+            'execute_edit_plan',
+            'apply_edit_plan',
+            'restore_project_snapshot',
+            'set_background_image',
+            'split_at_playhead',
+            'ripple_delete',
+          ].contains(n)) ...{
+        'proposalId': str,
+        'proposed': obj,
+        'previous': obj,
+        'commands': list,
+        'beforeMs': intType,
+        'afterMs': intType,
+      },
+      if (readouts.contains(n) || n == 'get_timeline') ...{
+        'layout': obj,
+        'mapping': list,
+        'removed': list,
+        'retained': list,
+        'markers': list,
+        'playheadMs': intType,
+        'peaks': list,
+        'snapshots': list,
+      },
+      if ([
+        'list_projects',
+        'get_recent_projects',
+        'search_projects',
+      ].contains(n))
+        'projects': list,
+      if (n == 'get_active_project')
+        'project': {
+          'type': ['object', 'null'],
+        },
+      if (snapshots.contains(n)) ...{
+        'snapshot': obj,
+        'other': obj,
+        'edit': obj,
+      },
+      if (exports.contains(n) ||
+          n.contains('operation') ||
+          n.contains('analysis'))
+        'state': str,
+    },
+  };
+}
