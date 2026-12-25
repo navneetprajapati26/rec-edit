@@ -593,23 +593,6 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                             for (final item
                                 in <(String, IconData, VoidCallback)>[
                                   (
-                                    'Split',
-                                    Icons.content_cut_rounded,
-                                    () => e.cut('split'),
-                                  ),
-                                  (
-                                    'Trim',
-                                    Icons.crop_rounded,
-                                    () => e.mark(
-                                      e.markIn == null || e.markOut != null,
-                                    ),
-                                  ),
-                                  (
-                                    'Delete',
-                                    Icons.delete_outline_rounded,
-                                    () => e.cut('delete'),
-                                  ),
-                                  (
                                     'Layout',
                                     Icons.dashboard_rounded,
                                     () {
@@ -718,7 +701,6 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                       ),
                                     ),
                                   ),
-                                  ('Export', Icons.ios_share_rounded, export),
                                 ])
                               Padding(
                                 padding: const EdgeInsets.symmetric(
@@ -821,7 +803,6 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                             v.workspace,
                             {
                               for (final k in [
-                                'Recording',
                                 'Editing',
                                 'Layout',
                                 'Audio',
@@ -830,10 +811,6 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                 k: k,
                             },
                             (name) {
-                              if (name == 'Recording') {
-                                leaveFor('@record');
-                                return;
-                              }
                               if (name == 'Reset') {
                                 e.view = Workbench();
                               } else {
@@ -922,14 +899,18 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                               ? null
                               : () => e.undo(true),
                         ),
-                        tool(
-                          ref
-                              .read(platformBundleProvider)
-                              .capabilities
-                              .fileManagerLabel,
-                          Icons.folder_open,
-                          () => e.command(EditorAction.reveal),
-                        ),
+                        if (ref
+                            .read(platformBundleProvider)
+                            .capabilities
+                            .supportsRevealInFileManager)
+                          tool(
+                            ref
+                                .read(platformBundleProvider)
+                                .capabilities
+                                .fileManagerLabel,
+                            Icons.folder_open,
+                            () => e.command(EditorAction.reveal),
+                          ),
                         tool('Toggle inspector', Icons.tune, () {
                           v.properties = !v.properties;
                           v.maximized = '';

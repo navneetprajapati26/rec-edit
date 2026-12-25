@@ -146,10 +146,22 @@ class ProjectBridge(
         val samples = mutableListOf<FrameSample>()
         try {
             retriever.setDataSource(file.absolutePath)
+            val option = if (width <= 240 && height <= 240) {
+                MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+            } else {
+                MediaMetadataRetriever.OPTION_CLOSEST
+            }
             for (t in times) {
-                val bmp = retriever.getFrameAtTime(t * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
+                val bmp = retriever.getFrameAtTime(t * 1000L, option)
                     ?: continue
-                val scaled = Bitmap.createScaledBitmap(bmp, width.toInt().coerceAtLeast(16), height.toInt().coerceAtLeast(16), true)
+                val ratio = minOf(
+                    width.toDouble() / bmp.width,
+                    height.toDouble() / bmp.height,
+                    1.0,
+                )
+                val tw = (bmp.width * ratio).toInt().coerceAtLeast(16)
+                val th = (bmp.height * ratio).toInt().coerceAtLeast(16)
+                val scaled = Bitmap.createScaledBitmap(bmp, tw, th, true)
                 val out = ByteArrayOutputStream()
                 scaled.compress(
                     if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,

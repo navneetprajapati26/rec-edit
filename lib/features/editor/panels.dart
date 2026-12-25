@@ -242,10 +242,11 @@ class TrackHeaders extends StatelessWidget {
       final hidden = audio ? e.edit['muted'] : !e.layout[key]['visible'];
       final locked = e.view.locks.contains(key);
       return Container(
-        height: audio ? 32 : null,
-        padding: const EdgeInsets.only(left: 6),
+        height: audio ? 28 : null,
+        padding: const EdgeInsets.only(left: 6, right: 2),
         decoration: BoxDecoration(
-          color: e.view.track == key ? elevated : panel,
+          color: e.view.track == key ? elevated : secondary,
+          borderRadius: BorderRadius.circular(8),
           border: Border(left: BorderSide(color: color, width: 3)),
         ),
         child: Row(
@@ -256,13 +257,27 @@ class TrackHeaders extends StatelessWidget {
                   e.view.track = key;
                   e.select(audio || flat ? 'layout' : key);
                 },
-                child: Text(label, style: panelTitle),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: textPrimary,
+                  ),
+                ),
               ),
             ),
-            tool(
-              'Lock linked edits',
-              locked ? Icons.lock : Icons.lock_open,
-              () {
+            IconButton(
+              tooltip: 'Lock linked edits',
+              style: IconButton.styleFrom(
+                minimumSize: const Size(24, 24),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              iconSize: 14,
+              onPressed: () {
                 if (locked) {
                   e.view.locks.remove(key);
                 } else {
@@ -270,14 +285,20 @@ class TrackHeaders extends StatelessWidget {
                 }
                 e.refresh();
               },
-              color: locked ? warn : muted,
+              icon: Icon(
+                locked ? Icons.lock_rounded : Icons.lock_open_rounded,
+                color: locked ? warn : muted,
+              ),
             ),
-            tool(
-              audio ? 'Mute track' : 'Show or hide track',
-              audio
-                  ? (hidden ? Icons.volume_off : Icons.volume_up)
-                  : (hidden ? Icons.visibility_off : Icons.visibility),
-              locked || flat && !audio
+            IconButton(
+              tooltip: audio ? 'Mute track' : 'Show or hide track',
+              style: IconButton.styleFrom(
+                minimumSize: const Size(24, 24),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              iconSize: 14,
+              onPressed: locked || flat && !audio
                   ? null
                   : () => e.change((s) {
                       if (audio) {
@@ -286,6 +307,16 @@ class TrackHeaders extends StatelessWidget {
                         s['layout'][key]['visible'] = hidden;
                       }
                     }),
+              icon: Icon(
+                audio
+                    ? (hidden
+                          ? Icons.volume_off_rounded
+                          : Icons.volume_up_rounded)
+                    : (hidden
+                          ? Icons.visibility_off_rounded
+                          : Icons.visibility_rounded),
+                color: hidden ? muted : textPrimary,
+              ),
             ),
           ],
         ),
@@ -293,20 +324,27 @@ class TrackHeaders extends StatelessWidget {
     }
 
     return SizedBox(
-      width: 148,
+      width: 120,
       child: Padding(
-        padding: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.only(right: 6),
         child: Column(
           children: [
-            SizedBox(
-              height: 21,
-              child: Text(timestamp(e.position, precise: true), style: timeStyle),
-            ),
+            const SizedBox(height: 26),
             if (!e.project['flattened'])
-              Expanded(child: row('camera', 'V2  Cam', const Color(0xffa085d8))),
-            Expanded(child: row('screen', 'V1  Screen', accent)),
-            if (e.project['channels'] > 0) row('audio', 'A1  Mic', success),
-            const SizedBox(height: 12),
+              Expanded(
+                flex: 44,
+                child: row('camera', 'Cam', const Color(0xff8b5cf6)),
+              ),
+            if (!e.project['flattened']) const SizedBox(height: 6),
+            Expanded(
+              flex: 56,
+              child: row('screen', 'Screen', accent),
+            ),
+            if (e.project['channels'] > 0) ...[
+              const SizedBox(height: 6),
+              SizedBox(height: 28, child: row('audio', 'Mic', success)),
+            ],
+            const SizedBox(height: 10),
           ],
         ),
       ),

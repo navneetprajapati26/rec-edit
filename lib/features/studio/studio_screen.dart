@@ -512,66 +512,80 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: appBackground,
-                borderRadius: radius,
-                border: Border.all(color: line),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Material(
-                      color: !(properties || previewing)
-                          ? elevated
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(9),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(9),
-                        onTap: locked || updating ? null : setupMedia,
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 8),
-                          child: Center(
-                            child: Text(
-                              'Media setup',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+            child: wideDesktop
+                ? const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                      child: Text(
+                        'Layout & presets',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  )
+                : Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: appBackground,
+                      borderRadius: radius,
+                      border: Border.all(color: line),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Material(
+                            color: !(properties || previewing)
+                                ? elevated
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(9),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(9),
+                              onTap: locked || updating ? null : setupMedia,
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 8),
+                                child: Center(
+                                  child: Text(
+                                    'Media setup',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Material(
-                      color: (properties || previewing)
-                          ? elevated
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(9),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(9),
-                        onTap: () => setState(() => properties = true),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 8),
-                          child: Center(
-                            child: Text(
-                              'Layout',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Material(
+                            color: (properties || previewing)
+                                ? elevated
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(9),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(9),
+                              onTap: () => setState(() => properties = true),
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 8),
+                                child: Center(
+                                  child: Text(
+                                    'Layout',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
           ),
           Expanded(
             child: properties || previewing || wideDesktop
@@ -921,11 +935,6 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                             resolutions,
                                             (v) => setState(() => height = v),
                                           ),
-                                        ),
-                                        TextButton(
-                                          onPressed: () =>
-                                              setState(() => properties = true),
-                                          child: const Text('Layout & presets'),
                                         ),
                                       ],
                                       if (previewing || recording) ...[

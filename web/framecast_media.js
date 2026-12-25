@@ -135,13 +135,7 @@ globalThis.framecast = (() => {
     if (aacEncoding && !audioCodecs.includes('AAC')) audioCodecs.unshift('AAC');
     if (h264Encoding && aacEncoding && !containers.includes('MP4')) containers.unshift('MP4');
 
-    let webgl = false;
-    try {
-      const c = document.createElement('canvas');
-      webgl = !!(c.getContext('webgl2') || c.getContext('webgl'));
-    } catch {
-      webgl = false;
-    }
+    const webgl = probeWebglOnce();
     const opfs = !!navigator.storage?.getDirectory;
     const indexedDb = !!globalThis.indexedDB;
     const fileSystemPicker = typeof globalThis.showDirectoryPicker === 'function';
@@ -184,6 +178,58 @@ globalThis.framecast = (() => {
       ? ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm']
       : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/mp4;codecs=avc1', 'video/webm', 'video/mp4'];
     return list.find(t => MediaRecorder.isTypeSupported(t));
+  }
+
+  let cachedWebglSupport = null;
+  function probeWebglOnce() {
+    if (cachedWebglSupport !== null) return cachedWebglSupport;
+    try {
+      const c = document.createElement('canvas');
+      c.width = 1;
+      c.height = 1;
+      const gl = c.getContext('webgl2') || c.getContext('webgl');
+      cachedWebglSupport = !!gl;
+      // Release probe context immediately so CanvasKit doesn't hit WebGL context limits.
+      if (gl) {
+        try {
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+        } catch {}
+      }
+      c.width = 0;
+      c.height = 0;
+    } catch {
+      cachedWebglSupport = false;
+    }
+    return cachedWebglSupport;
+  }
+
+  let sampleQueue = Promise.resolve();
+  let sampleCanvas = null;
+  let sampleCtx = null;
+  const thumbCache = new Map();
+  const MAX_THUMB_CACHE = 80;
+
+  function cacheThumbnail(key, value) {
+    if (thumbCache.has(key)) thumbCache.delete(key);
+    thumbCache.set(key, value);
+    if (thumbCache.size > MAX_THUMB_CACHE) {
+      const oldest = thumbCache.keys().next().value;
+      thumbCache.delete(oldest);
+    }
+  }
+
+  function clearProjectHiddenMedia(id) {
+    const prefix = `${id}:`;
+    for (const [k, entry] of hiddenExtractMedia.entries()) {
+      if (k.startsWith(prefix)) {
+        try { entry.el.pause(); entry.el.src = ''; } catch {}
+        try { URL.revokeObjectURL(entry.url); } catch {}
+        hiddenExtractMedia.delete(k);
+      }
+    }
+    for (const k of thumbCache.keys()) {
+      if (k.startsWith(prefix)) thumbCache.delete(k);
+    }
   }
 
   function isStreamLive(kind) {
@@ -1049,6 +1095,7 @@ globalThis.framecast = (() => {
 
   async function closeProject() {
     pauseEditor();
+    if (editorProject?.id) clearProjectHiddenMedia(editorProject.id);
     for (const url of editorUrls) {
       try { URL.revokeObjectURL(url); } catch {}
     }
@@ -1332,7 +1379,7 @@ globalThis.framecast = (() => {
     return total / (pixels * 255);
   }
 
-  async function sampleFrames(id, editJson, source, timesJson, width, height, png, quality, measure) {
+  async function runSampleFrames(id, editJson, source, timesJson, width, height, png, quality, measure) {
     const project = await storage().getProject(id);
     if (!project) return JSON.stringify([]);
     const edit = JSON.parse(editJson);
@@ -1343,10 +1390,14 @@ globalThis.framecast = (() => {
     const scale = Math.min(width / cw, height / ch);
     const outW = Math.max(16, Math.round(cw * scale));
     const outH = Math.max(16, Math.round(ch * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = outW;
-    canvas.height = outH;
-    const ctx = canvas.getContext('2d', { willReadFrequently: !!measure });
+    if (!sampleCanvas) {
+      sampleCanvas = document.createElement('canvas');
+      sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+    }
+    sampleCanvas.width = outW;
+    sampleCanvas.height = outH;
+    const canvas = sampleCanvas;
+    const ctx = sampleCtx;
     const sourcesMap = {};
     for (const s of project.sources || []) {
       if (s.kind === 'microphone') continue;
@@ -1368,31 +1419,60 @@ globalThis.framecast = (() => {
         renderComposition(ctx, outW, outH, layout, map, editorBgImage);
       } else {
         const entry = source === 'webcam' ? sourcesMap.camera : (sourcesMap.screen || sourcesMap.composite);
-        ctx.fillStyle = '#0D1721';
-        ctx.fillRect(0, 0, outW, outH);
-        if (entry) ctx.drawImage(entry.el, 0, 0, outW, outH);
+        if (entry && entry.el.videoWidth && entry.el.videoHeight) {
+          const vw = entry.el.videoWidth;
+          const vh = entry.el.videoHeight;
+          const fit = Math.min(width / vw, height / vh);
+          const sw = Math.max(16, Math.round(vw * fit));
+          const sh = Math.max(16, Math.round(vh * fit));
+          if (canvas.width !== sw || canvas.height !== sh) {
+            canvas.width = sw;
+            canvas.height = sh;
+          }
+          ctx.fillStyle = '#0D1721';
+          ctx.fillRect(0, 0, sw, sh);
+          ctx.drawImage(entry.el, 0, 0, sw, sh);
+        } else {
+          ctx.fillStyle = '#0D1721';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
       }
       let change = 0;
       if (measure) {
-        const data = ctx.getImageData(0, 0, outW, outH).data;
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
         change = meanLumaChange(prevData, data);
         prevData = data;
       }
       const dataUrl = canvas.toDataURL(png ? 'image/png' : 'image/jpeg', quality || 0.85);
       const base64 = dataUrl.substring(dataUrl.indexOf(',') + 1);
-      results.push({ image: base64, actualMs: t, width: outW, height: outH, change });
+      results.push({ image: base64, actualMs: t, width: canvas.width, height: canvas.height, change });
     }
     return JSON.stringify(results);
   }
 
+  // Serialize frame extraction so concurrent thumbnail calls never fight over the same <video> element or thrash GPU canvases.
+  function sampleFrames(id, editJson, source, timesJson, width, height, png, quality, measure) {
+    const job = sampleQueue.then(
+      () => runSampleFrames(id, editJson, source, timesJson, width, height, png, quality, measure),
+      () => runSampleFrames(id, editJson, source, timesJson, width, height, png, quality, measure),
+    );
+    sampleQueue = job.catch(() => {});
+    return job;
+  }
+
   async function thumbnail(id, timeMs) {
+    const bucket = timeMs < 0 ? -1 : Math.round(timeMs / 250);
+    const cacheKey = `${id}:${bucket}`;
+    if (thumbCache.has(cacheKey)) return thumbCache.get(cacheKey);
     const project = await storage().getProject(id);
     if (!project) return '';
     const t = timeMs < 0 ? Math.min(500, Math.max(0, (project.duration || 1) - 1)) : timeMs;
     const raw = await sampleFrames(id, JSON.stringify(project.edit), 'composite', JSON.stringify([t]), 320, 180, false, 0.72, false);
     const list = JSON.parse(raw);
     if (!list.length) return '';
-    return `data:image/jpeg;base64,${list[0].image}`;
+    const url = `data:image/jpeg;base64,${list[0].image}`;
+    cacheThumbnail(cacheKey, url);
+    return url;
   }
 
   // ---- Export (WebCodecs MP4 primary, honest WebM fallback) ----

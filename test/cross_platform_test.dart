@@ -367,8 +367,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      // Open Screen bottom sheet.
-      await tester.tap(find.text('Screen'));
+      // Open Screen bottom sheet (dock button is last 'Screen' widget).
+      await tester.tap(find.text('Screen').last);
       await tester.pumpAndSettle();
 
       // Active preset matches YouTube Tutorial initially (not blank hint).

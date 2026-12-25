@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 // FrameCast modern dark creator studio palette (Screen Studio / Loom / Linear inspired)
-const appBackground = Color(0xff0b0e14),
-    panel = Color(0xff111622),
-    secondary = Color(0xff161c2b),
-    elevated = Color(0xff1e2638),
+const appBackground = Color(0xff191919),
+    panel = Color(0xff212123),
+    secondary = Color(0xff232323),
+    elevated = Color(0xff2a2d33),
     line = Color(0xff252f45),
-    accent = Color(0xff5b8cff),
+    accent = Color(0xff2654ed),
     accentSecondary = Color(0xff8b5cf6),
     accentSoft = Color(0xff1b2847),
     muted = Color(0xff8b98b1),
