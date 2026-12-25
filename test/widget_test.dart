@@ -40,7 +40,7 @@ void main() {
     await tester.tap(find.text('New Recording'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Media setup'), findsOneWidget);
+    expect(find.text('Layout & presets'), findsOneWidget);
     expect(find.textContaining('Choose sources'), findsOneWidget);
   });
 

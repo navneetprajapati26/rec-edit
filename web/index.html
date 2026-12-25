@@ -31,6 +31,14 @@
   </style>
 </head>
 <body>
+  <script>
+    window.addEventListener('webglcontextlost', function (e) {
+      console.warn('[FrameCast] WebGL context lost:', e);
+    }, true);
+    window.addEventListener('webglcontextrestored', function (e) {
+      console.info('[FrameCast] WebGL context restored:', e);
+    }, true);
+  </script>
   <script src="framecast_storage.js"></script>
   <script src="framecast_mp4.js"></script>
   <script src="framecast_media.js"></script>
