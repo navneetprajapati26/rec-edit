@@ -118,6 +118,7 @@ actor ProjectStorageService {
     }
     var project = MovieProject(name: Date().formatted(date: .abbreviated, time: .standard))
     project.edit.layout = layout
+    project.initialLayout = layout
     if let source {
       project.flattened = true
       project.name = source.deletingPathExtension().lastPathComponent
@@ -209,7 +210,8 @@ actor ProjectStorageService {
   }
 
   private func summary(_ p: MovieProject, _ trash: Bool, _ status: String) throws -> String {
-    let fields: [String: Any] = ["id": p.id, "name": p.name, "created": p.created, "modified": p.modified,
+    let bytes = try? location(p.id).appendingPathComponent(p.media).resourceValues(forKeys:[.fileSizeKey]).fileSize
+    let fields: [String: Any] = ["width":p.width,"height":p.height,"bytes":bytes ?? 0,"id": p.id, "name": p.name, "created": p.created, "modified": p.modified,
       "duration": p.editedDuration, "flat": p.flattened, "trash": trash, "status": status]
     return String(decoding: try JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
   }

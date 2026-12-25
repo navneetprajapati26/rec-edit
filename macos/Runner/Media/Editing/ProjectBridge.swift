@@ -6,8 +6,20 @@ import UniformTypeIdentifiers
 final class ProjectBridge: @preconcurrency ProjectApi {
   weak var window: NSWindow?
   private let storage = ProjectStorageService.shared
+  private let sampler = FrameSampler()
+  func sampleFrames(id: String, editJson: String, source: String, times: [Int64], width: Int64, height: Int64, png: Bool, quality: Double, measure: Bool) async throws -> [FrameSample] {
+    guard let editor,editor.project.id == id else { throw MediaFailure("Open the project first.") }
+    return try await sampler.sample(editor.project,url:editor.url,editJson:editJson,source:source,times:times,
+      width:width,height:height,png:png,quality:quality,measure:measure)
+  }
+  func previewQuality(height:Int64) async throws { try editor?.setQuality(Int(height)) }
+  func exportMetadata() async throws -> String {
+    guard let exportedURL else { throw MediaFailure("No completed export.") }
+    return try await FrameSampler.metadata(exportedURL)
+  }
   private let cache = MediaCache()
   private let lifecycle: EditorLifecycle
+  private let mcp: McpLifecycle
   private let registry: FlutterTextureRegistry
   private var editor: EditorSession?
   private var exportedURL: URL?
@@ -15,7 +27,23 @@ final class ProjectBridge: @preconcurrency ProjectApi {
 
   init(_ registry: FlutterTextureRegistry, messenger: FlutterBinaryMessenger) {
     self.registry = registry
+    mcp = McpLifecycle(binaryMessenger: messenger)
     lifecycle = EditorLifecycle(binaryMessenger: messenger)
+  }
+
+  private let analysis = AudioAnalysisService()
+  func mcpCredential(rotate: Bool) async throws -> String {
+    try await Task.detached { try LocalCredential.token(rotate: rotate) }.value
+  }
+  func analyzeAudio(request: AudioRequest) async throws -> [QuietSection] {
+    guard let editor else { throw MediaFailure("Open the project first.") }
+    return try await analysis.analyze(request, editor.project, editor.url)
+  }
+  func analysisProgress(operation: String) throws -> Double { analysis.fraction(operation) }
+  func cancelAnalysis(operation: String) throws { analysis.cancel(operation) }
+  func previewRanges(id: String, editJson: String?) async throws {
+    guard let editor, editor.project.id == id else { throw MediaFailure("Project changed.") }
+    try await editor.preview(editJson.map { try JSONDecoder().decode(EditState.self,from: Data($0.utf8)) })
   }
 
   func projects() async throws -> [String] { try await storage.list() }
@@ -104,6 +132,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
     guard let editor else { return }
     guard editor.export == nil else { throw MediaFailure("Cancel or finish the export first.") }
     try await editor.flush()
+    analysis.cancel()
     editor.close()
     self.editor = nil
     await cache.cancel()
@@ -111,6 +140,8 @@ final class ProjectBridge: @preconcurrency ProjectApi {
 
   func allowExit() async -> Bool {
     do {
+      try? await mcp.stopServer()
+      analysis.cancel()
       guard let editor else { return true }
       editor.export?.cancel()
       try await lifecycle.flushEdits()
@@ -155,7 +186,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   func waveform(id: String) async throws -> [Double] { try await cache.waveform(id) }
 
   func exportMovie(options: ExportOptions, name: String) async throws -> String? {
-    guard let editor, editor.export == nil else { throw MediaFailure("Editor unavailable or already exporting.") }
+    guard let editor, !editor.previewing, editor.export == nil else { throw MediaFailure("Editor unavailable or already exporting.") }
     editor.player.pause()
     try await editor.flush()
     let panel = NSSavePanel()
@@ -170,7 +201,13 @@ final class ProjectBridge: @preconcurrency ProjectApi {
     editor.export = job
     defer { editor.export = nil }
     do {
-      try await job.write(editor.timeline,edit: editor.project.edit,options: options,to: destination)
+      var project = editor.project
+      var timeline = editor.timeline
+      if let json=options.rangeJson {
+        project.edit.ranges=try JSONDecoder().decode([[Int64]].self,from:Data(json.utf8))
+        timeline=try await EditComposition.make(project,editor.url)
+      }
+      try await job.write(timeline,edit: project.edit,options: options,to: destination)
     } catch is CancellationError { return nil }
     exportedURL = destination
     try await storage.save(editor.project.id,edit: editor.project.edit,exported: destination)

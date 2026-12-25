@@ -1,3 +1,7 @@
+import '../editor/editor_controller.dart';
+import '../editor/panels.dart';
+import '../mcp/integration.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -30,6 +34,109 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   String? attempted;
   String? backgroundId;
   Future<String>? background;
+  final view = Workbench();
+  bool full = false;
+  late final integration = ref.read(integrationProvider);
+  @override
+  void initState() {
+    super.initState();
+    integration.recorder = remote;
+  }
+
+  @override
+  void dispose() {
+    integration.recorder = null;
+    super.dispose();
+  }
+
+  Future<Json> remote(String name, Json args) async {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) {
+      throw const FormatException('Bring Studio to the front');
+    }
+    final setup = ref.read(setupProvider),
+        ctrl = ref.read(developerControllerProvider);
+    if (ctrl.changing || updating) {
+      throw const FormatException('Recording transition in progress');
+    }
+    if (name.startsWith('get_available_')) {
+      await setup.refresh();
+      final inventory = setup.inventory;
+      if (inventory == null) {
+        throw const FormatException('Device permissions unavailable');
+      }
+      final List<dynamic> items = switch (name) {
+        'get_available_cameras' => inventory.cameras,
+        'get_available_microphones' => inventory.microphones,
+        'get_available_displays' => inventory.displays,
+        _ => inventory.windows,
+      };
+      return {
+        'devices': [
+          for (final item in items) {'id': item.id, 'name': item.name},
+        ],
+      };
+    }
+    if (name == 'set_recording_configuration') {
+      if (ctrl.state != RecorderState.idle ||
+          args.containsKey('Window') && args.containsKey('Display')) {
+        throw const FormatException('Choose one source while idle');
+      }
+      final inv = setup.inventory;
+      if (inv == null) throw const FormatException('Refresh device list');
+      for (final k in args.keys) {
+        final List<dynamic> list = switch (k) {
+          'Camera' => inv.cameras,
+          'Microphone' => inv.microphones,
+          'Display' => inv.displays,
+          _ => inv.windows,
+        };
+        if (!list.any((d) => d.id == args[k])) {
+          throw const FormatException('Unavailable device');
+        }
+      }
+      for (final k in args.keys) {
+        setup.select(k, args[k]);
+      }
+      final c = setup.configuration;
+      attempted = jsonEncode([
+        c?.cameraId,
+        c?.microphoneId,
+        c?.kind.name,
+        c?.sourceId,
+        height,
+      ]);
+    }
+    if (name == 'start_preview') {
+      final c = setup.configuration;
+      if (c == null || ctrl.state != RecorderState.idle) {
+        throw const FormatException('Select available devices first');
+      }
+      c.layoutJson = jsonEncode(layout);
+      c.captureHeight = height;
+      await ctrl.preview(c);
+    }
+    if (name == 'stop_preview' && ctrl.state == RecorderState.previewing) {
+      await ctrl.stopPreview();
+    }
+    if (name == 'start_recording') {
+      if (ctrl.state != RecorderState.previewing) {
+        throw const FormatException('Start a visible preview first');
+      }
+      await ctrl.record();
+    }
+    if (name == 'stop_recording' && ctrl.state == RecorderState.recording) {
+      await ctrl.finish();
+    }
+    if (ctrl.problem != null) {
+      throw const FormatException('Check recording setup');
+    }
+    return {
+      'devices': setup.selection,
+      'status': ctrl.state.name,
+      'durationMs': ctrl.durationMs,
+      'captureHeight': height,
+    };
+  }
 
   Widget placeholders() {
     if (layout['imageID'] != backgroundId) {
@@ -238,6 +345,14 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                         ),
                       ),
                     ),
+                  tool(
+                    'Fullscreen monitor',
+                    full ? Icons.fullscreen_exit : Icons.fullscreen,
+                    () {
+                      setState(() => full = !full);
+                      workspace.api.editorCommand(EditorAction.fullscreen, 0);
+                    },
+                  ),
                   tool('Minimize', Icons.minimize, () async {
                     try {
                       await workspace.api.editorCommand(
@@ -255,14 +370,22 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
             Expanded(
               child: Row(
                 children: [
+                  if (idle && !full && MediaQuery.sizeOf(context).width > 1100)
+                    const SizedBox(
+                      width: 278,
+                      child: Material(color: panel, child: SetupScreen()),
+                    ),
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.all(8),
                       child: Column(
                         children: [
                           Expanded(
-                            child: Center(
-                              child: LayerCanvas(
+                            child: Monitor(
+                              view,
+                              LayerCanvas(
+                                snap: view.snap,
+                                safe: view.safe && !full,
                                 layout: layout,
                                 selected: previewing || idle ? selected : '',
                                 editable: (previewing || idle) && !locked,
@@ -310,6 +433,8 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                   ),
                                 ),
                               ),
+                              () => setState(() {}),
+                              full: full,
                             ),
                           ),
                           if (idle && config == null)
@@ -325,7 +450,14 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                 color: Colors.orangeAccent,
                               ),
                             ),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 8),
+                          Text(
+                            '30 fps    ·    AAC 48 kHz    ·    ${((workspace.storage["free"] ?? 0) / 1073741824).toStringAsFixed(1)} GB free    ·    ${workspace.storage["path"] ?? "Library"}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: muted, fontSize: 11),
+                          ),
+                          const SizedBox(height: 8),
                           Wrap(
                             spacing: 14,
                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -412,7 +544,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                       ),
                     ),
                   ),
-                  if (idle || previewing)
+                  if ((idle || previewing) && !full)
                     SizedBox(
                       width: 332,
                       child: Material(
@@ -436,7 +568,10 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                               ],
                             ),
                             Expanded(
-                              child: properties || previewing
+                              child:
+                                  properties ||
+                                      previewing ||
+                                      MediaQuery.sizeOf(context).width > 1100
                                   ? SingleChildScrollView(
                                       padding: const EdgeInsets.all(14),
                                       child: LayoutControls(

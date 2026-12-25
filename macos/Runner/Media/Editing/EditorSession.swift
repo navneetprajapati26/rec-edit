@@ -31,10 +31,16 @@ final class EditorSession {
     }
   }
 
+  private var quality=720
+  func setQuality(_ value:Int) throws {
+    guard [360,540,720,1080].contains(value) else { throw MediaFailure("Unsupported quality.") }
+    quality=value
+    install(at:player.currentTime())
+  }
   private func install(at time: CMTime) {
     let playing = player.rate != 0
     let item = AVPlayerItem(asset: timeline.asset)
-    item.videoComposition = timeline.video(project.edit.layout,height: 720, fps: max(1, Int(project.fps.rounded())))
+    item.videoComposition = timeline.video(project.edit.layout,height: quality, fps: max(1, Int(project.fps.rounded())))
     item.audioMix = timeline.mix(project.edit)
     let video = AVPlayerItemVideoOutput(pixelBufferAttributes:
       [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
@@ -59,8 +65,29 @@ final class EditorSession {
     player.seek(to: max(.zero,min(limit,time)),toleranceBefore: .zero,toleranceAfter: .zero)
   }
 
+  private var original: EditComposition?
+  var previewing: Bool { original != nil }
+  func preview(_ candidate: EditState?) async throws {
+    guard export == nil else { throw MediaFailure("Export in progress.") }
+    player.pause()
+    if let candidate {
+      let version = revision
+      var draft = project
+      draft.edit.ranges = candidate.ranges
+      let temporary = try await EditComposition.make(draft,url)
+      guard revision == version, export == nil else { throw MediaFailure("Stale preview.") }
+      if original == nil { original = timeline }
+      timeline = temporary
+    } else if let original {
+      timeline = original
+      self.original = nil
+    }
+    install(at: .zero)
+  }
+
   func apply(_ edit: EditState, number: Int64) async throws {
-    guard number > revision, export == nil else { return }
+    guard !previewing, export == nil else { throw MediaFailure("Close preview or export first.") }
+    guard number > revision else { return }
     try edit.validate(project.duration)
     if project.flattened && edit.layout != project.edit.layout { throw MediaFailure("This movie is flattened.") }
     var next = project
@@ -74,7 +101,7 @@ final class EditorSession {
       install(at: player.currentTime())
     } else {
       if project.edit.layout != edit.layout {
-        player.currentItem?.videoComposition = timeline.video(edit.layout,height: 720, fps: max(1, Int(project.fps.rounded())))
+        player.currentItem?.videoComposition = timeline.video(edit.layout,height: quality, fps: max(1, Int(project.fps.rounded())))
         if player.rate == 0 { seek(player.currentTime()) }
       }
       if project.edit.volume != edit.volume || project.edit.muted != edit.muted {

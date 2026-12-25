@@ -1,0 +1,430 @@
+part of 'integration.dart';
+
+extension Control on Integration {
+  Future<void> confirm(String question, String details) async {
+    final c = screen ?? libraryContext;
+    if (c == null || !c.mounted) invalid('No visible FrameCast window');
+    final approved = await showDialog<bool>(
+      context: c,
+      builder: (ctx) => AlertDialog(
+        title: Text(question),
+        content: Text(details),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Reject'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Approve'),
+          ),
+        ],
+      ),
+    );
+    if (approved != true) invalid('Permission denied');
+  }
+
+  Future<void> authorize(Set<int> permissions, String name) async {
+    final prompts = <String>[];
+    for (final permission in permissions) {
+      if (allowed.contains(permission) || granted.contains(permission)) {
+        continue;
+      }
+      if (!ask.contains(permission)) {
+        invalid('Permission denied. ${rights[permission]}');
+      }
+      prompts.add(rights[permission]);
+    }
+    if (prompts.isNotEmpty) {
+      final generation = epoch;
+      await confirm('Allow $name?', prompts.join('\n'));
+      if (epoch != generation) invalid('Access changed');
+      granted.addAll(permissions);
+    }
+  }
+
+  Future<Json> extended(String n, Json a) async {
+    if (n == 'get_available_capabilities' || n == 'get_application_status') {
+      return {
+        'application': 'FrameCast',
+        'version': 7,
+        'tools': descriptions.keys.toList(),
+        'timebase': 'edited milliseconds unless original selected',
+        'active': editor == null || !permits(editor!.id)
+            ? null
+            : details(editor!),
+        'unsupported': ['rotation', 'anchor', 'shadow', 'layer order'],
+        'independentLayers':
+            editor != null &&
+            permits(editor!.id) &&
+            editor!.project['flattened'] == false,
+        'permissions': {
+          for (final (i, r) in rights.indexed)
+            r: allowed.contains(i)
+                ? 'allowed'
+                : ask.contains(i)
+                ? 'ask'
+                : 'disabled',
+        },
+      };
+    }
+    if (n == 'list_layout_presets') {
+      return {
+        'names': workspace.presets.keys.toList(),
+        'default': workspace.defaultPreset,
+      };
+    }
+    if (n == 'get_layout_preset') {
+      return {
+        'layout': workspace.presets[a['name']] ?? invalid('Unknown preset'),
+      };
+    }
+    if (n == 'search_projects' || n == 'get_recent_projects') {
+      final list =
+          projects
+              .where(
+                (p) => p['name'].toString().toLowerCase().contains(
+                  (a['query'] ?? '').toLowerCase(),
+                ),
+              )
+              .toList()
+            ..sort((x, y) => y['modified'].compareTo(x['modified']));
+      return {
+        'total': list.length,
+        'projects': list.skip(a['offset'] ?? 0).take(a['limit'] ?? 12).toList(),
+      };
+    }
+    if (capture.contains(n)) {
+      await authorize({15}, n);
+      if (n == 'start_preview' || n == 'start_recording') {
+        await confirm(
+          'Allow ${n.replaceAll('_', ' ')}?',
+          'FrameCast will use the selected screen, camera and microphone.',
+        );
+      }
+      if (recorder == null) invalid('Open New Recording first');
+      return recorder!(n, a);
+    }
+    final e = editor;
+    if (e == null || e.id != a['projectId']) {
+      invalid('Open this authorized project first');
+    }
+    final version = e.revision, generation = epoch;
+    final t = e.timeline;
+    if (n == 'get_export_progress' || n == 'get_export_result') {
+      return {...e.exportStatus, 'progress': e.progress};
+    }
+    if (n == 'cancel_export') {
+      await authorize({14}, n);
+      if (e.exportStatus['state'] != 'saving') invalid('No running MCP export');
+      await e.api.cancelExport();
+      return {'cancelRequested': true};
+    }
+    if (e.externalBusy || e.transition || e.scrubbing || e.history.grouping) {
+      invalid('Editor busy');
+    }
+    if (images.contains(n) ||
+        graphs.contains(n) ||
+        visual.contains(n) ||
+        n == 'inspect_silence') {
+      final result = await inspect(e, n, a);
+      if (editor != e || generation != epoch || e.revision != version) {
+        invalid('Stale inspection');
+      }
+      return {
+        'projectId': e.id,
+        'revision': version,
+        'timelineMode': n == 'get_original_frame'
+            ? 'original'
+            : a['timelineMode'] ?? 'edited',
+        'source': n == 'inspect_silence'
+            ? 'screen'
+            : ['get_composited_frame', 'preview_export'].contains(n)
+            ? 'composite'
+            : a['source'] ?? 'composite',
+        ...result,
+      };
+    }
+    if (playback.contains(n)) {
+      await authorize({12}, n);
+      return controlPlayback(e, n, a);
+    }
+    if (readouts.contains(n)) {
+      if (n.contains('audio') || n.contains('silence')) await authorize({1}, n);
+      if (n == 'list_project_snapshots') {
+        return {
+          'snapshots': [
+            for (final s in snapshotsFor(e))
+              {'id': s['id'], 'name': s['name'], 'created': s['created']},
+          ],
+        };
+      }
+      if (n == 'get_audio_analysis_status' || n == 'get_silence_segments') {
+        return e.operation?.status ?? {'state': 'idle'};
+      }
+      if (n.startsWith('get_audio_')) {
+        final peaks = e.peaks;
+        return {
+          'channels': e.project['channels'],
+          'sampleRate': e.project['audioRate'],
+          'volume': e.edit['volume'],
+          'muted': e.edit['muted'],
+          'timebase': 'source ms',
+          'duration': e.project['duration'],
+          if (peaks.isNotEmpty) ...{
+            'peak': peaks.reduce(max),
+            'meanPeak': peaks.reduce((a, b) => a + b) / peaks.length,
+            'current':
+                peaks[min(
+                  peaks.length - 1,
+                  t.sourceAt(e.position) *
+                      peaks.length ~/
+                      e.project['duration'],
+                )],
+          },
+          if (n == 'get_audio_waveform') 'peaks': peaks,
+        };
+      }
+      if (n.contains('layout') ||
+          n.contains('properties') ||
+          n == 'get_all_layers') {
+        return {
+          'layout': e.layout,
+          'flattened': e.project['flattened'],
+          'maxDimension': 8192,
+          'minDimension': 64,
+          'maxAspect': 3,
+          'units': 'canvas pixels',
+          'revision': version,
+        };
+      }
+      final result = await _execute('get_timeline', a);
+      return {
+        ...result,
+        ...details(e),
+        'markers': e.edit['markers'] ?? [],
+        'playheadMs': e.position,
+        'remainingMs': e.duration - e.position,
+        'selection': [e.markIn, e.markOut],
+        'tracks': [
+          if (!e.project['flattened']) 'camera',
+          'screen',
+          if (e.project['channels'] > 0) 'audio',
+        ],
+        'locked': e.view.locks.toList(),
+        'undo': e.history.undoStack.length,
+        'redo': e.history.redoStack.length,
+        'bytes': projects.where((v) => v['id'] == e.id).firstOrNull?['bytes'],
+      };
+    }
+    if (n == 'exclude_silence_segment') {
+      await authorize({2}, n);
+      if (e.blocked ||
+          e.proposal == null ||
+          a['index'] >= e.proposal!.cuts.length) {
+        invalid('Invalid proposal index');
+      }
+      e.proposal!.excluded.add(a['index']);
+      e.refresh();
+      return e.proposal!.json;
+    }
+    if (projectActions.contains(n)) {
+      await authorize({13}, n);
+      if (n == 'close_project' || n == 'open_recording_library') {
+        if (close == null) invalid('Editor unavailable');
+        await close!();
+        return {'closed': true};
+      }
+      if (n.contains('favorites')) {
+        await workspace.star(e.id, n.startsWith('add'));
+        return {'favorite': workspace.favorite(e.id)};
+      }
+      await e.flush();
+      final rename = n == 'rename_project';
+      final id = await workspace.api.manage(
+        e.id,
+        rename ? LibraryAction.rename : LibraryAction.duplicate,
+        a['name'] ?? '',
+      );
+      if (rename) {
+        e.project['name'] = a['name'];
+        e.refresh();
+      }
+      if (n == 'save_project_as') {
+        await workspace.api.manage(id, LibraryAction.rename, a['name']);
+      }
+      await workspace.reload();
+      return {'projectId': id};
+    }
+    if (presetWrites.contains(n)) {
+      await authorize({16}, n);
+      final String name = a['name'];
+      if (n == 'set_default_layout_preset') {
+        if (!workspace.presets.containsKey(name)) invalid('Unknown preset');
+        await workspace.setting('preset', name);
+      } else {
+        final String next = a['newName'] ?? name;
+        if (builtins().containsKey(next) ||
+            workspace.presets.containsKey(next) &&
+                n != 'update_layout_preset') {
+          invalid('Choose an unused custom name');
+        }
+        final original = workspace.presets[name];
+        if ((a['newName'] != null || n == 'update_layout_preset') &&
+            original == null) {
+          invalid('Unknown preset');
+        }
+        if (n == 'rename_layout_preset' && builtins().containsKey(name)) {
+          invalid('Built-in preset');
+        }
+        await workspace.preset(
+          next,
+          a['newName'] == null ? e.layout : original!,
+          previous: n == 'rename_layout_preset' ? name : null,
+        );
+      }
+      return {
+        'names': workspace.presets.keys.toList(),
+        'default': workspace.defaultPreset,
+      };
+    }
+    if (n == 'create_project_snapshot') {
+      await authorize({13}, n);
+      final item = {
+        'name': a['name'],
+        'id': uniqueId(),
+        'created': DateTime.now().toIso8601String(),
+        'edit': clone(e.edit),
+        'export': clone(e.exportConfig),
+      };
+      final previous = snapshotsFor(e);
+      if (previous.length >= 50) invalid('Snapshot limit reached');
+      await workspace.setting('snapshots-${e.id}', [item, ...previous]);
+      return item;
+    }
+    if (n == 'get_project_snapshot' || n == 'compare_project_snapshots') {
+      return {
+        'snapshot': snapshot(e, a['snapshotId']),
+        if (a['otherId'] != null) 'other': snapshot(e, a['otherId']),
+      };
+    }
+    if (e.blocked || e.operation?.state == 'running') {
+      invalid('Restore preview or finish analysis first');
+    }
+    if (exports.contains(n)) {
+      await authorize({14}, n);
+      if (n == 'set_export_configuration') {
+        final next = {...e.exportConfig, ...a}..remove('projectId');
+        if (!resolutions.containsKey(next['height']) ||
+            RegExp(r'[/\\:]').hasMatch(next['filename'])) {
+          invalid('Invalid resolution or filename');
+        }
+        e.exportConfig = next;
+        e.refresh();
+      }
+      if (n == 'export_video') {
+        if (e.exportConfig['selected'] &&
+            e.markIn == null &&
+            e.markOut == null) {
+          invalid('Select a range first');
+        }
+        unawaited(e.exportJob());
+        return e.exportStatus;
+      }
+      if (n == 'reveal_exported_video') {
+        if (e.exportStatus['state'] != 'completed') {
+          invalid('Export not complete');
+        }
+        await e.api.editorCommand(EditorAction.revealExport, 0);
+      }
+      return {
+        ...e.exportEstimate(e.exportConfig),
+        'presets': {
+          'YouTube': {'height': 1080, 'fps': 30, 'mbps': 14, 'codec': 'H.264'},
+        },
+        'format': 'MP4',
+        'codecs': ['H.264', 'HEVC'],
+        'destination': 'macOS save panel',
+      };
+    }
+    return plan(e, n, a);
+  }
+
+  Future<Json> controlPlayback(EditorController e, String n, Json a) async {
+    int position(int time) {
+      if (a['timelineMode'] == 'original') {
+        return e.timeline.editedAt(time) ?? invalid('Removed source position');
+      }
+      if (time > e.duration) invalid('Time outside timeline');
+      return time;
+    }
+
+    final v = e.view;
+    switch (n) {
+      case 'play_video':
+        if (!e.playing) await e.command(EditorAction.playPause);
+      case 'pause_video':
+        if (e.playing) await e.command(EditorAction.playPause);
+      case 'toggle_playback':
+        await e.command(EditorAction.playPause);
+      case 'stop_playback':
+        e.seek(0);
+      case 'seek_forward':
+      case 'seek_backward':
+        e.seek(
+          e.position +
+              (n == 'seek_forward' ? 1 : -1) *
+                  (a['durationMs'] as int? ?? 5000),
+        );
+      case 'seek_to_timestamp':
+        e.seek(position(a['timestampMs']));
+      case 'mark_in_point':
+      case 'mark_out_point':
+        if (a['timestampMs'] != null) e.seek(position(a['timestampMs']));
+        e.mark(n == 'mark_in_point');
+      case 'clear_selection':
+        e.clear();
+      case 'select_time_range':
+        final start = position(a['start']), end = position(a['end']);
+        if (start >= end) invalid('Invalid selection');
+        e.markIn = start;
+        e.markOut = end;
+      case 'play_selected_range':
+        await e.playSection(e.markIn ?? 0, e.markOut ?? e.duration);
+      case 'set_preview_playback_speed':
+        e.speed = (a['speed'] as num).toDouble();
+        await e.command(EditorAction.rate, e.speed);
+      case 'set_preview_zoom':
+        v.zoom = (a['zoom'] as num).toDouble();
+      case 'fit_preview_to_window':
+        v.zoom = 0;
+      case 'set_preview_quality':
+        await e.quality(a['height']);
+      case 'select_layer':
+        e.select(a['layer'] == 'audio' ? 'layout' : a['layer']);
+      case 'select_timeline_track':
+        v.track = a['layer'];
+      case 'show_properties_panel':
+        v.properties = a['visible'];
+      case 'show_timeline_panel':
+        v.timeline = a['visible'];
+      case 'switch_workspace':
+        if (a['workspace'] == 'Recording') {
+          invalid('Open New Recording from the library');
+        }
+        v.switchTo(a['workspace']);
+        e.showSilence = a['workspace'] == 'Audio';
+    }
+    e.refresh();
+    return {
+      'positionMs': e.position,
+      'durationMs': e.duration,
+      'playing': e.playing,
+      'speed': e.speed,
+      'quality': v.quality,
+      'zoom': v.zoom,
+      'selection': [e.markIn, e.markOut],
+      'workspace': v.workspace,
+    };
+  }
+}

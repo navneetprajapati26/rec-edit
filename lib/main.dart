@@ -12,35 +12,7 @@ class FrameCastApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'FrameCast',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: accent,
-        brightness: Brightness.dark,
-      ).copyWith(primary: accent, surface: panel),
-      scaffoldBackgroundColor: const Color(0xff17181c),
-      visualDensity: VisualDensity.compact,
-      dividerColor: line,
-      dividerTheme: const DividerThemeData(color: line),
-      inputDecorationTheme: InputDecorationTheme(
-        isDense: true,
-        filled: true,
-        fillColor: const Color(0xff2a2c33),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: 12,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide.none,
-        ),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(40, 40),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-      ),
-    ),
+    theme: desktopTheme(),
     home: const LibraryScreen(),
   );
 }

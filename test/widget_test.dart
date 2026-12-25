@@ -106,6 +106,11 @@ void main() {
     await tester.tap(find.text('Camera'));
     await tester.pump();
     expect(find.text('Lock aspect ratio'), findsOneWidget);
+    for (final size in [const Size(940, 640), const Size(1440, 900)]) {
+      tester.view.physicalSize = size;
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
     await tester.pumpWidget(const SizedBox());
   });
 }

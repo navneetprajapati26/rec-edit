@@ -18,10 +18,14 @@ struct LayerStyle: Codable, Equatable {
   var visible = true
   var locked = true
   var shape = "rounded"
+  var opacity: Double?
+  var crop: [Double]?
 
   var valid: Bool {
     [x, y, width, height, radius, border, padding].allSatisfy { $0.isFinite && $0 >= 0 && $0 <= 16384 }
-      && width >= 1 && height >= 1
+      && width >= 1 && height >= 1 && (0...1).contains(opacity ?? 1)
+      && (crop.map { c in c.count == 4 && c.allSatisfy { (0...0.99).contains($0) }
+         && c[0]+c[2] < 1 && c[1]+c[3] < 1 } ?? true)
   }
 }
 
@@ -56,12 +60,15 @@ struct CanvasLayout: Codable, Equatable {
   }
 }
 
+struct EditMarker: Codable, Equatable { var id, label: String; var sourceMs: Int64 }
+
 struct EditState: Codable, Equatable {
   var layout = CanvasLayout()
   // Half-open source intervals in integer milliseconds.
   var ranges: [[Int64]] = []
   var volume = 1.0
   var muted = false
+  var markers: [EditMarker]?
 
   func validate(_ duration: Int64) throws {
     try layout.validate()
@@ -97,6 +104,7 @@ struct MovieProject: Codable {
   var firstSampleOffsets: [String: Double]?
   var trackOffsets: [String: Double] = [:]
   var trackIDs: [String: Int32] = [:]
+  var initialLayout: CanvasLayout?
   var edit = EditState()
   var lastExport: String?
   var exportedAt: Double?

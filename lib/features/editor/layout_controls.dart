@@ -47,7 +47,24 @@ void moveLayer(
     final double maxValue = max(0.0, (layout[key] - frame[key]).toDouble());
     double value = (frame[axis] + (axis == 'x' ? dx : dy)).clamp(0.0, maxValue);
     if (snap) {
-      for (final edge in [0.0, maxValue / 2, maxValue]) {
+      final other = identical(layout['screen'], frame)
+          ? layout['camera']
+          : layout['screen'];
+      final double origin = other[axis] + 0.0,
+          extent = other[key] + 0.0,
+          span = frame[key] + 0.0;
+      for (final edge in [
+        0.0,
+        maxValue / 2,
+        maxValue,
+        if (other['visible']) ...[
+          origin,
+          origin + extent,
+          origin - span,
+          origin + extent - span,
+        ],
+      ]) {
+        if (edge < 0 || edge > maxValue) continue;
         if ((value - edge).abs() < layout[key] * .006) value = edge;
       }
     }
@@ -66,6 +83,8 @@ class LayerCanvas extends StatefulWidget {
     required this.end,
     required this.child,
     required this.editable,
+    this.snap = true,
+    this.safe = false,
   });
   final Json layout;
   final String selected;
@@ -73,7 +92,7 @@ class LayerCanvas extends StatefulWidget {
   final ChangeLayout change;
   final VoidCallback begin, end;
   final Widget child;
-  final bool editable;
+  final bool editable, snap, safe;
   @override
   State<LayerCanvas> createState() => _LayerCanvasState();
 }
@@ -110,7 +129,7 @@ class _LayerCanvasState extends State<LayerCanvas> {
               widget.change((next) {
                 final f = next[key] = clone(origin!);
                 if (corner == null) {
-                  moveLayer(f, next, delta.dx, delta.dy, snap: true);
+                  moveLayer(f, next, delta.dx, delta.dy, snap: widget.snap);
                   return;
                 }
                 final double right = f['x'] + f['width'] + 0.0;
@@ -121,7 +140,9 @@ class _LayerCanvasState extends State<LayerCanvas> {
                   f['height'] + delta.dy * corner.y,
                   corner.x < 0 ? right : next['width'] - f['x'] + 0.0,
                   corner.y < 0 ? bottom : next['height'] - f['y'] + 0.0,
-                  vertical: delta.dy.abs() > delta.dx.abs(),
+                  vertical:
+                      corner.x == 0 ||
+                      corner.y != 0 && delta.dy.abs() > delta.dx.abs(),
                 );
                 if (corner.x < 0) f['x'] = right - f['width'];
                 if (corner.y < 0) f['y'] = bottom - f['height'];
@@ -156,6 +177,10 @@ class _LayerCanvasState extends State<LayerCanvas> {
                   ),
                   if (active)
                     for (final corner in [
+                      Alignment.centerLeft,
+                      Alignment.centerRight,
+                      Alignment.topCenter,
+                      Alignment.bottomCenter,
                       Alignment.topLeft,
                       Alignment.topRight,
                       Alignment.bottomLeft,
@@ -164,7 +189,11 @@ class _LayerCanvasState extends State<LayerCanvas> {
                       Align(
                         alignment: corner,
                         child: MouseRegion(
-                          cursor: corner.x == corner.y
+                          cursor: corner.x == 0
+                              ? SystemMouseCursors.resizeUpDown
+                              : corner.y == 0
+                              ? SystemMouseCursors.resizeLeftRight
+                              : corner.x == corner.y
                               ? SystemMouseCursors.resizeUpLeftDownRight
                               : SystemMouseCursors.resizeUpRightDownLeft,
                           child: GestureDetector(
@@ -175,7 +204,10 @@ class _LayerCanvasState extends State<LayerCanvas> {
                             child: Container(
                               width: 12,
                               height: 12,
-                              color: accent,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                border: Border.all(color: accent, width: 2),
+                              ),
                             ),
                           ),
                         ),
@@ -192,6 +224,23 @@ class _LayerCanvasState extends State<LayerCanvas> {
                 onTap: () => widget.select('layout'),
                 child: widget.child,
               ),
+              if (widget.safe)
+                for (final inset in [.05, .10])
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: box.maxWidth * inset,
+                          vertical: box.maxHeight * inset,
+                        ),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: Border.all(color: Colors.white54),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               if (widget.editable)
                 for (final key in ['screen', 'camera'])
                   if (layout[key]['visible']) layerView(key),
@@ -222,7 +271,8 @@ class _LayerCanvasState extends State<LayerCanvas> {
 }
 
 class Entry extends StatefulWidget {
-  const Entry(this.label, this.value, this.submit, {super.key});
+  const Entry(this.label, this.value, this.submit, {super.key, this.history});
+  final EditHistory? history;
   final String label;
   final Object value;
   final ValueChanged<String> submit;
@@ -231,6 +281,7 @@ class Entry extends StatefulWidget {
 }
 
 class _EntryState extends State<Entry> {
+  double drag = 0;
   final focus = FocusNode();
   String get formatted => widget.value is double
       ? (widget.value as double).toStringAsFixed(1)
@@ -267,7 +318,38 @@ class _EntryState extends State<Entry> {
     child: TextField(
       focusNode: focus,
       controller: field,
-      decoration: InputDecoration(labelText: widget.label),
+      decoration: InputDecoration(
+        labelText: widget.label,
+        suffixIconConstraints: const BoxConstraints.tightFor(
+          width: 20,
+          height: 24,
+        ),
+        suffixIcon: widget.value is! num
+            ? null
+            : MouseRegion(
+                cursor: SystemMouseCursors.resizeLeftRight,
+                child: GestureDetector(
+                  onDoubleTap: () {
+                    focus.requestFocus();
+                    field.selection = TextSelection(
+                      baseOffset: 0,
+                      extentOffset: field.text.length,
+                    );
+                  },
+                  onHorizontalDragStart: (_) {
+                    widget.history?.begin();
+                    drag = (widget.value as num).toDouble();
+                  },
+                  onHorizontalDragUpdate: (d) {
+                    drag += d.delta.dx;
+                    widget.submit(drag.toString());
+                  },
+                  onHorizontalDragEnd: (_) => widget.history?.end(),
+                  onHorizontalDragCancel: () => widget.history?.end(),
+                  child: const Icon(Icons.unfold_more, size: 14),
+                ),
+              ),
+      ),
       onTapOutside: (_) => focus.unfocus(),
       onEditingComplete: focus.unfocus,
     ),
@@ -279,9 +361,11 @@ class LayoutControls extends ConsumerWidget {
     super.key,
     required this.layout,
     required this.change,
+    this.history,
     required this.selected,
     required this.select,
   });
+  final EditHistory? history;
   final Json layout;
   final ChangeLayout change;
   final String selected;
@@ -312,6 +396,25 @@ class LayoutControls extends ConsumerWidget {
       return Column(
         children: [
           Entry('$name · hex', value, submit),
+          Entry(
+            'RGB',
+            [
+              for (int i = 0; i < 6; i += 2)
+                int.parse(value.substring(i, i + 2), radix: 16),
+            ].join(', '),
+            (raw) {
+              final rgb = raw
+                  .split(',')
+                  .map((s) => int.tryParse(s.trim()))
+                  .toList();
+              if (rgb.length == 3 &&
+                  rgb.every((n) => n != null && n >= 0 && n <= 255)) {
+                submit(
+                  rgb.map((n) => n!.toRadixString(16).padLeft(2, '0')).join(),
+                );
+              }
+            },
+          ),
           Wrap(
             spacing: 6,
             children: [
@@ -394,6 +497,7 @@ class LayoutControls extends ConsumerWidget {
             moveLayer(f, next, 0, 0);
           });
         },
+        history: history,
       );
     }
 
@@ -496,6 +600,7 @@ class LayoutControls extends ConsumerWidget {
           ),
           if (layout['gradient'] != null) color('End color', 'gradient'),
         ] else ...[
+          const PanelBar('Transform'),
           flag('Visible', 'visible'),
           pair('x', 'y'),
           pair('width', 'height'),
@@ -525,6 +630,59 @@ class LayoutControls extends ConsumerWidget {
           ),
           if (key == 'camera') flag('Mirror horizontally', 'mirror'),
           if (frame['shape'] == 'rounded') numeric('radius'),
+          ExpansionTile(
+            title: const Text('Appearance & crop'),
+            children: [
+              Row(
+                children: [
+                  const Text('Opacity'),
+                  Expanded(
+                    child: Slider(
+                      value: (frame['opacity'] ?? 1) + 0.0,
+                      onChangeStart: (_) => history?.begin(),
+                      onChangeEnd: (_) => history?.end(),
+                      onChanged: (v) => set('opacity', v),
+                    ),
+                  ),
+                ],
+              ),
+              for (final (i, title) in [
+                'Left',
+                'Top',
+                'Right',
+                'Bottom',
+              ].indexed)
+                Row(
+                  children: [
+                    Text(title),
+                    Expanded(
+                      child: Slider(
+                        max: .49,
+                        value: ((frame['crop']?[i] ?? 0) as num)
+                            .toDouble()
+                            .clamp(0, .49),
+                        onChangeStart: (_) => history?.begin(),
+                        onChangeEnd: (_) => history?.end(),
+                        onChanged: (v) {
+                          final crop = List<dynamic>.from(
+                            frame['crop'] ?? [0, 0, 0, 0],
+                          );
+                          crop[i] = min(v, .999 - (crop[(i + 2) % 4] as num));
+                          set('crop', crop);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              TextButton(
+                onPressed: () => change((n) {
+                  n[key].remove('crop');
+                  n[key].remove('opacity');
+                }),
+                child: const Text('Reset crop & opacity'),
+              ),
+            ],
+          ),
           pair('border', 'padding'),
           color('Border', 'borderColor'),
           color('Frame matte', 'matte'),

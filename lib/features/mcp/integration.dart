@@ -1,0 +1,414 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'catalog.dart';
+import '../editor/commands.dart';
+import '../editor/inspection.dart';
+
+import 'package:flutter_riverpod/legacy.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../generated/recorder.g.dart';
+import '../editor/edit_model.dart';
+import '../editor/editor_controller.dart';
+import '../library/workspace.dart';
+import '../silence/proposal.dart';
+import 'tools.dart';
+import 'server.dart';
+
+part 'control.dart';
+part 'plans.dart';
+part 'inspect.dart';
+
+final integrationProvider = ChangeNotifierProvider(
+  (ref) => Integration(ref.read(workspaceProvider)),
+);
+const rights = [
+  'Read project information',
+  'Analyze audio',
+  'Create proposals',
+  'Preview proposals',
+  'Apply timeline changes',
+  'Read thumbnails',
+  'Extract images',
+  'Original source frames',
+  'Webcam content',
+  'Analyze visual activity',
+  'Edit layout',
+  'Modify audio',
+  'Control playback and workspace',
+  'Manage and save projects',
+  'Export video',
+  'Recording devices',
+  'Manage presets',
+  'Inspect timeline images',
+  'Library access',
+];
+
+class Integration extends ChangeNotifier implements McpLifecycle {
+  Integration(this.workspace) {
+    McpLifecycle.setUp(this);
+  }
+  @override
+  Future<void> stopServer() => stop();
+  final Workspace workspace;
+  late final server = McpServerService(invoke);
+  final allowed = {0, 1, 2, 3};
+  final ask = <int>{5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18};
+  final granted = <int>{};
+  BuildContext? libraryContext;
+  Future<void> Function()? close;
+  Future<Json> Function(String, Json)? recorder;
+  final authorized = <String>{};
+  bool activeScope = true;
+  bool library = false, automatic = false, changing = false;
+  int port = 8787, epoch = 0;
+  String? problem;
+  final activity = <String>[];
+  EditorController? editor;
+  Future<void> Function(String)? open;
+  BuildContext? screen;
+  bool _busy = false;
+  bool validPort = true;
+  bool get running => server.port != null;
+  String get endpoint => 'http://127.0.0.1:${server.port ?? port}/mcp';
+  void update() {
+    epoch++;
+    notifyListeners();
+  }
+
+  Future<void> start({bool rotate = false}) async {
+    if (changing || !validPort) return;
+    changing = true;
+    problem = null;
+    update();
+    final generation = epoch;
+    try {
+      if (editor?.operation?.remote == true) editor?.cancelAnalysis();
+      await server.stop();
+      final token = await workspace.api.mcpCredential(rotate);
+      if (generation != epoch) return;
+      await server.start(port, token);
+      if (generation != epoch) await server.stop();
+    } catch (_) {
+      problem = 'Cannot start. Check Keychain access and try an unused port.';
+    } finally {
+      changing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> stop() async {
+    epoch++;
+    if (editor?.operation?.remote == true) editor?.cancelAnalysis();
+    await server.stop();
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    epoch++;
+    McpLifecycle.setUp(null);
+    unawaited(server.stop());
+    super.dispose();
+  }
+
+  bool permits(String id) =>
+      library || authorized.contains(id) || (activeScope && editor?.id == id);
+  Iterable<Json> get projects =>
+      workspace.projects.where((p) => p['trash'] != true && permits(p['id']));
+  void require(int right) {
+    if (!allowed.contains(right) && !granted.contains(right)) {
+      throw FormatException('Permission denied. ${rights[right]}');
+    }
+  }
+
+  Future<Json> invoke(String client, String name, Json args) async {
+    final watch = Stopwatch()..start();
+    final time = DateTime.now().toLocal().toString().split('.').first;
+    var outcome = 'Rejected', title = '—';
+    final secretFree = RegExp(r'^[a-zA-Z0-9 ._-]{1,48}$').hasMatch(client)
+        ? client
+        : 'Client';
+    try {
+      if (!descriptions.containsKey(name)) {
+        throw const FormatException("Unknown tool");
+      }
+      validate(args, schema(name));
+      if (_busy) invalid("Another operation in progress");
+      final id = args['projectId'] as String?;
+      if (id != null && !permits(id)) {
+        throw const FormatException('Project unavailable or unauthorized');
+      }
+      title = id == null
+          ? '—'
+          : editor?.id == id
+          ? editor!.project['name']
+          : projects.where((p) => p['id'] == id).firstOrNull?['name'] ?? '—';
+      if (_busy) throw const FormatException('Another request is in progress');
+      _busy = true;
+      try {
+        final generation = epoch;
+        await authorize({
+          0,
+          if ([
+                'list_projects',
+                'get_recent_projects',
+                'search_projects',
+                'open_project',
+              ].contains(name) &&
+              library)
+            18,
+          if ([
+            'analyze_silence',
+            'suggest_silence_cuts',
+            'get_operation_status',
+            'cancel_operation',
+          ].contains(name))
+            1,
+          if ([
+            'suggest_silence_cuts',
+            'trim_video',
+            'remove_ranges',
+          ].contains(name))
+            2,
+          if (name == 'preview_edits') 3,
+          if (['apply_edits', 'undo_edit', 'redo_edit'].contains(name)) 4,
+          if (name == 'save_project') 13,
+        }, name);
+        if (generation != epoch) invalid('Access changed');
+        final result = extraTools.contains(name)
+            ? await extended(name, args)
+            : await _execute(name, args);
+        if (generation != epoch) invalid('Access changed during operation');
+        outcome = 'OK';
+        return result;
+      } finally {
+        granted.clear();
+        _busy = false;
+      }
+    } finally {
+      activity.insert(
+        0,
+        '$time · $secretFree · $name · $title · $outcome · ${watch.elapsedMilliseconds} ms',
+      );
+      if (activity.length > 50) activity.removeLast();
+      notifyListeners();
+    }
+  }
+
+  Json details(EditorController e) => {
+    'projectId': e.id,
+    'name': e.project['name'],
+    'duration': e.project['duration'],
+    'editedDuration': Timeline(e.edit['ranges']).duration,
+    'width': e.project['width'],
+    'height': e.project['height'],
+    'fps': e.project['fps'],
+    'sources': (e.project['trackIDs'] as Map?)?.keys.toList() ?? [],
+    'audio': e.project['channels'] > 0,
+    'revision': e.revision,
+    'preview': e.previewEdit != null,
+  };
+  Future<Json> _execute(String name, Json a) async {
+    final id = a['projectId'];
+    if (name == 'list_projects') {
+      final list = projects.toList();
+      return {
+        'total': list.length,
+        'projects': [
+          for (final p in list.skip(a['offset'] ?? 0).take(a['limit'] ?? 25))
+            {
+              for (final key in [
+                'id',
+                'name',
+                'duration',
+                'status',
+                'modified',
+              ])
+                key: p[key],
+            },
+        ],
+      };
+    }
+    if (name == 'get_active_project') {
+      return {
+        'project': editor == null || !permits(editor!.id)
+            ? null
+            : details(editor!),
+      };
+    }
+    if (name == 'open_project' && editor == null) {
+      final item = projects.where((p) => p['id'] == id).firstOrNull;
+      if (item == null || item['status'] != 'ready' || open == null) {
+        throw const FormatException('Project missing or media unavailable');
+      }
+      await open!(id);
+    }
+    final e = editor;
+    if (e == null || e.id != id) {
+      throw const FormatException(
+        'Open this project first. Close any other project.',
+      );
+    }
+    if (name == 'get_project_details' || name == 'open_project') {
+      return details(e);
+    }
+    final t = Timeline(e.edit['ranges']);
+    if (name == 'get_timeline') {
+      var cursor = 0, source = 0;
+      final mapping = <Json>[], removed = <Span>[];
+      for (final r in t.ranges) {
+        if (source < r.first) removed.add([source, r.first]);
+        final next = cursor + r.last - r.first;
+        mapping.add({
+          'source': r,
+          'edited': [cursor, next],
+        });
+        cursor = next;
+        source = r.last;
+      }
+      if (source < e.project['duration']) {
+        removed.add([source, e.project['duration']]);
+      }
+      return {
+        'revision': e.revision,
+        'timebase': 'milliseconds, exclusive end',
+        'retained': t.ranges,
+        'removed': removed,
+        'mapping': mapping,
+      };
+    }
+    if (name == 'get_operation_status' || name == 'cancel_operation') {
+      require(1);
+      final op = e.operation;
+      if (op == null || !op.remote || op.id != a['operationId']) {
+        throw const FormatException('Unknown operation');
+      }
+      if (name == 'cancel_operation') e.cancelAnalysis();
+      return op.status;
+    }
+    if (e.externalBusy ||
+        e.transition ||
+        e.scrubbing ||
+        e.history.grouping ||
+        screen == null ||
+        ModalRoute.of(screen!)?.isCurrent != true) {
+      throw const FormatException('Editor busy');
+    }
+    if (name == 'preview_edits' && a['restore'] == true) {
+      require(3);
+      if (e.previewEdit?.id != a['proposalId']) {
+        throw const FormatException('Stale preview');
+      }
+      await e.preview(null);
+      return details(e);
+    }
+    if (e.previewEdit != null && name != 'apply_edits') {
+      throw const FormatException('Restore preview first');
+    }
+    if (e.operation?.state == 'running') {
+      throw const FormatException('Analysis running');
+    }
+    if (name == 'analyze_silence' || name == 'suggest_silence_cuts') {
+      require(1);
+      if (name == 'suggest_silence_cuts') require(2);
+      return e
+          .analyze(a, suggest: name == 'suggest_silence_cuts', remote: true)
+          .status;
+    }
+    if (name == 'trim_video' || name == 'remove_ranges') {
+      require(2);
+      final cuts = <Span>[];
+      if (name == 'trim_video') {
+        final int start = a['start'], end = a['end'];
+        if (start >= end || end > t.duration) {
+          throw const FormatException('Invalid trim');
+        }
+        if (start > 0) cuts.add([0, start]);
+        if (end < t.duration) cuts.add([end, t.duration]);
+      } else {
+        for (final r in a['ranges']) {
+          cuts.add([r['start'], r['end']]);
+        }
+      }
+      final p = EditProposal(e.id, e.revision, t, cuts, {'mode': name});
+      e.operation = null;
+      e.present(p);
+      return p.json;
+    }
+    final p = e.proposal;
+    if (name == 'preview_edits' || name == 'apply_edits') {
+      if (p == null || p.id != a['proposalId']) {
+        throw const FormatException('Stale proposal');
+      }
+      p.check(e.id, e.revision);
+      if (name == 'preview_edits') {
+        require(3);
+        await e.preview(p);
+        return p.json;
+      }
+    }
+    if (name != 'save_project') require(4);
+    if (name == 'save_project') {
+      await e.flush();
+      return details(e);
+    }
+    final version = e.revision, generation = epoch;
+    final exclude = List<int>.from(a['exclude'] ?? []);
+    if (exclude.any((i) => i >= p!.cuts.length)) {
+      throw const FormatException('Invalid excluded index');
+    }
+    if (exclude.isNotEmpty && e.previewEdit != null) {
+      throw const FormatException('Restore preview before changing cuts');
+    }
+    final deadline = DateTime.now().add(const Duration(seconds: 110));
+    if (name == 'apply_edits' &&
+        {...p!.excluded, ...exclude}.length == p.cuts.length) {
+      throw const FormatException('Select at least one cut');
+    }
+    if (!automatic) {
+      final approved = await showDialog<bool>(
+        context: screen!,
+        builder: (c) => AlertDialog(
+          title: Text('Allow $name?'),
+          content: Text(
+            '${e.project["name"]}\n${name == "apply_edits" ? "Apply ${p!.cuts.length - {...p.excluded, ...exclude}.length} cuts to this timeline. Undo is available." : "Change the current edit history."}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Reject'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Approve'),
+            ),
+          ],
+        ),
+      );
+      if (approved != true) throw const FormatException('Approval denied');
+    }
+    if (DateTime.now().isAfter(deadline) ||
+        epoch != generation ||
+        editor != e ||
+        e.revision != version ||
+        e.externalBusy ||
+        e.transition ||
+        e.proposal != p) {
+      throw const FormatException('Editor or access changed');
+    }
+    if (name == 'apply_edits') {
+      p!.excluded.addAll(exclude);
+      await e.accept(p);
+    } else {
+      final redo = name == 'redo_edit';
+      if ((redo ? e.history.redoStack : e.history.undoStack).isEmpty) {
+        throw const FormatException('History empty');
+      }
+      e.undo(redo);
+    }
+    await e.flush();
+    return details(e);
+  }
+}

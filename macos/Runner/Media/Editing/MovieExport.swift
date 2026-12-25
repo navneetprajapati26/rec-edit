@@ -38,7 +38,7 @@ final class MovieExport: @unchecked Sendable {
     }
     let video = AVAssetWriterInput(mediaType: .video,outputSettings: encoding)
     var pairs: [(AVAssetReaderOutput, AVAssetWriterInput)] = [(source,video)]
-    if let track = composition.audio {
+    if let track = composition.audio, options.omitAudio != true {
       let pcm = AVAssetReaderAudioMixOutput(audioTracks: [track], audioSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
       pcm.audioMix = composition.mix(edit)
       let aac = AVAssetWriterInput(mediaType: .audio, outputSettings: [

@@ -30,6 +30,8 @@
 		AA0000002044BFA00003C045 /* RecorderBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000002044BFA00003C045 /* RecorderBridge.swift */; };
 		AADA8B258472685948B52087 /* EditorSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBDA8B258472685948B52087 /* EditorSession.swift */; };
 		AA23A35A27930D5B8BA7AE78 /* MediaCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB23A35A27930D5B8BA7AE78 /* MediaCache.swift */; };
+		AA23A35A27930D5B8BA7AF72 /* FrameSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB23A35A27930D5B8BA7AF72 /* FrameSampler.swift */; };
+		AA23A35A27930D5B8BA7AF61 /* AudioAnalysisService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB23A35A27930D5B8BA7AF61 /* AudioAnalysisService.swift */; };
 		AA88497A31017B5F029F4ED3 /* ProjectBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB88497A31017B5F029F4ED3 /* ProjectBridge.swift */; };
 		AA3C29DF93E0E95ECA90DB63 /* EditComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB3C29DF93E0E95ECA90DB63 /* EditComposition.swift */; };
 		AAC30F980873585D39840075 /* MovieExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBC30F980873585D39840075 /* MovieExport.swift */; };
@@ -95,6 +97,8 @@
 		BB0000002044BFA00003C045 /* RecorderBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecorderBridge.swift; sourceTree = "<group>"; };
 		BBDA8B258472685948B52087 /* EditorSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/EditorSession.swift; sourceTree = "<group>"; };
 		BB23A35A27930D5B8BA7AE78 /* MediaCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/MediaCache.swift; sourceTree = "<group>"; };
+		BB23A35A27930D5B8BA7AF72 /* FrameSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/FrameSampler.swift; sourceTree = "<group>"; };
+		BB23A35A27930D5B8BA7AF61 /* AudioAnalysisService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/AudioAnalysisService.swift; sourceTree = "<group>"; };
 		BB88497A31017B5F029F4ED3 /* ProjectBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/ProjectBridge.swift; sourceTree = "<group>"; };
 		BB3C29DF93E0E95ECA90DB63 /* EditComposition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/EditComposition.swift; sourceTree = "<group>"; };
 		BBC30F980873585D39840075 /* MovieExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/MovieExport.swift; sourceTree = "<group>"; };
@@ -213,6 +217,8 @@
 				BB0000002044BFA00003C045 /* RecorderBridge.swift */,
 				BBDA8B258472685948B52087 /* EditorSession.swift */,
 				BB23A35A27930D5B8BA7AE78 /* MediaCache.swift */,
+				BB23A35A27930D5B8BA7AF72 /* FrameSampler.swift */,
+				BB23A35A27930D5B8BA7AF61 /* AudioAnalysisService.swift */,
 				BB88497A31017B5F029F4ED3 /* ProjectBridge.swift */,
 				BB3C29DF93E0E95ECA90DB63 /* EditComposition.swift */,
 				BBC30F980873585D39840075 /* MovieExport.swift */,
@@ -421,6 +427,8 @@
 				AA0000002044BFA00003C045 /* RecorderBridge.swift in Sources */,
 				AADA8B258472685948B52087 /* EditorSession.swift in Sources */,
 				AA23A35A27930D5B8BA7AE78 /* MediaCache.swift in Sources */,
+				AA23A35A27930D5B8BA7AF72 /* FrameSampler.swift in Sources */,
+				AA23A35A27930D5B8BA7AF61 /* AudioAnalysisService.swift in Sources */,
 				AA88497A31017B5F029F4ED3 /* ProjectBridge.swift in Sources */,
 				AA3C29DF93E0E95ECA90DB63 /* EditComposition.swift in Sources */,
 				AAC30F980873585D39840075 /* MovieExport.swift in Sources */,

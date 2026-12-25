@@ -1,10 +1,17 @@
 import 'dart:async';
+import 'dart:math';
+
+import 'commands.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
 import '../../generated/recorder.g.dart';
 import 'edit_model.dart';
+import '../silence/proposal.dart';
+part 'analysis.dart';
+part 'workbench.dart';
 
 class EditorController extends ChangeNotifier implements EditorLifecycle {
   EditorController(this.api, this.project)
@@ -14,12 +21,34 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     _waveform();
   }
   final ProjectApi api;
+  Workbench view = Workbench();
+  final drafts = <String, Json>{};
+  Json exportStatus = {};
+  late Json exportConfig = {
+    'filename': project['name'].toString().replaceAll(RegExp(r'[:/]'), '-'),
+    'codec': 'H.264',
+    'height': 1080,
+    'mbps': 14,
+    'fps': 30,
+    'selected': false,
+    'omitAudio': false,
+  };
+
   final Json project;
   final EditHistory history;
   String get id => project['id'];
   Json get edit => history.value;
   Json get layout => edit['layout'];
-  Timeline get timeline => Timeline(edit['ranges']);
+  EditProposal? proposal, previewEdit;
+  AnalysisOperation? operation;
+  bool showSilence = false, transition = false, externalBusy = false;
+  bool get blocked =>
+      transition || previewEdit != null || externalBusy || _closed;
+  void refresh() {
+    if (!_closed) notifyListeners();
+  }
+
+  Timeline get timeline => Timeline(previewEdit?.retained ?? edit['ranges']);
   int get duration => timeline.duration;
   late final grid = FrameGrid(project['fps']);
   int _seekVersion = 0;
@@ -71,6 +100,9 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
         position = (info['position'] as int).clamp(0, duration);
       }
       playing = info['playing'];
+      if (_stopAt != null && position >= _stopAt!) {
+        seek(_stopAt!);
+      }
       saved = info['saved'];
       progress = (info['progress'] as num).toDouble();
       if (info['saveError'] != '') {
@@ -108,7 +140,15 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     }
   }
 
+  int? _stopAt;
+  Future<void> playSection(int a, int b) async {
+    seek(a);
+    _stopAt = b;
+    await command(EditorAction.playPause);
+  }
+
   void seek(int ms) {
+    _stopAt = null;
     _seekVersion++;
     playing = false;
     position = grid.snap(ms, duration);
@@ -138,6 +178,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   }
 
   void change(void Function(Json) fn) {
+    if (blocked) return;
     final before = edit;
     history.change(fn);
     if (before != edit) _updated();
@@ -146,7 +187,11 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   void changeLayout(void Function(Json) fn) =>
       change((value) => fn(value['layout']));
   void _updated() {
+    _stopAt = null;
     revision++;
+    drafts.clear();
+    proposal = null;
+    if (operation?.state != "running") operation = null;
     saveError = null;
     position = position.clamp(0, duration);
     _sending ??= _send();
@@ -190,6 +235,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   }
 
   void undo(bool redo) {
+    if (blocked) return;
     if (redo) {
       history.redo();
     } else {
@@ -200,6 +246,12 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   }
 
   void cut(String action) {
+    if (view.locks.isNotEmpty) {
+      error = "Unlock linked tracks before cutting";
+      refresh();
+      return;
+    }
+    if (blocked) return;
     final t = timeline;
     final start = markIn ?? 0, end = markOut ?? duration;
     final split = grid.snap(position, duration);
@@ -246,6 +298,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   void dispose() {
     EditorLifecycle.setUp(null);
     _closed = true;
+    cancelAnalysis();
     _timer.cancel();
     _refresh?.cancel();
     super.dispose();

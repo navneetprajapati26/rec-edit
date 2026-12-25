@@ -782,6 +782,8 @@ class ExportOptions {
     required this.fps,
     required this.hevc,
     required this.mbps,
+    this.rangeJson,
+    this.omitAudio,
   });
 
   int height;
@@ -792,12 +794,18 @@ class ExportOptions {
 
   int mbps;
 
+  String? rangeJson;
+
+  bool? omitAudio;
+
   List<Object?> _toList() {
     return <Object?>[
       height,
       fps,
       hevc,
       mbps,
+      rangeJson,
+      omitAudio,
     ];
   }
 
@@ -811,6 +819,8 @@ class ExportOptions {
       fps: result[1]! as int,
       hevc: result[2]! as bool,
       mbps: result[3]! as int,
+      rangeJson: result[4] as String?,
+      omitAudio: result[5] as bool?,
     );
   }
 
@@ -823,7 +833,7 @@ class ExportOptions {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(height, other.height) && _deepEquals(fps, other.fps) && _deepEquals(hevc, other.hevc) && _deepEquals(mbps, other.mbps);
+    return _deepEquals(height, other.height) && _deepEquals(fps, other.fps) && _deepEquals(hevc, other.hevc) && _deepEquals(mbps, other.mbps) && _deepEquals(rangeJson, other.rangeJson) && _deepEquals(omitAudio, other.omitAudio);
   }
 
   @override
@@ -832,7 +842,277 @@ class ExportOptions {
 
   @override
   String toString() {
-    return 'ExportOptions(height: $height, fps: $fps, hevc: $hevc, mbps: $mbps)';
+    return 'ExportOptions(height: $height, fps: $fps, hevc: $hevc, mbps: $mbps, rangeJson: $rangeJson, omitAudio: $omitAudio)';
+  }
+}
+
+class AudioSpan {
+  AudioSpan({
+    required this.start,
+    required this.end,
+  });
+
+  int start;
+
+  int end;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      start,
+      end,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AudioSpan decode(Object result) {
+    result as List<Object?>;
+    return AudioSpan(
+      start: result[0]! as int,
+      end: result[1]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AudioSpan || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(start, other.start) && _deepEquals(end, other.end);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AudioSpan(start: $start, end: $end)';
+  }
+}
+
+class AudioRequest {
+  AudioRequest({
+    required this.operation,
+    required this.projectId,
+    required this.spans,
+    required this.threshold,
+    required this.minimum,
+    required this.before,
+    required this.after,
+    required this.pause,
+    required this.adaptive,
+  });
+
+  String operation;
+
+  String projectId;
+
+  List<AudioSpan> spans;
+
+  double threshold;
+
+  int minimum;
+
+  int before;
+
+  int after;
+
+  int pause;
+
+  bool adaptive;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      operation,
+      projectId,
+      spans,
+      threshold,
+      minimum,
+      before,
+      after,
+      pause,
+      adaptive,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AudioRequest decode(Object result) {
+    result as List<Object?>;
+    return AudioRequest(
+      operation: result[0]! as String,
+      projectId: result[1]! as String,
+      spans: (result[2]! as List<Object?>).cast<AudioSpan>(),
+      threshold: result[3]! as double,
+      minimum: result[4]! as int,
+      before: result[5]! as int,
+      after: result[6]! as int,
+      pause: result[7]! as int,
+      adaptive: result[8]! as bool,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AudioRequest || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(operation, other.operation) && _deepEquals(projectId, other.projectId) && _deepEquals(spans, other.spans) && _deepEquals(threshold, other.threshold) && _deepEquals(minimum, other.minimum) && _deepEquals(before, other.before) && _deepEquals(after, other.after) && _deepEquals(pause, other.pause) && _deepEquals(adaptive, other.adaptive);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AudioRequest(operation: $operation, projectId: $projectId, spans: $spans, threshold: $threshold, minimum: $minimum, before: $before, after: $after, pause: $pause, adaptive: $adaptive)';
+  }
+}
+
+class QuietSection {
+  QuietSection({
+    required this.start,
+    required this.end,
+    required this.duration,
+    required this.dbfs,
+    required this.cutStart,
+    required this.cutEnd,
+  });
+
+  int start;
+
+  int end;
+
+  int duration;
+
+  double dbfs;
+
+  int cutStart;
+
+  int cutEnd;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      start,
+      end,
+      duration,
+      dbfs,
+      cutStart,
+      cutEnd,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static QuietSection decode(Object result) {
+    result as List<Object?>;
+    return QuietSection(
+      start: result[0]! as int,
+      end: result[1]! as int,
+      duration: result[2]! as int,
+      dbfs: result[3]! as double,
+      cutStart: result[4]! as int,
+      cutEnd: result[5]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! QuietSection || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(start, other.start) && _deepEquals(end, other.end) && _deepEquals(duration, other.duration) && _deepEquals(dbfs, other.dbfs) && _deepEquals(cutStart, other.cutStart) && _deepEquals(cutEnd, other.cutEnd);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'QuietSection(start: $start, end: $end, duration: $duration, dbfs: $dbfs, cutStart: $cutStart, cutEnd: $cutEnd)';
+  }
+}
+
+class FrameSample {
+  FrameSample({
+    required this.image,
+    required this.actualMs,
+    required this.width,
+    required this.height,
+    required this.change,
+  });
+
+  Uint8List image;
+
+  int actualMs;
+
+  int width;
+
+  int height;
+
+  double change;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      image,
+      actualMs,
+      width,
+      height,
+      change,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static FrameSample decode(Object result) {
+    result as List<Object?>;
+    return FrameSample(
+      image: result[0]! as Uint8List,
+      actualMs: result[1]! as int,
+      width: result[2]! as int,
+      height: result[3]! as int,
+      change: result[4]! as double,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! FrameSample || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(image, other.image) && _deepEquals(actualMs, other.actualMs) && _deepEquals(width, other.width) && _deepEquals(height, other.height) && _deepEquals(change, other.change);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'FrameSample(image: $image, actualMs: $actualMs, width: $width, height: $height, change: $change)';
   }
 }
 
@@ -904,6 +1184,18 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is ExportOptions) {
       buffer.putUint8(148);
       writeValue(buffer, value.encode());
+    }    else if (value is AudioSpan) {
+      buffer.putUint8(149);
+      writeValue(buffer, value.encode());
+    }    else if (value is AudioRequest) {
+      buffer.putUint8(150);
+      writeValue(buffer, value.encode());
+    }    else if (value is QuietSection) {
+      buffer.putUint8(151);
+      writeValue(buffer, value.encode());
+    }    else if (value is FrameSample) {
+      buffer.putUint8(152);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -960,6 +1252,14 @@ class _PigeonCodec extends StandardMessageCodec {
         return RecordingError.decode(readValue(buffer)!);
       case 148:
         return ExportOptions.decode(readValue(buffer)!);
+      case 149:
+        return AudioSpan.decode(readValue(buffer)!);
+      case 150:
+        return AudioRequest.decode(readValue(buffer)!);
+      case 151:
+        return QuietSection.decode(readValue(buffer)!);
+      case 152:
+        return FrameSample.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -1573,6 +1873,147 @@ class ProjectApi {
   final String pigeonVar_messageChannelSuffix;
 
 
+  Future<List<FrameSample>> sampleFrames(String id, String editJson, String source, List<int> times, int width, int height, bool png, double quality, bool measure) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.sampleFrames$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id, editJson, source, times, width, height, png, quality, measure]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return (pigeonVar_replyValue! as List<Object?>).cast<FrameSample>();
+  }
+
+  Future<void> previewQuality(int height) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.previewQuality$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[height]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<String> exportMetadata() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.exportMetadata$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<String> mcpCredential(bool rotate) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.mcpCredential$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[rotate]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<List<QuietSection>> analyzeAudio(AudioRequest request) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.analyzeAudio$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[request]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return (pigeonVar_replyValue! as List<Object?>).cast<QuietSection>();
+  }
+
+  Future<double> analysisProgress(String operation) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.analysisProgress$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[operation]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as double;
+  }
+
+  Future<void> cancelAnalysis(String operation) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.cancelAnalysis$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[operation]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> previewRanges(String id, String? editJson) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.previewRanges$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id, editJson]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
   Future<List<String>> projects() async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.projects$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -1913,6 +2354,39 @@ abstract class EditorLifecycle {
         pigeonVar_channel.setMessageHandler((Object? message) async {
           try {
             await api.flushEdits();
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+  }
+}
+
+abstract class McpLifecycle {
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  Future<void> stopServer();
+
+  static void setUp(McpLifecycle? api, {
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) 
+{
+    messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.sr_tool.McpLifecycle.stopServer$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          try {
+            await api.stopServer();
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);

@@ -10,6 +10,8 @@ Each row is a separate proposed phase. Begin an implementation phase only on exp
 | 3 · Media setup | Check/request native permissions and refresh typed camera, microphone, display and window choices | Complete |
 | 4 · Recording and playback | Select devices, preview a single native composite, record synchronized MOV and play in AVKit | Implemented · user verified except 15-minute recording and Activity Monitor checks |
 | 5 · Editing and export | Project library, independent layers, non-destructive cuts and MP4 export | Implemented · manual acceptance pending |
+| 6 · Local MCP and silence editing | Authenticated MCP tools, local analysis and reversible proposals | Implemented · Mac and client acceptance pending |
+| 7 · Desktop workspace and MCP control | Resizable editor, native frame sampling, visual analysis, batch edits and snapshots | Implemented in part · automated checks passed, manual acceptance pending |
 
 ## Historical Phase 0 baseline
 
@@ -284,3 +286,64 @@ Start with [architecture](docs/phase_5/12_final_architecture.md), then read less
 Implemented automatic live view after source selection, editable placeholders, live layer updates, explicit window targeting for minimize, frame stepping, viewport-based timeline rendering, playhead zoom and split selection. See [studio controls](docs/phase_5/06_layout_editor.md) and [frame trimming](docs/phase_5/08_timeline_editing.md).
 
 Regenerated Pigeon and reran the verification commands above. Analysis was clean, 9 Flutter tests and 6 native tests passed, and debug and release builds succeeded (47.1 MB release). Tests cover a portrait texture change during synthetic preview and a one-frame trim with undo. Verify live camera and background changes, minimize from windowed and full-screen modes while recording, and compare real playback with exported cut boundaries. The previous hardware checklist remains pending.
+
+## Phase 6 · Local MCP and silence editing
+
+See the [learning guide, setup examples, tool reference and troubleshooting](docs/phase_6/README.md). The local editor works independently of the server. The optional server starts only on explicit enablement. The library and editor share one Riverpod integration instance and one authoritative editor session. No source movie is rewritten.
+
+| Files | Responsibility |
+| --- | --- |
+| pubspec.yaml and pubspec.lock | Pin the resolved Dart MCP SDK and stream adapter dependency |
+| lib/features/mcp/server.dart, tools.dart, integration.dart, settings.dart | Authenticated transport, schemas, scoped dispatch and activity, controls |
+| tool/framecast_stdio.dart | Local stdio forwarding for clients without HTTP support |
+| lib/features/library/library_screen.dart and settings.dart | Open a permitted project using existing navigation and expose MCP settings |
+| lib/features/silence/proposal.dart and panel.dart | Protected cuts, overlap and exclusion logic, modes and review controls |
+| lib/features/editor/analysis.dart, editor_controller.dart, edit_model.dart | Analysis progress, cancellation, revision guards, preview and undo coordination |
+| lib/features/editor/editor_screen.dart and timeline_view.dart | Editor actions, preview state and highlights |
+| pigeons/recorder.dart, lib/generated/recorder.g.dart and macos/Runner/Recorder.g.swift | Typed request and result models, credentials, temporary playback and shutdown callbacks |
+| macos/Runner/Media/Editing/AudioAnalysisService.swift | Streaming AVAssetReader PCM windows, quiet-run detection, cache, progress and Keychain operations |
+| macos/Runner/Media/Editing/ProjectBridge.swift and EditorSession.swift | Bind the active recording, coordinate shutdown and install temporary player timelines |
+| macos/Runner.xcodeproj/project.pbxproj and macos/Runner/Release.entitlements | Register Swift source and enable the sandboxed listener in Release. Debug already had this entitlement |
+| test/mcp_test.dart, test/silence_editor_test.dart and macos/RunnerTests/RunnerTests.swift | Protocol, access, history, timing, audio and preview tests |
+| AGENTS.md, DEVELOPMENT.md and docs/phase_6/README.md | Development boundaries, results and learning guide |
+
+### Manual acceptance still pending
+
+- [ ] With MCP off, analyze a real tutorial with quiet speech, keyboard noise, long pauses and existing cuts. Cancel midway and retry. Check speech boundaries and sync at each proposed join.
+- [ ] Exclude one cut, preview, restore and close without applying. Reopen and verify unchanged edits. Apply the selection, undo once, redo, save and reopen. Export and verify audio, webcam and screen externally.
+- [ ] Enable the packaged app listener, check Keychain prompts, connect an actual desktop assistant, authorize one project and verify inaccessible projects remain hidden. Check default write denial, Reject and Approve. Rotate credentials, reconnect and verify shutdown frees the port.
+- [ ] Inspect memory and CPU during long media analysis. Earlier 15-minute recording and Activity Monitor checks remain outstanding.
+
+### Review questions
+
+1. Which component negotiates MCP capabilities and which component validates local authorization?
+2. How does a microphone track starting late affect source and edited timestamps?
+3. Why does a 300 ms pause floor sometimes leave 450 ms?
+4. How can the player preview a cut without triggering project autosave?
+5. What invalidates a proposal and what makes its accepted cuts a single undo operation?
+
+### Phase 6 executed checks
+
+- `fvm dart run pigeon --input pigeons/recorder.dart` generated both interfaces. Pigeon emitted one trailing space in the generated Dart file. The generated file was left intact.
+- `fvm flutter analyze` reported no issues. `fvm flutter test` passed 12 tests. The SDK client spawned the real stdio bridge, initialized through the authenticated loopback server with a test token and test dispatcher, listed 16 tools and called tools. Tests checked bad tokens, Origin, occupied port, stop and restart. A separate widget test exercised real editor dispatch with a simulated native API, proposed cuts, preview, local approval, stale rejection and undo/redo.
+- `xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug -destination 'platform=macOS,arch=arm64' -parallel-testing-enabled NO` passed 7 tests. Added quiet-window fixtures, generated MOV audio reading across retained spans, cache reuse and invalidation, cancellation and temporary playback restoration. A test variable naming collision was corrected before the passing run.
+- `fvm flutter build macos --debug` and `fvm flutter build macos --release` succeeded. Release size was 48.5 MB. Checked signed entitlements with codesign. The sandbox and network server entitlement are both present.
+
+## Phase 7 · Desktop workspace and MCP control
+
+See [the architecture and manual checklist](docs/phase_7/README.md), [tool reference](MCP_TOOLS.md) and [workflow examples](MCP_EXAMPLES.md). Changes span the Flutter desktop shell, studio and library, shared editor controller and command validation, MCP transport and dispatch, Pigeon frame sampling bridge, Swift project metadata, renderer, cache, preview and export. The new Swift sampler belongs to Runner. Project files retain the original source media.
+
+### Executed
+
+- `fvm dart run pigeon --input pigeons/recorder.dart` generated both bindings. The generated Dart file has a trailing space at line 2377 reported by git diff --check. Left generated output intact.
+- `fvm dart run tool/document_mcp.dart` generated 159 entries and schema-validated each example argument object. This checks the shapes, not live execution of every tool.
+- `fvm flutter analyze` completed cleanly after fixing documentation generator lints.
+- `fvm flutter test` passed 15 tests including workspace sizing at 940 × 640 and 1440 × 900, layout and timeline controls, proposal permissions, snapshot restoration, image rendering and HTTP/stdio SDK transport. The transport test uses a fixture handler.
+- `xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug -destination 'platform=macOS,arch=arm64' -parallel-testing-enabled NO` passed 7 Swift tests. Generated video exercises actual native track and composite sampling, including time zero on individual tracks.
+- `fvm flutter build macos --debug` and `fvm flutter build macos --release` succeeded.
+
+### Remaining checks and limitations
+
+Keep earlier manual checks open, especially a 15-minute recording and Activity Monitor profiling. Verify real devices, older libraries, end-to-end control from a connected third-party assistant, permission revocation, and frame correspondence between the actual preview, MCP images and exported MP4. The SDK transport and native sampler have separate automated coverage.
+
+Editor screenshots reconstruct the program monitor and timeline. Original composites from old projects without saved initial geometry use the tutorial preset. Independent layer transforms require separate tracks. Rotation, anchors, shadows and layer reordering are unsupported. Recording tools depend on the studio being open. Local start approvals and export destination selection are intentional. Analysis and export use status polling and cancellation. Full client progress notifications and an MCP documentation resource remain outstanding.

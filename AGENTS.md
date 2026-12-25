@@ -18,7 +18,9 @@ Preserve original recordings, including legacy flattened movies. Keep flattened 
 - Use a common host timeline and one AVAssetWriter MOV with independent screen, camera and microphone tracks. Keep live preview native with Flutter Texture.
 - Share Core Image layout rendering between recording preview, editor playback and MP4 output. Use AVMutableComposition for synchronized retained ranges, AVPlayer with video output for editor textures and AVAssetReader/AVAssetWriter for controlled MP4 export.
 - Keep project data in Application Support or a user-authorized library with security-scoped bookmarks. Preserve the recording marker and recovery paths. Flush pending edits on exit.
-- Exclude FFmpeg, third-party screen recording packages, backends, cloud services and AI features.
+- Exclude FFmpeg, third-party screen recording packages, remote backends, cloud services and embedded AI generation. Keep the optional local MCP interface off by default. Bind only to loopback, authenticate via Keychain-backed credentials, validate Origin, scope tools to permitted projects and ask before applying changes unless automatic application is explicitly enabled.
+- Keep silence detection local and incremental. Share the UI editor, revision checks and one-step undo path with MCP. Never expose raw media, unrestricted paths, deletion, commands or credentials to clients. Treat proposals as temporary until accepted.
+- For Phase 7, allow only bounded, permission-checked encoded stills and derived analysis results. Keep live textures and full media native. Update the MCP registry and regenerate MCP_TOOLS.md with `fvm dart run tool/document_mcp.dart` when tool contracts change.
 
 ## Working agreement
 
