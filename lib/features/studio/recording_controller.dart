@@ -2,12 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/platform/platform_selection.dart';
 import '../../generated/recorder.g.dart';
 
 abstract class RecordingController extends ChangeNotifier
     implements RecorderFlutterApi {
   RecordingController(this.host) {
-    RecorderFlutterApi.setUp(this);
+    if (kIsWeb) {
+      attachWebRecorderListener(host, this);
+    } else {
+      RecorderFlutterApi.setUp(this);
+    }
     unawaited(_restore());
   }
 
@@ -121,7 +126,11 @@ abstract class RecordingController extends ChangeNotifier
   @override
   void dispose() {
     _closed = true;
-    RecorderFlutterApi.setUp(null);
+    if (kIsWeb) {
+      attachWebRecorderListener(host, null);
+    } else {
+      RecorderFlutterApi.setUp(null);
+    }
     super.dispose();
   }
 }

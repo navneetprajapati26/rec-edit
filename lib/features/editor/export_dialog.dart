@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/platform/media_widgets.dart';
 import '../../generated/recorder.g.dart';
 import '../library/workspace.dart';
 import 'edit_model.dart';
@@ -101,18 +102,44 @@ class _ExportDialogState extends State<ExportDialog> {
     return PopScope(
       canPop: !busy,
       child: AlertDialog(
-        title: Text(result == null ? 'Export MP4' : 'Export complete'),
+        title: Row(
+          children: [
+            Icon(
+              result == null
+                  ? Icons.ios_share_rounded
+                  : Icons.check_circle_rounded,
+              color: result == null ? accent : success,
+              size: 22,
+            ),
+            const SizedBox(width: 10),
+            Text(result == null ? 'Export video' : 'Export complete'),
+          ],
+        ),
         content: SizedBox(
-          width: 760,
+          width: 720,
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(
-                  height: 246,
-                  child: AspectRatio(
-                    aspectRatio: e.layout['width'] / e.layout['height'],
-                    child: Texture(textureId: widget.texture),
+                ClipRRect(
+                  borderRadius: cardRadius,
+                  child: Container(
+                    height: 220,
+                    decoration: BoxDecoration(
+                      color: appBackground,
+                      border: Border.all(color: line),
+                      borderRadius: cardRadius,
+                    ),
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: e.layout['width'] / e.layout['height'],
+                        child: platformPreviewSurface(
+                          textureId: widget.texture,
+                          surfaceKind: 'editor',
+                          layout: e.layout,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),

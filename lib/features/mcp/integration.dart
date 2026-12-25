@@ -8,11 +8,13 @@ import '../editor/inspection.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/platform/platform_selection.dart';
 import '../../generated/recorder.g.dart';
 import '../editor/edit_model.dart';
 import '../editor/editor_controller.dart';
 import '../library/workspace.dart';
 import '../silence/proposal.dart';
+import 'bridge_client.dart';
 import 'tools.dart';
 import 'server.dart';
 
@@ -21,7 +23,10 @@ part 'plans.dart';
 part 'inspect.dart';
 
 final integrationProvider = ChangeNotifierProvider(
-  (ref) => Integration(ref.read(workspaceProvider)),
+  (ref) => Integration(
+    ref.read(workspaceProvider),
+    capabilities: ref.read(platformBundleProvider).capabilities,
+  ),
 );
 const rights = [
   'Read project information',
@@ -46,13 +51,23 @@ const rights = [
 ];
 
 class Integration extends ChangeNotifier implements McpLifecycle {
-  Integration(this.workspace) {
-    McpLifecycle.setUp(this);
+  Integration(this.workspace, {this.capabilities}) {
+    if (capabilities?.isWeb != true) {
+      McpLifecycle.setUp(this);
+    }
   }
   @override
   Future<void> stopServer() => stop();
   final Workspace workspace;
+  final PlatformCapabilities? capabilities;
   late final server = McpServerService(invoke);
+  bool _disposed = false;
+  late final bridge = McpBridgeClient(
+    invoke,
+    onChanged: () {
+      if (!_disposed) notifyListeners();
+    },
+  );
   final allowed = {0, 1, 2, 3};
   final ask = <int>{5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18};
   final granted = <int>{};
@@ -107,8 +122,12 @@ class Integration extends ChangeNotifier implements McpLifecycle {
 
   @override
   void dispose() {
+    _disposed = true;
     epoch++;
-    McpLifecycle.setUp(null);
+    if (capabilities?.isWeb != true) {
+      McpLifecycle.setUp(null);
+    }
+    unawaited(bridge.disconnect(notify: false));
     unawaited(server.stop());
     super.dispose();
   }

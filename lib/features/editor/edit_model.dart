@@ -160,12 +160,22 @@ Map<String, Json> builtins() {
   final camera = clone(full);
   camera['screen']['visible'] = false;
   camera['camera'] = layer(0, 0, 1920, 1080, fill: true)..['radius'] = 0;
+  // 9:16 vertical short-form layout (Reels / Shorts / TikTok) with stacked
+  // screen recording frame on top and webcam frame below (no overlap).
+  final reels = <String, dynamic>{
+    'width': 1080.0,
+    'height': 1920.0,
+    'color': '0D1721',
+    'screen': layer(24, 40, 1032, 1180)..['radius'] = 36.0,
+    'camera': layer(24, 1244, 1032, 616, fill: true)..['radius'] = 36.0,
+  };
   return {
     tutorial: base,
     'Full Screen with Webcam Overlay': full,
     'Screen Only': screen,
     'Webcam Only': camera,
     'Circular Webcam Overlay': circle,
+    'Mobile Reels / Shorts (9:16)': reels,
   };
 }
 

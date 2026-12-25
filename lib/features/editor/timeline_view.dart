@@ -58,69 +58,96 @@ class _TimelineViewState extends State<TimelineView> {
     final length = e.duration;
     final a = e.markIn ?? 0, b = e.markOut ?? length;
     final hasMarks = e.markIn != null || e.markOut != null;
-    return ColoredBox(
-      color: panel,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
+    return Container(
+      decoration: BoxDecoration(
+        color: panel,
+        borderRadius: cardRadius,
+        border: Border.all(color: line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      child: Column(
           children: [
-            Row(
-              children: [
-                tool('Maximize timeline', Icons.open_in_full, () {
-                  e.view.maximized = e.view.maximized == 'timeline'
-                      ? ''
-                      : 'timeline';
-                  e.refresh();
-                }),
-                tool(
-                  'Add marker (M)',
-                  Icons.bookmark_add_outlined,
-                  () => e.markAt(e.position),
-                ),
-                tool('Mark in (I)', Icons.first_page, () => e.mark(true)),
-                tool('Mark out (O)', Icons.last_page, () => e.mark(false)),
-                tool(
-                  'Split at playhead (⌘B)',
-                  Icons.content_cut,
-                  () => e.cut('split'),
-                ),
-                tool(
-                  'Keep selected range',
-                  Icons.crop,
-                  hasMarks ? () => e.cut('trim') : null,
-                ),
-                tool(
-                  'Delete selected range',
-                  Icons.delete_outline,
-                  hasMarks ? () => e.cut('delete') : null,
-                ),
-                tool('Reset all cuts', Icons.restore, () => e.cut('reset')),
-                tool('Clear selection', Icons.clear, hasMarks ? e.clear : null),
-                tool('Previous frame', Icons.skip_previous, () => e.step(-1)),
-                tool('Next frame', Icons.skip_next, () => e.step(1)),
-                Expanded(
-                  child: Text(
-                    hasMarks
-                        ? '${timestamp(a, precise: true)} – ${timestamp(b, precise: true)}'
-                        : 'Frame ${e.grid.index(e.position) + 1}   ·   Double-click a clip to select',
-                    style: const TextStyle(color: muted, fontSize: 12),
-                    overflow: TextOverflow.ellipsis,
+            LayoutBuilder(
+              builder: (context, barConstraints) {
+                final controls = <Widget>[
+                  tool('Maximize timeline', Icons.open_in_full, () {
+                    e.view.maximized = e.view.maximized == 'timeline'
+                        ? ''
+                        : 'timeline';
+                    e.refresh();
+                  }),
+                  tool(
+                    'Add marker (M)',
+                    Icons.bookmark_add_outlined,
+                    () => e.markAt(e.position),
                   ),
-                ),
-                tool('Fit timeline', Icons.fit_screen, () => scale(1)),
-                tool(
-                  'Zoom out',
-                  Icons.remove,
-                  zoom <= 1 ? null : () => scale(zoom / 2),
-                ),
-                Text('${zoom.round()}×'),
-                tool('Zoom in', Icons.add, () => scale(zoom * 2)),
-                tool(
-                  'Zoom to frames',
-                  Icons.view_week_outlined,
-                  () => scale(maxZoom),
-                ),
-              ],
+                  tool('Mark in (I)', Icons.first_page, () => e.mark(true)),
+                  tool('Mark out (O)', Icons.last_page, () => e.mark(false)),
+                  tool(
+                    'Split at playhead (⌘B)',
+                    Icons.content_cut,
+                    () => e.cut('split'),
+                  ),
+                  tool(
+                    'Keep selected range',
+                    Icons.crop,
+                    hasMarks ? () => e.cut('trim') : null,
+                  ),
+                  tool(
+                    'Delete selected range',
+                    Icons.delete_outline,
+                    hasMarks ? () => e.cut('delete') : null,
+                  ),
+                  tool('Reset all cuts', Icons.restore, () => e.cut('reset')),
+                  tool('Clear selection', Icons.clear, hasMarks ? e.clear : null),
+                  tool('Previous frame', Icons.skip_previous, () => e.step(-1)),
+                  tool('Next frame', Icons.skip_next, () => e.step(1)),
+                ];
+                final zoomControls = <Widget>[
+                  tool('Fit timeline', Icons.fit_screen, () => scale(1)),
+                  tool(
+                    'Zoom out',
+                    Icons.remove,
+                    zoom <= 1 ? null : () => scale(zoom / 2),
+                  ),
+                  Text('${zoom.round()}×'),
+                  tool('Zoom in', Icons.add, () => scale(zoom * 2)),
+                  tool(
+                    'Zoom to frames',
+                    Icons.view_week_outlined,
+                    () => scale(maxZoom),
+                  ),
+                ];
+                final label = hasMarks
+                    ? '${timestamp(a, precise: true)} – ${timestamp(b, precise: true)}'
+                    : 'Frame ${e.grid.index(e.position) + 1}   ·   Double-click a clip to select';
+                if (barConstraints.maxWidth < 860) {
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        ...controls,
+                        const SizedBox(width: 8),
+                        ...zoomControls,
+                      ],
+                    ),
+                  );
+                }
+                return Row(
+                  children: [
+                    ...controls,
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: const TextStyle(color: muted, fontSize: 12),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    ...zoomControls,
+                  ],
+                );
+              },
             ),
             Expanded(
               child: Row(
@@ -332,6 +359,7 @@ class _TimelineViewState extends State<TimelineView> {
                                                                 1000,
                                                           ),
                                                     maxLines: 1,
+                                                    overflow: TextOverflow.clip,
                                                     style: const TextStyle(
                                                       fontSize: 10,
                                                       color: muted,
@@ -543,7 +571,17 @@ class _TimelineViewState extends State<TimelineView> {
                                     child: IgnorePointer(
                                       child: Container(
                                         width: 2,
-                                        color: Colors.redAccent,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: accent.withValues(
+                                                alpha: 0.7,
+                                              ),
+                                              blurRadius: 6,
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -552,11 +590,26 @@ class _TimelineViewState extends State<TimelineView> {
                                   Positioned(
                                     left: 4 + x(e.position),
                                     top: 0,
-                                    child: const IgnorePointer(
-                                      child: Icon(
-                                        Icons.arrow_drop_down,
-                                        color: Colors.redAccent,
-                                        size: 14,
+                                    child: IgnorePointer(
+                                      child: Container(
+                                        width: 14,
+                                        height: 10,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius:
+                                              const BorderRadius.vertical(
+                                                top: Radius.circular(3),
+                                                bottom: Radius.circular(6),
+                                              ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: accent.withValues(
+                                                alpha: 0.5,
+                                              ),
+                                              blurRadius: 4,
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -573,7 +626,6 @@ class _TimelineViewState extends State<TimelineView> {
             ),
           ],
         ),
-      ),
     );
   }
 }

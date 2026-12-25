@@ -21,7 +21,7 @@ class Monitor extends StatelessWidget {
   Widget build(BuildContext context) {
     final pan = view.tool == 'Pan';
     return ColoredBox(
-      color: const Color(0xff101010),
+      color: appBackground,
       child: Column(
         children: [
           if (!full)
@@ -242,7 +242,7 @@ class TrackHeaders extends StatelessWidget {
       final hidden = audio ? e.edit['muted'] : !e.layout[key]['visible'];
       final locked = e.view.locks.contains(key);
       return Container(
-        height: audio ? 26 : null,
+        height: audio ? 32 : null,
         padding: const EdgeInsets.only(left: 6),
         decoration: BoxDecoration(
           color: e.view.track == key ? elevated : panel,
@@ -294,18 +294,21 @@ class TrackHeaders extends StatelessWidget {
 
     return SizedBox(
       width: 148,
-      child: Column(
-        children: [
-          SizedBox(
-            height: 21,
-            child: Text(timestamp(e.position, precise: true), style: timeStyle),
-          ),
-          if (!e.project['flattened'])
-            Expanded(child: row('camera', 'V2  Cam', const Color(0xffa085d8))),
-          Expanded(child: row('screen', 'V1  Screen', accent)),
-          if (e.project['channels'] > 0) row('audio', 'A1  Mic', success),
-          const SizedBox(height: 12),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: Column(
+          children: [
+            SizedBox(
+              height: 21,
+              child: Text(timestamp(e.position, precise: true), style: timeStyle),
+            ),
+            if (!e.project['flattened'])
+              Expanded(child: row('camera', 'V2  Cam', const Color(0xffa085d8))),
+            Expanded(child: row('screen', 'V1  Screen', accent)),
+            if (e.project['channels'] > 0) row('audio', 'A1  Mic', success),
+            const SizedBox(height: 12),
+          ],
+        ),
       ),
     );
   }

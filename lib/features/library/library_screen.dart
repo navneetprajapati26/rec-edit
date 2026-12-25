@@ -1,19 +1,20 @@
-import '../mcp/integration.dart';
-import '../mcp/settings.dart';
-
-import 'dart:convert';
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/platform/platform_selection.dart';
+import '../../core/platform/responsive.dart';
 import '../../generated/recorder.g.dart';
 import '../editor/edit_model.dart';
 import '../editor/editor_screen.dart';
+import '../mcp/integration.dart';
+import '../mcp/settings.dart';
 import '../studio/studio_screen.dart';
-import 'workspace.dart';
 import 'settings.dart';
+import 'workspace.dart';
 
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
@@ -67,13 +68,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     'MCP Integration',
   ];
   static const icons = [
-    Icons.video_library_outlined,
-    Icons.schedule,
-    Icons.dashboard_outlined,
-    Icons.delete_outline,
-    Icons.settings_outlined,
-    Icons.star_border,
-    Icons.hub_outlined,
+    Icons.video_library_rounded,
+    Icons.schedule_rounded,
+    Icons.dashboard_rounded,
+    Icons.delete_outline_rounded,
+    Icons.settings_rounded,
+    Icons.star_rounded,
+    Icons.hub_rounded,
   ];
   Workspace get workspace => ref.read(workspaceProvider);
 
@@ -144,9 +145,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       final yes = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: const Text('Permanently delete recording?'),
+          title: const Text('Permanently delete?'),
           content: Text(
-            '“$title” and its managed media will be deleted. This cannot be undone.',
+            '“$title” and its media will be permanently removed. This cannot be undone.',
           ),
           actions: [
             TextButton(
@@ -154,8 +155,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               child: const Text('Cancel'),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: recordRed),
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('Delete permanently'),
+              child: const Text('Delete'),
             ),
           ],
         ),
@@ -169,29 +171,66 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
   }
 
-  Widget card(Json item) {
+  Widget _primaryRecordButton({String label = 'New Recording'}) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: accent,
+        borderRadius: radius,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: busy || workspace.loading ? null : record,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.fiber_manual_record, color: Colors.white, size: 14),
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget card(Json item, {bool isCompact = false}) {
     final trash = item['trash'] as bool;
     final ready = item['status'] == 'ready';
     final modified = DateTime.fromMillisecondsSinceEpoch(
-      (item['modified'] * 1000).round(),
+      ((item['modified'] as num) * 1000).round(),
     );
     final date = MaterialLocalizations.of(context).formatMediumDate(modified);
     final id = item['id'] as String;
+    final isFav = workspace.favorite(id);
     final options = <Object, String>{
       if (!trash && ready) ...{
-        'open': 'Open',
-        'favorite': workspace.favorite(id)
-            ? 'Remove from Favorites'
-            : 'Add to Favorites',
+        'open': 'Open in editor',
+        'favorite': isFav ? 'Remove from Favorites' : 'Add to Favorites',
         'export': 'Export…',
-        'info': 'Project Properties',
+        'info': 'Project info',
       },
       if (!trash && ready) ...{
         LibraryAction.rename: 'Rename',
         LibraryAction.duplicate: 'Duplicate',
       },
       if (!ready) LibraryAction.recover: 'Recover project',
-      LibraryAction.reveal: 'Reveal in Finder',
+      LibraryAction.reveal: ref
+          .read(platformBundleProvider)
+          .capabilities
+          .fileManagerLabel,
       if (trash) ...{
         LibraryAction.restore: 'Restore',
         LibraryAction.deletePermanently: 'Delete permanently',
@@ -217,7 +256,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         return;
       }
       if (selection == 'favorite') {
-        workspace.star(id, !workspace.favorite(id));
+        workspace.star(id, !isFav);
         return;
       }
       if (selection == 'export') {
@@ -229,10 +268,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         builder: (c) => AlertDialog(
           title: Text(item['name']),
           content: SelectableText(
-            '${item["width"]} × ${item["height"]}   ·   ${timestamp(item["duration"], precise: true)}\n${item["flat"] ? "Flattened" : "Layered"}   ·   ${item["bytes"]} bytes\nModified  $modified',
+            '${item["width"]} × ${item["height"]}  ·  ${timestamp(item["duration"], precise: true)}\n${item["flat"] == true ? "Single track" : "Multi-layer"}  ·  ${((item["bytes"] ?? 0) / 1048576).toStringAsFixed(1)} MB\nModified $date',
           ),
           actions: [
-            TextButton(
+            FilledButton(
               onPressed: () => Navigator.pop(c),
               child: const Text('Done'),
             ),
@@ -242,7 +281,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
 
     final thumbnail = ClipRRect(
-      borderRadius: radius,
+      borderRadius: const BorderRadius.all(Radius.circular(12)),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -253,30 +292,47 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               key: ValueKey('$id-${item['modified']}'),
             )
           else
-            const Center(
-              child: Icon(
-                Icons.warning_amber_rounded,
-                color: Colors.orangeAccent,
+            const ColoredBox(
+              color: elevated,
+              child: Center(
+                child: Icon(Icons.warning_amber_rounded, color: warn, size: 32),
               ),
             ),
           Positioned(
-            bottom: 6,
-            right: 6,
+            bottom: 8,
+            right: 8,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: Colors.black87,
-                borderRadius: BorderRadius.circular(4),
+                color: appBackground.withValues(alpha: 0.85),
+                borderRadius: pillRadius,
+                border: Border.all(color: Colors.white12),
               ),
               child: Text(
                 timestamp(item['duration']),
-                style: const TextStyle(fontSize: 11),
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: textPrimary,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
               ),
             ),
           ),
+          if (ready && !trash && isFav)
+            const Positioned(
+              top: 8,
+              left: 8,
+              child: CircleAvatar(
+                radius: 12,
+                backgroundColor: Color(0xcc0b0e14),
+                child: Icon(Icons.star_rounded, color: warn, size: 14),
+              ),
+            ),
         ],
       ),
     );
+
     final info = Row(
       children: [
         Expanded(
@@ -290,34 +346,38 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontWeight: FontWeight.w600,
-                  fontSize: 15,
+                  fontSize: 14,
+                  color: textPrimary,
                 ),
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 4),
               Text(
                 ready
                     ? '$date  ·  ${item['width'] ?? 0}×${item['height'] ?? 0}  ·  ${((item['bytes'] ?? 0) / 1048576).toStringAsFixed(1)} MB'
-                    : 'Recovery needed · ${item['status']}',
+                    : 'Recovery needed',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: ready ? muted : Colors.orangeAccent,
+                  color: ready ? muted : warn,
                   fontSize: 12,
                 ),
               ),
             ],
           ),
         ),
-        if (ready && !trash)
-          tool(
-            'Favorite',
-            workspace.favorite(id) ? Icons.star : Icons.star_border,
-            () => workspace.star(id, !workspace.favorite(id)),
-            color: workspace.favorite(id) ? warn : muted,
+        if (!isCompact && !grid && ready && !trash)
+          IconButton(
+            tooltip: isFav ? 'Remove favorite' : 'Favorite',
+            onPressed: () => workspace.star(id, !isFav),
+            icon: Icon(
+              isFav ? Icons.star_rounded : Icons.star_border_rounded,
+              color: isFav ? warn : muted,
+              size: 19,
+            ),
           ),
         PopupMenuButton<Object>(
-          tooltip: 'Recording actions',
-          icon: const Icon(Icons.more_horiz),
+          tooltip: 'More actions',
+          icon: const Icon(Icons.more_horiz_rounded, color: muted),
           onSelected: dispatch,
           itemBuilder: (_) => [
             for (final e in options.entries)
@@ -326,6 +386,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ),
       ],
     );
+
     return GestureDetector(
       onSecondaryTapDown: (details) async {
         final point = details.globalPosition;
@@ -343,12 +404,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         if (selection != null && mounted) dispatch(selection);
       },
       child: Material(
-        color: panel,
-        borderRadius: radius,
+        color: secondary,
+        shape: RoundedRectangleBorder(
+          borderRadius: cardRadius,
+          side: const BorderSide(color: line),
+        ),
         child: InkWell(
-          borderRadius: radius,
+          borderRadius: cardRadius,
+          hoverColor: elevated.withValues(alpha: 0.6),
           onTap: open,
-          onDoubleTap: open,
           child: Padding(
             padding: const EdgeInsets.all(10),
             child: grid
@@ -361,8 +425,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   )
                 : Row(
                     children: [
-                      SizedBox(width: 130, child: thumbnail),
-                      const SizedBox(width: 16),
+                      SizedBox(
+                        width: isCompact ? 116 : 148,
+                        child: thumbnail,
+                      ),
+                      const SizedBox(width: 14),
                       Expanded(child: info),
                     ],
                   ),
@@ -372,7 +439,64 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  Widget library(Workspace model) {
+  Widget _emptyState(BuildContext context) {
+    final isTrash = page == 3;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: ModernCard(
+          color: panel,
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: accentSoft,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Icon(
+                  isTrash
+                      ? Icons.delete_outline_rounded
+                      : Icons.videocam_rounded,
+                  size: 30,
+                  color: isTrash ? muted : accent,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                query.isNotEmpty
+                    ? 'No matching recordings'
+                    : isTrash
+                    ? 'Trash is empty'
+                    : 'Ready to record?',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                query.isNotEmpty
+                    ? 'Try a different keyword or clear the search filter.'
+                    : isTrash
+                    ? 'Deleted projects stay here until you permanently remove them.'
+                    : 'Capture your screen, webcam, and microphone — or import an existing video.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: muted, fontSize: 13, height: 1.4),
+              ),
+              if (!isTrash && query.isEmpty) ...[
+                const SizedBox(height: 24),
+                _primaryRecordButton(label: 'Start Recording'),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget library(Workspace model, {bool compact = false}) {
     final entries = model.projects
         .where(
           (p) =>
@@ -393,91 +517,116 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (page == 1 && entries.length > 12) {
       entries.removeRange(12, entries.length);
     }
+
     return Column(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                onChanged: (value) => setState(() => query = value),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search, size: 19),
-                  hintText: 'Search recordings',
+        if (compact) ...[
+          TextField(
+            onChanged: (value) => setState(() => query = value),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search_rounded, size: 19),
+              hintText: 'Search recordings…',
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 36,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final chip in const [
+                  (0, 'All'),
+                  (1, 'Recent'),
+                  (5, 'Favorites'),
+                  (3, 'Trash'),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(chip.$2),
+                      selected: page == chip.$1,
+                      onSelected: (_) => setState(() => page = chip.$1),
+                    ),
+                  ),
+                const SizedBox(width: 4),
+                ActionChip(
+                  avatar: Icon(
+                    grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
+                    size: 16,
+                  ),
+                  label: Text(grid ? 'List' : 'Grid'),
+                  onPressed: () => setState(() => grid = !grid),
+                ),
+              ],
+            ),
+          ),
+        ] else
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  onChanged: (value) => setState(() => query = value),
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search_rounded, size: 19),
+                    hintText: 'Search recordings…',
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 22),
-            SizedBox(
-              width: 140,
-              child: choices(sort, {
-                for (final s in ['Last modified', 'Newest', 'Oldest', 'Name'])
-                  s: s,
-              }, (v) => setState(() => sort = v)),
-            ),
-            TextButton.icon(
-              onPressed: entries.isEmpty || page == 3
-                  ? null
-                  : () => run(() => edit(entries.first['id'])),
-              icon: const Icon(Icons.folder_open, size: 16),
-              label: const Text('Open Project'),
-            ),
-            tool(
-              grid ? 'List view' : 'Grid view',
-              grid ? Icons.view_list_outlined : Icons.grid_view,
-              () => setState(() => grid = !grid),
-            ),
-            tool('Refresh library', Icons.refresh, model.reload),
-          ],
-        ),
-        const SizedBox(height: 22),
+              const SizedBox(width: 12),
+              Container(
+                width: 152,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: secondary,
+                  borderRadius: radius,
+                  border: Border.all(color: line),
+                ),
+                child: choices(sort, {
+                  for (final s in ['Last modified', 'Newest', 'Oldest', 'Name'])
+                    s: s,
+                }, (v) => setState(() => sort = v)),
+              ),
+              const SizedBox(width: 8),
+              IconButton.outlined(
+                tooltip: grid ? 'List view' : 'Grid view',
+                onPressed: () => setState(() => grid = !grid),
+                icon: Icon(
+                  grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
+                  size: 19,
+                ),
+              ),
+              const SizedBox(width: 6),
+              IconButton.outlined(
+                tooltip: 'Refresh library',
+                onPressed: model.reload,
+                icon: const Icon(Icons.refresh_rounded, size: 19),
+              ),
+            ],
+          ),
+        SizedBox(height: compact ? 14 : 20),
         Expanded(
           child: entries.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        page == 3
-                            ? Icons.delete_outline
-                            : Icons.video_library_outlined,
-                        size: 48,
-                        color: muted,
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        query.isNotEmpty
-                            ? 'No matching recordings'
-                            : page == 3
-                            ? 'Trash is empty'
-                            : 'Your recordings will appear here',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      if (page != 3 && query.isEmpty) ...[
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Start a recording or import a local MOV or MP4.',
-                          style: TextStyle(color: muted),
-                        ),
-                      ],
-                    ],
-                  ),
-                )
+              ? _emptyState(context)
               : grid
               ? GridView.builder(
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 380,
-                    mainAxisExtent: 236,
-                    mainAxisSpacing: 18,
-                    crossAxisSpacing: 18,
+                  padding: EdgeInsets.only(bottom: compact ? 88 : 16),
+                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: compact ? 420 : 380,
+                    mainAxisExtent: compact ? 256 : 244,
+                    mainAxisSpacing: compact ? 12 : 16,
+                    crossAxisSpacing: compact ? 12 : 16,
                   ),
                   itemCount: entries.length,
-                  itemBuilder: (_, i) => card(entries[i]),
+                  itemBuilder: (_, i) => card(entries[i], isCompact: compact),
                 )
               : ListView.separated(
+                  padding: EdgeInsets.only(bottom: compact ? 88 : 16),
                   itemCount: entries.length,
-                  itemBuilder: (_, i) =>
-                      SizedBox(height: 96, child: card(entries[i])),
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (_, i) => SizedBox(
+                    height: compact ? 92 : 104,
+                    child: card(entries[i], isCompact: compact),
+                  ),
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
                 ),
         ),
       ],
@@ -487,6 +636,121 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final model = ref.watch(workspaceProvider);
+    final metrics = ResponsiveMetrics.of(context);
+    final isCompact = metrics.isCompact;
+    final showRail = !isCompact && metrics.size.width < 960;
+
+    final bodyContent = busy || model.loading
+        ? const Center(child: CircularProgressIndicator())
+        : page == 2
+        ? const PresetsScreen()
+        : page == 6
+        ? const SingleChildScrollView(child: McpSettings())
+        : page == 4
+        ? const SettingsScreen()
+        : KeyedSubtree(
+            key: ValueKey(page),
+            child: library(model, compact: isCompact),
+          );
+
+    if (isCompact) {
+      const mobileDestinations = [0, 2, 6, 4];
+      const mobileLabels = ['Library', 'Presets', 'MCP', 'Settings'];
+      final selectedIndex = mobileDestinations.indexOf(page);
+      return Scaffold(
+        appBar: AppBar(
+          titleSpacing: 16,
+          title: Row(
+            children: const [
+              BrandMark(size: 30),
+              SizedBox(width: 10),
+              Text(
+                'FrameCast',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Import video',
+              onPressed: busy
+                  ? null
+                  : () => run(() async {
+                      final id = await model.api.importMovie();
+                      if (id != null && mounted) await edit(id);
+                    }),
+              icon: const Icon(Icons.file_upload_outlined),
+            ),
+            const SizedBox(width: 4),
+          ],
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+            child: Column(
+              children: [
+                if (model.error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: ModernCard(
+                      padding: const EdgeInsets.all(12),
+                      borderColor: warn.withValues(alpha: 0.4),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.info_outline, color: warn, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              model.error!,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12, color: warn),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                Expanded(child: bodyContent),
+              ],
+            ),
+          ),
+        ),
+        floatingActionButton: FloatingActionButton.extended(
+          elevation: 2,
+          backgroundColor: accent,
+          foregroundColor: Colors.white,
+          onPressed: busy || model.loading ? null : record,
+          icon: const Icon(Icons.fiber_manual_record, size: 14),
+          label: const Text(
+            'Record',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+        bottomNavigationBar: Container(
+          decoration: const BoxDecoration(
+            color: panel,
+            border: Border(top: BorderSide(color: line)),
+          ),
+          child: NavigationBar(
+            selectedIndex: selectedIndex >= 0 ? selectedIndex : 0,
+            onDestinationSelected: (i) => setState(() {
+              page = mobileDestinations[i];
+              query = '';
+              sort = 'Last modified';
+            }),
+            destinations: [
+              for (var i = 0; i < mobileDestinations.length; i++)
+                NavigationDestination(
+                  icon: Icon(icons[mobileDestinations[i]]),
+                  label: mobileLabels[i],
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyN, meta: true): record,
@@ -494,132 +758,208 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          body: Row(
+          body: SafeArea(
+            child: Row(
             children: [
-              Container(
-                width: 195,
-                decoration: const BoxDecoration(color: panel),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 16,
-                ),
-                child: Column(
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.only(left: 12, bottom: 18),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.filter_center_focus,
-                            color: accent,
-                            size: 26,
+              if (showRail)
+                Container(
+                  decoration: const BoxDecoration(
+                    color: panel,
+                    border: Border(right: BorderSide(color: line)),
+                  ),
+                  child: NavigationRail(
+                    selectedIndex: page,
+                    onDestinationSelected: (i) => setState(() {
+                      page = i;
+                      query = '';
+                      sort = 'Last modified';
+                    }),
+                    leading: const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: BrandMark(size: 34),
+                    ),
+                    labelType: NavigationRailLabelType.none,
+                    destinations: [
+                      for (var i = 0; i < sections.length; i++)
+                        NavigationRailDestination(
+                          icon: Tooltip(
+                            message: sections[i],
+                            child: Icon(icons[i]),
                           ),
-                          SizedBox(width: 10),
-                          Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                'FrameCast',
-                                style: TextStyle(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w700,
+                          label: Text(sections[i]),
+                        ),
+                    ],
+                  ),
+                )
+              else
+                Container(
+                  width: 224,
+                  decoration: const BoxDecoration(
+                    color: panel,
+                    border: Border(right: BorderSide(color: line)),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(14, 20, 14, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(left: 8, bottom: 24),
+                        child: Row(
+                          children: [
+                            BrandMark(size: 32),
+                            SizedBox(width: 12),
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'FrameCast',
+                                  style: TextStyle(
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.3,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      for (var i = 0; i < sections.length; i++) ...[
+                        if (i == 4)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            child: Divider(),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Material(
+                            color: i == page ? accentSoft : Colors.transparent,
+                            borderRadius: radius,
+                            child: InkWell(
+                              borderRadius: radius,
+                              onTap: () => setState(() {
+                                page = i;
+                                query = '';
+                                sort = 'Last modified';
+                              }),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      icons[i],
+                                      size: 19,
+                                      color: i == page ? accent : muted,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        sections[i],
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: i == page
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: i == page
+                                              ? textPrimary
+                                              : muted,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                    for (var i = 0; i < sections.length; i++) ...[
-                      if (i == 4) const Divider(),
-                      Material(
-                        color: panel,
-                        child: ListTile(
-                          selected: i == page,
-                          selectedTileColor: accent.withValues(alpha: .12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                          ),
-                          leading: Icon(icons[i], size: 20),
-                          title: Text(
-                            sections[i],
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                          onTap: () => setState(() {
-                            page = i;
-                            query = '';
-                            sort = 'Last modified';
-                          }),
                         ),
-                      ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.all(26),
+                  padding: EdgeInsets.all(metrics.pagePadding),
                   child: Column(
                     children: [
                       Row(
                         children: [
                           Expanded(
-                            child: Text(
-                              sections[page],
-                              style: Theme.of(context).textTheme.headlineSmall,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  sections[page],
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.headlineSmall,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  page == 4
+                                      ? 'Defaults, storage, capabilities & shortcuts'
+                                      : page == 6
+                                      ? 'Connect AI assistants locally & securely'
+                                      : '${model.projects.where((p) => p['trash'] != true).length} ${model.projects.where((p) => p['trash'] != true).length == 1 ? "recording" : "recordings"} in your local library',
+                                  style: const TextStyle(
+                                    color: muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          TextButton.icon(
+                          OutlinedButton.icon(
                             onPressed: busy
                                 ? null
                                 : () => run(() async {
                                     final id = await model.api.importMovie();
                                     if (id != null && mounted) await edit(id);
                                   }),
-                            icon: const Icon(Icons.file_upload_outlined),
+                            icon: const Icon(
+                              Icons.file_upload_outlined,
+                              size: 18,
+                            ),
                             label: const Text('Import'),
                           ),
                           const SizedBox(width: 12),
-                          FilledButton.icon(
-                            onPressed: busy || model.loading ? null : record,
-                            icon: const Icon(Icons.add, size: 18),
-                            label: const Text('New Recording'),
-                          ),
+                          _primaryRecordButton(),
                         ],
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 22),
                       if (model.error != null)
-                        SelectableText(
-                          model.error!,
-                          style: const TextStyle(color: Colors.orangeAccent),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: ModernCard(
+                            padding: const EdgeInsets.all(12),
+                            borderColor: warn.withValues(alpha: 0.45),
+                            child: SelectableText(
+                              model.error!,
+                              style: const TextStyle(color: warn, fontSize: 12),
+                            ),
+                          ),
                         ),
                       if ((model.storage['offline'] as List?)?.isNotEmpty ==
                           true)
-                        const Text(
-                          'A library is offline. Reconnect it or choose a folder in Settings.',
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 12),
+                          child: StatusPill(
+                            label: 'A library folder is offline',
+                            color: warn,
+                            icon: Icons.folder_off_outlined,
+                          ),
                         ),
-                      Expanded(
-                        child: busy || model.loading
-                            ? const Center(child: CircularProgressIndicator())
-                            : page == 2
-                            ? const PresetsScreen()
-                            : page == 6
-                            ? const SingleChildScrollView(child: McpSettings())
-                            : page == 4
-                            ? const SettingsScreen()
-                            : KeyedSubtree(
-                                key: ValueKey(page),
-                                child: library(model),
-                              ),
-                      ),
+                      Expanded(child: bodyContent),
                     ],
                   ),
                 ),
               ),
             ],
+            ),
           ),
         ),
       ),

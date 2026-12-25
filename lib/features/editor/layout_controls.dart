@@ -356,6 +356,33 @@ class _EntryState extends State<Entry> {
   );
 }
 
+bool _jsonValueEqual(dynamic a, dynamic b) {
+  if (a is num && b is num) return (a - b).abs() < 0.01;
+  if (a is Map && b is Map) {
+    final keys = {...a.keys, ...b.keys};
+    for (final k in keys) {
+      if (a[k] == null && b[k] == null) continue;
+      if (!_jsonValueEqual(a[k], b[k])) return false;
+    }
+    return true;
+  }
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!_jsonValueEqual(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  return a == b;
+}
+
+String? _matchingPreset(Json layout, Map<String, Json> presets) {
+  for (final entry in presets.entries) {
+    if (_jsonValueEqual(layout, entry.value)) return entry.key;
+  }
+  return null;
+}
+
 class LayoutControls extends ConsumerWidget {
   const LayoutControls({
     super.key,
@@ -511,46 +538,84 @@ class LayoutControls extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 10),
-        choices<String>(
-          null,
-          {for (final name in ws.presets.keys) name: name},
-          (name) => apply(ws.presets[name]!),
-          hint: 'Apply layout preset',
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: secondary,
+            borderRadius: radius,
+            border: Border.all(color: line),
+          ),
+          child: choices<String>(
+            _matchingPreset(layout, ws.presets),
+            {for (final name in ws.presets.keys) name: name},
+            (name) => apply(ws.presets[name]!),
+            hint: 'Custom layout',
+          ),
         ),
+        const SizedBox(height: 6),
         Wrap(
+          spacing: 6,
           children: [
-            TextButton(
+            TextButton.icon(
+              icon: const Icon(Icons.bookmark_add_outlined, size: 15),
               onPressed: () => savePreset(context, ws, layout),
-              child: const Text('Save preset'),
+              label: const Text('Save preset'),
             ),
-            TextButton(
+            TextButton.icon(
+              icon: const Icon(Icons.restore_rounded, size: 15),
               onPressed: () => apply(builtins()[tutorial]!),
-              child: const Text('Reset layout'),
+              label: const Text('Reset'),
             ),
           ],
         ),
-        const Divider(),
-        Wrap(
-          children: [
-            for (final k in ['layout', 'screen', 'camera'])
-              TextButton(
-                style: TextButton.styleFrom(
-                  foregroundColor: k == key ? accent : muted,
+        const SizedBox(height: 10),
+        // Modern segmented switcher: Canvas / Screen / Camera
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: appBackground,
+            borderRadius: radius,
+            border: Border.all(color: line),
+          ),
+          child: Row(
+            children: [
+              for (final k in ['layout', 'screen', 'camera'])
+                Expanded(
+                  child: Material(
+                    color: k == key ? elevated : Colors.transparent,
+                    borderRadius: BorderRadius.circular(9),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(9),
+                      onTap: () => select(k),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Center(
+                          child: Text(
+                            k == 'layout'
+                                ? 'Canvas'
+                                : k == 'screen'
+                                ? 'Screen'
+                                : 'Camera',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: k == key ? textPrimary : muted,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-                onPressed: () => select(k),
-                child: Text(
-                  k == 'layout'
-                      ? 'Canvas'
-                      : k == 'screen'
-                      ? 'Screen'
-                      : 'Camera',
-                ),
-              ),
-          ],
+            ],
+          ),
         ),
+        const SizedBox(height: 12),
         if (frame == null) ...[
           Wrap(
+            spacing: 8,
+            runSpacing: 6,
             children: [
               for (final ratio in [
                 (1920, 1080, '16:9'),
@@ -558,6 +623,10 @@ class LayoutControls extends ConsumerWidget {
                 (1080, 1080, '1:1'),
               ])
                 OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(64, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
                   onPressed: () => change(
                     (n) => resizeCanvas(
                       n,
@@ -569,6 +638,7 @@ class LayoutControls extends ConsumerWidget {
                 ),
             ],
           ),
+          const SizedBox(height: 8),
           pair('width', 'height'),
           OutlinedButton.icon(
             icon: const Icon(Icons.image_outlined),

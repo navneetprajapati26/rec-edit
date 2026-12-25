@@ -3,11 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+import '../../core/platform/platform_selection.dart';
 import '../../generated/recorder.g.dart';
 import '../studio/recording_controller.dart';
 
 final developerControllerProvider = ChangeNotifierProvider.autoDispose(
-  (ref) => DeveloperController(RecorderHostApi()),
+  (ref) => DeveloperController(ref.read(platformBundleProvider).recorderApi),
 );
 
 class DeveloperController extends RecordingController {

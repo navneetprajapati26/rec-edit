@@ -1,13 +1,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+import '../../core/platform/platform_selection.dart';
 import '../../generated/recorder.g.dart';
 import '../library/workspace.dart';
 
 final setupProvider = ChangeNotifierProvider.autoDispose(
-  (ref) =>
-      SetupController(RecorderHostApi(), ref.read(workspaceProvider).prefs)
-        ..refresh(),
+  (ref) => SetupController(
+    ref.read(platformBundleProvider).recorderApi,
+    ref.read(workspaceProvider).prefs,
+  )..refresh(),
 );
 
 class SetupController extends ChangeNotifier {
