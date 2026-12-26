@@ -62,6 +62,7 @@ class RecordingManager(
     private var screenFileRef: File? = null
     private var originNanos: Long = 0L
     private var lastConfig: RecordingConfiguration? = null
+    private var previewScriptText: String? = null
     private var durationRunnable: Runnable? = null
     private var lastNotifiedSecond: Long = -1L
     private var previewSizePair: Pair<Int, Int> = Pair(1280, 720)
@@ -76,11 +77,18 @@ class RecordingManager(
 
     fun startPreview(config: RecordingConfiguration): Long {
         lastConfig = config
+        previewScriptText = config.scriptText?.takeIf { it.trim().isNotEmpty() }
         emitState(RecorderState.PREPARING)
         val entry = textureEntry ?: textures.createSurfaceTexture().also { textureEntry = it }
         previewSizePair = cameraService.startPreview(config.cameraId, entry.surfaceTexture())
         emitState(RecorderState.PREVIEWING)
         return entry.id()
+    }
+
+    fun updatePreviewScript(scriptText: String?) {
+        val normalized = scriptText?.takeIf { it.trim().isNotEmpty() }
+        previewScriptText = normalized
+        lastConfig = lastConfig?.copy(scriptText = normalized)
     }
 
     fun stopPreview() {
@@ -91,13 +99,26 @@ class RecordingManager(
     suspend fun startRecording() {
         if (state == RecorderState.RECORDING) return
         val config = lastConfig ?: throw IllegalStateException("Select sources first")
-        val projData = permissions.consumeProjectionData()
-        val hasProjection = projData != null
+        val isCameraOnly = config.captureMode == CaptureMode.CAMERA_ONLY
+        val projData = if (isCameraOnly) null else permissions.consumeProjectionData()
+        val hasProjection = !isCameraOnly && projData != null
 
         val project = storage.createProject(
             name = "Android Recording ${java.text.SimpleDateFormat("MMM d HH:mm", java.util.Locale.US).format(java.util.Date())}",
             layoutJson = config.layoutJson,
         )
+        if (isCameraOnly) {
+            project.put("recordingMode", "camera_only")
+        }
+        previewScriptText?.takeIf { it.trim().isNotEmpty() }?.let {
+            project.put(
+                "script",
+                JSONObject()
+                    .put("text", it)
+                    .put("updatedAt", System.currentTimeMillis() / 1000.0)
+                    .put("version", 1),
+            )
+        }
         activeProject = project
         val projectId = project.getString("id")
         val mediaDir = storage.mediaDir(projectId)
@@ -148,7 +169,7 @@ class RecordingManager(
                     RecorderState.RECORDING,
                 )
             }
-        } else {
+        } else if (!isCameraOnly) {
             emitError(
                 "Screen recording permission was not active for this take. Recording camera and microphone only.",
                 RecorderState.RECORDING,

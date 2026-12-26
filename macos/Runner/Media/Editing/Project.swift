@@ -62,6 +62,90 @@ struct CanvasLayout: Codable, Equatable {
 
 struct EditMarker: Codable, Equatable { var id, label: String; var sourceMs: Int64 }
 
+struct ProjectScript: Codable, Equatable {
+  static let maxBytes = 200_000
+  var text: String
+  var updatedAt: Double
+  var version: Int = 1
+
+  func validate() throws {
+    guard version >= 1, updatedAt.isFinite, text.utf8.count <= Self.maxBytes else {
+      throw MediaFailure("Invalid or oversized script.")
+    }
+  }
+}
+
+struct VisualClip: Codable, Equatable {
+  static let allowedExtensions = Set(["mp4", "mov", "m4v"])
+  static let maxCount = 200
+  static let maxPromptBytes = 8000
+  static let maxTranscriptRefBytes = 512
+
+  var id: String
+  var label: String
+  var relativeMediaPath: String
+  var mediaDurationMs: Int64
+  var sourceStartMs: Int64
+  var sourceEndMs: Int64
+  var timelineStartMs: Int64
+  var timelineEndMs: Int64
+  var muted: Bool = true
+  var volume: Double = 0.0
+  var fitMode: String = "fit"
+  var origin: String = "imported"
+  var prompt: String?
+  var transcriptRef: String?
+
+  func validate(projectDuration: Int64) throws {
+    guard UUID(uuidString: id) != nil else {
+      throw MediaFailure("Invalid visual clip identifier.")
+    }
+    guard label.utf8.count <= 500 else {
+      throw MediaFailure("Visual clip label is too long.")
+    }
+    guard !relativeMediaPath.contains(".."), !relativeMediaPath.contains("\\") else {
+      throw MediaFailure("Invalid visual clip path.")
+    }
+    let parts = relativeMediaPath.split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count == 3, parts[0] == "Media", parts[1] == "Visuals" else {
+      throw MediaFailure("Visual clip must live under Media/Visuals/.")
+    }
+    let filenameParts = String(parts[2]).split(separator: ".", omittingEmptySubsequences: false)
+    guard filenameParts.count == 2,
+          Self.allowedExtensions.contains(String(filenameParts[1]).lowercased()),
+          String(filenameParts[0]).lowercased() == id.lowercased() else {
+      throw MediaFailure("Invalid visual clip filename or extension.")
+    }
+    guard mediaDurationMs > 0 else {
+      throw MediaFailure("Invalid visual clip duration.")
+    }
+    guard sourceStartMs >= 0, sourceEndMs > sourceStartMs, sourceEndMs <= mediaDurationMs else {
+      throw MediaFailure("Invalid visual clip source range.")
+    }
+    guard timelineStartMs >= 0, timelineEndMs > timelineStartMs, timelineEndMs <= projectDuration else {
+      throw MediaFailure("Invalid visual clip timeline range.")
+    }
+    guard (timelineEndMs - timelineStartMs) <= (sourceEndMs - sourceStartMs) else {
+      throw MediaFailure("Visual clip timeline range exceeds its source range.")
+    }
+    if let prompt, prompt.utf8.count > Self.maxPromptBytes {
+      throw MediaFailure("Visual clip prompt is too long.")
+    }
+    if let transcriptRef, transcriptRef.utf8.count > Self.maxTranscriptRefBytes {
+      throw MediaFailure("Visual clip transcript reference is too long.")
+    }
+    guard volume.isFinite, (0...1).contains(volume) else {
+      throw MediaFailure("Invalid visual clip volume.")
+    }
+    guard fitMode == "fit" || fitMode == "fill" else {
+      throw MediaFailure("Invalid visual clip fit mode.")
+    }
+    guard origin == "ai_generated" || origin == "imported" else {
+      throw MediaFailure("Invalid visual clip origin.")
+    }
+  }
+}
+
 struct EditState: Codable, Equatable {
   var layout = CanvasLayout()
   // Half-open source intervals in integer milliseconds.
@@ -69,6 +153,7 @@ struct EditState: Codable, Equatable {
   var volume = 1.0
   var muted = false
   var markers: [EditMarker]?
+  var visualClips: [VisualClip]?
 
   func validate(_ duration: Int64) throws {
     try layout.validate()
@@ -79,6 +164,26 @@ struct EditState: Codable, Equatable {
         throw MediaFailure("Invalid or overlapping source ranges.")
       }
       end = pair[1]
+    }
+    if let visualClips, !visualClips.isEmpty {
+      guard visualClips.count <= VisualClip.maxCount else {
+        throw MediaFailure("Too many visual clips (maximum \(VisualClip.maxCount)).")
+      }
+      var seen = Set<String>()
+      for clip in visualClips {
+        try clip.validate(projectDuration: duration)
+        guard seen.insert(clip.id.lowercased()).inserted else {
+          throw MediaFailure("Duplicate visual clip identifier.")
+        }
+      }
+      let sorted = visualClips.sorted { $0.timelineStartMs < $1.timelineStartMs }
+      var previousEnd: Int64 = 0
+      for clip in sorted {
+        guard clip.timelineStartMs >= previousEnd else {
+          throw MediaFailure("Overlapping visual clips are not allowed.")
+        }
+        previousEnd = clip.timelineEndMs
+      }
     }
   }
 
@@ -110,6 +215,10 @@ struct MovieProject: Codable {
   var exportedAt: Double?
   var legacy: String?
   var thumbnail = "thumbnail.jpg"
+  var recordingMode: String?
+  var script: ProjectScript?
+
+  var isCameraOnly: Bool { recordingMode == "camera_only" }
 
   static func decode(_ data: Data) throws -> Self {
     let header = try JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -125,9 +234,11 @@ struct MovieProject: Codable {
     var project = try JSONDecoder().decode(Self.self, from: JSONSerialization.data(withJSONObject: json))
     guard UUID(uuidString: project.id) != nil, project.media.hasPrefix("Media/"),
           project.media.split(separator: "/").count == 2, !project.media.contains(".."),
-          project.thumbnail == "thumbnail.jpg", project.duration >= 0 else {
+          project.thumbnail == "thumbnail.jpg", project.duration >= 0,
+          project.recordingMode == nil || project.recordingMode == "screen_camera" || project.recordingMode == "camera_only" else {
       throw MediaFailure("Invalid project metadata.")
     }
+    try project.script?.validate()
     if project.status == "ready" {
       try project.edit.validate(project.duration)
       project.editedDuration = project.edit.duration
@@ -142,7 +253,7 @@ struct MovieProject: Codable {
     let length = try await asset.load(.duration)
     guard length.isNumeric, length.seconds >= 0.04, length.seconds < 1e8,
           try await asset.load(.isPlayable), let first = video.first,
-          flattened || (video.count >= 2 && !audio.isEmpty) else {
+          flattened || (isCameraOnly ? !audio.isEmpty : (video.count >= 2 && !audio.isEmpty)) else {
       throw MediaFailure("Movie is incomplete or unreadable. Reveal its folder to inspect the original files.")
     }
     let dimensions = try await first.load(.naturalSize).applying(first.load(.preferredTransform))
@@ -159,7 +270,15 @@ struct MovieProject: Codable {
       edit.layout.screen = LayerStyle(x: 0, y: 0, width: edit.layout.width, height: edit.layout.height, radius: 0)
       edit.layout.camera.visible = false
     }
-    for (key, track) in [("screen", first), ("camera", flattened ? nil : video.last), ("audio", audio.first)] {
+    let tracks: [(String, AVAssetTrack?)]
+    if flattened {
+      tracks = [("screen", first), ("audio", audio.first)]
+    } else if isCameraOnly {
+      tracks = [("camera", first), ("audio", audio.first)]
+    } else {
+      tracks = [("screen", first), ("camera", video.last), ("audio", audio.first)]
+    }
+    for (key, track) in tracks {
       guard let track else { continue }
       trackIDs[key] = track.trackID
       trackOffsets[key] = try await track.load(.timeRange).start.seconds

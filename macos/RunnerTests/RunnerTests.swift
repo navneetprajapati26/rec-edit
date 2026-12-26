@@ -5,6 +5,103 @@ import Testing
 @testable import FrameCast
 
 struct RunnerTests {
+  @Test func speechGroupingAndEnergy() {
+    let tokens: [SpeechWordToken] = [
+      // Sentence 1: punctuation break after "world."
+      SpeechWordToken(text: "Hello", startMs: 0, endMs: 200, confidence: 0.8),
+      SpeechWordToken(text: "world.", startMs: 220, endMs: 420, confidence: 1.0),
+      // Sentence 2: pause break >= 450 ms after "here"
+      SpeechWordToken(text: "Start", startMs: 500, endMs: 700, confidence: 0.6),
+      SpeechWordToken(text: "here", startMs: 720, endMs: 900, confidence: 0.8),
+      SpeechWordToken(text: "next", startMs: 1400, endMs: 1600, confidence: 0.9),
+      // Sentence 3: max duration break (> 12_000 ms)
+      SpeechWordToken(text: "line", startMs: 13_700, endMs: 14_000, confidence: 0.5),
+      // Empty token ignored
+      SpeechWordToken(text: "   ", startMs: 14_010, endMs: 14_050, confidence: 1.0),
+    ]
+    // 50 ms buckets spanning 0..14_050 ms (282 buckets)
+    var envelope = [Double](repeating: 0.1, count: 282)
+    envelope[4] = 0.75 // 200..250 ms
+    envelope[12] = 0.42 // 600..650 ms
+    envelope[29] = 0.95 // 1450..1500 ms
+    envelope[276] = 0.66 // 13800..13850 ms
+
+    let segments = SpeechAnalysisService.groupSegments(tokens, offsetMs: 1000, envelope: envelope)
+    #expect(segments.count == 4)
+    #expect(segments[0].text == "Hello world.")
+    #expect(segments[0].start == 1000 && segments[0].end == 1420)
+    #expect(abs((segments[0].confidence ?? 0) - 0.9) < 0.0001)
+    #expect(abs((segments[0].energyPeak ?? 0) - 0.75) < 0.0001)
+
+    #expect(segments[1].text == "Start here")
+    #expect(segments[1].start == 1500 && segments[1].end == 1900)
+    #expect(abs((segments[1].confidence ?? 0) - 0.7) < 0.0001)
+    #expect(abs((segments[1].energyPeak ?? 0) - 0.42) < 0.0001)
+
+    #expect(segments[2].text == "next")
+    #expect(segments[2].start == 2400 && segments[2].end == 2600)
+    #expect(abs((segments[2].energyPeak ?? 0) - 0.95) < 0.0001)
+
+    #expect(segments[3].text == "line")
+    #expect(segments[3].start == 14_700 && segments[3].end == 15_000)
+    #expect(abs((segments[3].energyPeak ?? 0) - 0.66) < 0.0001)
+
+    // Closing quote after punctuation still breaks sentence.
+    let quoted = SpeechAnalysisService.groupSegments([
+      SpeechWordToken(text: "Done!\"", startMs: 0, endMs: 200, confidence: 0.9),
+      SpeechWordToken(text: "Again", startMs: 250, endMs: 500, confidence: 0.8),
+    ], offsetMs: 0, envelope: [])
+    #expect(quoted.count == 2)
+    #expect(quoted[0].energyPeak == nil && quoted[1].energyPeak == nil)
+    #expect(SpeechAnalysisService.groupSegments([], offsetMs: 500, envelope: [0.5]).isEmpty)
+  }
+
+  @Test func speechCacheKeyAndRecord() throws {
+    let baseSpans = [AudioSpan(start: 0, end: 1000), AudioSpan(start: 2000, end: 4000)]
+    let k0 = SpeechAnalysisService.cacheKey(
+      path: "/a/Media/sources.mov", trackID: 3, inode: 10, size: 500, modified: 100.0,
+      locale: "en_US", spans: baseSpans)
+    let kSame = SpeechAnalysisService.cacheKey(
+      path: "/a/Media/sources.mov", trackID: 3, inode: 10, size: 500, modified: 100.0,
+      locale: "en_US", spans: baseSpans)
+    let kSize = SpeechAnalysisService.cacheKey(
+      path: "/a/Media/sources.mov", trackID: 3, inode: 10, size: 501, modified: 100.0,
+      locale: "en_US", spans: baseSpans)
+    let kMtime = SpeechAnalysisService.cacheKey(
+      path: "/a/Media/sources.mov", trackID: 3, inode: 10, size: 500, modified: 101.0,
+      locale: "en_US", spans: baseSpans)
+    let kLocale = SpeechAnalysisService.cacheKey(
+      path: "/a/Media/sources.mov", trackID: 3, inode: 10, size: 500, modified: 100.0,
+      locale: "en_GB", spans: baseSpans)
+    let kSpans = SpeechAnalysisService.cacheKey(
+      path: "/a/Media/sources.mov", trackID: 3, inode: 10, size: 500, modified: 100.0,
+      locale: "en_US", spans: [AudioSpan(start: 0, end: 1200)])
+    #expect(k0 == kSame)
+    #expect(k0.hasSuffix("|v1"))
+    #expect(k0 != kSize && k0 != kMtime && k0 != kLocale && k0 != kSpans)
+
+    let mediaURL = URL(fileURLWithPath: "/tmp/proj/Media/sources.mov")
+    #expect(SpeechAnalysisService.cacheDirectory(for: mediaURL).path == "/tmp/proj/Cache")
+
+    let segment = SpeechSegment(start: 100, end: 500, text: "Test", confidence: 0.9, energyPeak: 0.4)
+    let record = SpeechCacheRecord(key: k0, locale: "en_US", segments: [StoredSpeechSegment(segment)])
+    let decoded = try JSONDecoder().decode(SpeechCacheRecord.self, from: JSONEncoder().encode(record))
+    #expect(decoded == record)
+    #expect(decoded.segments.first?.speechSegment == segment)
+  }
+
+  @Test @MainActor func speechAvailabilityReturnsValidJSON() throws {
+    let service = SpeechAnalysisService()
+    let json = service.availability(locale: "en_US")
+    let obj = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+    #expect(obj["available"] is Bool)
+    #expect(obj["supportsOnDevice"] is Bool)
+    #expect(obj["authorizationStatus"] is String)
+    #expect(obj["locale"] as? String == "en_US")
+    #expect(obj.keys.contains("reason"))
+    #expect(service.fraction("missing") == 0)
+  }
+
   @Test func quietWindows() {
     #expect(QuietDetector.db(0) == -120)
     #expect(abs(QuietDetector.db(0.01) + 20) < 0.001)
@@ -293,6 +390,27 @@ struct RunnerTests {
     project.version = 0
     let migrated = try MovieProject.decode(JSONEncoder().encode(project))
     #expect(migrated.version == 1)
+    #expect(migrated.recordingMode == nil && !migrated.isCameraOnly && migrated.script == nil)
+    // Legacy v1 JSON without recordingMode/script fields decodes cleanly.
+    var dict = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(migrated)) as? [String: Any])
+    dict.removeValue(forKey: "recordingMode")
+    dict.removeValue(forKey: "script")
+    let legacyDecoded = try MovieProject.decode(JSONSerialization.data(withJSONObject: dict))
+    #expect(!legacyDecoded.isCameraOnly && legacyDecoded.script == nil)
+    // Camera-only + script round-trip.
+    project.version = 1
+    project.recordingMode = "camera_only"
+    project.script = ProjectScript(text: "Hello YouTube!", updatedAt: 1234.5, version: 1)
+    let roundTripped = try MovieProject.decode(JSONEncoder().encode(project))
+    #expect(roundTripped.isCameraOnly && roundTripped.script == project.script)
+    // Invalid recordingMode rejected.
+    project.recordingMode = "invalid_mode"
+    #expect(throws: MediaFailure.self) { try MovieProject.decode(JSONEncoder().encode(project)) }
+    project.recordingMode = "camera_only"
+    // Oversized script rejected.
+    project.script = ProjectScript(text: String(repeating: "a", count: ProjectScript.maxBytes + 1), updatedAt: 1, version: 1)
+    #expect(throws: MediaFailure.self) { try MovieProject.decode(JSONEncoder().encode(project)) }
+    project.script = nil
     project.version = 99
     #expect(throws: MediaFailure.self) { try MovieProject.decode(JSONEncoder().encode(project)) }
     #expect(CanvasLayout().size(shortSide: 720) == CGSize(width: 1280, height: 720))
@@ -300,6 +418,691 @@ struct RunnerTests {
     portrait.width = 1080
     portrait.height = 1920
     #expect(portrait.size(shortSide: 1080) == CGSize(width: 1080, height: 1920))
+  }
+
+  @Test func cameraOnlyRecordEditSampleExport() async throws {
+    var input: CVPixelBuffer?
+    CVPixelBufferCreate(nil, 320, 180, kCVPixelFormatType_32BGRA, nil, &input)
+    let cameraBuffer = try #require(input)
+    CIContext().render(CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 320, height: 180)),
+                       to: cameraBuffer)
+    // Ensure VideoCompositor handles nil screen buffer.
+    var layout = CanvasLayout()
+    layout.screen.visible = false
+    layout.camera = LayerStyle(x: 0, y: 0, width: 1920, height: 1080, radius: 0, fill: true)
+    let compositor = try VideoCompositor(layout: layout)
+    let preview = try #require(try compositor.render(screen: nil, camera: cameraBuffer))
+    #expect(CVPixelBufferGetWidth(preview) == 1920 && CVPixelBufferGetHeight(preview) == 1080)
+
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let script = ProjectScript(text: "Intro talking points", updatedAt: Date().timeIntervalSince1970, version: 1)
+    let (project, folder) = try await storage.create(
+      layout: layout, recordingMode: "camera_only", script: script)
+    let start = FrameSynchronizer.now
+    let writer = try VideoWriter(start: start, directory: folder.appendingPathComponent("Media"),
+                                 cameraSize: CGSize(width: 320, height: 180),
+                                 projectID: project.id, storage: storage, cameraOnly: true)
+    for index in 0..<30 {
+      let time = start + CMTime(value: Int64(index), timescale: 30)
+      try writer.append(nil, webcam: cameraBuffer, at: time)
+      try writer.append(silence(at: time), at: time)
+      try await Task.sleep(for: .milliseconds(33))
+    }
+    let result = try await writer.finish()
+    let movieURL = URL(fileURLWithPath: result.path)
+    let rawAsset = AVURLAsset(url: movieURL)
+    #expect(try await rawAsset.loadTracks(withMediaType: .video).count == 1)
+    #expect(try await rawAsset.loadTracks(withMediaType: .audio).count == 1)
+
+    let loaded = try await storage.load(project.id).0
+    #expect(loaded.status == "ready")
+    #expect(loaded.isCameraOnly)
+    #expect(loaded.script?.text == "Intro talking points")
+    #expect(loaded.trackIDs["camera"] != nil)
+    #expect(loaded.trackIDs["audio"] != nil)
+    #expect(loaded.trackIDs["screen"] == nil)
+
+    // Test saveScript update and summary fields.
+    try await storage.saveScript(project.id, text: "Updated script text")
+    let updated = try ProjectStorageService.read(folder)
+    #expect(updated.script?.text == "Updated script text")
+    let backup = try MovieProject.decode(Data(contentsOf: folder.appendingPathComponent("Backups/previous.json")))
+    #expect(backup.script?.text == "Intro talking points")
+
+    let listJson = try await storage.list()
+    let entry = try #require(listJson.compactMap {
+      try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
+    }.first { ($0["id"] as? String) == project.id })
+    #expect(entry["recordingMode"] as? String == "camera_only")
+    #expect(entry["hasScript"] as? Bool == true)
+
+    // EditComposition has a single "camera" source layer.
+    let timeline = try await EditComposition.make(updated, movieURL)
+    #expect(timeline.sources.count == 1 && timeline.sources[0].role == "camera")
+    #expect(timeline.audio != nil)
+
+    // FrameSampler: webcam & composite succeed, screen throws.
+    let sampler = FrameSampler()
+    let editJson = try updated.edit.jsonString()
+    let webcamSamples = try await sampler.sample(updated, url: movieURL, editJson: editJson,
+      source: "webcam", times: [0], width: 320, height: 180, png: false, quality: 0.85, measure: false)
+    #expect(webcamSamples.count == 1 && webcamSamples[0].image.data.starts(with: [255, 216]))
+    let compositeSamples = try await sampler.sample(updated, url: movieURL, editJson: editJson,
+      source: "composite", times: [100], width: 640, height: 360, png: true, quality: 1, measure: false)
+    #expect(compositeSamples.count == 1 && compositeSamples[0].width == 640 && compositeSamples[0].height == 360)
+    do {
+      _ = try await sampler.sample(updated, url: movieURL, editJson: editJson,
+        source: "screen", times: [0], width: 320, height: 180, png: false, quality: 0.85, measure: false)
+      Issue.record("Expected screen sample on camera-only project to fail")
+    } catch is MediaFailure {}
+
+    // Export to MP4 and verify playable, size, duration, white pixel, and audio.
+    let mp4URL = base.appendingPathComponent("camera_only.mp4")
+    let options = ExportOptions(height: 720, fps: 30, hevc: false, mbps: 4)
+    try await MovieExport().write(timeline, edit: updated.edit, options: options, to: mp4URL)
+    let exported = AVURLAsset(url: mp4URL)
+    #expect(try await exported.load(.isPlayable))
+    #expect(abs(try await exported.load(.duration).seconds - timeline.duration.seconds) < 0.15)
+    #expect(try await !exported.loadTracks(withMediaType: .audio).isEmpty)
+    let decoded = try await AVAssetImageGenerator(asset: exported).image(at: .zero).image
+    #expect(decoded.width == 1280 && decoded.height == 720)
+    var sample = [UInt8](repeating: 0, count: 4)
+    CIContext().render(CIImage(cgImage: decoded), toBitmap: &sample, rowBytes: 4,
+                       bounds: CGRect(x: 640, y: 360, width: 1, height: 1),
+                       format: .RGBA8, colorSpace: VideoLayout.space)
+    #expect(sample[0] > 200)
+
+    // Clearing script removes it and updates summary hasScript.
+    try await storage.saveScript(project.id, text: "   ")
+    let cleared = try ProjectStorageService.read(folder)
+    #expect(cleared.script == nil)
+    let afterClear = try await storage.list()
+    let clearedEntry = try #require(afterClear.compactMap {
+      try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
+    }.first { ($0["id"] as? String) == project.id })
+    #expect(clearedEntry["hasScript"] as? Bool == false)
+  }
+
+  private func writeSolidMP4(to url: URL, color: CIColor, durationSeconds: Double = 0.6,
+                             fps: Int = 30, size: CGSize = CGSize(width: 320, height: 180),
+                             includeAudio: Bool = false) async throws {
+    let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+    let videoSettings: [String: Any] = [
+      AVVideoCodecKey: AVVideoCodecType.h264,
+      AVVideoWidthKey: Int(size.width),
+      AVVideoHeightKey: Int(size.height),
+    ]
+    let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+    videoInput.expectsMediaDataInRealTime = false
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+      assetWriterInput: videoInput,
+      sourcePixelBufferAttributes: [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+        kCVPixelBufferWidthKey as String: Int(size.width),
+        kCVPixelBufferHeightKey as String: Int(size.height),
+      ]
+    )
+    writer.add(videoInput)
+    var audioInput: AVAssetWriterInput?
+    if includeAudio {
+      let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+        AVFormatIDKey: kAudioFormatMPEG4AAC,
+        AVSampleRateKey: 44100,
+        AVNumberOfChannelsKey: 1,
+        AVEncoderBitRateKey: 64000,
+      ])
+      input.expectsMediaDataInRealTime = false
+      writer.add(input)
+      audioInput = input
+    }
+    guard writer.startWriting() else { throw writer.error ?? MediaFailure("Failed to start test MP4 writer.") }
+    writer.startSession(atSourceTime: .zero)
+    let frameCount = Int((durationSeconds * Double(fps)).rounded())
+    var rawBuffer: CVPixelBuffer?
+    CVPixelBufferCreate(nil, Int(size.width), Int(size.height), kCVPixelFormatType_32BGRA, nil, &rawBuffer)
+    let pixelBuffer = try #require(rawBuffer)
+    CIContext().render(
+      CIImage(color: color).cropped(to: CGRect(origin: .zero, size: size)),
+      to: pixelBuffer,
+      bounds: CGRect(origin: .zero, size: size),
+      colorSpace: VideoLayout.space
+    )
+    for index in 0..<frameCount {
+      while !videoInput.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
+      let pts = CMTime(value: Int64(index), timescale: CMTimeScale(fps))
+      #expect(adaptor.append(pixelBuffer, withPresentationTime: pts))
+    }
+    videoInput.markAsFinished()
+    if let audioInput {
+      let audioChunks = max(1, Int((durationSeconds * 30).rounded()))
+      for index in 0..<audioChunks {
+        while !audioInput.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
+        let pts = CMTime(value: Int64(index), timescale: 30)
+        #expect(audioInput.append(try silence(at: pts)))
+      }
+      audioInput.markAsFinished()
+    }
+    await writer.finishWriting()
+    guard writer.status == .completed else {
+      throw writer.error ?? MediaFailure("Failed to finish test MP4 writer.")
+    }
+  }
+
+  @Test func visualClipValidation() throws {
+    let validID = UUID().uuidString
+    func makeClip(
+      id: String = validID,
+      relativeMediaPath: String? = nil,
+      mediaDurationMs: Int64 = 1000,
+      sourceStartMs: Int64 = 0,
+      sourceEndMs: Int64 = 1000,
+      timelineStartMs: Int64 = 0,
+      timelineEndMs: Int64 = 1000,
+      volume: Double = 0.0,
+      fitMode: String = "fit",
+      origin: String = "imported",
+      prompt: String? = nil,
+      transcriptRef: String? = nil
+    ) -> VisualClip {
+      VisualClip(
+        id: id,
+        label: "Clip",
+        relativeMediaPath: relativeMediaPath ?? "Media/Visuals/\(id).mp4",
+        mediaDurationMs: mediaDurationMs,
+        sourceStartMs: sourceStartMs,
+        sourceEndMs: sourceEndMs,
+        timelineStartMs: timelineStartMs,
+        timelineEndMs: timelineEndMs,
+        muted: true,
+        volume: volume,
+        fitMode: fitMode,
+        origin: origin,
+        prompt: prompt,
+        transcriptRef: transcriptRef
+      )
+    }
+
+    let valid = makeClip()
+    try valid.validate(projectDuration: 2000)
+
+    // Path traversal & wrong extensions/locations.
+    #expect(throws: MediaFailure.self) {
+      try makeClip(relativeMediaPath: "Media/Visuals/../\(validID).mp4").validate(projectDuration: 2000)
+    }
+    #expect(throws: MediaFailure.self) {
+      try makeClip(relativeMediaPath: "Media/Visuals/\(validID).mkv").validate(projectDuration: 2000)
+    }
+    #expect(throws: MediaFailure.self) {
+      try makeClip(relativeMediaPath: "Media/\(validID).mp4").validate(projectDuration: 2000)
+    }
+    #expect(throws: MediaFailure.self) {
+      try makeClip(relativeMediaPath: "Media/Visuals/sub/\(validID).mp4").validate(projectDuration: 2000)
+    }
+    #expect(throws: MediaFailure.self) {
+      try makeClip(relativeMediaPath: "Media/Visuals/\(UUID().uuidString).mp4").validate(projectDuration: 2000)
+    }
+    #expect(throws: MediaFailure.self) {
+      try makeClip(id: "not-a-uuid", relativeMediaPath: "Media/Visuals/not-a-uuid.mp4").validate(projectDuration: 2000)
+    }
+
+    // Invalid ranges, volume, fitMode, origin.
+    #expect(throws: MediaFailure.self) { try makeClip(mediaDurationMs: 0).validate(projectDuration: 2000) }
+    #expect(throws: MediaFailure.self) { try makeClip(sourceStartMs: -1).validate(projectDuration: 2000) }
+    #expect(throws: MediaFailure.self) { try makeClip(sourceStartMs: 500, sourceEndMs: 500).validate(projectDuration: 2000) }
+    #expect(throws: MediaFailure.self) { try makeClip(sourceEndMs: 1200).validate(projectDuration: 2000) }
+    #expect(throws: MediaFailure.self) { try makeClip(timelineStartMs: -10).validate(projectDuration: 2000) }
+    #expect(throws: MediaFailure.self) { try makeClip(timelineStartMs: 400, timelineEndMs: 400).validate(projectDuration: 2000) }
+    #expect(throws: MediaFailure.self) { try makeClip(timelineEndMs: 2500).validate(projectDuration: 2000) }
+    #expect(throws: MediaFailure.self) { try makeClip(volume: -0.1).validate(projectDuration: 2000) }
+    #expect(throws: MediaFailure.self) { try makeClip(volume: 1.5).validate(projectDuration: 2000) }
+    #expect(throws: MediaFailure.self) { try makeClip(volume: .nan).validate(projectDuration: 2000) }
+    #expect(throws: MediaFailure.self) { try makeClip(fitMode: "stretch").validate(projectDuration: 2000) }
+    #expect(throws: MediaFailure.self) { try makeClip(origin: "web").validate(projectDuration: 2000) }
+
+    // H4: timeline span must not exceed source span.
+    #expect(throws: MediaFailure.self) {
+      try makeClip(mediaDurationMs: 1000, sourceStartMs: 0, sourceEndMs: 500,
+                   timelineStartMs: 0, timelineEndMs: 600).validate(projectDuration: 2000)
+    }
+    try makeClip(mediaDurationMs: 1000, sourceStartMs: 100, sourceEndMs: 600,
+                 timelineStartMs: 200, timelineEndMs: 700).validate(projectDuration: 2000)
+
+    // H5: prompt and transcriptRef byte bounds.
+    try makeClip(prompt: String(repeating: "p", count: VisualClip.maxPromptBytes)).validate(projectDuration: 2000)
+    #expect(throws: MediaFailure.self) {
+      try makeClip(prompt: String(repeating: "p", count: VisualClip.maxPromptBytes + 1)).validate(projectDuration: 2000)
+    }
+    try makeClip(transcriptRef: String(repeating: "r", count: VisualClip.maxTranscriptRefBytes)).validate(projectDuration: 2000)
+    #expect(throws: MediaFailure.self) {
+      try makeClip(transcriptRef: String(repeating: "r", count: VisualClip.maxTranscriptRefBytes + 1)).validate(projectDuration: 2000)
+    }
+
+    // EditState validation: nil/empty unchanged, touching clips OK, overlap/duplicate/>200 rejected.
+    var edit = EditState()
+    edit.ranges = [[0, 2000]]
+    edit.visualClips = nil
+    try edit.validate(2000)
+    edit.visualClips = []
+    try edit.validate(2000)
+
+    let first = makeClip(id: UUID().uuidString, timelineStartMs: 0, timelineEndMs: 500)
+    let second = makeClip(id: UUID().uuidString, timelineStartMs: 500, timelineEndMs: 1000)
+    edit.visualClips = [second, first]
+    try edit.validate(2000)
+
+    let overlapping = makeClip(id: UUID().uuidString, timelineStartMs: 450, timelineEndMs: 900)
+    edit.visualClips = [first, overlapping]
+    #expect(throws: MediaFailure.self) { try edit.validate(2000) }
+
+    let dup = makeClip(id: first.id, timelineStartMs: 1000, timelineEndMs: 1500)
+    edit.visualClips = [first, dup]
+    #expect(throws: MediaFailure.self) { try edit.validate(2000) }
+
+    var tooMany: [VisualClip] = []
+    for i in 0..<(VisualClip.maxCount + 1) {
+      tooMany.append(makeClip(
+        id: UUID().uuidString,
+        mediaDurationMs: 10,
+        sourceStartMs: 0,
+        sourceEndMs: 10,
+        timelineStartMs: Int64(i * 10),
+        timelineEndMs: Int64(i * 10 + 10)
+      ))
+    }
+    edit.visualClips = tooMany
+    #expect(throws: MediaFailure.self) { try edit.validate(10_000) }
+
+    // Round-trip through MovieProject.decode.
+    var project = MovieProject(name: "Visual Test")
+    project.status = "ready"
+    project.duration = 2000
+    project.edit.ranges = [[0, 2000]]
+    project.edit.visualClips = [first, second]
+    let decoded = try MovieProject.decode(JSONEncoder().encode(project))
+    #expect(decoded.edit.visualClips == [first, second])
+  }
+
+  @Test func visualClipImportAndCameraOnlyCompositionExport() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+
+    // Create a camera-only project with pure white camera frames (~1.2s).
+    var input: CVPixelBuffer?
+    CVPixelBufferCreate(nil, 320, 180, kCVPixelFormatType_32BGRA, nil, &input)
+    let cameraBuffer = try #require(input)
+    CIContext().render(
+      CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 320, height: 180)),
+      to: cameraBuffer
+    )
+    var layout = CanvasLayout()
+    layout.screen.visible = false
+    layout.camera = LayerStyle(x: 0, y: 0, width: 1920, height: 1080, radius: 0, fill: true)
+
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let (created, folder) = try await storage.create(layout: layout, recordingMode: "camera_only")
+    let start = FrameSynchronizer.now
+    let writer = try VideoWriter(
+      start: start,
+      directory: folder.appendingPathComponent("Media"),
+      cameraSize: CGSize(width: 320, height: 180),
+      projectID: created.id,
+      storage: storage,
+      cameraOnly: true
+    )
+    for index in 0..<36 {
+      let time = start + CMTime(value: Int64(index), timescale: 30)
+      try writer.append(nil, webcam: cameraBuffer, at: time)
+      try writer.append(silence(at: time), at: time)
+      try await Task.sleep(for: .milliseconds(33))
+    }
+    let recorded = try await writer.finish()
+    let movieURL = URL(fileURLWithPath: recorded.path)
+    let originalSourceBytes = try Data(contentsOf: movieURL)
+
+    // Generate two distinct H.264 MP4 visual clips (green with audio, blue without audio).
+    let greenURL = base.appendingPathComponent("green.mp4")
+    let blueURL = base.appendingPathComponent("blue.mp4")
+    try await writeSolidMP4(to: greenURL, color: CIColor(red: 0, green: 1, blue: 0), durationSeconds: 0.6, includeAudio: true)
+    try await writeSolidMP4(to: blueURL, color: CIColor(red: 0, green: 0, blue: 1), durationSeconds: 0.6, includeAudio: false)
+
+    // Reject unsupported extension and symlink in validateVisualAsset.
+    let txtURL = base.appendingPathComponent("bad.txt")
+    try Data("nope".utf8).write(to: txtURL)
+    do {
+      _ = try await storage.validateVisualAsset(at: txtURL)
+      Issue.record("Expected unsupported extension to fail")
+    } catch is MediaFailure {}
+    let symlinkURL = base.appendingPathComponent("link.mp4")
+    try FileManager.default.createSymbolicLink(at: symlinkURL, withDestinationURL: greenURL)
+    do {
+      _ = try await storage.validateVisualAsset(at: symlinkURL)
+      Issue.record("Expected symlink visual asset to fail")
+    } catch is MediaFailure {}
+
+    // Import both clips and ensure Media/sources.mov is untouched.
+    var greenClip = try await storage.importVisualClip(created.id, from: greenURL, origin: "imported")
+    var blueClip = try await storage.importVisualClip(created.id, from: blueURL, origin: "ai_generated", label: "Blue B-roll")
+    #expect(greenClip.muted && greenClip.volume == 0.0 && greenClip.origin == "imported")
+    #expect(blueClip.label == "Blue B-roll" && blueClip.origin == "ai_generated")
+    #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(greenClip.relativeMediaPath).path))
+    #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(blueClip.relativeMediaPath).path))
+    #expect(try Data(contentsOf: movieURL) == originalSourceBytes)
+
+    // Duplicate copies Media/Visuals/.
+    let duplicatedId = try await storage.manage(created.id, action: .duplicate, name: "")
+    let duplicatedFolder = try await storage.location(duplicatedId)
+    #expect(FileManager.default.fileExists(atPath: duplicatedFolder.appendingPathComponent(greenClip.relativeMediaPath).path))
+
+    // Configure multi-clip timeline: green [0, 400], gap [400, 700], blue [700, 1000].
+    greenClip.sourceStartMs = 0
+    greenClip.sourceEndMs = 400
+    greenClip.timelineStartMs = 0
+    greenClip.timelineEndMs = 400
+    greenClip.muted = false
+    greenClip.volume = 0.5
+    greenClip.fitMode = "fill"
+
+    blueClip.sourceStartMs = 0
+    blueClip.sourceEndMs = 300
+    blueClip.timelineStartMs = 700
+    blueClip.timelineEndMs = 1000
+    blueClip.muted = true
+    blueClip.volume = 0.0
+    blueClip.fitMode = "fill"
+
+    var project = try await storage.load(created.id).0
+    project.edit.visualClips = [greenClip, blueClip]
+    try await storage.save(project.id, edit: project.edit)
+
+    let timeline = try await EditComposition.make(project, movieURL, projectFolder: folder)
+    #expect(timeline.sources.contains(where: { $0.role == "visual" }))
+    #expect(timeline.extraAudio.count == 1)
+
+    func centerRGB(from image: CGImage) -> (r: UInt8, g: UInt8, b: UInt8) {
+      var sample = [UInt8](repeating: 0, count: 4)
+      CIContext().render(
+        CIImage(cgImage: image),
+        toBitmap: &sample,
+        rowBytes: 4,
+        bounds: CGRect(x: image.width / 2, y: image.height / 2, width: 1, height: 1),
+        format: .RGBA8,
+        colorSpace: VideoLayout.space
+      )
+      return (sample[0], sample[1], sample[2])
+    }
+
+    // Export MP4 and check active visual clips + camera gap fallback (no black frame!).
+    let mp4URL = base.appendingPathComponent("visual_overlay.mp4")
+    let options = ExportOptions(height: 720, fps: 30, hevc: false, mbps: 4)
+    try await MovieExport().write(timeline, edit: project.edit, options: options, to: mp4URL)
+    let exported = AVURLAsset(url: mp4URL)
+    #expect(try await exported.load(.isPlayable))
+    #expect(abs(try await exported.load(.duration).seconds - timeline.duration.seconds) < 0.15)
+    #expect(try await !exported.loadTracks(withMediaType: .audio).isEmpty)
+
+    let generator = AVAssetImageGenerator(asset: exported)
+    generator.requestedTimeToleranceBefore = .zero
+    generator.requestedTimeToleranceAfter = .zero
+
+    let frameGreen = centerRGB(from: try await generator.image(at: CMTime(value: 200, timescale: 1000)).image)
+    let frameGap = centerRGB(from: try await generator.image(at: CMTime(value: 550, timescale: 1000)).image)
+    let frameBlue = centerRGB(from: try await generator.image(at: CMTime(value: 850, timescale: 1000)).image)
+
+    #expect(frameGreen.g > 180 && frameGreen.r < 80 && frameGreen.b < 80)
+    #expect(frameGap.r > 200 && frameGap.g > 200 && frameGap.b > 200)
+    #expect(frameBlue.b > 180 && frameBlue.r < 80 && frameBlue.g < 80)
+
+    // Verify original recording still intact after export.
+    #expect(try Data(contentsOf: movieURL) == originalSourceBytes)
+  }
+
+  @Test func editCompositionClampsAdjacentVisualSlicesAndPreservesSplitLayout() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+
+    var input: CVPixelBuffer?
+    CVPixelBufferCreate(nil, 320, 180, kCVPixelFormatType_32BGRA, nil, &input)
+    let cameraBuffer = try #require(input)
+    CIContext().render(
+      CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 320, height: 180)),
+      to: cameraBuffer
+    )
+
+    // Camera + Visual Slot (AI) split preset (not full-frame camera).
+    var layout = CanvasLayout()
+    layout.color = "0D1721"
+    layout.screen = LayerStyle(x: 24, y: 24, width: 1380, height: 1032, radius: 32, fill: false, visible: true)
+    layout.camera = LayerStyle(x: 1424, y: 24, width: 472, height: 1032, radius: 32, fill: true, visible: true)
+
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let (created, folder) = try await storage.create(layout: layout, recordingMode: "camera_only")
+    let start = FrameSynchronizer.now
+    let writer = try VideoWriter(
+      start: start,
+      directory: folder.appendingPathComponent("Media"),
+      cameraSize: CGSize(width: 320, height: 180),
+      projectID: created.id,
+      storage: storage,
+      cameraOnly: true
+    )
+    for index in 0..<36 {
+      let time = start + CMTime(value: Int64(index), timescale: 30)
+      try writer.append(nil, webcam: cameraBuffer, at: time)
+      try writer.append(silence(at: time), at: time)
+      try await Task.sleep(for: .milliseconds(33))
+    }
+    let recorded = try await writer.finish()
+    let movieURL = URL(fileURLWithPath: recorded.path)
+
+    let greenURL = base.appendingPathComponent("green.mp4")
+    let blueURL = base.appendingPathComponent("blue.mp4")
+    try await writeSolidMP4(to: greenURL, color: CIColor(red: 0, green: 1, blue: 0), durationSeconds: 0.6, includeAudio: true)
+    try await writeSolidMP4(to: blueURL, color: CIColor(red: 0, green: 0, blue: 1), durationSeconds: 0.6, includeAudio: true)
+
+    var firstClip = try await storage.importVisualClip(created.id, from: greenURL, origin: "imported")
+    var secondClip = try await storage.importVisualClip(created.id, from: blueURL, origin: "imported")
+
+    // H3: adjacent clips meeting on a rounding boundary (333 ms rounds to 10/30s = 333.333 ms).
+    firstClip.sourceStartMs = 0
+    firstClip.sourceEndMs = 333
+    firstClip.timelineStartMs = 0
+    firstClip.timelineEndMs = 333
+
+    secondClip.sourceStartMs = 0
+    secondClip.sourceEndMs = 333
+    secondClip.timelineStartMs = 333
+    secondClip.timelineEndMs = 666
+
+    var project = try await storage.load(created.id).0
+    project.edit.visualClips = [firstClip, secondClip]
+    let timeline = try await EditComposition.make(project, movieURL, projectFolder: folder)
+    #expect(timeline.visualSegments.count == 2)
+    #expect(timeline.visualSegments[1].range.start >= timeline.visualSegments[0].range.end)
+    let visualTrack = try #require(timeline.sources.first(where: { $0.role == "visual" }))
+    let composedVisual = try #require(timeline.asset.track(withTrackID: visualTrack.id))
+    let composedEnd = try await composedVisual.load(.timeRange).end
+    #expect(abs(composedEnd.seconds - timeline.visualSegments[1].range.end.seconds) < 0.04)
+    #expect(composedEnd.seconds <= timeline.duration.seconds + 0.04)
+
+    // M1: during gap [666, duration], split camera stays in its right slot and visual slot shows canvas color.
+    let mp4URL = base.appendingPathComponent("split_gap.mp4")
+    try await MovieExport().write(
+      timeline,
+      edit: project.edit,
+      options: ExportOptions(height: 720, fps: 30, hevc: false, mbps: 4),
+      to: mp4URL
+    )
+    let generator = AVAssetImageGenerator(asset: AVURLAsset(url: mp4URL))
+    generator.requestedTimeToleranceBefore = .zero
+    generator.requestedTimeToleranceAfter = .zero
+    let gapImage = try await generator.image(at: CMTime(value: 850, timescale: 1000)).image
+    func rgbAt(_ x: Int, _ y: Int) -> (r: UInt8, g: UInt8, b: UInt8) {
+      var sample = [UInt8](repeating: 0, count: 4)
+      CIContext().render(
+        CIImage(cgImage: gapImage),
+        toBitmap: &sample,
+        rowBytes: 4,
+        bounds: CGRect(x: x, y: y, width: 1, height: 1),
+        format: .RGBA8,
+        colorSpace: VideoLayout.space
+      )
+      return (sample[0], sample[1], sample[2])
+    }
+    // Left visual slot (center ~ x=400, y=360 on 1280x720) should be dark navy (#0D1721), not white camera.
+    let visualSlotPixel = rgbAt(400, 360)
+    // Right camera slot (center ~ x=1100, y=360 on 1280x720) should be white camera.
+    let cameraSlotPixel = rgbAt(1100, 360)
+    #expect(visualSlotPixel.r < 60 && visualSlotPixel.g < 60 && visualSlotPixel.b < 80)
+    #expect(cameraSlotPixel.r > 200 && cameraSlotPixel.g > 200 && cameraSlotPixel.b > 200)
+  }
+
+  @Test func visualChunkedUploadLifecycle() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+
+    var input: CVPixelBuffer?
+    CVPixelBufferCreate(nil, 320, 180, kCVPixelFormatType_32BGRA, nil, &input)
+    let cameraBuffer = try #require(input)
+    CIContext().render(
+      CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 320, height: 180)),
+      to: cameraBuffer
+    )
+    var layout = CanvasLayout()
+    layout.screen.visible = false
+    layout.camera = LayerStyle(x: 0, y: 0, width: 1920, height: 1080, radius: 0, fill: true)
+
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let (created, folder) = try await storage.create(layout: layout, recordingMode: "camera_only")
+    let start = FrameSynchronizer.now
+    let writer = try VideoWriter(
+      start: start,
+      directory: folder.appendingPathComponent("Media"),
+      cameraSize: CGSize(width: 320, height: 180),
+      projectID: created.id,
+      storage: storage,
+      cameraOnly: true
+    )
+    for index in 0..<24 {
+      let time = start + CMTime(value: Int64(index), timescale: 30)
+      try writer.append(nil, webcam: cameraBuffer, at: time)
+      try writer.append(silence(at: time), at: time)
+      try await Task.sleep(for: .milliseconds(33))
+    }
+    let recorded = try await writer.finish()
+    let movieURL = URL(fileURLWithPath: recorded.path)
+    let originalSourceBytes = try Data(contentsOf: movieURL)
+
+    let uploads = VisualUploadService(storage: storage)
+    let fm = FileManager.default
+    let uploadsDir = folder.appendingPathComponent("Cache/Uploads")
+    let visualsDir = folder.appendingPathComponent("Media/Visuals")
+
+    func directoryEntries(_ dir: URL) -> [String] {
+      (try? fm.contentsOfDirectory(atPath: dir.path)) ?? []
+    }
+
+    // 1. Happy path: generate a solid MP4 and stream in chunks <= 64 KB.
+    let mp4URL = base.appendingPathComponent("upload_source.mp4")
+    try await writeSolidMP4(to: mp4URL, color: CIColor(red: 0, green: 1, blue: 0), durationSeconds: 0.6, includeAudio: false)
+    let mp4Data = try Data(contentsOf: mp4URL)
+    let expectedBytes = Int64(mp4Data.count)
+    #expect(expectedBytes > 0 && expectedBytes <= VisualUploadService.maxUploadBytes)
+
+    let uploadId = try await uploads.begin(
+      projectId: created.id,
+      mimeType: "video/mp4",
+      expectedBytes: expectedBytes,
+      label: "Streamed B-roll"
+    )
+    let chunkSize = min(VisualUploadService.maxChunkBytes, max(1, mp4Data.count / 3))
+    var offset = 0
+    while offset < mp4Data.count {
+      let end = min(mp4Data.count, offset + chunkSize)
+      let chunk = mp4Data.subdata(in: offset..<end)
+      let written = try await uploads.append(uploadId: uploadId, offset: Int64(offset), data: chunk)
+      #expect(written == Int64(end))
+      offset = end
+    }
+
+    // M2: mismatched expectedProjectId is rejected without dropping the active session.
+    do {
+      _ = try await uploads.commit(
+        uploadId: uploadId,
+        origin: "ai_generated",
+        prompt: "green frame",
+        transcriptRef: "seg-1",
+        expectedProjectId: UUID().uuidString
+      )
+      Issue.record("Expected mismatched project id to fail")
+    } catch is MediaFailure {}
+
+    let clip = try await uploads.commit(
+      uploadId: uploadId,
+      origin: "ai_generated",
+      prompt: "green frame",
+      transcriptRef: "seg-1",
+      expectedProjectId: created.id
+    )
+    let project = try await storage.load(created.id).0
+    try clip.validate(projectDuration: project.duration)
+    #expect(clip.label == "Streamed B-roll")
+    #expect(clip.origin == "ai_generated")
+    #expect(clip.muted && clip.volume == 0.0 && clip.fitMode == "fit")
+    #expect(clip.timelineStartMs == 0 && clip.timelineEndMs == min(clip.mediaDurationMs, project.duration))
+    #expect(clip.relativeMediaPath == "Media/Visuals/\(clip.id).mp4")
+    #expect(fm.fileExists(atPath: folder.appendingPathComponent(clip.relativeMediaPath).path))
+    #expect(directoryEntries(uploadsDir).isEmpty)
+    #expect(try Data(contentsOf: movieURL) == originalSourceBytes)
+
+    // 2. Reject invalid MIME and expectedBytes > 50 MB.
+    do {
+      _ = try await uploads.begin(projectId: created.id, mimeType: "video/webm", expectedBytes: 100, label: nil)
+      Issue.record("Expected invalid MIME type to fail")
+    } catch is MediaFailure {}
+    do {
+      _ = try await uploads.begin(
+        projectId: created.id,
+        mimeType: "video/mp4",
+        expectedBytes: VisualUploadService.maxUploadBytes + 1,
+        label: nil
+      )
+      Issue.record("Expected oversized upload to fail")
+    } catch is MediaFailure {}
+
+    // 3. Reject chunk > 64 KB and offset mismatch.
+    let guardId = try await uploads.begin(projectId: created.id, mimeType: "video/mp4", expectedBytes: 100_000, label: nil)
+    do {
+      let oversizedChunk = Data(repeating: 0xAA, count: VisualUploadService.maxChunkBytes + 1)
+      _ = try await uploads.append(uploadId: guardId, offset: 0, data: oversizedChunk)
+      Issue.record("Expected chunk > 64 KB to fail")
+    } catch is MediaFailure {}
+    do {
+      _ = try await uploads.append(uploadId: guardId, offset: 10, data: Data(repeating: 0xBB, count: 16))
+      Issue.record("Expected offset mismatch to fail")
+    } catch is MediaFailure {}
+
+    // 4. Abort deletes staging file cleanly.
+    #expect(!directoryEntries(uploadsDir).isEmpty)
+    await uploads.abort(uploadId: guardId)
+    #expect(directoryEntries(uploadsDir).isEmpty)
+
+    // 5. Reject garbage non-video bytes on commit without leaving files in Visuals or Uploads.
+    let visualsBefore = Set(directoryEntries(visualsDir))
+    let garbage = Data(repeating: 0x5A, count: 2048)
+    let garbageId = try await uploads.begin(projectId: created.id, mimeType: "video/mp4", expectedBytes: Int64(garbage.count), label: "Garbage")
+    _ = try await uploads.append(uploadId: garbageId, offset: 0, data: garbage)
+    do {
+      _ = try await uploads.commit(uploadId: garbageId, origin: "imported", prompt: nil, transcriptRef: nil)
+      Issue.record("Expected garbage non-video upload to fail on commit")
+    } catch is MediaFailure {}
+    #expect(Set(directoryEntries(visualsDir)) == visualsBefore)
+    #expect(directoryEntries(uploadsDir).isEmpty)
+    #expect(try Data(contentsOf: movieURL) == originalSourceBytes)
   }
 
   @MainActor private func verifyPlayer(_ url: URL) async throws {

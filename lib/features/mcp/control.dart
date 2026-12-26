@@ -120,8 +120,136 @@ extension Control on Integration {
       await e.api.cancelExport();
       return {'cancelRequested': true};
     }
+    if (n == 'get_project_script') {
+      final script = e.projectScript;
+      final text = script['text'] as String;
+      final trimmed = text.trim();
+      final wordCount = trimmed.isEmpty
+          ? 0
+          : trimmed.split(RegExp(r'\s+')).length;
+      return {
+        'projectId': e.id,
+        'revision': e.revision,
+        'script': script,
+        'hasScript': trimmed.isNotEmpty,
+        'wordCount': wordCount,
+      };
+    }
+    if (n == 'get_transcript') {
+      await authorize({20}, n);
+      final cache = e.cachedTranscript;
+      if (cache == null) {
+        return {
+          'projectId': e.id,
+          'revision': e.revision,
+          'available': false,
+          'locale': '',
+          'reason':
+              'No speech analysis run for this project yet. Call analyze_speech first.',
+          'includeCut': a['includeCut'] == true,
+          'segments': const <Json>[],
+        };
+      }
+      final includeCut = a['includeCut'] == true;
+      final mapped = mapSpeechSegmentsToTimeline(
+        e.cachedSpeechSegments(),
+        e.timeline,
+      );
+      final segments = includeCut
+          ? mapped
+          : [
+              for (final s in mapped)
+                if (s['inEditedTimeline'] == true) s,
+            ];
+      return {
+        'projectId': e.id,
+        'revision': e.revision,
+        'available': cache['available'],
+        'locale': cache['locale'],
+        'reason': cache['reason'],
+        'includeCut': includeCut,
+        'segments': segments,
+      };
+    }
+    if (n == 'get_narration_segments') {
+      await authorize({20}, n);
+      final cache = e.cachedTranscript;
+      if (cache == null) {
+        return {
+          'projectId': e.id,
+          'revision': e.revision,
+          'available': false,
+          'locale': '',
+          'reason':
+              'No speech analysis run for this project yet. Call analyze_speech first.',
+          'beats': const <Json>[],
+        };
+      }
+      final includeScriptAlignment = a['includeScriptAlignment'] ?? true;
+      final includeEnergy = a['includeEnergy'] ?? true;
+      final mapped = mapSpeechSegmentsToTimeline(
+        e.cachedSpeechSegments(),
+        e.timeline,
+      );
+      final active = [
+        for (final s in mapped)
+          if (s['inEditedTimeline'] == true) s,
+      ];
+      final scriptText = includeScriptAlignment
+          ? (e.projectScript['text'] as String)
+          : null;
+      var beats = buildNarrationBeats(active, scriptText: scriptText);
+      if (!includeEnergy) {
+        beats = [
+          for (final b in beats) Json.from(b)..remove('energyPeak'),
+        ];
+      }
+      return {
+        'projectId': e.id,
+        'revision': e.revision,
+        'available': cache['available'],
+        'locale': cache['locale'],
+        'reason': cache['reason'],
+        'beats': beats,
+      };
+    }
+    if (n == 'list_visual_clips') {
+      return listVisualClips(e, version);
+    }
     if (e.externalBusy || e.transition || e.scrubbing || e.history.grouping) {
       invalid('Editor busy');
+    }
+    if (visuals.contains(n)) {
+      return handleVisual(e, n, a, version, generation);
+    }
+    if (n == 'set_project_script') {
+      final bool preview = a['previewOnly'] ?? true;
+      await authorize({preview ? 2 : 19}, n);
+      if (a['revision'] != null && a['revision'] != version) {
+        invalid('Stale revision');
+      }
+      final previousText = e.projectScript['text'] as String;
+      final proposedText = a['text'] as String;
+      if (!preview) {
+        if (generation != epoch || editor != e || e.revision != version) {
+          invalid('Stale project or permissions');
+        }
+        await e.setProjectScript(proposedText);
+      }
+      return {
+        'projectId': e.id,
+        'revision': e.revision,
+        'previousText': previousText,
+        'proposedText': proposedText,
+        'preview': preview,
+      };
+    }
+    if (n == 'analyze_speech') {
+      await authorize({20}, n);
+      if (e.blocked || e.speechOperation?.state == 'running') {
+        invalid('Editor busy');
+      }
+      return e.analyzeSpeech(a, remote: true).status;
     }
     if (images.contains(n) ||
         graphs.contains(n) ||

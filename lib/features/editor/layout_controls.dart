@@ -83,6 +83,7 @@ class LayerCanvas extends StatefulWidget {
     required this.end,
     required this.child,
     required this.editable,
+    this.screenEditable = true,
     this.snap = true,
     this.safe = false,
   });
@@ -92,7 +93,7 @@ class LayerCanvas extends StatefulWidget {
   final ChangeLayout change;
   final VoidCallback begin, end;
   final Widget child;
-  final bool editable, snap, safe;
+  final bool editable, screenEditable, snap, safe;
   @override
   State<LayerCanvas> createState() => _LayerCanvasState();
 }
@@ -243,7 +244,9 @@ class _LayerCanvasState extends State<LayerCanvas> {
                   ),
               if (widget.editable)
                 for (final key in ['screen', 'camera'])
-                  if (layout[key]['visible']) layerView(key),
+                  if (layout[key]['visible'] &&
+                      (key != 'screen' || widget.screenEditable))
+                    layerView(key),
               if (origin != null) ...[
                 Center(
                   child: IgnorePointer(
@@ -391,12 +394,17 @@ class LayoutControls extends ConsumerWidget {
     this.history,
     required this.selected,
     required this.select,
+    this.screenLayerDisabled = false,
+    this.screenLayerDisabledMessage =
+        'No screen track yet — add visual clips to use this layer',
   });
   final EditHistory? history;
   final Json layout;
   final ChangeLayout change;
   final String selected;
   final ValueChanged<String> select;
+  final bool screenLayerDisabled;
+  final String screenLayerDisabledMessage;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ws = ref.watch(workspaceProvider);
@@ -612,7 +620,37 @@ class LayoutControls extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 12),
-        if (frame == null) ...[
+        if (frame != null && key == 'screen' && screenLayerDisabled) ...[
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: secondary,
+              borderRadius: radius,
+              border: Border.all(color: line),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.info_outline_rounded,
+                  size: 18,
+                  color: muted,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    screenLayerDisabledMessage,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: muted,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ] else if (frame == null) ...[
           Wrap(
             spacing: 8,
             runSpacing: 6,
@@ -768,4 +806,280 @@ class LayoutControls extends ConsumerWidget {
       ],
     );
   }
+}
+
+class VisualClipInspector extends StatelessWidget {
+  const VisualClipInspector({
+    super.key,
+    required this.clip,
+    required this.timeline,
+    required this.onUpdate,
+    required this.onRemove,
+    this.onBack,
+    this.history,
+  });
+
+  final Json clip;
+  final Timeline timeline;
+  final void Function(void Function(Json clip) mutate) onUpdate;
+  final VoidCallback onRemove;
+  final VoidCallback? onBack;
+  final EditHistory? history;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = (clip['label'] as String?) ?? 'Visual clip';
+    final isAi = clip['origin'] == 'ai_generated';
+    final fitMode = (clip['fitMode'] as String?) ?? 'fit';
+    final isMuted = clip['muted'] == true;
+    final volume = ((clip['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0);
+    final timelineStart = clip['timelineStartMs'] as int;
+    final timelineEnd = clip['timelineEndMs'] as int;
+    final sourceStart = clip['sourceStartMs'] as int;
+    final sourceEnd = clip['sourceEndMs'] as int;
+    final prompt = clip['prompt'] as String?;
+    final transcriptRef = clip['transcriptRef'] as String?;
+    final editedSlices = visualClipsOverlappingEditedRange([clip], timeline);
+    final editedText = editedSlices.isEmpty
+        ? 'Cut from edited timeline'
+        : editedSlices.length == 1
+        ? '${timestamp(editedSlices.first['editedStartMs'] as int, precise: true)} – ${timestamp(editedSlices.first['editedEndMs'] as int, precise: true)}'
+        : '${timestamp(editedSlices.first['editedStartMs'] as int, precise: true)} – ${timestamp(editedSlices.last['editedEndMs'] as int, precise: true)} (${editedSlices.length} parts)';
+
+    final badgeColor = isAi ? const Color(0xff3b82f6) : const Color(0xff14b8a6);
+
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      child: Material(
+        color: secondary,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: badgeColor.withValues(alpha: 0.45)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+          Row(
+            children: [
+              Icon(
+                isAi ? Icons.auto_awesome_rounded : Icons.movie_outlined,
+                size: 16,
+                color: badgeColor,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: textPrimary,
+                  ),
+                ),
+              ),
+              if (onBack != null)
+                IconButton(
+                  tooltip: 'Back to layout',
+                  iconSize: 16,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 24,
+                    height: 24,
+                  ),
+                  onPressed: onBack,
+                  icon: const Icon(Icons.close_rounded, color: muted),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: badgeColor.withValues(alpha: 0.16),
+                borderRadius: pillRadius,
+                border: Border.all(color: badgeColor.withValues(alpha: 0.55)),
+              ),
+              child: Text(
+                isAi ? 'AI generated' : 'Imported',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: badgeColor,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: appBackground,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _timingRow(
+                  'Timeline',
+                  '${timestamp(timelineStart, precise: true)} – ${timestamp(timelineEnd, precise: true)}',
+                ),
+                const SizedBox(height: 4),
+                _timingRow(
+                  'Source',
+                  '${timestamp(sourceStart, precise: true)} – ${timestamp(sourceEnd, precise: true)}',
+                ),
+                const SizedBox(height: 4),
+                _timingRow('Edited', editedText),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Scaling',
+            style: TextStyle(fontSize: 11, color: muted),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: appBackground,
+              borderRadius: radius,
+              border: Border.all(color: line),
+            ),
+            child: Row(
+              children: [
+                for (final mode in ['fit', 'fill'])
+                  Expanded(
+                    child: Material(
+                      color: fitMode == mode ? elevated : Colors.transparent,
+                      borderRadius: BorderRadius.circular(8),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => onUpdate((c) => c['fitMode'] = mode),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          child: Center(
+                            child: Text(
+                              mode == 'fit' ? 'Fit' : 'Fill',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: fitMode == mode ? textPrimary : muted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Muted'),
+            value: isMuted,
+            onChanged: (value) => onUpdate((c) => c['muted'] = value),
+          ),
+          Row(
+            children: [
+              const Text('Volume', style: TextStyle(fontSize: 12)),
+              const Spacer(),
+              Text(
+                '${(volume * 100).round()}%',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: isMuted ? muted : textPrimary,
+                ),
+              ),
+            ],
+          ),
+          Slider(
+            value: volume,
+            onChangeStart: isMuted ? null : (_) => history?.begin(),
+            onChangeEnd: isMuted ? null : (_) => history?.end(),
+            onChanged: isMuted
+                ? null
+                : (value) => onUpdate((c) => c['volume'] = value),
+          ),
+          if (prompt != null && prompt.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Prompt',
+              style: TextStyle(fontSize: 11, color: muted),
+            ),
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: appBackground,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: line),
+              ),
+              child: Text(
+                prompt,
+                style: const TextStyle(fontSize: 11, height: 1.4),
+              ),
+            ),
+          ],
+          if (transcriptRef != null && transcriptRef.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Transcript reference',
+              style: TextStyle(fontSize: 11, color: muted),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              transcriptRef,
+              style: const TextStyle(fontSize: 11, color: textPrimary),
+            ),
+          ],
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: recordRed,
+              side: BorderSide(color: recordRed.withValues(alpha: 0.6)),
+            ),
+            onPressed: onRemove,
+            icon: const Icon(Icons.delete_outline_rounded, size: 16),
+            label: const Text('Remove Clip'),
+          ),
+        ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _timingRow(String label, String value) => Row(
+    children: [
+      SizedBox(
+        width: 58,
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 10, color: muted),
+        ),
+      ),
+      Expanded(
+        child: Text(
+          value,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 10,
+            color: textPrimary,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+    ],
+  );
 }

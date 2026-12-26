@@ -32,6 +32,8 @@
 	<string>FrameCast uses your selected camera to include your webcam in tutorial recordings.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>FrameCast uses your selected microphone to record tutorial narration.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>FrameCast uses on-device speech recognition to transcribe your narration and sync visuals locally.</string>
 	<key>NSCameraUseContinuityCameraDeviceType</key>
 	<true/>
 </dict>
