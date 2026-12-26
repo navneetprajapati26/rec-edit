@@ -70,4 +70,55 @@ void main() {
     expect(controller.permissions!.microphone, PermissionStatus.denied);
     expect(controller.inventory!.screenDiscoveryError, isNotNull);
   });
+
+  test('Camera-only mode requires only camera and microphone and emits empty sourceId', () {
+    final controller = SetupController(FakeDiscovery());
+    addTearDown(controller.dispose);
+    var notifications = 0;
+    controller.addListener(() => notifications++);
+
+    controller.setCaptureMode(CaptureMode.cameraOnly);
+    expect(controller.captureMode, CaptureMode.cameraOnly);
+    expect(notifications, 1);
+    controller.setCaptureMode(CaptureMode.cameraOnly);
+    expect(notifications, 1);
+
+    expect(controller.configuration, isNull);
+    controller.select('Camera', 'cam-1');
+    expect(controller.configuration, isNull);
+    controller.select('Microphone', 'mic-1');
+
+    final config = controller.configuration!;
+    expect(config.cameraId, 'cam-1');
+    expect(config.microphoneId, 'mic-1');
+    expect(config.sourceId, '');
+    expect(config.kind, SourceKind.display);
+    expect(config.captureMode, CaptureMode.cameraOnly);
+    expect(config.scriptText, isNull);
+  });
+
+  test('scriptText is omitted when blank and preserved when provided in both modes', () {
+    final controller = SetupController(FakeDiscovery());
+    addTearDown(controller.dispose);
+
+    controller.select('Camera', 'cam-1');
+    controller.select('Microphone', 'mic-1');
+    controller.select('Display', 'disp-1');
+
+    expect(controller.configuration!.captureMode, CaptureMode.screenCamera);
+    expect(controller.configuration!.scriptText, isNull);
+
+    controller.setScriptText('   \n  ');
+    expect(controller.configuration!.scriptText, isNull);
+
+    controller.setScriptText('Hello world!\nLine two.');
+    expect(controller.configuration!.scriptText, 'Hello world!\nLine two.');
+    expect(controller.configuration!.captureMode, CaptureMode.screenCamera);
+
+    controller.setCaptureMode(CaptureMode.cameraOnly);
+    final camOnlyConfig = controller.configuration!;
+    expect(camOnlyConfig.captureMode, CaptureMode.cameraOnly);
+    expect(camOnlyConfig.sourceId, '');
+    expect(camOnlyConfig.scriptText, 'Hello world!\nLine two.');
+  });
 }

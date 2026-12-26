@@ -38,8 +38,10 @@ final class MovieExport: @unchecked Sendable {
     }
     let video = AVAssetWriterInput(mediaType: .video,outputSettings: encoding)
     var pairs: [(AVAssetReaderOutput, AVAssetWriterInput)] = [(source,video)]
-    if let track = composition.audio, options.omitAudio != true {
-      let pcm = AVAssetReaderAudioMixOutput(audioTracks: [track], audioSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
+    let allAudio = try await composition.asset.loadTracks(withMediaType: .audio)
+    let includesAudio = !allAudio.isEmpty && options.omitAudio != true
+    if includesAudio {
+      let pcm = AVAssetReaderAudioMixOutput(audioTracks: allAudio, audioSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
       pcm.audioMix = composition.mix(edit)
       let aac = AVAssetWriterInput(mediaType: .audio, outputSettings: [
         AVFormatIDKey: kAudioFormatMPEG4AAC,AVSampleRateKey: 48000,AVNumberOfChannelsKey: 2,AVEncoderBitRateKey: 192000])
@@ -98,7 +100,7 @@ final class MovieExport: @unchecked Sendable {
           abs(try await movie.load(.duration).seconds - composition.duration.seconds) < 0.15 else {
       throw MediaFailure("Export validation failed. Check output format and duration.")
     }
-    if composition.audio != nil {
+    if includesAudio {
       guard let track = try await movie.loadTracks(withMediaType: .audio).first,
             let format = try await track.load(.formatDescriptions).first,
             CMFormatDescriptionGetMediaSubType(format) == kAudioFormatMPEG4AAC else {

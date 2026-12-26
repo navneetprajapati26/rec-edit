@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 final class ProjectBridge: @preconcurrency ProjectApi {
   weak var window: NSWindow?
   private let storage = ProjectStorageService.shared
+  private let uploads = VisualUploadService()
   private let sampler = FrameSampler()
   func sampleFrames(id: String, editJson: String, source: String, times: [Int64], width: Int64, height: Int64, png: Bool, quality: Double, measure: Bool) async throws -> [FrameSample] {
     guard let editor,editor.project.id == id else { throw MediaFailure("Open the project first.") }
@@ -32,6 +33,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   }
 
   private let analysis = AudioAnalysisService()
+  private let speech = SpeechAnalysisService()
   func mcpCredential(rotate: Bool) async throws -> String {
     try await Task.detached { try LocalCredential.token(rotate: rotate) }.value
   }
@@ -41,6 +43,13 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   }
   func analysisProgress(operation: String) throws -> Double { analysis.fraction(operation) }
   func cancelAnalysis(operation: String) throws { analysis.cancel(operation) }
+  func analyzeSpeech(request: SpeechRequest) async throws -> SpeechResult {
+    guard let editor else { throw MediaFailure("Open the project first.") }
+    return try await speech.analyze(request, editor.project, editor.url)
+  }
+  func speechProgress(operation: String) throws -> Double { speech.fraction(operation) }
+  func cancelSpeech(operation: String) throws { speech.cancel(operation) }
+  func speechAvailability() async throws -> String { speech.availability() }
   func previewRanges(id: String, editJson: String?) async throws {
     guard let editor, editor.project.id == id else { throw MediaFailure("Project changed.") }
     try await editor.preview(editJson.map { try JSONDecoder().decode(EditState.self,from: Data($0.utf8)) })
@@ -71,6 +80,49 @@ final class ProjectBridge: @preconcurrency ProjectApi {
       UserDefaults.standard.set(Array(protected),forKey: "sourcePaths")
     }
     return try await storage.add(url).id
+  }
+
+  func importVisualClip(projectId: String) async throws -> String? {
+    guard let editor, editor.project.id == projectId else {
+      throw MediaFailure("Open the project first.")
+    }
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.mpeg4Movie, .quickTimeMovie]
+    panel.allowsMultipleSelection = false
+    guard await panel.begin() == .OK, let url = panel.url else { return nil }
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    let clip = try await storage.importVisualClip(projectId, from: url, origin: "imported")
+    return try clip.jsonString()
+  }
+
+  func beginVisualUpload(projectId: String, mimeType: String, expectedBytes: Int64, label: String?) async throws -> String {
+    guard let editor, editor.project.id == projectId else {
+      throw MediaFailure("Open the project first.")
+    }
+    return try await uploads.begin(projectId: projectId, mimeType: mimeType, expectedBytes: expectedBytes, label: label)
+  }
+
+  func appendVisualChunk(uploadId: String, offset: Int64, chunk: FlutterStandardTypedData) async throws -> Int64 {
+    try await uploads.append(uploadId: uploadId, offset: offset, data: chunk.data)
+  }
+
+  func commitVisualUpload(uploadId: String, origin: String, prompt: String?, transcriptRef: String?) async throws -> String {
+    guard let editor else {
+      throw MediaFailure("Open the project first.")
+    }
+    let clip = try await uploads.commit(
+      uploadId: uploadId,
+      origin: origin,
+      prompt: prompt,
+      transcriptRef: transcriptRef,
+      expectedProjectId: editor.project.id
+    )
+    return try clip.jsonString()
+  }
+
+  func abortVisualUpload(uploadId: String) async throws {
+    await uploads.abort(uploadId: uploadId)
   }
 
   func backgroundPath(id: String) async throws -> String {
@@ -126,6 +178,13 @@ final class ProjectBridge: @preconcurrency ProjectApi {
     try await editor.apply(JSONDecoder().decode(EditState.self,from: Data(editJson.utf8)),number: revision)
   }
 
+  func updateScript(id: String, scriptText: String) async throws {
+    let saved = try await storage.saveScript(id, text: scriptText)
+    if editor?.project.id == id {
+      editor?.updateScript(saved)
+    }
+  }
+
   func saveProject() async throws { try await editor?.flush() }
 
   func closeProject() async throws {
@@ -133,6 +192,8 @@ final class ProjectBridge: @preconcurrency ProjectApi {
     guard editor.export == nil else { throw MediaFailure("Cancel or finish the export first.") }
     try await editor.flush()
     analysis.cancel()
+    speech.cancel()
+    await uploads.abortAll(for: editor.project.id)
     editor.close()
     self.editor = nil
     await cache.cancel()
@@ -142,7 +203,9 @@ final class ProjectBridge: @preconcurrency ProjectApi {
     do {
       try? await mcp.stopServer()
       analysis.cancel()
+      speech.cancel()
       guard let editor else { return true }
+      await uploads.abortAll(for: editor.project.id)
       editor.export?.cancel()
       try await lifecycle.flushEdits()
       try await editor.flush()

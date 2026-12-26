@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'catalog.dart';
 import '../editor/commands.dart';
@@ -12,6 +14,7 @@ import '../../core/platform/platform_selection.dart';
 import '../../generated/recorder.g.dart';
 import '../editor/edit_model.dart';
 import '../editor/editor_controller.dart';
+import '../editor/speech.dart';
 import '../library/workspace.dart';
 import '../silence/proposal.dart';
 import 'bridge_client.dart';
@@ -48,6 +51,9 @@ const rights = [
   'Manage presets',
   'Inspect timeline images',
   'Library access',
+  'Edit project script',
+  'Analyze speech and transcripts',
+  'Import & sync generated visual clips',
 ];
 
 class Integration extends ChangeNotifier implements McpLifecycle {
@@ -68,9 +74,83 @@ class Integration extends ChangeNotifier implements McpLifecycle {
       if (!_disposed) notifyListeners();
     },
   );
-  final allowed = {0, 1, 2, 3};
-  final ask = <int>{5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18};
+  static const defaultAllowed = <int>{0, 1, 2, 3};
+  static const defaultAsk = <int>{
+    5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21,
+  };
+  final allowed = <int>{...defaultAllowed};
+  final ask = <int>{...defaultAsk};
   final granted = <int>{};
+  bool get allPermissionsAllowed => allowed.length == rights.length;
+  void allowAllPermissions() {
+    ask.clear();
+    for (var i = 0; i < rights.length; i++) {
+      allowed.add(i);
+    }
+    update();
+  }
+
+  void askAllPermissions() {
+    allowed
+      ..clear()
+      ..addAll(defaultAllowed);
+    ask
+      ..clear()
+      ..addAll([
+        for (var i = 0; i < rights.length; i++)
+          if (!defaultAllowed.contains(i)) i,
+      ]);
+    automatic = false;
+    update();
+  }
+
+  void resetPermissions() {
+    allowed
+      ..clear()
+      ..addAll(defaultAllowed);
+    ask
+      ..clear()
+      ..addAll(defaultAsk);
+    automatic = false;
+    update();
+  }
+
+  String buildConnectionPrompt(String token) {
+    final config = const JsonEncoder.withIndent('  ').convert({
+      'servers': {
+        'framecast': {
+          'type': 'http',
+          'url': endpoint,
+          'headers': {'Authorization': 'Bearer $token'},
+        },
+      },
+    });
+    final active = editor;
+    final projectLine = active == null
+        ? 'No project is currently open in the editor yet.'
+        : 'Active project: "${active.project['name']}" (projectId: "${active.id}", mode: "${active.project['recordingMode'] ?? 'screen_camera'}").';
+    return '''Connect to my local FrameCast MCP server on macOS.
+
+Endpoint: $endpoint
+Bearer Token: $token
+$projectLine
+
+MCP Configuration:
+```json
+$config
+```
+
+How to connect:
+1. Send HTTP POST requests to $endpoint with headers:
+   - Authorization: Bearer $token
+   - Content-Type: application/json
+   - After initialize, include Mcp-Session-Id from the response header and Mcp-Protocol-Version: 2025-11-25.
+2. First call initialize, then send notifications/initialized, then call tools/call.
+3. Start by calling get_application_status and get_active_project (and get_project_script / get_timeline if a project is open).
+4. For narration & AI visual sync: use analyze_speech / get_narration_segments, upload MP4 clips in <= 48 KB raw base64 chunks via begin_visual_upload -> append_visual_chunk -> commit_visual_upload, place with propose_visual_plan, verify with get_sync_preview, and flush with save_project.''';
+  }
+  final Map<String, Map<String, Json>> stagedVisualClips = {};
+  final Map<String, String> activeUploads = {};
   BuildContext? libraryContext;
   Future<void> Function()? close;
   Future<Json> Function(String, Json)? recorder;
@@ -87,6 +167,11 @@ class Integration extends ChangeNotifier implements McpLifecycle {
   bool validPort = true;
   bool get running => server.port != null;
   String get endpoint => 'http://127.0.0.1:${server.port ?? port}/mcp';
+  void clearProjectState(String projectId) {
+    stagedVisualClips.remove(projectId);
+    activeUploads.removeWhere((_, pid) => pid == projectId);
+  }
+
   void update() {
     epoch++;
     notifyListeners();
@@ -100,6 +185,9 @@ class Integration extends ChangeNotifier implements McpLifecycle {
     final generation = epoch;
     try {
       if (editor?.operation?.remote == true) editor?.cancelAnalysis();
+      if (editor?.speechOperation?.remote == true) {
+        editor?.cancelSpeechAnalysis();
+      }
       await server.stop();
       final token = await workspace.api.mcpCredential(rotate);
       if (generation != epoch) return;
@@ -115,7 +203,11 @@ class Integration extends ChangeNotifier implements McpLifecycle {
 
   Future<void> stop() async {
     epoch++;
+    activeUploads.clear();
     if (editor?.operation?.remote == true) editor?.cancelAnalysis();
+    if (editor?.speechOperation?.remote == true) {
+      editor?.cancelSpeechAnalysis();
+    }
     await server.stop();
     notifyListeners();
   }
@@ -181,8 +273,6 @@ class Integration extends ChangeNotifier implements McpLifecycle {
           if ([
             'analyze_silence',
             'suggest_silence_cuts',
-            'get_operation_status',
-            'cancel_operation',
           ].contains(name))
             1,
           if ([
@@ -299,13 +389,20 @@ class Integration extends ChangeNotifier implements McpLifecycle {
       };
     }
     if (name == 'get_operation_status' || name == 'cancel_operation') {
-      require(1);
-      final op = e.operation;
-      if (op == null || !op.remote || op.id != a['operationId']) {
-        throw const FormatException('Unknown operation');
+      final opId = a['operationId'];
+      final silenceOp = e.operation;
+      if (silenceOp != null && silenceOp.remote && silenceOp.id == opId) {
+        await authorize({1}, name);
+        if (name == 'cancel_operation') e.cancelAnalysis();
+        return silenceOp.status;
       }
-      if (name == 'cancel_operation') e.cancelAnalysis();
-      return op.status;
+      final speechOp = e.speechOperation;
+      if (speechOp != null && speechOp.remote && speechOp.id == opId) {
+        await authorize({20}, name);
+        if (name == 'cancel_operation') e.cancelSpeechAnalysis();
+        return speechOp.status;
+      }
+      throw const FormatException('Unknown operation');
     }
     if (e.externalBusy ||
         e.transition ||

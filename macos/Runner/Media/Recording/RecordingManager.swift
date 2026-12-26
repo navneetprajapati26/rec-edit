@@ -82,16 +82,23 @@ final class RecordingManager {
     current = nil
     pendingFailure = nil
     do {
-      let frames = try await Task.detached { try FrameSynchronizer(layout: CanvasLayout.decode(config.layoutJson)) }.value
+      let isCameraOnly = config.captureMode == .cameraOnly
+      let frames = try await Task.detached {
+        try FrameSynchronizer(layout: CanvasLayout.decode(config.layoutJson),
+                              cameraOnly: isCameraOnly,
+                              scriptText: config.scriptText)
+      }.value
       self.frames = frames
       let texture = PreviewTexture(registry)
       guard texture.id != 0 else { throw MediaFailure("Could not register the live preview.") }
       self.texture = texture
-      let screen = ScreenCaptureManager(frames)
-      self.screen = screen
+      if !isCameraOnly {
+        let screen = ScreenCaptureManager(frames)
+        self.screen = screen
+        try await screen.start(config)
+      }
       let devices = CameraCaptureManager(frames)
       self.devices = devices
-      try await screen.start(config)
       try await Task.detached { try devices.start(config) }.value
       activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical],
                                                        reason: "FrameCast live video")
@@ -148,6 +155,11 @@ final class RecordingManager {
   func updatePreviewLayout(_ layout: CanvasLayout) async throws {
     guard state == .previewing, !changing, let frames else { throw MediaFailure("Preview unavailable.") }
     try await frames.updateLayout(layout)
+  }
+
+  func updatePreviewScript(_ scriptText: String?) async throws {
+    guard state == .previewing || state == .preparing, let frames else { return }
+    await frames.updateScript(scriptText)
   }
 
   func record() async throws {

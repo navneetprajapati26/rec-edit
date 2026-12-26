@@ -270,6 +270,50 @@ const projectActions = {
   'add_project_to_favorites',
   'remove_project_from_favorites',
 };
+const narration = {
+  'get_project_script',
+  'set_project_script',
+  'analyze_speech',
+  'get_transcript',
+  'get_narration_segments',
+};
+const visuals = <String>{
+  'begin_visual_upload',
+  'append_visual_chunk',
+  'commit_visual_upload',
+  'abort_visual_upload',
+  'import_visual_clip',
+  'list_visual_clips',
+  'place_visual_clip',
+  'update_visual_clip',
+  'remove_visual_clip',
+  'propose_visual_plan',
+  'get_sync_preview',
+};
+final visualMimeType = choice(['video/mp4', 'video/quicktime', 'video/x-m4v']);
+final visualOrigin = choice(['ai_generated', 'imported']);
+final visualFitMode = choice(['fit', 'fill']);
+const visualLabel = {'type': 'string', 'minLength': 1, 'maxLength': 120};
+const visualPrompt = {'type': 'string', 'minLength': 0, 'maxLength': 2000};
+const visualChunkData = {'type': 'string', 'minLength': 1, 'maxLength': 87384};
+const visualInlineData = {'type': 'string', 'minLength': 1, 'maxLength': 65536};
+final visualPlacementProps = <String, dynamic>{
+  'clipId': string,
+  'timelineStartMs': time,
+  'timelineEndMs': positive,
+  'sourceStartMs': time,
+  'sourceEndMs': positive,
+  'fitMode': visualFitMode,
+  'muted': flag,
+  'volume': number(0, 1),
+  'label': visualLabel,
+  'prompt': visualPrompt,
+  'transcriptRef': string,
+};
+final visualPlacement = fields(
+  visualPlacementProps,
+  ['clipId', 'timelineStartMs'],
+);
 final extraTools = <String>{
   ...images,
   ...graphs,
@@ -281,6 +325,8 @@ final extraTools = <String>{
   ...readouts,
   ...snapshots,
   ...projectActions,
+  ...narration,
+  ...visuals,
   ...commands.keys.where(
     (n) => !['trim_video', 'remove_ranges', 'remove_silence'].contains(n),
   ),
@@ -412,6 +458,79 @@ Spec extendedSchema(String n) {
     need('snapshotId', string);
   }
   if (n == 'compare_project_snapshots') need('otherId', string);
+  if (n == 'set_project_script') {
+    need('text', {'type': 'string', 'minLength': 0, 'maxLength': 40000});
+    args.addAll({'previewOnly': flag, 'revision': time});
+  }
+  if (n == 'analyze_speech') {
+    args.addAll({'start': time, 'end': positive, 'locale': string});
+  }
+  if (n == 'get_transcript') {
+    args['includeCut'] = flag;
+  }
+  if (n == 'get_narration_segments') {
+    args.addAll({'includeScriptAlignment': flag, 'includeEnergy': flag});
+  }
+  if (n == 'begin_visual_upload') {
+    need('mimeType', visualMimeType);
+    need('expectedBytes', intField(1, 52428800));
+    args['label'] = visualLabel;
+  }
+  if (n == 'append_visual_chunk') {
+    need('uploadId', string);
+    need('offset', intField(0, 52428800));
+    need('dataBase64', visualChunkData);
+  }
+  if (n == 'commit_visual_upload') {
+    need('uploadId', string);
+    args.addAll({
+      'origin': visualOrigin,
+      'prompt': visualPrompt,
+      'transcriptRef': string,
+    });
+  }
+  if (n == 'abort_visual_upload') {
+    need('uploadId', string);
+  }
+  if (n == 'import_visual_clip') {
+    need('mimeType', visualMimeType);
+    need('dataBase64', visualInlineData);
+    args.addAll({
+      'label': visualLabel,
+      'origin': visualOrigin,
+      'prompt': visualPrompt,
+      'transcriptRef': string,
+    });
+  }
+  if (n == 'place_visual_clip') {
+    args.addAll(visualPlacementProps);
+    required.addAll(['clipId', 'timelineStartMs']);
+    args.addAll({'previewOnly': flag, 'revision': time});
+  }
+  if (n == 'update_visual_clip') {
+    args.addAll(visualPlacementProps);
+    required.add('clipId');
+    args.addAll({'previewOnly': flag, 'revision': time});
+  }
+  if (n == 'remove_visual_clip') {
+    need('clipId', string);
+    args.addAll({'previewOnly': flag, 'revision': time});
+  }
+  if (n == 'propose_visual_plan') {
+    need('clips', array(visualPlacement, 50, 1));
+    args.addAll({
+      'replaceExisting': flag,
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'get_sync_preview') {
+    args.addAll({
+      'clipId': string,
+      'maximumWidth': intField(64, 1280),
+      'paddingMs': intField(0, 5000),
+    });
+  }
   if (n == 'set_export_configuration') args.addAll(exportArgs);
   if (n == 'select_time_range') {
     need('start', time);

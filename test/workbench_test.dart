@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +16,35 @@ import 'package:sr_tool/generated/recorder.g.dart';
 class _Store extends ProjectApi {
   bool fail = false;
   @override
+  Future<String?> importVisualClip(String projectId) async => null;
+
+  @override
+  Future<String> beginVisualUpload(
+    String projectId,
+    String mimeType,
+    int expectedBytes,
+    String? label,
+  ) async => throw UnsupportedError('Staged visual upload is unavailable in tests.');
+
+  @override
+  Future<int> appendVisualChunk(
+    String uploadId,
+    int offset,
+    Uint8List chunk,
+  ) async => throw UnsupportedError('Staged visual upload is unavailable in tests.');
+
+  @override
+  Future<String> commitVisualUpload(
+    String uploadId,
+    String origin,
+    String? prompt,
+    String? transcriptRef,
+  ) async => throw UnsupportedError('Staged visual upload is unavailable in tests.');
+
+  @override
+  Future<void> abortVisualUpload(String uploadId) async {}
+
+  @override
   Future<void> saveProject() async {}
   @override
   Future<void> setPreferences(String json) async {}
@@ -22,6 +52,28 @@ class _Store extends ProjectApi {
   Future<void> updateEdit(String id, String editJson, int revision) async {
     if (fail) throw StateError('Unavailable');
   }
+
+  @override
+  Future<void> updateScript(String id, String scriptText) async {}
+
+  @override
+  Future<SpeechResult> analyzeSpeech(SpeechRequest request) async =>
+      SpeechResult(
+        available: false,
+        locale: request.locale ?? 'en-US',
+        segments: const [],
+        reason: 'On-device speech recognition is unavailable in tests.',
+      );
+
+  @override
+  Future<double> speechProgress(String operation) async => 0.0;
+
+  @override
+  Future<void> cancelSpeech(String operation) async {}
+
+  @override
+  Future<String> speechAvailability() async =>
+      '{"available":false,"supportsOnDevice":false,"authorizationStatus":"unsupported","reason":"On-device speech recognition is unavailable in tests."}';
 
   @override
   Future<String> editorStatus() async => '{}';

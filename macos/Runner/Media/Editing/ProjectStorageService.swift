@@ -3,6 +3,19 @@ import AVFoundation
 
 actor ProjectStorageService {
   static let shared = ProjectStorageService()
+  static let visualExtensions = Set(["mp4", "mov", "m4v"])
+  static let maxVisualBytes: Int64 = 500 * 1024 * 1024
+  private static let allowedVisualCodecs: Set<CMVideoCodecType> = [
+    kCMVideoCodecType_H264,
+    kCMVideoCodecType_HEVC,
+    kCMVideoCodecType_HEVCWithAlpha,
+    kCMVideoCodecType_AppleProRes422,
+    kCMVideoCodecType_AppleProRes422HQ,
+    kCMVideoCodecType_AppleProRes422LT,
+    kCMVideoCodecType_AppleProRes422Proxy,
+    kCMVideoCodecType_AppleProRes4444,
+    kCMVideoCodecType_AppleProRes4444XQ,
+  ]
   private let fm = FileManager.default
   private let support: URL
   private var roots: [String: URL] = [:]
@@ -110,7 +123,8 @@ actor ProjectStorageService {
   }
 
   func create(layout: CanvasLayout, root: URL? = nil, legacy: String? = nil,
-              source: URL? = nil) throws -> (MovieProject, URL) {
+              source: URL? = nil, recordingMode: String? = nil,
+              script: ProjectScript? = nil) throws -> (MovieProject, URL) {
     let library = try root ?? activeRoot()
     let free = try library.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
     if let bytes = free.volumeAvailableCapacityForImportantUsage, bytes < 50_000_000 {
@@ -119,6 +133,9 @@ actor ProjectStorageService {
     var project = MovieProject(name: Date().formatted(date: .abbreviated, time: .standard))
     project.edit.layout = layout
     project.initialLayout = layout
+    project.recordingMode = recordingMode
+    try script?.validate()
+    project.script = script
     if let source {
       project.flattened = true
       project.name = source.deletingPathExtension().lastPathComponent
@@ -212,8 +229,29 @@ actor ProjectStorageService {
   private func summary(_ p: MovieProject, _ trash: Bool, _ status: String) throws -> String {
     let bytes = try? location(p.id).appendingPathComponent(p.media).resourceValues(forKeys:[.fileSizeKey]).fileSize
     let fields: [String: Any] = ["width":p.width,"height":p.height,"bytes":bytes ?? 0,"id": p.id, "name": p.name, "created": p.created, "modified": p.modified,
-      "duration": p.editedDuration, "flat": p.flattened, "trash": trash, "status": status]
+      "duration": p.editedDuration, "flat": p.flattened, "trash": trash, "status": status,
+      "recordingMode": p.recordingMode ?? "screen_camera",
+      "hasScript": !(p.script?.text.isEmpty ?? true)]
     return String(decoding: try JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
+  }
+
+  @discardableResult
+  func saveScript(_ id: String, text: String) throws -> ProjectScript? {
+    let folder = try location(id)
+    var project = try Self.read(folder)
+    let now = Date().timeIntervalSince1970
+    let saved: ProjectScript?
+    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      saved = nil
+    } else {
+      let script = ProjectScript(text: text, updatedAt: now, version: 1)
+      try script.validate()
+      saved = script
+    }
+    project.script = saved
+    project.modified = now
+    try Self.write(project, to: folder)
+    return saved
   }
 
   func save(_ id: String, edit: EditState, exported: URL? = nil) throws {
@@ -268,6 +306,11 @@ actor ProjectStorageService {
         try fm.createDirectory(at: destination.appendingPathComponent(path), withIntermediateDirectories: true)
       }
       try fm.copyItem(at: original, to: destination.appendingPathComponent(project.media))
+      let visualsSource = folder.appendingPathComponent("Media/Visuals")
+      var isDirectory: ObjCBool = false
+      if fm.fileExists(atPath: visualsSource.path, isDirectory: &isDirectory), isDirectory.boolValue {
+        try fm.copyItem(at: visualsSource, to: destination.appendingPathComponent("Media/Visuals"))
+      }
       try Self.write(project, to: destination)
       locations[project.id] = destination
     case .trash, .restore:
@@ -284,6 +327,115 @@ actor ProjectStorageService {
     default: break
     }
     return project.id
+  }
+
+  func validateVisualAsset(at url: URL) async throws -> Int64 {
+    let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey])
+    guard values.isSymbolicLink != true, values.isRegularFile == true else {
+      throw MediaFailure("Choose a regular video file (symlinks are not allowed).")
+    }
+    let ext = url.pathExtension.lowercased()
+    guard Self.visualExtensions.contains(ext) else {
+      throw MediaFailure("Unsupported visual clip format. Choose an MP4, MOV, or M4V file.")
+    }
+    let fileSize = Int64(values.fileSize ?? 0)
+    guard fileSize > 0, fileSize <= Self.maxVisualBytes else {
+      throw MediaFailure("Visual clip must be non-empty and under 500 MB.")
+    }
+    let asset = AVURLAsset(url: url)
+    guard try await asset.load(.isPlayable) else {
+      throw MediaFailure("Visual clip is unreadable or unplayable.")
+    }
+    let length = try await asset.load(.duration)
+    guard length.isNumeric, length.seconds > 0.04, length.seconds <= 3600 else {
+      throw MediaFailure("Visual clip duration must be between 0.04 and 3600 seconds.")
+    }
+    let videoTracks = try await asset.loadTracks(withMediaType: .video)
+    guard let videoTrack = videoTracks.first,
+          let formatDescription = try await videoTrack.load(.formatDescriptions).first else {
+      throw MediaFailure("Visual clip has no video track.")
+    }
+    let codec = CMFormatDescriptionGetMediaSubType(formatDescription)
+    guard Self.allowedVisualCodecs.contains(codec) else {
+      throw MediaFailure("Unsupported visual clip codec. Use H.264, HEVC, or ProRes.")
+    }
+    let durationMs = Int64((length.seconds * 1000).rounded(.down))
+    guard durationMs > 0 else {
+      throw MediaFailure("Visual clip duration is too short.")
+    }
+    return durationMs
+  }
+
+  func importVisualClip(
+    _ projectId: String,
+    from sourceURL: URL,
+    origin: String = "imported",
+    label: String? = nil,
+    prompt: String? = nil,
+    transcriptRef: String? = nil
+  ) async throws -> VisualClip {
+    guard origin == "imported" || origin == "ai_generated" else {
+      throw MediaFailure("Invalid visual clip origin.")
+    }
+    let (project, _) = try load(projectId)
+    guard project.duration > 0 else {
+      throw MediaFailure("Project media is not ready.")
+    }
+    let durationMs = try await validateVisualAsset(at: sourceURL)
+    let sourceSize = Int64((try sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+    let folder = try location(projectId)
+    let free = try folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+    if let available = free.volumeAvailableCapacityForImportantUsage, available < sourceSize + 50_000_000 {
+      throw MediaFailure("Free up disk space before importing this visual clip.")
+    }
+    let visualsDir = folder.appendingPathComponent("Media/Visuals")
+    try fm.createDirectory(at: visualsDir, withIntermediateDirectories: true)
+    let resolvedVisualsPath = visualsDir.resolvingSymlinksInPath().path
+    let clipId = UUID().uuidString
+    let ext = sourceURL.pathExtension.lowercased()
+    let filename = "\(clipId).\(ext)"
+    let relativePath = "Media/Visuals/\(filename)"
+    let tempURL = visualsDir.appendingPathComponent(".\(clipId).tmp.\(ext)")
+    let destURL = visualsDir.appendingPathComponent(filename)
+    guard destURL.resolvingSymlinksInPath().path.hasPrefix(resolvedVisualsPath + "/") else {
+      throw MediaFailure("Invalid visual clip destination.")
+    }
+    try? fm.removeItem(at: tempURL)
+    do {
+      try fm.copyItem(at: sourceURL, to: tempURL)
+      try fm.moveItem(at: tempURL, to: destURL)
+    } catch {
+      try? fm.removeItem(at: tempURL)
+      throw error
+    }
+    let copiedValues = try destURL.resourceValues(forKeys: [.isSymbolicLinkKey])
+    guard copiedValues.isSymbolicLink != true,
+          destURL.resolvingSymlinksInPath().path.hasPrefix(resolvedVisualsPath + "/") else {
+      try? fm.removeItem(at: destURL)
+      throw MediaFailure("Visual clip destination verification failed.")
+    }
+    let trimmedLabel = label?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let resolvedLabel = (trimmedLabel?.isEmpty == false)
+      ? trimmedLabel!
+      : sourceURL.deletingPathExtension().lastPathComponent
+    let clip = VisualClip(
+      id: clipId,
+      label: resolvedLabel,
+      relativeMediaPath: relativePath,
+      mediaDurationMs: durationMs,
+      sourceStartMs: 0,
+      sourceEndMs: durationMs,
+      timelineStartMs: 0,
+      timelineEndMs: min(durationMs, project.duration),
+      muted: true,
+      volume: 0.0,
+      fitMode: "fit",
+      origin: origin,
+      prompt: prompt,
+      transcriptRef: transcriptRef
+    )
+    try clip.validate(projectDuration: project.duration)
+    return clip
   }
 
   func addBackground(_ source: URL) throws -> String {

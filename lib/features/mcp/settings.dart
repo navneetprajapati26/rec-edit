@@ -9,6 +9,237 @@ import '../library/workspace.dart';
 import 'integration.dart';
 import 'tools.dart';
 
+Future<void> copyMcpConnectionPrompt(
+  BuildContext context,
+  Integration m,
+  Workspace w,
+) async {
+  try {
+    final token = await w.api.mcpCredential(false);
+    await Clipboard.setData(
+      ClipboardData(text: m.buildConnectionPrompt(token)),
+    );
+    if (context.mounted) {
+      message(
+        context,
+        'MCP connection prompt + config + token copied. Clear your clipboard after use.',
+      );
+    }
+  } catch (_) {
+    if (context.mounted) message(context, 'Keychain unavailable');
+  }
+}
+
+Future<void> showMcpPermissionsDialog(BuildContext context) => showDialog<void>(
+  context: context,
+  builder: (_) => const Dialog(
+    child: SizedBox(
+      width: 500,
+      height: 560,
+      child: Padding(
+        padding: EdgeInsets.all(16),
+        child: McpPermissionsDialogBody(),
+      ),
+    ),
+  ),
+);
+
+class McpPermissionsDialogBody extends ConsumerWidget {
+  const McpPermissionsDialogBody({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final m = ref.watch(integrationProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.verified_user_outlined, size: 20),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                'MCP Permissions',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              ),
+            ),
+            Text(
+              '${m.allowed.length}/${rights.length} allowed',
+              style: const TextStyle(color: muted, fontSize: 12),
+            ),
+            IconButton(
+              tooltip: 'Close',
+              icon: const Icon(Icons.close_rounded, size: 18),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        const Expanded(
+          child: SingleChildScrollView(child: McpPermissionsList()),
+        ),
+      ],
+    );
+  }
+}
+
+class McpPermissionsList extends ConsumerWidget {
+  const McpPermissionsList({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final m = ref.watch(integrationProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              icon: const Icon(Icons.done_all_rounded, size: 16),
+              onPressed: m.allPermissionsAllowed ? null : m.allowAllPermissions,
+              label: const Text('Allow all'),
+            ),
+            OutlinedButton(
+              onPressed: m.askAllPermissions,
+              child: const Text('Ask all'),
+            ),
+            TextButton(
+              onPressed: m.resetPermissions,
+              child: const Text('Reset defaults'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        for (final (i, name) in rights.indexed)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(name, style: const TextStyle(fontSize: 12)),
+            trailing: SizedBox(
+              width: 112,
+              child: choices<String>(
+                m.allowed.contains(i)
+                    ? 'allow'
+                    : m.ask.contains(i)
+                    ? 'ask'
+                    : 'off',
+                const {'allow': 'Allowed', 'ask': 'Ask', 'off': 'Disabled'},
+                (v) {
+                  m.allowed.remove(i);
+                  m.ask.remove(i);
+                  if (v == 'allow') m.allowed.add(i);
+                  if (v == 'ask') m.ask.add(i);
+                  if (v != 'allow') m.automatic = false;
+                  m.update();
+                },
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class McpTopBarControls extends ConsumerWidget {
+  const McpTopBarControls({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final m = ref.watch(integrationProvider);
+    final w = ref.watch(workspaceProvider);
+    final caps =
+        ref.watch(platformCapabilitiesProvider).asData?.value ??
+        ref.read(platformBundleProvider).capabilities;
+    final canEmbed = caps.embeddedMcpServer;
+    final running = canEmbed ? m.running : m.bridge.connected;
+    final compact = MediaQuery.sizeOf(context).width < 1500;
+
+    Widget compactIcon(
+      String tip,
+      IconData icon,
+      VoidCallback? onPressed, {
+      Color? color,
+    }) => IconButton(
+      tooltip: tip,
+      icon: Icon(icon, size: 17, color: color),
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: const Size(28, 28),
+        maximumSize: const Size(28, 28),
+        padding: EdgeInsets.zero,
+      ),
+    );
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (canEmbed && compact)
+          compactIcon(
+            running
+                ? 'Stop MCP server (${m.endpoint})'
+                : 'Enable MCP server on ${m.endpoint}',
+            running
+                ? Icons.stop_circle_outlined
+                : Icons.power_settings_new_rounded,
+            m.changing || !m.validPort
+                ? null
+                : () => running ? m.stop() : m.start(),
+            color: running ? success : null,
+          )
+        else if (canEmbed)
+          Tooltip(
+            message: running
+                ? 'Stop MCP server (${m.endpoint})'
+                : 'Enable MCP server on ${m.endpoint}',
+            child: TextButton.icon(
+              icon: Icon(
+                running
+                    ? Icons.stop_circle_outlined
+                    : Icons.power_settings_new_rounded,
+                size: 16,
+                color: running ? success : muted,
+              ),
+              label: Text(
+                m.changing ? 'MCP…' : (running ? 'MCP On' : 'MCP Off'),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: running ? success : textPrimary,
+                ),
+              ),
+              onPressed: m.changing || !m.validPort
+                  ? null
+                  : () => running ? m.stop() : m.start(),
+            ),
+          ),
+        if (canEmbed)
+          compactIcon(
+            'Copy MCP prompt (includes config & token)',
+            Icons.content_copy_rounded,
+            () => copyMcpConnectionPrompt(context, m, w),
+          ),
+        compactIcon(
+          'MCP Permissions (${m.allowed.length}/${rights.length} allowed)',
+          Icons.verified_user_outlined,
+          () => showMcpPermissionsDialog(context),
+          color: m.allPermissionsAllowed ? success : null,
+        ),
+        compactIcon(
+          'MCP Integration',
+          Icons.hub_outlined,
+          () => showDialog<void>(
+            context: context,
+            builder: (_) => const Dialog(
+              child: SizedBox(
+                width: 520,
+                child: SingleChildScrollView(child: McpSettings()),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class McpSettings extends ConsumerStatefulWidget {
   const McpSettings({super.key});
   @override
@@ -255,6 +486,11 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
                   onPressed: m.running ? () => copy(false) : null,
                   child: const Text('Copy token'),
                 ),
+                TextButton.icon(
+                  icon: const Icon(Icons.auto_awesome_outlined, size: 15),
+                  onPressed: () => copyMcpConnectionPrompt(context, m, w),
+                  label: const Text('Copy prompt'),
+                ),
               ],
             ),
             const SizedBox(height: 8),
@@ -296,37 +532,10 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
           ],
           const Divider(height: 20),
           ExpansionTile(
-            title: const Text('Permissions'),
-            children: [
-              for (final (i, name) in rights.indexed)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(name, style: const TextStyle(fontSize: 12)),
-                  trailing: SizedBox(
-                    width: 112,
-                    child: choices<String>(
-                      m.allowed.contains(i)
-                          ? 'allow'
-                          : m.ask.contains(i)
-                          ? 'ask'
-                          : 'off',
-                      const {
-                        'allow': 'Allowed',
-                        'ask': 'Ask',
-                        'off': 'Disabled',
-                      },
-                      (v) {
-                        m.allowed.remove(i);
-                        m.ask.remove(i);
-                        if (v == 'allow') m.allowed.add(i);
-                        if (v == 'ask') m.ask.add(i);
-                        if (v != 'allow') m.automatic = false;
-                        m.update();
-                      },
-                    ),
-                  ),
-                ),
-            ],
+            title: Text(
+              'Permissions (${m.allowed.length}/${rights.length} allowed)',
+            ),
+            children: const [McpPermissionsList()],
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

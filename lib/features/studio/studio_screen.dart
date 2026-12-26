@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,17 +38,128 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   Future<String>? background;
   final view = Workbench();
   bool full = false;
+  bool _customCameraOnlyLayout = false;
+  bool _showScriptPanel = false;
+  bool _showTeleprompter = false;
+  bool _teleprompterAutoScroll = false;
+  bool _teleprompterMirror = false;
+  double _teleprompterFontSize = 24;
+  double _teleprompterSpeed = 36;
+  late final TextEditingController _scriptController;
+  final ScrollController _teleprompterScroll = ScrollController();
+  Timer? _teleprompterTimer;
   late final integration = ref.read(integrationProvider);
   @override
   void initState() {
     super.initState();
     integration.recorder = remote;
+    _scriptController = TextEditingController(
+      text: ref.read(setupProvider).scriptText,
+    );
   }
 
   @override
   void dispose() {
+    _teleprompterTimer?.cancel();
+    _scriptController.dispose();
+    _teleprompterScroll.dispose();
     integration.recorder = null;
     super.dispose();
+  }
+
+  void _syncTeleprompterTimer() {
+    _teleprompterTimer?.cancel();
+    _teleprompterTimer = null;
+    if (!_showTeleprompter || !_teleprompterAutoScroll) return;
+    _teleprompterTimer = Timer.periodic(const Duration(milliseconds: 50), (_) {
+      if (!mounted ||
+          !_showTeleprompter ||
+          !_teleprompterAutoScroll ||
+          !_teleprompterScroll.hasClients) {
+        return;
+      }
+      final maxOffset = _teleprompterScroll.position.maxScrollExtent;
+      if (maxOffset <= 0) return;
+      final next = (_teleprompterScroll.offset + _teleprompterSpeed * 0.05)
+          .clamp(0.0, maxOffset);
+      if (next >= maxOffset) {
+        _teleprompterScroll.jumpTo(maxOffset);
+        setState(() => _teleprompterAutoScroll = false);
+        _syncTeleprompterTimer();
+      } else {
+        _teleprompterScroll.jumpTo(next);
+      }
+    });
+  }
+
+  Future<void> _setCaptureMode(CaptureMode mode) async {
+    final setup = ref.read(setupProvider);
+    if (setup.captureMode == mode) return;
+    final ctrl = ref.read(developerControllerProvider);
+    final session = ref.read(sessionStateProvider);
+    if (ctrl.changing ||
+        updating ||
+        session == SessionState.recording ||
+        session == SessionState.preparing ||
+        session == SessionState.finalizing) {
+      return;
+    }
+    if (session == SessionState.previewing) {
+      try {
+        await ctrl.stopPreview();
+      } catch (error) {
+        if (mounted) message(context, error);
+        return;
+      }
+      if (!mounted) return;
+      if (ctrl.problem != null) {
+        message(context, ctrl.problem!);
+        return;
+      }
+    }
+    attempted = null;
+    setup.setCaptureMode(mode);
+    if (mode == CaptureMode.cameraOnly) {
+      if (!_customCameraOnlyLayout) {
+        final webcamPreset = workspace.presets['Webcam Only'];
+        if (webcamPreset != null) {
+          layout = clone(webcamPreset);
+          selected = 'camera';
+        }
+      }
+    } else {
+      final defaultPreset =
+          workspace.presets[workspace.defaultPreset] ?? builtins()[tutorial]!;
+      layout = clone(defaultPreset);
+      selected = 'layout';
+      _customCameraOnlyLayout = false;
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _onScriptChanged(SetupController setup, String text) {
+    setup.setScriptText(text);
+    final ctrl = ref.read(developerControllerProvider);
+    if (ctrl.state == RecorderState.previewing) {
+      unawaited(
+        ctrl.host
+            .updatePreviewScript(text.trim().isEmpty ? null : text)
+            .catchError((_) {}),
+      );
+    }
+  }
+
+  Future<void> _startRecording() async {
+    final setup = ref.read(setupProvider);
+    final ctrl = ref.read(developerControllerProvider);
+    final text = setup.scriptText;
+    try {
+      await ctrl.host.updatePreviewScript(text.trim().isEmpty ? null : text);
+    } catch (_) {
+      // Proceed with recording even if script sync fails.
+    }
+    if (!mounted) return;
+    await ctrl.record();
   }
 
   Future<Json> remote(String name, Json args) async {
@@ -104,6 +216,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
         c?.microphoneId,
         c?.kind.name,
         c?.sourceId,
+        c?.captureMode?.name,
         height,
       ]);
     }
@@ -123,7 +236,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       if (ctrl.state != RecorderState.previewing) {
         throw const FormatException('Start a visible preview first');
       }
-      await ctrl.record();
+      await _startRecording();
     }
     if (name == 'stop_recording' && ctrl.state == RecorderState.recording) {
       await ctrl.finish();
@@ -133,13 +246,14 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     }
     return {
       'devices': setup.selection,
+      'captureMode': setup.captureMode.name,
       'status': ctrl.state.name,
       'durationMs': ctrl.durationMs,
       'captureHeight': height,
     };
   }
 
-  Widget placeholders() {
+  Widget placeholders({bool cameraOnly = false}) {
     if (layout['imageID'] != backgroundId) {
       backgroundId = layout['imageID'];
       background = backgroundId == null
@@ -217,7 +331,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                       )
                     : const SizedBox(),
               ),
-            if (layout['screen']['visible'])
+            if (!cameraOnly && layout['screen']['visible'])
               layerBox('screen', Icons.desktop_windows_rounded, 'Screen'),
             if (layout['camera']['visible'])
               layerBox('camera', Icons.videocam_rounded, 'Camera'),
@@ -232,7 +346,12 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   String? layoutError;
 
   Future<void> changeLayout(void Function(Json) update) async {
-    setState(() => update(layout));
+    setState(() {
+      if (ref.read(setupProvider).captureMode == CaptureMode.cameraOnly) {
+        _customCameraOnlyLayout = true;
+      }
+      update(layout);
+    });
     if (ref.read(sessionStateProvider) != SessionState.previewing) return;
     pendingLayout = jsonEncode(layout);
     if (updating) return;
@@ -254,17 +373,497 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     }
   }
 
+  Widget _modeAndScriptBar(
+    SetupController setup, {
+    required bool canSwitchMode,
+  }) {
+    final isCameraOnly = setup.captureMode == CaptureMode.cameraOnly;
+    final hasScript = setup.scriptText.trim().isNotEmpty;
+
+    Widget modeButton(CaptureMode mode, IconData icon, String label) {
+      final active = setup.captureMode == mode;
+      return Material(
+        color: active ? elevated : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: canSwitchMode ? () => _setCaptureMode(mode) : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 14,
+                  color: active
+                      ? textPrimary
+                      : (canSwitchMode ? muted : muted.withValues(alpha: 0.45)),
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: active
+                        ? textPrimary
+                        : (canSwitchMode
+                              ? muted
+                              : muted.withValues(alpha: 0.45)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget toggleChip({
+      required IconData icon,
+      required String label,
+      required bool active,
+      required VoidCallback onTap,
+      bool badge = false,
+    }) {
+      return Material(
+        color: active ? accentSoft : panel,
+        borderRadius: radius,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(
+                color: active ? accent.withValues(alpha: 0.7) : line,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 15, color: active ? accent : muted),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: active ? textPrimary : muted,
+                  ),
+                ),
+                if (badge) ...[
+                  const SizedBox(width: 5),
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: const BoxDecoration(
+                      color: accent,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      alignment: WrapAlignment.spaceBetween,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: panel,
+            borderRadius: radius,
+            border: Border.all(color: line),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              modeButton(
+                CaptureMode.screenCamera,
+                Icons.screen_share_rounded,
+                'Screen + Camera',
+              ),
+              modeButton(
+                CaptureMode.cameraOnly,
+                Icons.videocam_rounded,
+                'Camera Only',
+              ),
+            ],
+          ),
+        ),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            toggleChip(
+              icon: Icons.description_outlined,
+              label: 'Script',
+              active: _showScriptPanel,
+              badge: hasScript && !_showScriptPanel,
+              onTap: () => setState(() => _showScriptPanel = !_showScriptPanel),
+            ),
+            toggleChip(
+              icon: _showTeleprompter
+                  ? Icons.subtitles_rounded
+                  : Icons.subtitles_outlined,
+              label: 'Teleprompter',
+              active: _showTeleprompter,
+              onTap: () {
+                setState(() {
+                  _showTeleprompter = !_showTeleprompter;
+                  if (!_showTeleprompter) _teleprompterAutoScroll = false;
+                });
+                _syncTeleprompterTimer();
+              },
+            ),
+            if (isCameraOnly)
+              const StatusPill(
+                label: 'No screen source needed',
+                color: accent,
+                icon: Icons.check_circle_outline_rounded,
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _scriptEditorPanel(SetupController setup, bool isCompact) {
+    final trimmed = setup.scriptText.trim();
+    final wordCount = trimmed.isEmpty
+        ? 0
+        : trimmed.split(RegExp(r'\s+')).length;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 10),
+      decoration: BoxDecoration(
+        color: panel,
+        borderRadius: radius,
+        border: Border.all(color: line),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.description_outlined, size: 15, color: accent),
+              const SizedBox(width: 6),
+              const Text(
+                'Script',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '$wordCount ${wordCount == 1 ? "word" : "words"}',
+                style: const TextStyle(fontSize: 11, color: muted),
+              ),
+              const Spacer(),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                onPressed: () {
+                  setState(() {
+                    _showTeleprompter = !_showTeleprompter;
+                    if (!_showTeleprompter) _teleprompterAutoScroll = false;
+                  });
+                  _syncTeleprompterTimer();
+                },
+                icon: Icon(
+                  _showTeleprompter
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 14,
+                ),
+                label: Text(
+                  _showTeleprompter ? 'Hide prompter' : 'Show prompter',
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Collapse script',
+                visualDensity: VisualDensity.compact,
+                iconSize: 16,
+                onPressed: () => setState(() => _showScriptPanel = false),
+                icon: const Icon(Icons.keyboard_arrow_up_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: isCompact ? 82 : 104,
+            child: TextField(
+              controller: _scriptController,
+              maxLines: null,
+              expands: true,
+              textAlignVertical: TextAlignVertical.top,
+              style: const TextStyle(fontSize: 13, height: 1.4),
+              decoration: InputDecoration(
+                hintText:
+                    'Write your talking points or script here. It stays out of the camera recording and feeds the teleprompter overlay.',
+                hintStyle: const TextStyle(fontSize: 12, color: muted),
+                filled: true,
+                fillColor: appBackground,
+                contentPadding: const EdgeInsets.all(10),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: line),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: line),
+                ),
+              ),
+              onChanged: (text) => _onScriptChanged(setup, text),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _teleprompterOverlay() {
+    final text = _scriptController.text.trim().isEmpty
+        ? 'Open Script above to add lines for the teleprompter.'
+        : _scriptController.text;
+    final hasScript = _scriptController.text.trim().isNotEmpty;
+    return LayoutBuilder(
+      builder: (_, box) {
+        final maxH = (box.maxHeight * 0.46).clamp(130.0, 260.0);
+        final maxW = (box.maxWidth - 28).clamp(220.0, 680.0);
+        return Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: EdgeInsets.only(top: full ? 16 : 48, left: 12, right: 12),
+            child: Container(
+              width: maxW,
+              constraints: BoxConstraints(maxHeight: maxH),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.white24),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 4, 4, 2),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.subtitles_rounded,
+                          size: 14,
+                          color: Colors.white70,
+                        ),
+                        const SizedBox(width: 6),
+                        const Text(
+                          'Teleprompter',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white70,
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          tooltip: _teleprompterAutoScroll
+                              ? 'Pause auto-scroll'
+                              : 'Auto-scroll',
+                          visualDensity: VisualDensity.compact,
+                          iconSize: 18,
+                          color: _teleprompterAutoScroll
+                              ? accent
+                              : Colors.white70,
+                          onPressed: hasScript
+                              ? () {
+                                  setState(
+                                    () => _teleprompterAutoScroll =
+                                        !_teleprompterAutoScroll,
+                                  );
+                                  _syncTeleprompterTimer();
+                                }
+                              : null,
+                          icon: Icon(
+                            _teleprompterAutoScroll
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Scroll to top',
+                          visualDensity: VisualDensity.compact,
+                          iconSize: 17,
+                          color: Colors.white70,
+                          onPressed: () {
+                            if (_teleprompterScroll.hasClients) {
+                              _teleprompterScroll.animateTo(
+                                0,
+                                duration: const Duration(milliseconds: 220),
+                                curve: Curves.easeOut,
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.vertical_align_top_rounded),
+                        ),
+                        IconButton(
+                          tooltip: 'Mirror horizontally',
+                          visualDensity: VisualDensity.compact,
+                          iconSize: 17,
+                          color: _teleprompterMirror ? accent : Colors.white70,
+                          onPressed: () => setState(
+                            () => _teleprompterMirror = !_teleprompterMirror,
+                          ),
+                          icon: const Icon(Icons.flip_rounded),
+                        ),
+                        IconButton(
+                          tooltip: 'Hide teleprompter',
+                          visualDensity: VisualDensity.compact,
+                          iconSize: 17,
+                          color: Colors.white70,
+                          onPressed: () {
+                            setState(() {
+                              _showTeleprompter = false;
+                              _teleprompterAutoScroll = false;
+                            });
+                            _syncTeleprompterTimer();
+                          },
+                          icon: const Icon(Icons.visibility_off_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1, color: Colors.white12),
+                  Flexible(
+                    child: Transform(
+                      alignment: Alignment.center,
+                      transform: Matrix4.diagonal3Values(
+                        _teleprompterMirror ? -1 : 1,
+                        1,
+                        1,
+                      ),
+                      child: SingleChildScrollView(
+                        controller: _teleprompterScroll,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        child: Text(
+                          text,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: _teleprompterFontSize,
+                            height: 1.45,
+                            fontWeight: hasScript
+                                ? FontWeight.w500
+                                : FontWeight.w400,
+                            color: hasScript ? Colors.white : Colors.white54,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1, color: Colors.white12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 2,
+                    ),
+                    child: Row(
+                      children: [
+                        const Text(
+                          'A',
+                          style: TextStyle(fontSize: 11, color: Colors.white70),
+                        ),
+                        Expanded(
+                          child: SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              trackHeight: 2,
+                              thumbShape: const RoundSliderThumbShape(
+                                enabledThumbRadius: 6,
+                              ),
+                              overlayShape: const RoundSliderOverlayShape(
+                                overlayRadius: 12,
+                              ),
+                            ),
+                            child: Slider(
+                              min: 14,
+                              max: 44,
+                              value: _teleprompterFontSize,
+                              onChanged: (v) =>
+                                  setState(() => _teleprompterFontSize = v),
+                            ),
+                          ),
+                        ),
+                        const Text(
+                          'A',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white70,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        const Icon(
+                          Icons.speed_rounded,
+                          size: 14,
+                          color: Colors.white70,
+                        ),
+                        Expanded(
+                          child: SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              trackHeight: 2,
+                              thumbShape: const RoundSliderThumbShape(
+                                enabledThumbRadius: 6,
+                              ),
+                              overlayShape: const RoundSliderOverlayShape(
+                                overlayRadius: 12,
+                              ),
+                            ),
+                            child: Slider(
+                              min: 10,
+                              max: 120,
+                              value: _teleprompterSpeed,
+                              onChanged: (v) =>
+                                  setState(() => _teleprompterSpeed = v),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionStateProvider);
     final ctrl = ref.watch(developerControllerProvider);
     final setup = ref.watch(setupProvider);
+    final isCameraOnly = setup.captureMode == CaptureMode.cameraOnly;
     final config = setup.configuration;
     final idle = session == SessionState.idle;
     final recording = session == SessionState.recording;
     final previewing = session == SessionState.previewing;
     final failed = session == SessionState.failed;
     final locked = ctrl.changing;
+    final canSwitchMode = (idle || previewing) && !locked && !updating;
 
     if (session == SessionState.playback &&
         ctrl.movie != null &&
@@ -298,6 +897,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       config?.microphoneId,
       config?.kind.name,
       config?.sourceId,
+      config?.captureMode?.name,
       height,
     ]);
     if (idle && config != null && !locked && !leaving && attempted != source) {
@@ -408,7 +1008,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                             layout: layout,
                           ),
                         ),
-                      SessionState.idle => placeholders(),
+                      SessionState.idle => placeholders(cameraOnly: isCameraOnly),
                       SessionState.failed => const Text(
                         'Recording session ended',
                       ),
@@ -451,6 +1051,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                   icon: Icons.circle,
                 ),
               ),
+            if (_showTeleprompter) _teleprompterOverlay(),
           ],
         ),
       ),
@@ -464,7 +1065,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
             ? (recording
                   ? ctrl.finish
                   : previewing
-                  ? ctrl.record
+                  ? _startRecording
                   : () => openStudioSheet('Media setup', (_, _) => const SetupScreen()))
             : null,
         child: Container(
@@ -710,14 +1311,30 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                         padding: EdgeInsets.all(full ? 0 : (isCompact ? 10 : 16)),
                         child: Column(
                           children: [
+                            if (!full) ...[
+                              _modeAndScriptBar(
+                                setup,
+                                canSwitchMode: canSwitchMode,
+                              ),
+                              const SizedBox(height: 8),
+                              if (_showScriptPanel) ...[
+                                _scriptEditorPanel(setup, isCompact),
+                                const SizedBox(height: 8),
+                              ],
+                            ],
                             Expanded(child: previewStage),
                             if (idle && config == null)
-                              const Padding(
-                                padding: EdgeInsets.only(top: 10),
+                              Padding(
+                                padding: const EdgeInsets.only(top: 10),
                                 child: Text(
-                                  'Choose sources in Media setup for live preview',
+                                  isCameraOnly
+                                      ? 'Choose Camera and Microphone in Media setup for live preview'
+                                      : 'Choose sources in Media setup for live preview',
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(color: muted, fontSize: 12),
+                                  style: const TextStyle(
+                                    color: muted,
+                                    fontSize: 12,
+                                  ),
                                 ),
                               ),
                             if (layoutError != null)
@@ -975,7 +1592,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                               ? null
                                               : recording
                                               ? ctrl.finish
-                                              : ctrl.record,
+                                              : _startRecording,
                                           icon: Icon(
                                             recording
                                                 ? Icons.stop_rounded
