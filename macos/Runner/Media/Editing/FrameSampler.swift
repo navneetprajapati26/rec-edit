@@ -35,7 +35,7 @@ actor FrameSampler {
     let generator: AVAssetImageGenerator
     var firstSample = CMTime.zero
     if source == "composite" {
-      let composition = try await EditComposition.make(draft,url)
+      let composition = try await EditComposition.make(draft, url, projectFolder: url.deletingLastPathComponent().deletingLastPathComponent())
       generator = AVAssetImageGenerator(asset:composition.asset)
       let layout = draft.edit.layout
       let scale = min(Double(width)/layout.width, Double(height)/layout.height)
@@ -44,6 +44,9 @@ actor FrameSampler {
     } else {
       let asset = AVURLAsset(url:url)
       let role = source == "webcam" ? "camera" : "screen"
+      if role == "screen" && project.isCameraOnly {
+        throw MediaFailure("Screen track unavailable in camera-only project.")
+      }
       guard let input = try await asset.loadTracks(withMediaType:.video).first(where:{$0.trackID == project.trackIDs[role]})
       else { throw MediaFailure("Requested track unavailable.") }
       let single = AVMutableComposition()

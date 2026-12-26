@@ -34,8 +34,14 @@ final class FrameSynchronizer: @unchecked Sendable {
 
   private var screenSize = CGSize.zero
   private var cameraSize = CGSize.zero
+  private let cameraOnly: Bool
+  private var scriptText: String?
 
-  init(layout: CanvasLayout = .init()) throws { compositor = try VideoCompositor(layout: layout) }
+  init(layout: CanvasLayout = .init(), cameraOnly: Bool = false, scriptText: String? = nil) throws {
+    self.cameraOnly = cameraOnly
+    self.scriptText = scriptText
+    compositor = try VideoCompositor(layout: layout)
+  }
 
   static var now: CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
 
@@ -109,13 +115,16 @@ final class FrameSynchronizer: @unchecked Sendable {
     lastIndex = index
     if let failure = snapshot.3 { failed = true; emit(.disconnected(failure)); return }
     if let last = snapshot.2.last { lastSound = last.time }
-    guard let camera = snapshot.0, let screen = snapshot.1, lastSound > .zero,
+    guard let camera = snapshot.0, cameraOnly || snapshot.1 != nil, lastSound > .zero,
           (time - lastSound).seconds < 3, (time - camera.time).seconds < 3 else {
       if ready || (time - epoch).seconds > 12 {
-        throw MediaFailure("Waiting for media timed out. Check your camera, microphone and screen access.")
+        throw MediaFailure(cameraOnly
+          ? "Waiting for media timed out. Check your camera and microphone access."
+          : "Waiting for media timed out. Check your camera, microphone and screen access.")
       }
       return
     }
+    let screen = cameraOnly ? nil : snapshot.1
     if let writer, (time - writer.start).seconds > 5 {
       let latestVideo = writer.lastVideo.isValid ? writer.lastVideo : writer.start
       let latestAudio = writer.lastAudio.isValid ? writer.lastAudio : writer.start
@@ -129,11 +138,13 @@ final class FrameSynchronizer: @unchecked Sendable {
       emit(.level(Self.level(audio.sample), writer.map { Int64((time - $0.start).seconds * 1000) } ?? 0))
     }
     if !ready {
-      screenSize = CGSize(width: CVPixelBufferGetWidth(screen.image), height: CVPixelBufferGetHeight(screen.image))
+      if let screen {
+        screenSize = CGSize(width: CVPixelBufferGetWidth(screen.image), height: CVPixelBufferGetHeight(screen.image))
+      }
       cameraSize = CGSize(width: CVPixelBufferGetWidth(camera.image), height: CVPixelBufferGetHeight(camera.image))
     }
-    try writer?.append(screen.image, webcam: camera.image, at: time, screenTime: screen.time, cameraTime: camera.time)
-    guard let frame = try compositor.render(screen: screen.image, camera: camera.image) else {
+    try writer?.append(screen?.image, webcam: camera.image, at: time, screenTime: screen?.time, cameraTime: camera.time)
+    guard let frame = try compositor.render(screen: screen?.image, camera: camera.image) else {
       inputs.withLockUnchecked { $0.dropped += 1 }
       return
     }
@@ -188,20 +199,44 @@ final class FrameSynchronizer: @unchecked Sendable {
     }
   }
 
-  func record() async throws {
-    let snapshot: CanvasLayout? = await withCheckedContinuation { reply in
+  func updateScript(_ text: String?) async {
+    await withCheckedContinuation { (reply: CheckedContinuation<Void, Never>) in
       queue.async {
-        reply.resume(returning: self.ready && !self.failed && self.writer == nil ? self.compositor.layout : nil)
+        self.scriptText = text
+        reply.resume()
+      }
+    }
+  }
+
+  func record() async throws {
+    let snapshot: (layout: CanvasLayout, scriptText: String?)? = await withCheckedContinuation { reply in
+      queue.async {
+        guard self.ready, !self.failed, self.writer == nil else {
+          reply.resume(returning: nil)
+          return
+        }
+        reply.resume(returning: (self.compositor.layout, self.scriptText))
       }
     }
     guard let snapshot else { throw MediaFailure("Preview unavailable.") }
-    let (project, folder) = try await ProjectStorageService.shared.create(layout: snapshot)
+    let mode = cameraOnly ? "camera_only" : "screen_camera"
+    let initialScript: ProjectScript?
+    if let text = snapshot.scriptText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      let script = ProjectScript(text: text, updatedAt: Date().timeIntervalSince1970, version: 1)
+      try script.validate()
+      initialScript = script
+    } else {
+      initialScript = nil
+    }
+    let (project, folder) = try await ProjectStorageService.shared.create(
+      layout: snapshot.layout, recordingMode: mode, script: initialScript)
     try await withCheckedThrowingContinuation { (reply: CheckedContinuation<Void, Error>) in
       queue.async {
         do {
           guard self.ready, !self.failed, self.writer == nil else { throw MediaFailure("Preview unavailable.") }
           self.writer = try VideoWriter(start: Self.now, directory: folder.appendingPathComponent("Media"),
-            screenSize: self.screenSize, cameraSize: self.cameraSize, projectID: project.id)
+            screenSize: self.screenSize, cameraSize: self.cameraSize, projectID: project.id,
+            cameraOnly: self.cameraOnly)
           reply.resume()
         } catch { reply.resume(throwing: error) }
       }

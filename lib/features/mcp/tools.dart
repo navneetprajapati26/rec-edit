@@ -22,6 +22,22 @@ final descriptions = {
   'save_project': 'Flush existing non-destructive edits to project metadata.',
   'get_operation_status': 'Read progress, completion, detected sections and proposal for the latest operation.',
   'cancel_operation': 'Cancel the specified active microphone analysis.',
+  'get_project_script': 'Read the project script text, word count, version and edit revision.',
+  'set_project_script': 'Preview or update the project script text. Preview only by default. Set previewOnly false to apply with permission.',
+  'analyze_speech': 'Start local on-device speech transcription on an edited interval. Poll get_operation_status for progress and results.',
+  'get_transcript': 'Read cached transcript segments mapped to both source and edited millisecond timestamps. Requires speech analysis permission.',
+  'get_narration_segments': 'Build structured narration beats with pause durations, energy peaks, optional script alignment and webcam sample hints.',
+  'begin_visual_upload': 'Begin a chunked visual clip upload into the authorized project. Returns uploadId and maxChunkBytes (65536). Never accepts host file paths.',
+  'append_visual_chunk': 'Append a base64-encoded chunk (up to 64 KB decoded) to an active visual upload owned by this project.',
+  'commit_visual_upload': 'Finalize and validate an uploaded visual clip, staging it for placement on the project visual track.',
+  'abort_visual_upload': 'Abort an active visual upload owned by this project and remove any temporary staged data.',
+  'import_visual_clip': 'Convenience single-call import for small visual clips (up to 48 KB raw). Stages the validated clip for placement.',
+  'list_visual_clips': 'List visual clips currently placed on the project timeline and staged clips ready to be placed. Exposes only relativeMediaPath.',
+  'place_visual_clip': 'Preview or place a staged visual clip at a source millisecond range on the visual track. Preview only by default.',
+  'update_visual_clip': 'Preview or update placement, trim, fit mode, audio or metadata for an existing visual clip. Preview only by default.',
+  'remove_visual_clip': 'Preview or remove a visual clip from the timeline non-destructively (media file is preserved). Preview only by default.',
+  'propose_visual_plan': 'Atomically validate and preview or apply a batch of 1-50 visual clip placements in one undo step. Preview only by default.',
+  'get_sync_preview': 'Sample bounded composite frames (max 12) around visual clip boundaries mapped to edited milliseconds for sync verification.',
 };
 
 String describe(String n) {
@@ -146,9 +162,11 @@ void validate(dynamic value, Json rule, [String field = 'arguments']) {
         validate(item, rule['items'], field);
       }
     case 'string':
+      final minLength = rule['minLength'] as int? ?? 1;
+      final maxLength = rule['maxLength'] as int? ?? 128;
       if (value is! String ||
-          value.isEmpty ||
-          value.length > 128 ||
+          value.length < minLength ||
+          value.length > maxLength ||
           rule['enum'] != null && !rule['enum'].contains(value)) {
         invalid();
       }
@@ -196,6 +214,42 @@ Json responseSchema(String n) {
         'section': obj,
         'activity': obj,
         'frames': list,
+      },
+      if (narration.contains(n)) ...{
+        'script': obj,
+        'hasScript': flag,
+        'wordCount': intType,
+        'previousText': str,
+        'proposedText': str,
+        'preview': flag,
+        'operationId': str,
+        'available': flag,
+        'locale': str,
+        'reason': str,
+        'segments': list,
+        'beats': list,
+      },
+      if (visuals.contains(n)) ...{
+        'uploadId': str,
+        'clipId': str,
+        'clip': obj,
+        'clips': list,
+        'staged': list,
+        'count': intType,
+        'stagedCount': intType,
+        'expectedBytes': intType,
+        'maxChunkBytes': intType,
+        'offset': intType,
+        'chunkBytes': intType,
+        'bytesWritten': intType,
+        'bytes': intType,
+        'aborted': flag,
+        'proposalId': str,
+        'preview': flag,
+        'previousClips': list,
+        'proposedClips': list,
+        'frames': list,
+        'paddingMs': intType,
       },
       if (exports.contains(n)) ...{
         'widthPx': intType,

@@ -22,6 +22,8 @@ dynamic example(String key, Map rule) {
   if (key == 'height') return 720;
   if (key == 'width') return 320;
   if (key == 'index' || key == 'start') return 0;
+  if (key == 'dataBase64') return 'AAAA';
+  if (key == 'offset') return 0;
   return switch (rule['type']) {
     'object' => {
       for (final k in rule['required']) k: example(k, rule['properties'][k]),
@@ -71,9 +73,37 @@ String access(String n) {
   ].contains(n)) {
     return 'Library access for library-wide scope';
   }
+  if (n == 'get_project_script' || n == 'list_visual_clips') return 'Read';
+  if (n == 'set_project_script') {
+    return 'Create proposals (preview) or Edit project script (apply)';
+  }
   if ([
-        'get_operation_status',
-        'cancel_operation',
+    'begin_visual_upload',
+    'append_visual_chunk',
+    'commit_visual_upload',
+    'abort_visual_upload',
+    'import_visual_clip',
+  ].contains(n)) {
+    return 'Import & sync generated visual clips';
+  }
+  if ([
+    'place_visual_clip',
+    'update_visual_clip',
+    'remove_visual_clip',
+    'propose_visual_plan',
+  ].contains(n)) {
+    return 'Create proposals (preview) or Import & sync generated visual clips (apply)';
+  }
+  if (n == 'get_sync_preview') {
+    return 'Extract images, webcam content if present';
+  }
+  if (['analyze_speech', 'get_transcript', 'get_narration_segments'].contains(n)) {
+    return 'Analyze speech and transcripts';
+  }
+  if (['get_operation_status', 'cancel_operation'].contains(n)) {
+    return 'Analyze audio (silence) or Analyze speech and transcripts (speech)';
+  }
+  if ([
         'analyze_silence',
         'get_silence_segments',
         'get_audio_analysis_status',

@@ -39,9 +39,10 @@ final class EditorSession {
   }
   private func install(at time: CMTime) {
     let playing = player.rate != 0
+    let activeEdit = previewEdit ?? project.edit
     let item = AVPlayerItem(asset: timeline.asset)
-    item.videoComposition = timeline.video(project.edit.layout,height: quality, fps: max(1, Int(project.fps.rounded())))
-    item.audioMix = timeline.mix(project.edit)
+    item.videoComposition = timeline.video(activeEdit.layout,height: quality, fps: max(1, Int(project.fps.rounded())))
+    item.audioMix = timeline.mix(activeEdit)
     let video = AVPlayerItemVideoOutput(pixelBufferAttributes:
       [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
     item.add(video)
@@ -66,6 +67,7 @@ final class EditorSession {
   }
 
   private var original: EditComposition?
+  private var previewEdit: EditState?
   var previewing: Bool { original != nil }
   func preview(_ candidate: EditState?) async throws {
     guard export == nil else { throw MediaFailure("Export in progress.") }
@@ -74,13 +76,17 @@ final class EditorSession {
       let version = revision
       var draft = project
       draft.edit.ranges = candidate.ranges
+      draft.edit.layout = candidate.layout
+      draft.edit.visualClips = candidate.visualClips
       let temporary = try await EditComposition.make(draft,url)
       guard revision == version, export == nil else { throw MediaFailure("Stale preview.") }
       if original == nil { original = timeline }
       timeline = temporary
+      previewEdit = candidate
     } else if let original {
       timeline = original
       self.original = nil
+      previewEdit = nil
     }
     install(at: .zero)
   }
@@ -93,7 +99,7 @@ final class EditorSession {
     var next = project
     next.edit = edit
     next.editedDuration = edit.duration
-    if project.edit.ranges != edit.ranges {
+    if project.edit.ranges != edit.ranges || project.edit.visualClips != edit.visualClips {
       let updated = try await EditComposition.make(next,url)
       guard number > revision else { return }
       timeline = updated
@@ -118,6 +124,11 @@ final class EditorSession {
         try await self?.flush()
       } catch is CancellationError {} catch { self?.saveError = error.localizedDescription }
     }
+  }
+
+  func updateScript(_ script: ProjectScript?) {
+    project.script = script
+    project.modified = script?.updatedAt ?? Date().timeIntervalSince1970
   }
 
   func flush() async throws {

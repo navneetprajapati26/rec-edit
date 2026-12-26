@@ -27,13 +27,14 @@ final class VideoCompositor {
     pool = created
   }
 
-  func render(screen: CVPixelBuffer, camera: CVPixelBuffer) throws -> CVPixelBuffer? {
+  func render(screen: CVPixelBuffer?, camera: CVPixelBuffer) throws -> CVPixelBuffer? {
     var buffer: CVPixelBuffer?
     let limit = [kCVPixelBufferPoolAllocationThresholdKey: 9] as CFDictionary
     let status = CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nil, pool, limit, &buffer)
     if status == kCVReturnWouldExceedAllocationThreshold { return nil }
     guard let buffer else { throw MediaFailure("Video buffer allocation failed.") }
-    try renderer.draw(layout, screen: CIImage(cvPixelBuffer: screen), camera: CIImage(cvPixelBuffer: camera), into: buffer)
+    try renderer.draw(layout, screen: screen.map { CIImage(cvPixelBuffer: $0) },
+                      camera: CIImage(cvPixelBuffer: camera), into: buffer)
     return buffer
   }
 }
