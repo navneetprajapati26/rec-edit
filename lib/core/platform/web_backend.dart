@@ -337,13 +337,16 @@ class WebRecorderHostApi implements RecorderHostApi {
   @override
   Future<int> startPreview(RecordingConfiguration configuration) async {
     _emitState(RecorderState.preparing);
+    final isCameraOnly = configuration.captureMode == CaptureMode.cameraOnly;
     final payload = jsonEncode({
       'cameraId': configuration.cameraId,
       'microphoneId': configuration.microphoneId,
-      'sourceId': configuration.sourceId,
+      'sourceId': isCameraOnly ? '' : configuration.sourceId,
       'kind': configuration.kind.name,
       'layoutJson': configuration.layoutJson,
       'captureHeight': configuration.captureHeight,
+      'captureMode': configuration.captureMode?.name,
+      'scriptText': configuration.scriptText,
     });
     try {
       final id = (await _startPreview(payload).toDart).toDartInt;
@@ -368,6 +371,9 @@ class WebRecorderHostApi implements RecorderHostApi {
   Future<void> updatePreviewLayout(String layoutJson) async {
     _updatePreviewLayout(layoutJson);
   }
+
+  @override
+  Future<void> updatePreviewScript(String? scriptText) async {}
 
   @override
   Future<void> startRecording() async {
@@ -431,11 +437,19 @@ class WebRecorderHostApi implements RecorderHostApi {
 
 /// Web implementation of ProjectApi backed by OPFS + IndexedDB + Web Audio + Canvas/WebCodecs.
 class WebProjectApi implements ProjectApi {
+  final Map<String, String> _scripts = {};
+
   @override
   Future<List<String>> projects() async {
     final raw = (await _listProjects().toDart).toDart;
     final list = jsonDecode(raw) as List;
-    return [for (final item in list) jsonEncode(item)];
+    return [
+      for (final item in list)
+        if (item is Map<String, dynamic> && _scripts.containsKey(item['id']))
+          jsonEncode({...item, 'scriptText': _scripts[item['id']]})
+        else
+          jsonEncode(item),
+    ];
   }
 
   @override
@@ -444,6 +458,47 @@ class WebProjectApi implements ProjectApi {
 
   @override
   Future<String?> importMovie() async => (await _importMovie().toDart)?.toDart;
+
+  @override
+  Future<String?> importVisualClip(String projectId) async => null;
+
+  @override
+  Future<String> beginVisualUpload(
+    String projectId,
+    String mimeType,
+    int expectedBytes,
+    String? label,
+  ) async {
+    throw UnsupportedError(
+      'Staged visual upload is currently supported on macOS.',
+    );
+  }
+
+  @override
+  Future<int> appendVisualChunk(
+    String uploadId,
+    int offset,
+    Uint8List chunk,
+  ) async {
+    throw UnsupportedError(
+      'Staged visual upload is currently supported on macOS.',
+    );
+  }
+
+  @override
+  Future<String> commitVisualUpload(
+    String uploadId,
+    String origin,
+    String? prompt,
+    String? transcriptRef,
+  ) async {
+    throw UnsupportedError(
+      'Staged visual upload is currently supported on macOS.',
+    );
+  }
+
+  @override
+  Future<void> abortVisualUpload(String uploadId) async {}
 
   @override
   Future<String?> chooseBackground() async =>
@@ -464,12 +519,27 @@ class WebProjectApi implements ProjectApi {
   Future<void> setPreferences(String json) async => _setPreferences(json);
 
   @override
-  Future<String> openProject(String id) async =>
-      (await _openProject(id).toDart).toDart;
+  Future<String> openProject(String id) async {
+    final raw = (await _openProject(id).toDart).toDart;
+    final script = _scripts[id];
+    if (script == null) return raw;
+    final map = jsonDecode(raw) as Map<String, dynamic>;
+    final project = map['project'];
+    if (project is Map<String, dynamic>) {
+      project['scriptText'] = script;
+      return jsonEncode(map);
+    }
+    return raw;
+  }
 
   @override
   Future<void> updateEdit(String id, String editJson, int revision) async {
     await _updateEdit(id, editJson, revision).toDart;
+  }
+
+  @override
+  Future<void> updateScript(String id, String scriptText) async {
+    _scripts[id] = scriptText;
   }
 
   @override
@@ -567,6 +637,25 @@ class WebProjectApi implements ProjectApi {
   @override
   Future<void> cancelAnalysis(String operation) async =>
       _cancelAnalysis(operation);
+
+  @override
+  Future<SpeechResult> analyzeSpeech(SpeechRequest request) async =>
+      SpeechResult(
+        available: false,
+        locale: request.locale ?? 'en-US',
+        segments: const [],
+        reason: 'On-device speech recognition is currently supported on macOS.',
+      );
+
+  @override
+  Future<double> speechProgress(String operation) async => 0.0;
+
+  @override
+  Future<void> cancelSpeech(String operation) async {}
+
+  @override
+  Future<String> speechAvailability() async =>
+      '{"available":false,"supportsOnDevice":false,"authorizationStatus":"unsupported","reason":"On-device speech recognition is currently supported on macOS."}';
 
   @override
   Future<List<FrameSample>> sampleFrames(

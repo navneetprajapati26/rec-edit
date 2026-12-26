@@ -40,3 +40,35 @@ Call `execute_edit_plan` with the active ID and revision. Commands see the resul
 ```
 
 Review the returned image and durations. Pass the projectId and proposalId to `apply_edit_plan` only after review. A stale proposal requires a new preview. Standalone Phase 6 cut tools use `preview_edits` and `apply_edits` instead. See [all tool schemas](MCP_TOOLS.md).
+
+## Scripted camera-only recording + AI visual sync
+
+Use this workflow with a **camera-only** recording and an external video/animation generation MCP server (outside FrameCast). See [the multi-MCP workflow guide](docs/phase_9/multi_mcp_workflow.md) for the full sequence diagram and chunking rules.
+
+1. **Read script & inspect speech** — Call `get_project_script`, then `analyze_speech` and poll `get_operation_status` until completed.
+2. **Build narration beats** — Call `get_narration_segments` (with `includeScriptAlignment: true`, `includeEnergy: true`) to get source/edited millisecond beats, pauses, and `webcamSampleHint` objects.
+3. **Sample camera cues** — Call `get_video_frame` with `source: "webcam"` at key beat timestamps so your external visual generator MCP server can match pacing and tone.
+4. **Upload generated MP4 clips** — For clips ≤ 48 KB raw use `import_visual_clip`. For larger clips (up to 50 MB), call `begin_visual_upload`, stream base64 chunks (≤ 64 KB decoded per call) with `append_visual_chunk`, then finalize with `commit_visual_upload` (setting `origin: "ai_generated"`, `prompt`, and `transcriptRef`). No host file paths are accepted.
+5. **Preview an atomic placement plan** — Call `propose_visual_plan` with `previewOnly: true` (default) and the current `revision`:
+
+```json
+{
+  "projectId": "example-projectId",
+  "revision": 0,
+  "previewOnly": true,
+  "clips": [
+    {
+      "clipId": "example-clipId",
+      "timelineStartMs": 1200,
+      "timelineEndMs": 4200,
+      "fitMode": "fit",
+      "muted": true,
+      "volume": 0,
+      "label": "Intro diagram",
+      "transcriptRef": "beat-0"
+    }
+  ]
+}
+```
+
+6. **Apply & verify sync** — After approval, apply with `apply_edit_plan` (using the returned `proposalId`) or re-call `propose_visual_plan` with `previewOnly: false` (one undo step). Call `get_sync_preview` to inspect bounded composite frames before, during, and after each clip boundary, then export via `export_video`.

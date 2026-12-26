@@ -178,15 +178,18 @@ class _SilencePanelState extends State<SilencePanel> {
                             slider('Before speech', 'before', 0, 1000, 50),
                             slider('After speech', 'after', 0, 1000, 50),
                             slider('Remaining pause', 'pause', 0, 2000, 50),
-                            SwitchListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text(
-                                'Adaptive noise floor',
-                                style: TextStyle(fontSize: 13),
+                            Material(
+                              color: Colors.transparent,
+                              child: SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text(
+                                  'Adaptive noise floor',
+                                  style: TextStyle(fontSize: 13),
+                                ),
+                                value: config['adaptive'],
+                                onChanged: (v) =>
+                                    setState(() => config['adaptive'] = v),
                               ),
-                              value: config['adaptive'],
-                              onChanged: (v) =>
-                                  setState(() => config['adaptive'] = v),
                             ),
                           ],
                         ),

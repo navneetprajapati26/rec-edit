@@ -75,6 +75,9 @@ class RecorderBridge(
 
     override suspend fun updatePreviewLayout(layoutJson: String) {}
 
+    override suspend fun updatePreviewScript(scriptText: String?) =
+        withContext(Dispatchers.Main) { recorder.updatePreviewScript(scriptText) }
+
     override suspend fun startRecording() = withContext(Dispatchers.Main) { recorder.startRecording() }
 
     override suspend fun stopRecording(): RecordingResult =
@@ -192,6 +195,22 @@ class ProjectBridge(
 
     override fun analysisProgress(operation: String): Double = analysis.progress(operation)
     override fun cancelAnalysis(operation: String) = analysis.cancel(operation)
+
+    override suspend fun analyzeSpeech(request: SpeechRequest): SpeechResult =
+        SpeechResult(
+            available = false,
+            locale = request.locale ?: "en-US",
+            segments = emptyList(),
+            reason = "On-device speech recognition is currently supported on macOS.",
+        )
+
+    override fun speechProgress(operation: String): Double = 0.0
+
+    override fun cancelSpeech(operation: String) {}
+
+    override suspend fun speechAvailability(): String =
+        """{"available":false,"supportsOnDevice":false,"authorizationStatus":"unsupported","reason":"On-device speech recognition is currently supported on macOS."}"""
+
     override suspend fun previewRanges(id: String, editJson: String?) {
         val p = openProject ?: return
         if (p.optString("id") != id) return
@@ -205,6 +224,46 @@ class ProjectBridge(
     override suspend fun manage(id: String, action: LibraryAction, name: String): String =
         withContext(Dispatchers.IO) { storage.manage(id, action, name) }
     override suspend fun importMovie(): String? = null
+    override suspend fun importVisualClip(projectId: String): String? = null
+    override suspend fun beginVisualUpload(
+        projectId: String,
+        mimeType: String,
+        expectedBytes: Long,
+        label: String?,
+    ): String {
+        throw FlutterError(
+            "unsupported",
+            "Staged visual upload is currently supported on macOS.",
+            null,
+        )
+    }
+
+    override suspend fun appendVisualChunk(
+        uploadId: String,
+        offset: Long,
+        chunk: ByteArray,
+    ): Long {
+        throw FlutterError(
+            "unsupported",
+            "Staged visual upload is currently supported on macOS.",
+            null,
+        )
+    }
+
+    override suspend fun commitVisualUpload(
+        uploadId: String,
+        origin: String,
+        prompt: String?,
+        transcriptRef: String?,
+    ): String {
+        throw FlutterError(
+            "unsupported",
+            "Staged visual upload is currently supported on macOS.",
+            null,
+        )
+    }
+
+    override suspend fun abortVisualUpload(uploadId: String) = Unit
     override suspend fun chooseBackground(): String? = null
     override suspend fun backgroundPath(id: String): String = ""
     override suspend fun storage(action: FolderAction): String = storage.storageInfo()
@@ -251,6 +310,29 @@ class ProjectBridge(
             withContext(Dispatchers.Main) {
                 player.updateEdit(nextEdit, p.optLong("duration", 0L))
             }
+        }
+    }
+
+    override suspend fun updateScript(id: String, scriptText: String) {
+        withContext(Dispatchers.IO) {
+            val project = openProject?.takeIf { it.optString("id") == id }
+                ?: storage.loadProject(id)
+                ?: return@withContext
+            val now = System.currentTimeMillis() / 1000.0
+            project.remove("scriptText")
+            if (scriptText.trim().isEmpty()) {
+                project.remove("script")
+            } else {
+                project.put(
+                    "script",
+                    JSONObject()
+                        .put("text", scriptText)
+                        .put("updatedAt", now)
+                        .put("version", 1),
+                )
+            }
+            project.put("modified", now)
+            storage.saveAtomic(project)
         }
     }
 

@@ -18,6 +18,25 @@ class AnalysisOperation {
   };
 }
 
+class SpeechOperation {
+  SpeechOperation(this.revision, this.remote);
+  final id = uniqueId();
+  final int revision;
+  final bool remote;
+  double progress = 0;
+  String state = 'running';
+  Json? result;
+  String? error;
+  Json get status => {
+    'operationId': id,
+    'kind': 'speech',
+    'state': state,
+    'progress': progress,
+    'result': result,
+    'error': error,
+  };
+}
+
 extension SilenceEditing on EditorController {
   void present(EditProposal? value) {
     proposal = value;
@@ -182,5 +201,133 @@ extension SilenceEditing on EditorController {
     operation = null;
     showSilence = false;
     refresh();
+  }
+}
+
+extension SpeechAnalysis on EditorController {
+  SpeechOperation analyzeSpeech(Json args, {bool remote = false}) {
+    if (blocked || speechOperation?.state == 'running') {
+      throw const FormatException('Editor busy');
+    }
+    if (project['channels'] == 0) {
+      throw const FormatException('No microphone audio');
+    }
+    final from = (args['start'] as int?) ?? 0;
+    final to = (args['end'] as int?) ?? duration;
+    if (from < 0 || to > duration || from >= to) {
+      throw const FormatException('Invalid analysis range');
+    }
+    final op = speechOperation = SpeechOperation(revision, remote);
+    final t = timeline;
+    final spans = SilenceRemovalService.merge(
+      t.slice(from, to),
+      project['duration'],
+    );
+    final request = SpeechRequest(
+      operation: op.id,
+      projectId: id,
+      spans: [for (final r in spans) AudioSpan(start: r.first, end: r.last)],
+      locale: args['locale'] as String?,
+    );
+    final fullDuration = (project['duration'] as int?) ?? duration;
+    final coversFullProject =
+        spans.length == 1 &&
+        spans.first.first == 0 &&
+        spans.first.last >= fullDuration;
+    final isPartial = !coversFullProject;
+    unawaited(_runSpeech(op, request, from, to, isPartial));
+    return op;
+  }
+
+  Future<void> _runSpeech(
+    SpeechOperation op,
+    SpeechRequest request,
+    int analyzedStartMs,
+    int analyzedEndMs,
+    bool isPartial,
+  ) async {
+    final timer = Timer.periodic(const Duration(milliseconds: 250), (_) async {
+      try {
+        final value = await api.speechProgress(op.id);
+        if (!_closed && op.state == 'running') {
+          op.progress = value;
+          refresh();
+        }
+      } catch (_) {}
+    });
+    try {
+      final speech = await api.analyzeSpeech(request);
+      if (_closed || op.state != 'running') return;
+      final rawSegments = [
+        for (final s in speech.segments)
+          {
+            'start': s.start,
+            'end': s.end,
+            'text': s.text,
+            'confidence': s.confidence,
+            'energyPeak': s.energyPeak,
+          },
+      ];
+      _transcriptProjectId = id;
+      lastTranscript = {
+        'projectId': id,
+        'available': speech.available,
+        'locale': speech.locale,
+        'reason': speech.reason,
+        'segments': rawSegments,
+        'analyzedAt': DateTime.now().toIso8601String(),
+        'analyzedStartMs': analyzedStartMs,
+        'analyzedEndMs': analyzedEndMs,
+        'partial': isPartial,
+      };
+      final mapped = mapSpeechSegmentsToTimeline(speech.segments, timeline);
+      op.result = {
+        'timebase': 'milliseconds',
+        'available': speech.available,
+        'locale': speech.locale,
+        'reason': speech.reason,
+        'segments': mapped,
+        'count': speech.segments.length,
+        'projectId': id,
+        'revision': op.revision,
+      };
+      op.progress = 1;
+      op.state = 'completed';
+    } catch (err) {
+      if (op.state == 'running') {
+        op.state = 'failed';
+        op.error = err is FormatException
+            ? err.message
+            : 'Cannot analyze speech. Check microphone availability and permissions.';
+      }
+    } finally {
+      timer.cancel();
+      refresh();
+    }
+  }
+
+  void cancelSpeechAnalysis() {
+    final op = speechOperation;
+    if (op == null || op.state != 'running') return;
+    op.state = 'cancelled';
+    unawaited(api.cancelSpeech(op.id).catchError((_) {}));
+    refresh();
+  }
+
+  List<SpeechSegment> cachedSpeechSegments() {
+    final cache = cachedTranscript;
+    if (cache == null) return const [];
+    final list = cache['segments'] as List? ?? const [];
+    return [
+      for (final item in list)
+        if (item is Map)
+          SpeechSegment(
+            start: item['start'] as int,
+            end: item['end'] as int,
+            text: item['text'] as String,
+            confidence: (item['confidence'] as num?)?.toDouble(),
+            energyPeak: (item['energyPeak'] as num?)?.toDouble(),
+          ),
+    ];
   }
 }

@@ -89,6 +89,8 @@ enum RecorderState {
 
 enum SourceKind { display, window }
 
+enum CaptureMode { screenCamera, cameraOnly }
+
 enum PlayerCommand { toggle, replay, reveal }
 
 class RecordingConfiguration {
@@ -99,6 +101,8 @@ class RecordingConfiguration {
     required this.sourceId,
     this.layoutJson,
     this.captureHeight,
+    this.captureMode,
+    this.scriptText,
   });
   String cameraId;
   String microphoneId;
@@ -106,6 +110,8 @@ class RecordingConfiguration {
   String sourceId;
   String? layoutJson;
   int? captureHeight;
+  CaptureMode? captureMode;
+  String? scriptText;
 }
 
 class RecordingResult {
@@ -154,6 +160,8 @@ abstract class RecorderHostApi {
   void stopPreview();
   @async
   void updatePreviewLayout(String layoutJson);
+  @async
+  void updatePreviewScript(String? scriptText);
   @async
   void startRecording();
   @async
@@ -250,6 +258,12 @@ abstract class ProjectApi {
   double analysisProgress(String operation);
   void cancelAnalysis(String operation);
   @async
+  SpeechResult analyzeSpeech(SpeechRequest request);
+  double speechProgress(String operation);
+  void cancelSpeech(String operation);
+  @async
+  String speechAvailability();
+  @async
   void previewRanges(String id, String? editJson);
 
   @async
@@ -258,6 +272,26 @@ abstract class ProjectApi {
   String manage(String id, LibraryAction action, String name);
   @async
   String? importMovie();
+  @async
+  String? importVisualClip(String projectId);
+  @async
+  String beginVisualUpload(
+    String projectId,
+    String mimeType,
+    int expectedBytes,
+    String? label,
+  );
+  @async
+  int appendVisualChunk(String uploadId, int offset, Uint8List chunk);
+  @async
+  String commitVisualUpload(
+    String uploadId,
+    String origin,
+    String? prompt,
+    String? transcriptRef,
+  );
+  @async
+  void abortVisualUpload(String uploadId);
   @async
   String? chooseBackground();
   @async
@@ -270,6 +304,8 @@ abstract class ProjectApi {
   String openProject(String id);
   @async
   void updateEdit(String id, String editJson, int revision);
+  @async
+  void updateScript(String id, String scriptText);
   @async
   void saveProject();
   @async
@@ -338,6 +374,47 @@ class QuietSection {
   double dbfs;
   int cutStart;
   int cutEnd;
+}
+
+class SpeechRequest {
+  SpeechRequest({
+    required this.operation,
+    required this.projectId,
+    required this.spans,
+    this.locale,
+  });
+  String operation;
+  String projectId;
+  List<AudioSpan> spans;
+  String? locale;
+}
+
+class SpeechSegment {
+  SpeechSegment({
+    required this.start,
+    required this.end,
+    required this.text,
+    this.confidence,
+    this.energyPeak,
+  });
+  int start;
+  int end;
+  String text;
+  double? confidence;
+  double? energyPeak;
+}
+
+class SpeechResult {
+  SpeechResult({
+    required this.available,
+    required this.locale,
+    required this.segments,
+    this.reason,
+  });
+  bool available;
+  String locale;
+  List<SpeechSegment> segments;
+  String? reason;
 }
 
 @FlutterApi()

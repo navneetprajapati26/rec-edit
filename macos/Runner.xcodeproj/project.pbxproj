@@ -32,12 +32,14 @@
 		AA23A35A27930D5B8BA7AE78 /* MediaCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB23A35A27930D5B8BA7AE78 /* MediaCache.swift */; };
 		AA23A35A27930D5B8BA7AF72 /* FrameSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB23A35A27930D5B8BA7AF72 /* FrameSampler.swift */; };
 		AA23A35A27930D5B8BA7AF61 /* AudioAnalysisService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB23A35A27930D5B8BA7AF61 /* AudioAnalysisService.swift */; };
+		AA23A35A27930D5B8BA7AF83 /* SpeechAnalysisService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB23A35A27930D5B8BA7AF83 /* SpeechAnalysisService.swift */; };
 		AA88497A31017B5F029F4ED3 /* ProjectBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB88497A31017B5F029F4ED3 /* ProjectBridge.swift */; };
 		AA3C29DF93E0E95ECA90DB63 /* EditComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB3C29DF93E0E95ECA90DB63 /* EditComposition.swift */; };
 		AAC30F980873585D39840075 /* MovieExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBC30F980873585D39840075 /* MovieExport.swift */; };
 		AAD20F2EB9DA5851A3AD5AE2 /* LayerRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBD20F2EB9DA5851A3AD5AE2 /* LayerRenderer.swift */; };
 		AA94B716360B1957BD8036EF /* Project.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB94B716360B1957BD8036EF /* Project.swift */; };
 		AAE65F4E44E17153EC800AEF /* ProjectStorageService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBE65F4E44E17153EC800AEF /* ProjectStorageService.swift */; };
+		AA23A35A27930D5B8BA7AF94 /* VisualUploadService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB23A35A27930D5B8BA7AF94 /* VisualUploadService.swift */; };
 		AA450D2983D5A25C888DCA46 /* CameraCaptureManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB450D2983D5A25C888DCA46 /* CameraCaptureManager.swift */; };
 		AAA0B18E3AE8CE58D494E375 /* ScreenCaptureManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBA0B18E3AE8CE58D494E375 /* ScreenCaptureManager.swift */; };
 		AAA051A542C2ED50C99598C7 /* VideoCompositor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBA051A542C2ED50C99598C7 /* VideoCompositor.swift */; };
@@ -99,12 +101,14 @@
 		BB23A35A27930D5B8BA7AE78 /* MediaCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/MediaCache.swift; sourceTree = "<group>"; };
 		BB23A35A27930D5B8BA7AF72 /* FrameSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/FrameSampler.swift; sourceTree = "<group>"; };
 		BB23A35A27930D5B8BA7AF61 /* AudioAnalysisService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/AudioAnalysisService.swift; sourceTree = "<group>"; };
+		BB23A35A27930D5B8BA7AF83 /* SpeechAnalysisService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/SpeechAnalysisService.swift; sourceTree = "<group>"; };
 		BB88497A31017B5F029F4ED3 /* ProjectBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/ProjectBridge.swift; sourceTree = "<group>"; };
 		BB3C29DF93E0E95ECA90DB63 /* EditComposition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/EditComposition.swift; sourceTree = "<group>"; };
 		BBC30F980873585D39840075 /* MovieExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/MovieExport.swift; sourceTree = "<group>"; };
 		BBD20F2EB9DA5851A3AD5AE2 /* LayerRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Composition/LayerRenderer.swift; sourceTree = "<group>"; };
 		BB94B716360B1957BD8036EF /* Project.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/Project.swift; sourceTree = "<group>"; };
 		BBE65F4E44E17153EC800AEF /* ProjectStorageService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/ProjectStorageService.swift; sourceTree = "<group>"; };
+		BB23A35A27930D5B8BA7AF94 /* VisualUploadService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/VisualUploadService.swift; sourceTree = "<group>"; };
 		BB450D2983D5A25C888DCA46 /* CameraCaptureManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Capture/CameraCaptureManager.swift; sourceTree = "<group>"; };
 		BBA0B18E3AE8CE58D494E375 /* ScreenCaptureManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Capture/ScreenCaptureManager.swift; sourceTree = "<group>"; };
 		BBA051A542C2ED50C99598C7 /* VideoCompositor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Composition/VideoCompositor.swift; sourceTree = "<group>"; };
@@ -219,12 +223,14 @@
 				BB23A35A27930D5B8BA7AE78 /* MediaCache.swift */,
 				BB23A35A27930D5B8BA7AF72 /* FrameSampler.swift */,
 				BB23A35A27930D5B8BA7AF61 /* AudioAnalysisService.swift */,
+				BB23A35A27930D5B8BA7AF83 /* SpeechAnalysisService.swift */,
 				BB88497A31017B5F029F4ED3 /* ProjectBridge.swift */,
 				BB3C29DF93E0E95ECA90DB63 /* EditComposition.swift */,
 				BBC30F980873585D39840075 /* MovieExport.swift */,
 				BBD20F2EB9DA5851A3AD5AE2 /* LayerRenderer.swift */,
 				BB94B716360B1957BD8036EF /* Project.swift */,
 				BBE65F4E44E17153EC800AEF /* ProjectStorageService.swift */,
+				BB23A35A27930D5B8BA7AF94 /* VisualUploadService.swift */,
 				BB450D2983D5A25C888DCA46 /* CameraCaptureManager.swift */,
 				BBA0B18E3AE8CE58D494E375 /* ScreenCaptureManager.swift */,
 				BBA051A542C2ED50C99598C7 /* VideoCompositor.swift */,
@@ -429,12 +435,14 @@
 				AA23A35A27930D5B8BA7AE78 /* MediaCache.swift in Sources */,
 				AA23A35A27930D5B8BA7AF72 /* FrameSampler.swift in Sources */,
 				AA23A35A27930D5B8BA7AF61 /* AudioAnalysisService.swift in Sources */,
+				AA23A35A27930D5B8BA7AF83 /* SpeechAnalysisService.swift in Sources */,
 				AA88497A31017B5F029F4ED3 /* ProjectBridge.swift in Sources */,
 				AA3C29DF93E0E95ECA90DB63 /* EditComposition.swift in Sources */,
 				AAC30F980873585D39840075 /* MovieExport.swift in Sources */,
 				AAD20F2EB9DA5851A3AD5AE2 /* LayerRenderer.swift in Sources */,
 				AA94B716360B1957BD8036EF /* Project.swift in Sources */,
 				AAE65F4E44E17153EC800AEF /* ProjectStorageService.swift in Sources */,
+				AA23A35A27930D5B8BA7AF94 /* VisualUploadService.swift in Sources */,
 				AA450D2983D5A25C888DCA46 /* CameraCaptureManager.swift in Sources */,
 				AAA0B18E3AE8CE58D494E375 /* ScreenCaptureManager.swift in Sources */,
 				AAA051A542C2ED50C99598C7 /* VideoCompositor.swift in Sources */,

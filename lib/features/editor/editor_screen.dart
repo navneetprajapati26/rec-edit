@@ -81,6 +81,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
 
   @override
   void dispose() {
+    integration.clearProjectState(e.id);
     integration.close = null;
     integration.editor = null;
     integration.screen = null;
@@ -146,11 +147,15 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     e.command(EditorAction.fullscreen);
   }
 
+  bool get _screenLayerDisabled =>
+      isCameraOnlyProject(e.project) && visualClipsOf(e.edit).isEmpty;
+
   void arrow(int dx, int dy) {
     if (!e.layerSelected) {
       if (dx != 0) e.step(dx);
       return;
     }
+    if (e.selected == 'screen' && _screenLayerDisabled) return;
     if (HardwareKeyboard.instance.isShiftPressed) {
       dx *= 10;
       dy *= 10;
@@ -239,6 +244,16 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   'Flattened video · Screen and camera are combined. You can cut, adjust audio and export.',
                 ),
               )
+            else if (e.selected == 'visualClip' && e.selectedVisualClip != null)
+              VisualClipInspector(
+                clip: e.selectedVisualClip!,
+                timeline: e.timeline,
+                history: e.history,
+                onBack: () => e.select('layout'),
+                onUpdate: (mutate) =>
+                    e.updateVisualClip(e.selectedVisualClipId!, mutate),
+                onRemove: () => e.removeVisualClip(e.selectedVisualClipId!),
+              )
             else
               LayoutControls(
                 layout: e.layout,
@@ -246,6 +261,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 history: e.history,
                 selected: e.selected,
                 select: e.select,
+                screenLayerDisabled: _screenLayerDisabled,
               ),
             const Divider(height: 24),
             if (e.project['channels'] > 0) ...[
@@ -467,6 +483,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                 layout: e.layout,
                                 selected: full ? 'layout' : e.selected,
                                 editable: !flat && !full && !e.blocked,
+                                screenEditable: !_screenLayerDisabled,
                                 snap: v.snap,
                                 safe: v.safe && !full,
                                 select: (k) {
@@ -607,6 +624,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                             history: e.history,
                                             selected: e.selected,
                                             select: e.select,
+                                            screenLayerDisabled:
+                                                _screenLayerDisabled,
                                           ),
                                         ),
                                       );
@@ -628,6 +647,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                               history: e.history,
                                               selected: e.selected,
                                               select: e.select,
+                                              screenLayerDisabled:
+                                                  _screenLayerDisabled,
                                             ),
                                           ),
                                         );
@@ -649,6 +670,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                               history: e.history,
                                               selected: e.selected,
                                               select: e.select,
+                                              screenLayerDisabled:
+                                                  _screenLayerDisabled,
                                             ),
                                           ),
                                         );
@@ -855,22 +878,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           ),
                         ),
                         const Spacer(),
-                        tool(
-                          'MCP Integration',
-                          Icons.hub_outlined,
-                          () => showDialog<void>(
-                            context: context,
-                            builder: (_) => const Dialog(
-                              child: SizedBox(
-                                width: 520,
-                                child: SingleChildScrollView(
-                                  child: McpSettings(),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (size.width < 1260)
+                        const McpTopBarControls(),
+                        if (size.width < 1380)
                           tool('Remove Silence', Icons.graphic_eq, () {
                             v.properties = true;
                             e.showSilence = true;
@@ -1049,6 +1058,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                         layout: e.layout,
                                         selected: full ? 'layout' : e.selected,
                                         editable: !flat && !full && !e.blocked,
+                                        screenEditable: !_screenLayerDisabled,
                                         snap: v.snap,
                                         safe: v.safe && !full,
                                         select: (k) {

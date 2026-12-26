@@ -260,6 +260,19 @@ enum class SourceKind(val raw: Int) {
   }
 }
 
+enum class CaptureMode(val raw: Int) {
+  SCREEN_CAMERA(0),
+  CAMERA_ONLY(1);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): CaptureMode? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
 enum class PlayerCommand(val raw: Int) {
   TOGGLE(0),
   REPLAY(1),
@@ -645,7 +658,9 @@ data class RecordingConfiguration (
   val kind: SourceKind,
   val sourceId: String,
   val layoutJson: String? = null,
-  val captureHeight: Long? = null
+  val captureHeight: Long? = null,
+  val captureMode: CaptureMode? = null,
+  val scriptText: String? = null
 )
  {
   companion object {
@@ -656,7 +671,9 @@ data class RecordingConfiguration (
       val sourceId = pigeonVar_list[3] as String
       val layoutJson = pigeonVar_list[4] as String?
       val captureHeight = pigeonVar_list[5] as Long?
-      return RecordingConfiguration(cameraId, microphoneId, kind, sourceId, layoutJson, captureHeight)
+      val captureMode = pigeonVar_list[6] as CaptureMode?
+      val scriptText = pigeonVar_list[7] as String?
+      return RecordingConfiguration(cameraId, microphoneId, kind, sourceId, layoutJson, captureHeight, captureMode, scriptText)
     }
   }
   fun toList(): List<Any?> {
@@ -667,6 +684,8 @@ data class RecordingConfiguration (
       sourceId,
       layoutJson,
       captureHeight,
+      captureMode,
+      scriptText,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -677,7 +696,7 @@ data class RecordingConfiguration (
       return true
     }
     val other = other as RecordingConfiguration
-    return RecorderPigeonUtils.deepEquals(this.cameraId, other.cameraId) && RecorderPigeonUtils.deepEquals(this.microphoneId, other.microphoneId) && RecorderPigeonUtils.deepEquals(this.kind, other.kind) && RecorderPigeonUtils.deepEquals(this.sourceId, other.sourceId) && RecorderPigeonUtils.deepEquals(this.layoutJson, other.layoutJson) && RecorderPigeonUtils.deepEquals(this.captureHeight, other.captureHeight)
+    return RecorderPigeonUtils.deepEquals(this.cameraId, other.cameraId) && RecorderPigeonUtils.deepEquals(this.microphoneId, other.microphoneId) && RecorderPigeonUtils.deepEquals(this.kind, other.kind) && RecorderPigeonUtils.deepEquals(this.sourceId, other.sourceId) && RecorderPigeonUtils.deepEquals(this.layoutJson, other.layoutJson) && RecorderPigeonUtils.deepEquals(this.captureHeight, other.captureHeight) && RecorderPigeonUtils.deepEquals(this.captureMode, other.captureMode) && RecorderPigeonUtils.deepEquals(this.scriptText, other.scriptText)
   }
 
   override fun hashCode(): Int {
@@ -688,10 +707,12 @@ data class RecordingConfiguration (
     result = 31 * result + RecorderPigeonUtils.deepHash(this.sourceId)
     result = 31 * result + RecorderPigeonUtils.deepHash(this.layoutJson)
     result = 31 * result + RecorderPigeonUtils.deepHash(this.captureHeight)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.captureMode)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.scriptText)
     return result
   }
   override fun toString(): String {
-    return "RecordingConfiguration(cameraId=$cameraId, microphoneId=$microphoneId, kind=$kind, sourceId=$sourceId, layoutJson=$layoutJson, captureHeight=$captureHeight)"
+    return "RecordingConfiguration(cameraId=$cameraId, microphoneId=$microphoneId, kind=$kind, sourceId=$sourceId, layoutJson=$layoutJson, captureHeight=$captureHeight, captureMode=$captureMode, scriptText=$scriptText)"
   }
 }
 
@@ -1047,6 +1068,157 @@ data class QuietSection (
 }
 
 /** Generated class from Pigeon that represents data sent in messages. */
+data class SpeechRequest (
+  val operation: String,
+  val projectId: String,
+  val spans: List<AudioSpan>,
+  val locale: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): SpeechRequest {
+      val operation = pigeonVar_list[0] as String
+      val projectId = pigeonVar_list[1] as String
+      val spans = pigeonVar_list[2] as List<AudioSpan>
+      val locale = pigeonVar_list[3] as String?
+      return SpeechRequest(operation, projectId, spans, locale)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      operation,
+      projectId,
+      spans,
+      locale,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as SpeechRequest
+    return RecorderPigeonUtils.deepEquals(this.operation, other.operation) && RecorderPigeonUtils.deepEquals(this.projectId, other.projectId) && RecorderPigeonUtils.deepEquals(this.spans, other.spans) && RecorderPigeonUtils.deepEquals(this.locale, other.locale)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.operation)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.projectId)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.spans)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.locale)
+    return result
+  }
+  override fun toString(): String {
+    return "SpeechRequest(operation=$operation, projectId=$projectId, spans=$spans, locale=$locale)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class SpeechSegment (
+  val start: Long,
+  val end: Long,
+  val text: String,
+  val confidence: Double? = null,
+  val energyPeak: Double? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): SpeechSegment {
+      val start = pigeonVar_list[0] as Long
+      val end = pigeonVar_list[1] as Long
+      val text = pigeonVar_list[2] as String
+      val confidence = pigeonVar_list[3] as Double?
+      val energyPeak = pigeonVar_list[4] as Double?
+      return SpeechSegment(start, end, text, confidence, energyPeak)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      start,
+      end,
+      text,
+      confidence,
+      energyPeak,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as SpeechSegment
+    return RecorderPigeonUtils.deepEquals(this.start, other.start) && RecorderPigeonUtils.deepEquals(this.end, other.end) && RecorderPigeonUtils.deepEquals(this.text, other.text) && RecorderPigeonUtils.deepEquals(this.confidence, other.confidence) && RecorderPigeonUtils.deepEquals(this.energyPeak, other.energyPeak)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.start)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.end)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.text)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.confidence)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.energyPeak)
+    return result
+  }
+  override fun toString(): String {
+    return "SpeechSegment(start=$start, end=$end, text=$text, confidence=$confidence, energyPeak=$energyPeak)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class SpeechResult (
+  val available: Boolean,
+  val locale: String,
+  val segments: List<SpeechSegment>,
+  val reason: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): SpeechResult {
+      val available = pigeonVar_list[0] as Boolean
+      val locale = pigeonVar_list[1] as String
+      val segments = pigeonVar_list[2] as List<SpeechSegment>
+      val reason = pigeonVar_list[3] as String?
+      return SpeechResult(available, locale, segments, reason)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      available,
+      locale,
+      segments,
+      reason,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as SpeechResult
+    return RecorderPigeonUtils.deepEquals(this.available, other.available) && RecorderPigeonUtils.deepEquals(this.locale, other.locale) && RecorderPigeonUtils.deepEquals(this.segments, other.segments) && RecorderPigeonUtils.deepEquals(this.reason, other.reason)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.available)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.locale)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.segments)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.reason)
+    return result
+  }
+  override fun toString(): String {
+    return "SpeechResult(available=$available, locale=$locale, segments=$segments, reason=$reason)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
 data class FrameSample (
   val image: ByteArray,
   val actualMs: Long,
@@ -1123,100 +1295,120 @@ private open class RecorderPigeonCodec : StandardMessageCodec() {
       }
       133.toByte() -> {
         (readValue(buffer) as Long?)?.let {
-          PlayerCommand.ofRaw(it.toInt())
+          CaptureMode.ofRaw(it.toInt())
         }
       }
       134.toByte() -> {
         (readValue(buffer) as Long?)?.let {
-          LibraryAction.ofRaw(it.toInt())
+          PlayerCommand.ofRaw(it.toInt())
         }
       }
       135.toByte() -> {
         (readValue(buffer) as Long?)?.let {
-          FolderAction.ofRaw(it.toInt())
+          LibraryAction.ofRaw(it.toInt())
         }
       }
       136.toByte() -> {
         (readValue(buffer) as Long?)?.let {
-          EditorAction.ofRaw(it.toInt())
+          FolderAction.ofRaw(it.toInt())
         }
       }
       137.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          SystemInformation.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          EditorAction.ofRaw(it.toInt())
         }
       }
       138.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecorderPermissions.fromList(it)
+          SystemInformation.fromList(it)
         }
       }
       139.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          CameraDevice.fromList(it)
+          RecorderPermissions.fromList(it)
         }
       }
       140.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          MicrophoneDevice.fromList(it)
+          CameraDevice.fromList(it)
         }
       }
       141.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          DisplayDevice.fromList(it)
+          MicrophoneDevice.fromList(it)
         }
       }
       142.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          WindowDevice.fromList(it)
+          DisplayDevice.fromList(it)
         }
       }
       143.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          DeviceInventory.fromList(it)
+          WindowDevice.fromList(it)
         }
       }
       144.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingConfiguration.fromList(it)
+          DeviceInventory.fromList(it)
         }
       }
       145.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingResult.fromList(it)
+          RecordingConfiguration.fromList(it)
         }
       }
       146.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingStatus.fromList(it)
+          RecordingResult.fromList(it)
         }
       }
       147.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingError.fromList(it)
+          RecordingStatus.fromList(it)
         }
       }
       148.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportOptions.fromList(it)
+          RecordingError.fromList(it)
         }
       }
       149.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AudioSpan.fromList(it)
+          ExportOptions.fromList(it)
         }
       }
       150.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AudioRequest.fromList(it)
+          AudioSpan.fromList(it)
         }
       }
       151.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          QuietSection.fromList(it)
+          AudioRequest.fromList(it)
         }
       }
       152.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          QuietSection.fromList(it)
+        }
+      }
+      153.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          SpeechRequest.fromList(it)
+        }
+      }
+      154.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          SpeechSegment.fromList(it)
+        }
+      }
+      155.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          SpeechResult.fromList(it)
+        }
+      }
+      156.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           FrameSample.fromList(it)
         }
@@ -1242,84 +1434,100 @@ private open class RecorderPigeonCodec : StandardMessageCodec() {
         stream.write(132)
         writeValue(stream, value.raw.toLong())
       }
-      is PlayerCommand -> {
+      is CaptureMode -> {
         stream.write(133)
         writeValue(stream, value.raw.toLong())
       }
-      is LibraryAction -> {
+      is PlayerCommand -> {
         stream.write(134)
         writeValue(stream, value.raw.toLong())
       }
-      is FolderAction -> {
+      is LibraryAction -> {
         stream.write(135)
         writeValue(stream, value.raw.toLong())
       }
-      is EditorAction -> {
+      is FolderAction -> {
         stream.write(136)
         writeValue(stream, value.raw.toLong())
       }
-      is SystemInformation -> {
+      is EditorAction -> {
         stream.write(137)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is RecorderPermissions -> {
+      is SystemInformation -> {
         stream.write(138)
         writeValue(stream, value.toList())
       }
-      is CameraDevice -> {
+      is RecorderPermissions -> {
         stream.write(139)
         writeValue(stream, value.toList())
       }
-      is MicrophoneDevice -> {
+      is CameraDevice -> {
         stream.write(140)
         writeValue(stream, value.toList())
       }
-      is DisplayDevice -> {
+      is MicrophoneDevice -> {
         stream.write(141)
         writeValue(stream, value.toList())
       }
-      is WindowDevice -> {
+      is DisplayDevice -> {
         stream.write(142)
         writeValue(stream, value.toList())
       }
-      is DeviceInventory -> {
+      is WindowDevice -> {
         stream.write(143)
         writeValue(stream, value.toList())
       }
-      is RecordingConfiguration -> {
+      is DeviceInventory -> {
         stream.write(144)
         writeValue(stream, value.toList())
       }
-      is RecordingResult -> {
+      is RecordingConfiguration -> {
         stream.write(145)
         writeValue(stream, value.toList())
       }
-      is RecordingStatus -> {
+      is RecordingResult -> {
         stream.write(146)
         writeValue(stream, value.toList())
       }
-      is RecordingError -> {
+      is RecordingStatus -> {
         stream.write(147)
         writeValue(stream, value.toList())
       }
-      is ExportOptions -> {
+      is RecordingError -> {
         stream.write(148)
         writeValue(stream, value.toList())
       }
-      is AudioSpan -> {
+      is ExportOptions -> {
         stream.write(149)
         writeValue(stream, value.toList())
       }
-      is AudioRequest -> {
+      is AudioSpan -> {
         stream.write(150)
         writeValue(stream, value.toList())
       }
-      is QuietSection -> {
+      is AudioRequest -> {
         stream.write(151)
         writeValue(stream, value.toList())
       }
-      is FrameSample -> {
+      is QuietSection -> {
         stream.write(152)
+        writeValue(stream, value.toList())
+      }
+      is SpeechRequest -> {
+        stream.write(153)
+        writeValue(stream, value.toList())
+      }
+      is SpeechSegment -> {
+        stream.write(154)
+        writeValue(stream, value.toList())
+      }
+      is SpeechResult -> {
+        stream.write(155)
+        writeValue(stream, value.toList())
+      }
+      is FrameSample -> {
+        stream.write(156)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1342,6 +1550,7 @@ interface RecorderHostApi {
   suspend fun startPreview(configuration: RecordingConfiguration): Long
   suspend fun stopPreview()
   suspend fun updatePreviewLayout(layoutJson: String)
+  suspend fun updatePreviewScript(scriptText: String?)
   suspend fun startRecording()
   suspend fun stopRecording(): RecordingResult
   suspend fun getRecordingStatus(): RecordingStatus
@@ -1555,6 +1764,26 @@ interface RecorderHostApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 api.updatePreviewLayout(layoutJsonArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.RecorderHostApi.updatePreviewScript$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val scriptTextArg = args[0] as String?
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.updatePreviewScript(scriptTextArg)
                 listOf(null)
               } catch (exception: Throwable) {
                 RecorderPigeonUtils.wrapError(exception)
@@ -1897,10 +2126,19 @@ interface ProjectApi {
   suspend fun analyzeAudio(request: AudioRequest): List<QuietSection>
   fun analysisProgress(operation: String): Double
   fun cancelAnalysis(operation: String)
+  suspend fun analyzeSpeech(request: SpeechRequest): SpeechResult
+  fun speechProgress(operation: String): Double
+  fun cancelSpeech(operation: String)
+  suspend fun speechAvailability(): String
   suspend fun previewRanges(id: String, editJson: String?)
   suspend fun projects(): List<String>
   suspend fun manage(id: String, action: LibraryAction, name: String): String
   suspend fun importMovie(): String?
+  suspend fun importVisualClip(projectId: String): String?
+  suspend fun beginVisualUpload(projectId: String, mimeType: String, expectedBytes: Long, label: String?): String
+  suspend fun appendVisualChunk(uploadId: String, offset: Long, chunk: ByteArray): Long
+  suspend fun commitVisualUpload(uploadId: String, origin: String, prompt: String?, transcriptRef: String?): String
+  suspend fun abortVisualUpload(uploadId: String)
   suspend fun chooseBackground(): String?
   suspend fun backgroundPath(id: String): String
   suspend fun storage(action: FolderAction): String
@@ -1908,6 +2146,7 @@ interface ProjectApi {
   fun setPreferences(json: String)
   suspend fun openProject(id: String): String
   suspend fun updateEdit(id: String, editJson: String, revision: Long)
+  suspend fun updateScript(id: String, scriptText: String)
   suspend fun saveProject()
   suspend fun closeProject()
   suspend fun editorCommand(action: EditorAction, value: Double)
@@ -2064,6 +2303,77 @@ interface ProjectApi {
         }
       }
       run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.analyzeSpeech$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val requestArg = args[0] as SpeechRequest
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.analyzeSpeech(requestArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.speechProgress$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val operationArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              listOf(api.speechProgress(operationArg))
+            } catch (exception: Throwable) {
+              RecorderPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.cancelSpeech$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val operationArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              api.cancelSpeech(operationArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              RecorderPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.speechAvailability$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.speechAvailability())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.previewRanges$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
@@ -2129,6 +2439,110 @@ interface ProjectApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.importMovie())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.importVisualClip$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.importVisualClip(projectIdArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.beginVisualUpload$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val mimeTypeArg = args[1] as String
+            val expectedBytesArg = args[2] as Long
+            val labelArg = args[3] as String?
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.beginVisualUpload(projectIdArg, mimeTypeArg, expectedBytesArg, labelArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.appendVisualChunk$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val uploadIdArg = args[0] as String
+            val offsetArg = args[1] as Long
+            val chunkArg = args[2] as ByteArray
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.appendVisualChunk(uploadIdArg, offsetArg, chunkArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.commitVisualUpload$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val uploadIdArg = args[0] as String
+            val originArg = args[1] as String
+            val promptArg = args[2] as String?
+            val transcriptRefArg = args[3] as String?
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.commitVisualUpload(uploadIdArg, originArg, promptArg, transcriptRefArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.abortVisualUpload$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val uploadIdArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.abortVisualUpload(uploadIdArg)
+                listOf(null)
               } catch (exception: Throwable) {
                 RecorderPigeonUtils.wrapError(exception)
               }
@@ -2257,6 +2671,27 @@ interface ProjectApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 api.updateEdit(idArg, editJsonArg, revisionArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.updateScript$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val idArg = args[0] as String
+            val scriptTextArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.updateScript(idArg, scriptTextArg)
                 listOf(null)
               } catch (exception: Throwable) {
                 RecorderPigeonUtils.wrapError(exception)

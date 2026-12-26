@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +11,35 @@ import 'package:sr_tool/main.dart';
 
 class TestProjects extends ProjectApi {
   @override
+  Future<String?> importVisualClip(String projectId) async => null;
+
+  @override
+  Future<String> beginVisualUpload(
+    String projectId,
+    String mimeType,
+    int expectedBytes,
+    String? label,
+  ) async => throw UnsupportedError('Staged visual upload is unavailable in tests.');
+
+  @override
+  Future<int> appendVisualChunk(
+    String uploadId,
+    int offset,
+    Uint8List chunk,
+  ) async => throw UnsupportedError('Staged visual upload is unavailable in tests.');
+
+  @override
+  Future<String> commitVisualUpload(
+    String uploadId,
+    String origin,
+    String? prompt,
+    String? transcriptRef,
+  ) async => throw UnsupportedError('Staged visual upload is unavailable in tests.');
+
+  @override
+  Future<void> abortVisualUpload(String uploadId) async {}
+
+  @override
   Future<String> editorStatus() async => '{}';
   @override
   Future<List<double>> waveform(String id) async => [];
@@ -17,6 +48,28 @@ class TestProjects extends ProjectApi {
       throw StateError('No file');
   @override
   Future<void> updateEdit(String id, String editJson, int revision) async {}
+
+  @override
+  Future<void> updateScript(String id, String scriptText) async {}
+
+  @override
+  Future<SpeechResult> analyzeSpeech(SpeechRequest request) async =>
+      SpeechResult(
+        available: false,
+        locale: request.locale ?? 'en-US',
+        segments: const [],
+        reason: 'On-device speech recognition is unavailable in tests.',
+      );
+
+  @override
+  Future<double> speechProgress(String operation) async => 0.0;
+
+  @override
+  Future<void> cancelSpeech(String operation) async {}
+
+  @override
+  Future<String> speechAvailability() async =>
+      '{"available":false,"supportsOnDevice":false,"authorizationStatus":"unsupported","reason":"On-device speech recognition is unavailable in tests."}';
 }
 
 void main() {
