@@ -35,6 +35,13 @@ enum SchemaV2 {
   static let maxLabelBytes = 500
   static let maxPromptBytes = 8000
   static let maxRefBytes = 512
+  static let maxAssetFolders = 100
+  static let maxFolderNameBytes = 128
+  static let maxDescriptionChars = 5000
+  static let maxDescriptionBytes = 10000
+  static let maxTagCount = 50
+  static let maxTagBytes = 100
+  static let maxTotalTagsChars = 500
 
   /// Exact cross-language deterministic UUID matching Dart's `deterministicUuid(seed)`.
   static func deterministicUuid(_ seed: String) -> String {
@@ -88,6 +95,47 @@ enum SchemaV2 {
     }
     let ext = filename[filename.index(after: dotIndex)...].lowercased()
     return allowedExtensions.contains(ext)
+  }
+
+  static func isValidThumbnailRelativePath(_ path: String) -> Bool {
+    guard !path.isEmpty,
+          !path.hasPrefix("/"),
+          !path.contains(".."),
+          !path.contains("\\") else {
+      return false
+    }
+    let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count == 3, parts[0] == "Media", parts[1] == "Thumbnails" else {
+      return false
+    }
+    let filename = String(parts[2])
+    guard !filename.isEmpty,
+          let dotIndex = filename.lastIndex(of: "."),
+          dotIndex != filename.startIndex,
+          dotIndex != filename.index(before: filename.endIndex) else {
+      return false
+    }
+    let ext = filename[filename.index(after: dotIndex)...].lowercased()
+    return imageExtensions.contains(ext)
+  }
+
+  static func normalizeTags(_ rawTags: [String]) -> [String] {
+    var result: [String] = []
+    var seen = Set<String>()
+    var totalChars = 0
+    for raw in rawTags {
+      let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+      if trimmed.isEmpty { continue }
+      if trimmed.utf8.count > maxTagBytes { continue }
+      let key = trimmed.lowercased()
+      if seen.contains(key) { continue }
+      if result.count >= maxTagCount { break }
+      if totalChars + trimmed.count > maxTotalTagsChars { break }
+      seen.insert(key)
+      result.append(trimmed)
+      totalChars += trimmed.count
+    }
+    return result
   }
 
   static func isValidHexColor(_ value: String) -> Bool {
@@ -212,6 +260,29 @@ struct AssetMetadata: Codable, Equatable {
   }
 }
 
+struct AssetFolder: Codable, Equatable {
+  var id: String
+  var name: String
+  var parentId: String?
+  var createdAt: Double
+
+  func validate() throws {
+    guard UUID(uuidString: id) != nil else {
+      throw MediaFailure("Invalid asset folder identifier.")
+    }
+    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, trimmed.utf8.count <= SchemaV2.maxFolderNameBytes else {
+      throw MediaFailure("Asset folder name must be non-empty and at most \(SchemaV2.maxFolderNameBytes) UTF-8 bytes.")
+    }
+    if let parentId, UUID(uuidString: parentId) == nil {
+      throw MediaFailure("Invalid asset folder parentId.")
+    }
+    guard createdAt.isFinite else {
+      throw MediaFailure("Asset folder createdAt must be finite.")
+    }
+  }
+}
+
 struct ProjectAsset: Codable, Equatable {
   var id: String
   var kind: String
@@ -227,10 +298,14 @@ struct ProjectAsset: Codable, Equatable {
   var createdAt: Double
   var origin: String
   var metadata: AssetMetadata?
+  var folderId: String?
 
   func validate() throws {
     guard UUID(uuidString: id) != nil else {
       throw MediaFailure("Invalid asset identifier.")
+    }
+    if let folderId, UUID(uuidString: folderId) == nil {
+      throw MediaFailure("Invalid asset folderId.")
     }
     guard SchemaV2.validAssetKinds.contains(kind) else {
       throw MediaFailure("Invalid asset kind: \(kind).")
@@ -490,6 +565,7 @@ struct EditPayload {
   let assets: [ProjectAsset]?
   let clips: [TimelineClip]?
   let groups: [ClipGroup]?
+  let assetFolders: [AssetFolder]?
 
   static func decode(_ json: String) throws -> Self {
     let data = Data(json.utf8)
@@ -515,7 +591,13 @@ struct EditPayload {
       groups = try decoder.decode([ClipGroup].self, from: groupData)
     }
 
-    return Self(edit: edit, assets: assets, clips: clips, groups: groups)
+    var assetFolders: [AssetFolder]?
+    if let rawFolders = raw?["assetFolders"] {
+      let folderData = try JSONSerialization.data(withJSONObject: rawFolders)
+      assetFolders = try decoder.decode([AssetFolder].self, from: folderData)
+    }
+
+    return Self(edit: edit, assets: assets, clips: clips, groups: groups, assetFolders: assetFolders)
   }
 }
 
@@ -549,6 +631,10 @@ struct MovieProject: Codable {
   var assets: [ProjectAsset] = []
   var clips: [TimelineClip] = []
   var groups: [ClipGroup] = []
+  var assetFolders: [AssetFolder] = []
+  var description: String = ""
+  var tags: [String] = []
+  var customThumbnailPath: String? = nil
 
   var isCameraOnly: Bool { recordingMode == "camera_only" }
   var isScreenOnly: Bool { recordingMode == "screen_only" }
@@ -559,7 +645,7 @@ struct MovieProject: Codable {
     case version, id, name, created, modified, duration, editedDuration, media, flattened, status
     case width, height, fps, audioRate, channels, firstSampleOffsets, trackOffsets, trackIDs
     case initialLayout, edit, lastExport, exportedAt, legacy, thumbnail, recordingMode, script
-    case assets, clips, groups
+    case assets, clips, groups, assetFolders, description, tags, customThumbnailPath
   }
 
   init(
@@ -591,7 +677,11 @@ struct MovieProject: Codable {
     script: ProjectScript? = nil,
     assets: [ProjectAsset] = [],
     clips: [TimelineClip] = [],
-    groups: [ClipGroup] = []
+    groups: [ClipGroup] = [],
+    assetFolders: [AssetFolder] = [],
+    description: String = "",
+    tags: [String] = [],
+    customThumbnailPath: String? = nil
   ) {
     self.version = version
     self.id = id
@@ -622,6 +712,10 @@ struct MovieProject: Codable {
     self.assets = assets
     self.clips = clips
     self.groups = groups
+    self.assetFolders = assetFolders
+    self.description = description
+    self.tags = tags
+    self.customThumbnailPath = customThumbnailPath
   }
 
   init(from decoder: Decoder) throws {
@@ -655,19 +749,93 @@ struct MovieProject: Codable {
     assets = try c.decodeIfPresent([ProjectAsset].self, forKey: .assets) ?? []
     clips = try c.decodeIfPresent([TimelineClip].self, forKey: .clips) ?? []
     groups = try c.decodeIfPresent([ClipGroup].self, forKey: .groups) ?? []
+    assetFolders = try c.decodeIfPresent([AssetFolder].self, forKey: .assetFolders) ?? []
+    description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+    tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+    customThumbnailPath = try c.decodeIfPresent(String.self, forKey: .customThumbnailPath)
+  }
+
+  func validateYouTubeMetadata() throws {
+    guard description.count <= SchemaV2.maxDescriptionChars,
+          description.utf8.count <= SchemaV2.maxDescriptionBytes else {
+      throw MediaFailure("Project description exceeds maximum length (\(SchemaV2.maxDescriptionChars) chars / \(SchemaV2.maxDescriptionBytes) UTF-8 bytes).")
+    }
+    guard tags.count <= SchemaV2.maxTagCount else {
+      throw MediaFailure("Too many project tags (maximum \(SchemaV2.maxTagCount)).")
+    }
+    var seen = Set<String>()
+    var totalChars = 0
+    for tag in tags {
+      let trimmed = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !trimmed.isEmpty else {
+        throw MediaFailure("Project tags must be non-empty.")
+      }
+      guard trimmed.utf8.count <= SchemaV2.maxTagBytes else {
+        throw MediaFailure("Project tag exceeds maximum length (\(SchemaV2.maxTagBytes) UTF-8 bytes).")
+      }
+      guard seen.insert(trimmed.lowercased()).inserted else {
+        throw MediaFailure("Duplicate project tag: \(trimmed).")
+      }
+      totalChars += trimmed.count
+      guard totalChars <= SchemaV2.maxTotalTagsChars else {
+        throw MediaFailure("Project tags exceed maximum total length (\(SchemaV2.maxTotalTagsChars) chars).")
+      }
+    }
+    if let customThumbnailPath, !SchemaV2.isValidThumbnailRelativePath(customThumbnailPath) {
+      throw MediaFailure("Invalid customThumbnailPath.")
+    }
   }
 
   func validateV2() throws {
+    try validateYouTubeMetadata()
     guard assets.count <= SchemaV2.maxAssets else {
       throw MediaFailure("Too many assets (maximum \(SchemaV2.maxAssets)).")
     }
     guard clips.count <= SchemaV2.maxClips else {
       throw MediaFailure("Too many timeline clips (maximum \(SchemaV2.maxClips)).")
     }
+    guard assetFolders.count <= SchemaV2.maxAssetFolders else {
+      throw MediaFailure("Too many asset folders (maximum \(SchemaV2.maxAssetFolders)).")
+    }
+
+    var folderByID: [String: AssetFolder] = [:]
+    for folder in assetFolders {
+      try folder.validate()
+      let key = folder.id.lowercased()
+      guard folderByID[key] == nil else {
+        throw MediaFailure("Duplicate asset folder identifier: \(folder.id).")
+      }
+      folderByID[key] = folder
+    }
+    for (key, folder) in folderByID {
+      if let parentId = folder.parentId {
+        let parentKey = parentId.lowercased()
+        guard parentKey != key else {
+          throw MediaFailure("Asset folder '\(folder.name)' cannot be its own parent.")
+        }
+        guard folderByID[parentKey] != nil else {
+          throw MediaFailure("Asset folder '\(folder.name)' references missing parentId: \(parentId).")
+        }
+      }
+    }
+    for startKey in folderByID.keys {
+      var visited = Set([startKey])
+      var current = folderByID[startKey]?.parentId
+      while let next = current {
+        let nextKey = next.lowercased()
+        guard visited.insert(nextKey).inserted else {
+          throw MediaFailure("Circular asset folder parent hierarchy detected.")
+        }
+        current = folderByID[nextKey]?.parentId
+      }
+    }
 
     var assetByID: [String: ProjectAsset] = [:]
     for asset in assets {
       try asset.validate()
+      if let folderId = asset.folderId, folderByID[folderId.lowercased()] == nil {
+        throw MediaFailure("Asset '\(asset.id)' references missing folder: \(folderId).")
+      }
       let key = asset.id.lowercased()
       guard assetByID[key] == nil else {
         throw MediaFailure("Duplicate asset identifier: \(asset.id).")

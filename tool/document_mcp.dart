@@ -25,6 +25,9 @@ dynamic example(String key, Map rule) {
   if (key == 'dataBase64') return 'AAAA';
   if (key == 'offset') return 0;
   if (key == 'clipIds') return ['example-clip-1', 'example-clip-2'];
+  if (key == 'tags' || key == 'addTags' || key == 'removeTags') {
+    return ['tutorial', 'flutter'];
+  }
   if (key == 'layerOverride') {
     return {'x': 24, 'y': 24, 'width': 640, 'height': 360};
   }
@@ -87,6 +90,15 @@ String access(String n) {
   }
   if (projectV2Edits.contains(n)) {
     return 'Create proposals (preview) or Manage project assets, clips & groups (apply)';
+  }
+  if (projectMetadataTools.contains(n)) {
+    return 'Create proposals (preview) or Manage and save projects (apply)';
+  }
+  if (n == 'clear_project_thumbnail') {
+    return 'Create proposals (preview) or Manage and save projects / Manage project assets, clips & groups (apply)';
+  }
+  if (thumbnailTools.contains(n)) {
+    return 'Manage and save projects or Manage project assets, clips & groups';
   }
   if (n == 'set_project_script') {
     return 'Create proposals (preview) or Edit project script (apply)';

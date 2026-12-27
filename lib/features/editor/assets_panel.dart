@@ -273,6 +273,12 @@ class AssetsPanel extends StatefulWidget {
     this.fileManagerLabel = 'Reveal in Finder',
     this.searchQuery,
     this.onRevealAsset,
+    this.folders = const [],
+    this.onCreateFolder,
+    this.onRenameFolder,
+    this.onDeleteFolder,
+    this.onMoveAssetToFolder,
+    this.onUpdateAsset,
   });
 
   final String projectId;
@@ -293,6 +299,20 @@ class AssetsPanel extends StatefulWidget {
   final String fileManagerLabel;
   final String? searchQuery;
   final Future<void> Function(String assetId)? onRevealAsset;
+  final List<Json> folders;
+  final void Function(String name, String? parentId)? onCreateFolder;
+  final void Function(String folderId, String name)? onRenameFolder;
+  final Future<void> Function(String folderId, String onNonEmpty)?
+  onDeleteFolder;
+  final void Function(String assetId, String? folderId)? onMoveAssetToFolder;
+  final void Function(
+    String assetId, {
+    String? label,
+    String? prompt,
+    String? scriptBeatRef,
+    String? transcriptRef,
+  })?
+  onUpdateAsset;
 
   @override
   State<AssetsPanel> createState() => _AssetsPanelState();
@@ -302,9 +322,17 @@ enum _AssetMenuAction {
   preview,
   addAtPlayhead,
   appendToEnd,
+  moveToFolder,
+  editDetails,
   rename,
   reveal,
   copyPrompt,
+  delete,
+}
+
+enum _FolderMenuAction {
+  rename,
+  newSubfolder,
   delete,
 }
 
@@ -362,6 +390,10 @@ _KindStyle _kindStyleFor(String? kind) => switch (kind) {
 class _AssetsPanelState extends State<AssetsPanel> {
   late final TextEditingController _searchController;
   final Map<String, Future<String?>> _thumbnailCache = {};
+  String? _currentFolderId;
+  bool _isGridView = true;
+  String? _hoveredFolderId;
+  String? _hoveredAssetId;
 
   @override
   void initState() {
@@ -374,12 +406,71 @@ class _AssetsPanelState extends State<AssetsPanel> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.projectId != widget.projectId) {
       _thumbnailCache.clear();
+      _currentFolderId = null;
+    } else if (_currentFolderId != null && !_folderExists(_currentFolderId!)) {
+      _currentFolderId = null;
     }
     if (widget.searchQuery != null &&
         widget.searchQuery != oldWidget.searchQuery &&
         widget.searchQuery != _searchController.text) {
       _searchController.text = widget.searchQuery!;
     }
+  }
+
+  bool _folderExists(String folderId) {
+    final key = folderId.toLowerCase();
+    return widget.folders.any(
+      (f) => (f['id'] as String?)?.toLowerCase() == key,
+    );
+  }
+
+  Json? _folderById(String folderId) {
+    final key = folderId.toLowerCase();
+    for (final f in widget.folders) {
+      if ((f['id'] as String?)?.toLowerCase() == key) return f;
+    }
+    return null;
+  }
+
+  bool _sameFolderId(String? a, String? b) {
+    if (a == null || a.isEmpty) return b == null || b.isEmpty;
+    if (b == null || b.isEmpty) return false;
+    return a.toLowerCase() == b.toLowerCase();
+  }
+
+  List<Json> _breadcrumbFolders() {
+    final chain = <Json>[];
+    final visited = <String>{};
+    var cursor = _currentFolderId;
+    while (cursor != null && cursor.isNotEmpty) {
+      final key = cursor.toLowerCase();
+      if (!visited.add(key)) break;
+      final folder = _folderById(cursor);
+      if (folder == null) break;
+      chain.add(folder);
+      cursor = folder['parentId'] as String?;
+    }
+    return chain.reversed.toList();
+  }
+
+  List<Json> get _childFolders => [
+    for (final f in widget.folders)
+      if (_sameFolderId(f['parentId'] as String?, _currentFolderId)) f,
+  ]..sort(
+      (a, b) => (a['name'] as String? ?? '')
+          .toLowerCase()
+          .compareTo((b['name'] as String? ?? '').toLowerCase()),
+    );
+
+  int _directItemCount(String folderId) {
+    var count = 0;
+    for (final f in widget.folders) {
+      if (_sameFolderId(f['parentId'] as String?, folderId)) count++;
+    }
+    for (final a in widget.assets) {
+      if (_sameFolderId(a['folderId'] as String?, folderId)) count++;
+    }
+    return count;
   }
 
   @override
@@ -402,10 +493,16 @@ class _AssetsPanelState extends State<AssetsPanel> {
 
   List<Json> get _filteredAssets {
     final q = _effectiveQuery;
-    if (q.isEmpty) return widget.assets;
+    if (q.isNotEmpty) {
+      return [
+        for (final asset in widget.assets)
+          if (_matchesQuery(asset, q)) asset,
+      ];
+    }
     return [
       for (final asset in widget.assets)
-        if (_matchesQuery(asset, q)) asset,
+        if (_sameFolderId(asset['folderId'] as String?, _currentFolderId))
+          asset,
     ];
   }
 
@@ -429,6 +526,190 @@ class _AssetsPanelState extends State<AssetsPanel> {
     final next = await askName(context, 'Rename asset', current);
     if (next == null || !mounted) return;
     widget.onRenameAsset(id, next);
+  }
+
+  Future<void> _createFolderDialog({String? parentId}) async {
+    if (widget.onCreateFolder == null) return;
+    final name = await askName(
+      context,
+      parentId == null ? 'New folder' : 'New subfolder',
+      '',
+    );
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    widget.onCreateFolder!(name.trim(), parentId);
+  }
+
+  Future<void> _renameFolderDialog(Json folder) async {
+    if (widget.onRenameFolder == null) return;
+    final id = folder['id'] as String?;
+    if (id == null || id.isEmpty) return;
+    final current = folder['name'] as String? ?? 'Folder';
+    final next = await askName(context, 'Rename folder', current);
+    if (next == null || next.trim().isEmpty || !mounted) return;
+    widget.onRenameFolder!(id, next.trim());
+  }
+
+  Future<void> _confirmAndDeleteFolder(Json folder) async {
+    if (widget.onDeleteFolder == null) return;
+    final id = folder['id'] as String?;
+    if (id == null || id.isEmpty) return;
+    final name = folder['name'] as String? ?? 'Folder';
+    final parentId = folder['parentId'] as String?;
+    final count = _directItemCount(id);
+
+    String strategy;
+    if (count == 0) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Delete folder?'),
+          content: Text('Delete empty folder “$name”?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: recordRed),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      strategy = 'reject_if_non_empty';
+    } else {
+      final chosen = await showDialog<String>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('Delete “$name”?'),
+          content: Text(
+            'This folder contains $count ${count == 1 ? "item" : "items"}. Choose what to do with its contents. Media assets will be kept safe.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Cancel'),
+            ),
+            if (parentId != null && parentId.isNotEmpty)
+              OutlinedButton(
+                onPressed: () => Navigator.pop(c, 'move_to_parent'),
+                child: const Text('Move to parent'),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, 'move_to_root'),
+              child: const Text('Move contents to root'),
+            ),
+          ],
+        ),
+      );
+      if (chosen == null || !mounted) return;
+      strategy = chosen;
+    }
+
+    try {
+      await widget.onDeleteFolder!(id, strategy);
+      if (mounted && _sameFolderId(_currentFolderId, id)) {
+        setState(() => _currentFolderId = parentId);
+      }
+    } catch (error) {
+      if (mounted) message(context, error);
+    }
+  }
+
+  Future<void> _moveAssetDialog(Json asset) async {
+    if (widget.onMoveAssetToFolder == null) return;
+    final assetId = asset['id'] as String?;
+    if (assetId == null || assetId.isEmpty) return;
+    final currentFolderId = asset['folderId'] as String?;
+    final sortedFolders = [...widget.folders]
+      ..sort(
+        (a, b) => (a['name'] as String? ?? '')
+            .toLowerCase()
+            .compareTo((b['name'] as String? ?? '').toLowerCase()),
+      );
+
+    final selected = await showDialog<(bool, String?)>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Move to folder'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360, maxHeight: 320),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.home_outlined, size: 18),
+                  title: const Text('Root'),
+                  selected: currentFolderId == null || currentFolderId.isEmpty,
+                  onTap: () => Navigator.pop(c, (true, null)),
+                ),
+                for (final f in sortedFolders)
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.folder_outlined, size: 18),
+                    title: Text(
+                      f['name'] as String? ?? 'Folder',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    selected: _sameFolderId(
+                      currentFolderId,
+                      f['id'] as String?,
+                    ),
+                    onTap: () => Navigator.pop(c, (true, f['id'] as String?)),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+    if (selected == null || !mounted) return;
+    widget.onMoveAssetToFolder!(assetId, selected.$2);
+  }
+
+  Future<void> _editAssetDetailsDialog(Json asset) async {
+    if (widget.onUpdateAsset == null) return;
+    final assetId = asset['id'] as String?;
+    if (assetId == null || assetId.isEmpty) return;
+    final meta = asset['metadata'] is Map
+        ? Map<String, dynamic>.from(asset['metadata'] as Map)
+        : const <String, dynamic>{};
+
+    final result = await showDialog<
+      ({
+        String label,
+        String prompt,
+        String scriptBeatRef,
+        String transcriptRef,
+      })
+    >(
+      context: context,
+      builder: (_) => _EditAssetDetailsDialog(
+        initialLabel: asset['label'] as String? ?? '',
+        initialPrompt: meta['prompt'] as String? ?? '',
+        initialScriptBeatRef: meta['scriptBeatRef'] as String? ?? '',
+        initialTranscriptRef: meta['transcriptRef'] as String? ?? '',
+      ),
+    );
+    if (result == null || !mounted) return;
+    widget.onUpdateAsset!(
+      assetId,
+      label: result.label,
+      prompt: result.prompt,
+      scriptBeatRef: result.scriptBeatRef,
+      transcriptRef: result.transcriptRef,
+    );
   }
 
   Future<void> _reveal(Json asset) async {
@@ -698,44 +979,76 @@ class _AssetsPanelState extends State<AssetsPanel> {
     );
   }
 
-  Widget _thumbnail(Json asset) {
+  Widget _thumbnail(Json asset, {bool fillGrid = false}) {
     final id = asset['id'] as String? ?? '';
     final kind = asset['kind'] as String?;
     final durationMs = (asset['mediaDurationMs'] as num?)?.toInt() ?? 0;
     final relativePath = asset['relativeMediaPath'] as String?;
     final style = _kindStyleFor(kind);
+    final br = fillGrid
+        ? const BorderRadius.vertical(top: Radius.circular(11))
+        : BorderRadius.circular(8);
+
+    Widget wrapSize(Widget child) => fillGrid
+        ? AspectRatio(aspectRatio: 16 / 9, child: child)
+        : SizedBox(width: 84, height: 54, child: child);
+
+    Widget kindBadge() => Positioned(
+      left: 6,
+      top: 6,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: appBackground.withValues(alpha: 0.84),
+          borderRadius: pillRadius,
+          border: Border.all(color: style.color.withValues(alpha: 0.45)),
+        ),
+        child: Text(
+          style.label,
+          style: TextStyle(
+            fontSize: 9.5,
+            fontWeight: FontWeight.w700,
+            color: style.color,
+          ),
+        ),
+      ),
+    );
 
     if (kind == 'ai_placeholder' || relativePath == null) {
-      return SizedBox(
-        width: 84,
-        height: 54,
-        child: CustomPaint(
-          painter: _DashedRectPainter(
-            color: style.color.withValues(alpha: 0.65),
-            borderRadius: 8,
-          ),
-          child: Container(
-            decoration: BoxDecoration(
-              color: style.color.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(style.icon, size: 16, color: style.color),
-                const SizedBox(height: 2),
-                Text(
-                  formatShortMs(durationMs),
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: style.color,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+      return wrapSize(
+        Stack(
+          fit: StackFit.expand,
+          children: [
+            CustomPaint(
+              painter: _DashedRectPainter(
+                color: style.color.withValues(alpha: 0.6),
+                borderRadius: fillGrid ? 11 : 8,
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: style.color.withValues(alpha: 0.08),
+                  borderRadius: br,
                 ),
-              ],
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(style.icon, size: fillGrid ? 22 : 16, color: style.color),
+                    const SizedBox(height: 3),
+                    Text(
+                      formatShortMs(durationMs),
+                      style: TextStyle(
+                        fontSize: fillGrid ? 10.5 : 10,
+                        fontWeight: FontWeight.w600,
+                        color: style.color,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
+            if (fillGrid) kindBadge(),
+          ],
         ),
       );
     }
@@ -744,14 +1057,12 @@ class _AssetsPanelState extends State<AssetsPanel> {
     return Tooltip(
       message: isImg ? 'Preview image' : 'Preview video',
       child: InkWell(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: br,
         onTap: () => unawaited(_previewAsset(asset)),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: SizedBox(
-            width: 84,
-            height: 54,
-            child: Stack(
+          borderRadius: br,
+          child: wrapSize(
+            Stack(
               fit: StackFit.expand,
               children: [
                 FutureBuilder<String?>(
@@ -768,28 +1079,29 @@ class _AssetsPanelState extends State<AssetsPanel> {
                     return _thumbFallback(style);
                   },
                 ),
+                if (fillGrid) kindBadge(),
                 if (!isImg)
                   Center(
                     child: Container(
-                      width: 24,
-                      height: 24,
+                      width: fillGrid ? 30 : 24,
+                      height: fillGrid ? 30 : 24,
                       decoration: BoxDecoration(
                         color: appBackground.withValues(alpha: 0.68),
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.7),
+                          color: Colors.white.withValues(alpha: 0.72),
                         ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.play_arrow_rounded,
-                        size: 16,
+                        size: fillGrid ? 19 : 16,
                         color: Colors.white,
                       ),
                     ),
                   ),
                 Positioned(
-                  right: 4,
-                  bottom: 4,
+                  right: fillGrid ? 6 : 4,
+                  bottom: fillGrid ? 6 : 4,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 5,
@@ -825,6 +1137,400 @@ class _AssetsPanelState extends State<AssetsPanel> {
     ),
   );
 
+  Widget _assetMenuButton(
+    Json asset,
+    int usedCount,
+    bool canReveal, {
+    double iconSize = 18,
+    double buttonSize = 32,
+  }) => PopupMenuButton<_AssetMenuAction>(
+    tooltip: 'Asset actions',
+    icon: Icon(
+      Icons.more_horiz_rounded,
+      size: iconSize,
+      color: muted,
+    ),
+    padding: EdgeInsets.zero,
+    constraints: const BoxConstraints(minWidth: 180),
+    style: IconButton.styleFrom(
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      minimumSize: Size.square(buttonSize),
+      maximumSize: Size.square(buttonSize),
+    ),
+    onSelected: (action) {
+      switch (action) {
+        case _AssetMenuAction.preview:
+          unawaited(_previewAsset(asset));
+        case _AssetMenuAction.addAtPlayhead:
+          widget.onAddAtPlayhead(asset);
+        case _AssetMenuAction.appendToEnd:
+          widget.onAppendToEnd(asset);
+        case _AssetMenuAction.moveToFolder:
+          unawaited(_moveAssetDialog(asset));
+        case _AssetMenuAction.editDetails:
+          unawaited(_editAssetDetailsDialog(asset));
+        case _AssetMenuAction.rename:
+          unawaited(_rename(asset));
+        case _AssetMenuAction.reveal:
+          unawaited(_reveal(asset));
+        case _AssetMenuAction.copyPrompt:
+          widget.onCopyAiPrompt(asset);
+        case _AssetMenuAction.delete:
+          unawaited(_confirmAndDelete(asset, usedCount));
+      }
+    },
+    itemBuilder: (_) => [
+      if (_isVideoAsset(asset) || _isImageAsset(asset))
+        PopupMenuItem(
+          value: _AssetMenuAction.preview,
+          child: Text(
+            _isImageAsset(asset) ? 'Preview image' : 'Preview video',
+          ),
+        ),
+      const PopupMenuItem(
+        value: _AssetMenuAction.addAtPlayhead,
+        child: Text('Add at playhead'),
+      ),
+      const PopupMenuItem(
+        value: _AssetMenuAction.appendToEnd,
+        child: Text('Append to end'),
+      ),
+      if (widget.onMoveAssetToFolder != null)
+        const PopupMenuItem(
+          value: _AssetMenuAction.moveToFolder,
+          child: Text('Move to folder…'),
+        ),
+      if (widget.onUpdateAsset != null)
+        const PopupMenuItem(
+          value: _AssetMenuAction.editDetails,
+          child: Text('Edit details…'),
+        ),
+      const PopupMenuItem(
+        value: _AssetMenuAction.rename,
+        child: Text('Rename'),
+      ),
+      if (canReveal)
+        PopupMenuItem(
+          value: _AssetMenuAction.reveal,
+          child: Text(widget.fileManagerLabel),
+        ),
+      const PopupMenuItem(
+        value: _AssetMenuAction.copyPrompt,
+        child: Text('Copy AI Prompt'),
+      ),
+      const PopupMenuDivider(),
+      PopupMenuItem(
+        value: _AssetMenuAction.delete,
+        enabled: usedCount == 0,
+        child: Text(
+          usedCount > 0
+              ? 'Remove from project (in use)'
+              : 'Remove from project',
+          style: TextStyle(
+            color: usedCount > 0 ? muted : recordRed,
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _folderMenuButton(
+    Json folder,
+    String folderId, {
+    double iconSize = 18,
+    double buttonSize = 30,
+  }) => PopupMenuButton<_FolderMenuAction>(
+    tooltip: 'Folder actions',
+    icon: Icon(
+      Icons.more_horiz_rounded,
+      size: iconSize,
+      color: muted,
+    ),
+    padding: EdgeInsets.zero,
+    constraints: const BoxConstraints(minWidth: 160),
+    style: IconButton.styleFrom(
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      minimumSize: Size.square(buttonSize),
+      maximumSize: Size.square(buttonSize),
+    ),
+    onSelected: (action) {
+      switch (action) {
+        case _FolderMenuAction.rename:
+          unawaited(_renameFolderDialog(folder));
+        case _FolderMenuAction.newSubfolder:
+          unawaited(_createFolderDialog(parentId: folderId));
+        case _FolderMenuAction.delete:
+          unawaited(_confirmAndDeleteFolder(folder));
+      }
+    },
+    itemBuilder: (_) => [
+      if (widget.onRenameFolder != null)
+        const PopupMenuItem(
+          value: _FolderMenuAction.rename,
+          child: Text('Rename'),
+        ),
+      if (widget.onCreateFolder != null)
+        const PopupMenuItem(
+          value: _FolderMenuAction.newSubfolder,
+          child: Text('New subfolder'),
+        ),
+      if (widget.onDeleteFolder != null) ...[
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: _FolderMenuAction.delete,
+          child: Text(
+            'Delete',
+            style: TextStyle(color: recordRed),
+          ),
+        ),
+      ],
+    ],
+  );
+
+  Widget _wrapDraggableAsset({
+    required Json asset,
+    required _KindStyle style,
+    required String label,
+    required int durationMs,
+    required Widget child,
+  }) => Draggable<Json>(
+    data: asset,
+    affinity: Axis.horizontal,
+    dragAnchorStrategy: pointerDragAnchorStrategy,
+    feedback: Material(
+      color: Colors.transparent,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: elevated,
+          borderRadius: radius,
+          border: Border.all(color: accent, width: 1.4),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x66000000),
+              blurRadius: 12,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(style.icon, size: 15, color: style.color),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: textPrimary,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              formatShortMs(durationMs),
+              style: const TextStyle(fontSize: 11, color: muted),
+            ),
+          ],
+        ),
+      ),
+    ),
+    childWhenDragging: Opacity(opacity: 0.45, child: child),
+    child: child,
+  );
+
+  Widget _usagePill(int usedCount, {bool compact = false}) => Container(
+    padding: EdgeInsets.symmetric(
+      horizontal: compact ? 5 : 6,
+      vertical: compact ? 1.5 : 2,
+    ),
+    decoration: BoxDecoration(
+      color: usedCount > 0 ? success.withValues(alpha: 0.12) : elevated,
+      borderRadius: pillRadius,
+      border: Border.all(
+        color: usedCount > 0 ? success.withValues(alpha: 0.35) : line,
+      ),
+    ),
+    child: Text(
+      usedCount > 0 ? 'Used ×$usedCount' : 'Unused',
+      style: TextStyle(
+        fontSize: compact ? 9.5 : 10,
+        fontWeight: FontWeight.w600,
+        color: usedCount > 0 ? success : muted,
+      ),
+    ),
+  );
+
+  Widget _assetGridCard(Json asset) {
+    final id = asset['id'] as String? ?? '';
+    final label = asset['label'] as String? ?? 'Untitled Asset';
+    final kind = asset['kind'] as String?;
+    final style = _kindStyleFor(kind);
+    final durationMs = (asset['mediaDurationMs'] as num?)?.toInt() ?? 0;
+    final width = (asset['width'] as num?)?.toInt() ?? 0;
+    final height = (asset['height'] as num?)?.toInt() ?? 0;
+    final relativePath = asset['relativeMediaPath'] as String?;
+    final usedCount = clipUsedCount(widget.clips, id);
+    final canReveal =
+        widget.supportsRevealInFileManager && relativePath != null;
+    final hovering = _hoveredAssetId == id;
+
+    final cardContent = MouseRegion(
+      onEnter: (_) => setState(() => _hoveredAssetId = id),
+      onExit: (_) {
+        if (_hoveredAssetId == id) setState(() => _hoveredAssetId = null);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        decoration: BoxDecoration(
+          color: hovering ? elevated : secondary,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(
+            color: hovering ? accent.withValues(alpha: 0.55) : line,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _thumbnail(asset, fillGrid: true),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 7, 8, 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: textPrimary,
+                          ),
+                        ),
+                      ),
+                      Tooltip(
+                        message: 'Copy AI Prompt',
+                        child: IconButton(
+                          style: IconButton.styleFrom(
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          constraints: const BoxConstraints.tightFor(
+                            width: 24,
+                            height: 24,
+                          ),
+                          padding: EdgeInsets.zero,
+                          iconSize: 13.5,
+                          onPressed: () => widget.onCopyAiPrompt(asset),
+                          icon: const Icon(
+                            Icons.auto_awesome_outlined,
+                            color: muted,
+                          ),
+                        ),
+                      ),
+                      _assetMenuButton(
+                        asset,
+                        usedCount,
+                        canReveal,
+                        iconSize: 16,
+                        buttonSize: 24,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 5,
+                    runSpacing: 3,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _usagePill(usedCount, compact: true),
+                      Text(
+                        kind == 'image'
+                            ? '$width×$height'
+                            : '${formatShortMs(durationMs)} · $width×$height',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          color: muted,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+              child: Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      backgroundColor: elevated,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      minimumSize: const Size(0, 24),
+                    ),
+                    onPressed: () => widget.onAddAtPlayhead(asset),
+                    icon: const Icon(Icons.add_rounded, size: 13),
+                    label: const Text(
+                      'Add at playhead',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10),
+                    ),
+                  ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      minimumSize: const Size(0, 24),
+                    ),
+                    onPressed: () => widget.onAppendToEnd(asset),
+                    icon: const Icon(Icons.playlist_add_rounded, size: 13),
+                    label: const Text(
+                      'Append',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return _wrapDraggableAsset(
+      asset: asset,
+      style: style,
+      label: label,
+      durationMs: durationMs,
+      child: cardContent,
+    );
+  }
+
   Widget _assetCard(Json asset) {
     final id = asset['id'] as String? ?? '';
     final label = asset['label'] as String? ?? 'Untitled Asset';
@@ -837,288 +1543,167 @@ class _AssetsPanelState extends State<AssetsPanel> {
     final usedCount = clipUsedCount(widget.clips, id);
     final canReveal =
         widget.supportsRevealInFileManager && relativePath != null;
+    final hovering = _hoveredAssetId == id;
 
-    final cardContent = Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: secondary,
-        borderRadius: radius,
-        border: Border.all(color: line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _thumbnail(asset),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Wrap(
-                      spacing: 5,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: style.color.withValues(alpha: 0.14),
-                            borderRadius: pillRadius,
-                            border: Border.all(
-                              color: style.color.withValues(alpha: 0.4),
-                            ),
-                          ),
-                          child: Text(
-                            style.label,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: style.color,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: usedCount > 0
-                                ? success.withValues(alpha: 0.12)
-                                : elevated,
-                            borderRadius: pillRadius,
-                            border: Border.all(
-                              color: usedCount > 0
-                                  ? success.withValues(alpha: 0.35)
-                                  : line,
-                            ),
-                          ),
-                          child: Text(
-                            usedCount > 0 ? 'Used ×$usedCount' : 'Unused',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: usedCount > 0 ? success : muted,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      kind == 'image'
-                          ? 'Static (5s default)  ·  $width×$height'
-                          : '${formatShortMs(durationMs)}  ·  $width×$height',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: muted,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              PopupMenuButton<_AssetMenuAction>(
-                tooltip: 'Asset actions',
-                icon: const Icon(
-                  Icons.more_horiz_rounded,
-                  size: 18,
-                  color: muted,
-                ),
-                constraints: const BoxConstraints(minWidth: 180),
-                onSelected: (action) {
-                  switch (action) {
-                    case _AssetMenuAction.preview:
-                      unawaited(_previewAsset(asset));
-                    case _AssetMenuAction.addAtPlayhead:
-                      widget.onAddAtPlayhead(asset);
-                    case _AssetMenuAction.appendToEnd:
-                      widget.onAppendToEnd(asset);
-                    case _AssetMenuAction.rename:
-                      unawaited(_rename(asset));
-                    case _AssetMenuAction.reveal:
-                      unawaited(_reveal(asset));
-                    case _AssetMenuAction.copyPrompt:
-                      widget.onCopyAiPrompt(asset);
-                    case _AssetMenuAction.delete:
-                      unawaited(_confirmAndDelete(asset, usedCount));
-                  }
-                },
-                itemBuilder: (_) => [
-                  if (_isVideoAsset(asset) || _isImageAsset(asset))
-                    PopupMenuItem(
-                      value: _AssetMenuAction.preview,
-                      child: Text(
-                        _isImageAsset(asset) ? 'Preview image' : 'Preview video',
-                      ),
-                    ),
-                  const PopupMenuItem(
-                    value: _AssetMenuAction.addAtPlayhead,
-                    child: Text('Add at playhead'),
-                  ),
-                  const PopupMenuItem(
-                    value: _AssetMenuAction.appendToEnd,
-                    child: Text('Append to end'),
-                  ),
-                  const PopupMenuItem(
-                    value: _AssetMenuAction.rename,
-                    child: Text('Rename'),
-                  ),
-                  if (canReveal)
-                    PopupMenuItem(
-                      value: _AssetMenuAction.reveal,
-                      child: Text(widget.fileManagerLabel),
-                    ),
-                  const PopupMenuItem(
-                    value: _AssetMenuAction.copyPrompt,
-                    child: Text('Copy AI Prompt'),
-                  ),
-                  const PopupMenuDivider(),
-                  PopupMenuItem(
-                    value: _AssetMenuAction.delete,
-                    enabled: usedCount == 0,
-                    child: Text(
-                      usedCount > 0
-                          ? 'Remove from project (in use)'
-                          : 'Remove from project',
-                      style: TextStyle(
-                        color: usedCount > 0 ? muted : recordRed,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+    final cardContent = MouseRegion(
+      onEnter: (_) => setState(() => _hoveredAssetId = id),
+      onExit: (_) {
+        if (_hoveredAssetId == id) setState(() => _hoveredAssetId = null);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: hovering ? elevated : secondary,
+          borderRadius: radius,
+          border: Border.all(
+            color: hovering ? accent.withValues(alpha: 0.55) : line,
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  backgroundColor: elevated,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _thumbnail(asset),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Wrap(
+                        spacing: 5,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: style.color.withValues(alpha: 0.14),
+                              borderRadius: pillRadius,
+                              border: Border.all(
+                                color: style.color.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: Text(
+                              style.label,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: style.color,
+                              ),
+                            ),
+                          ),
+                          _usagePill(usedCount),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        kind == 'image'
+                            ? 'Static (5s default)  ·  $width×$height'
+                            : '${formatShortMs(durationMs)}  ·  $width×$height',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: muted,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ),
-                  minimumSize: const Size(0, 28),
                 ),
-                onPressed: () => widget.onAddAtPlayhead(asset),
-                icon: const Icon(Icons.add_to_queue_rounded, size: 13),
-                label: const Text(
-                  'Add at playhead',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11),
-                ),
-              ),
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
-                  ),
-                  minimumSize: const Size(0, 28),
-                ),
-                onPressed: () => widget.onAppendToEnd(asset),
-                icon: const Icon(Icons.playlist_add_rounded, size: 14),
-                label: const Text(
-                  'Append',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11),
-                ),
-              ),
-              Tooltip(
-                message: 'Copy AI Prompt',
-                child: IconButton(
-                  style: IconButton.styleFrom(
+                _assetMenuButton(asset, usedCount, canReveal),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    backgroundColor: elevated,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    minimumSize: const Size(0, 28),
                   ),
-                  constraints: const BoxConstraints.tightFor(
-                    width: 28,
-                    height: 28,
+                  onPressed: () => widget.onAddAtPlayhead(asset),
+                  icon: const Icon(Icons.add_to_queue_rounded, size: 13),
+                  label: const Text(
+                    'Add at playhead',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11),
                   ),
-                  padding: EdgeInsets.zero,
-                  iconSize: 15,
-                  onPressed: () => widget.onCopyAiPrompt(asset),
-                  icon: const Icon(Icons.auto_awesome_outlined, color: muted),
                 ),
-              ),
-            ],
-          ),
-        ],
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    minimumSize: const Size(0, 28),
+                  ),
+                  onPressed: () => widget.onAppendToEnd(asset),
+                  icon: const Icon(Icons.playlist_add_rounded, size: 14),
+                  label: const Text(
+                    'Append',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11),
+                  ),
+                ),
+                Tooltip(
+                  message: 'Copy AI Prompt',
+                  child: IconButton(
+                    style: IconButton.styleFrom(
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    constraints: const BoxConstraints.tightFor(
+                      width: 28,
+                      height: 28,
+                    ),
+                    padding: EdgeInsets.zero,
+                    iconSize: 15,
+                    onPressed: () => widget.onCopyAiPrompt(asset),
+                    icon: const Icon(Icons.auto_awesome_outlined, color: muted),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
 
-    return Draggable<Json>(
-      data: asset,
-      affinity: Axis.horizontal,
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      feedback: Material(
-        color: Colors.transparent,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: elevated,
-            borderRadius: radius,
-            border: Border.all(color: accent, width: 1.4),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x66000000),
-                blurRadius: 12,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(style.icon, size: 15, color: style.color),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: textPrimary,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                formatShortMs(durationMs),
-                style: const TextStyle(fontSize: 11, color: muted),
-              ),
-            ],
-          ),
-        ),
-      ),
-      childWhenDragging: Opacity(opacity: 0.45, child: cardContent),
+    return _wrapDraggableAsset(
+      asset: asset,
+      style: style,
+      label: label,
+      durationMs: durationMs,
       child: cardContent,
     );
   }
@@ -1227,10 +1812,484 @@ class _AssetsPanelState extends State<AssetsPanel> {
     ),
   );
 
+  Widget _breadcrumbBar() {
+    final chain = _breadcrumbFolders();
+    if (chain.isEmpty) return const SizedBox.shrink();
+
+    Widget segment(String label, String? targetFolderId, bool isCurrent) {
+      final chip = InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: isCurrent
+            ? null
+            : () => setState(() => _currentFolderId = targetFolderId),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w500,
+              color: isCurrent ? textPrimary : accent,
+            ),
+          ),
+        ),
+      );
+      if (widget.onMoveAssetToFolder == null || isCurrent) return chip;
+      return DragTarget<Json>(
+        onWillAcceptWithDetails: (details) {
+          final id = details.data['id'] as String?;
+          return id != null && id.isNotEmpty;
+        },
+        onAcceptWithDetails: (details) {
+          final assetId = details.data['id'] as String?;
+          if (assetId != null && assetId.isNotEmpty) {
+            widget.onMoveAssetToFolder!(assetId, targetFolderId);
+          }
+        },
+        builder: (_, candidateData, _) {
+          final hovering = candidateData.isNotEmpty;
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            decoration: BoxDecoration(
+              color: hovering
+                  ? accent.withValues(alpha: 0.2)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: hovering ? accent : Colors.transparent,
+              ),
+            ),
+            child: chip,
+          );
+        },
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            segment('Root', null, false),
+            for (var i = 0; i < chain.length; i++) ...[
+              const Icon(Icons.chevron_right_rounded, size: 14, color: muted),
+              segment(
+                chain[i]['name'] as String? ?? 'Folder',
+                chain[i]['id'] as String?,
+                i == chain.length - 1,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _folderGridTile(Json folder) {
+    final folderId = folder['id'] as String? ?? '';
+    final name = folder['name'] as String? ?? 'Folder';
+    final count = _directItemCount(folderId);
+    final countLabel = count == 0
+        ? 'Empty'
+        : count == 1
+        ? '1 item'
+        : '$count items';
+
+    Widget buildTile(bool isDragOver) {
+      final isHover = _hoveredFolderId == folderId;
+      final fillColor = isDragOver
+          ? accent.withValues(alpha: 0.16)
+          : isHover
+          ? elevated
+          : secondary;
+      final borderColor = isDragOver
+          ? accent
+          : isHover
+          ? accent.withValues(alpha: 0.55)
+          : line;
+      final iconColor = isDragOver ? accent : warn;
+
+      return MouseRegion(
+        onEnter: (_) => setState(() => _hoveredFolderId = folderId),
+        onExit: (_) {
+          if (_hoveredFolderId == folderId) {
+            setState(() => _hoveredFolderId = null);
+          }
+        },
+        child: InkWell(
+          borderRadius: BorderRadius.circular(11),
+          onTap: () => setState(() => _currentFolderId = folderId),
+          child: SizedBox(
+            height: 126,
+            child: CustomPaint(
+              painter: _FolderShapePainter(
+                fillColor: fillColor,
+                borderColor: borderColor,
+                strokeWidth: isDragOver ? 1.6 : 1.0,
+                tabHeight: 11,
+                cornerRadius: 10,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 20, 10, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          (isDragOver || isHover)
+                              ? Icons.folder_open_rounded
+                              : Icons.folder_rounded,
+                          size: 28,
+                          color: iconColor,
+                        ),
+                        const Spacer(),
+                        if (widget.onRenameFolder != null ||
+                            widget.onCreateFolder != null ||
+                            widget.onDeleteFolder != null)
+                          _folderMenuButton(
+                            folder,
+                            folderId,
+                            iconSize: 16,
+                            buttonSize: 24,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: Text(
+                          name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: textPrimary,
+                            height: 1.25,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      countLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        color: muted,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (widget.onMoveAssetToFolder == null) return buildTile(false);
+
+    return DragTarget<Json>(
+      onWillAcceptWithDetails: (details) {
+        final assetId = details.data['id'] as String?;
+        return assetId != null && assetId.isNotEmpty;
+      },
+      onAcceptWithDetails: (details) {
+        final assetId = details.data['id'] as String?;
+        if (assetId != null && assetId.isNotEmpty) {
+          widget.onMoveAssetToFolder!(assetId, folderId);
+        }
+      },
+      builder: (_, candidateData, _) => buildTile(candidateData.isNotEmpty),
+    );
+  }
+
+  Widget _folderRow(Json folder) {
+    final folderId = folder['id'] as String? ?? '';
+    final name = folder['name'] as String? ?? 'Folder';
+    final count = _directItemCount(folderId);
+
+    Widget buildTile(bool isDragOver) {
+      final isHover = _hoveredFolderId == folderId;
+      return MouseRegion(
+        onEnter: (_) => setState(() => _hoveredFolderId = folderId),
+        onExit: (_) {
+          if (_hoveredFolderId == folderId) {
+            setState(() => _hoveredFolderId = null);
+          }
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: isDragOver
+                ? accent.withValues(alpha: 0.14)
+                : isHover
+                ? elevated
+                : secondary,
+            borderRadius: radius,
+            border: Border.all(
+              color: isDragOver
+                  ? accent
+                  : isHover
+                  ? accent.withValues(alpha: 0.5)
+                  : line,
+              width: isDragOver ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                (isDragOver || isHover)
+                    ? Icons.folder_open_rounded
+                    : Icons.folder_rounded,
+                size: 18,
+                color: isDragOver ? accent : warn,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: textPrimary,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: elevated,
+                  borderRadius: pillRadius,
+                  border: Border.all(color: line),
+                ),
+                child: Text(
+                  '$count',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: muted,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              if (widget.onRenameFolder != null ||
+                  widget.onCreateFolder != null ||
+                  widget.onDeleteFolder != null) ...[
+                const SizedBox(width: 2),
+                _folderMenuButton(folder, folderId),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
+    final clickable = InkWell(
+      borderRadius: radius,
+      onTap: () => setState(() => _currentFolderId = folderId),
+      child: buildTile(false),
+    );
+
+    if (widget.onMoveAssetToFolder == null) return clickable;
+
+    return DragTarget<Json>(
+      onWillAcceptWithDetails: (details) {
+        final assetId = details.data['id'] as String?;
+        return assetId != null && assetId.isNotEmpty;
+      },
+      onAcceptWithDetails: (details) {
+        final assetId = details.data['id'] as String?;
+        if (assetId != null && assetId.isNotEmpty) {
+          widget.onMoveAssetToFolder!(assetId, folderId);
+        }
+      },
+      builder: (_, candidateData, _) {
+        final hovering = candidateData.isNotEmpty;
+        return InkWell(
+          borderRadius: radius,
+          onTap: () => setState(() => _currentFolderId = folderId),
+          child: buildTile(hovering),
+        );
+      },
+    );
+  }
+
+  Widget _viewModeToggle() {
+    Widget btn({
+      required bool active,
+      required IconData icon,
+      required String tooltip,
+      required VoidCallback onTap,
+    }) => Tooltip(
+      message: tooltip,
+      child: Material(
+        color: active ? elevated : Colors.transparent,
+        borderRadius: BorderRadius.circular(6),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: onTap,
+          child: SizedBox(
+            width: 26,
+            height: 24,
+            child: Icon(
+              icon,
+              size: 15,
+              color: active ? accent : muted,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: appBackground,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: line),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          btn(
+            active: _isGridView,
+            icon: Icons.grid_view_rounded,
+            tooltip: 'Grid view',
+            onTap: () {
+              if (!_isGridView) setState(() => _isGridView = true);
+            },
+          ),
+          const SizedBox(width: 2),
+          btn(
+            active: !_isGridView,
+            icon: Icons.view_list_rounded,
+            tooltip: 'List view',
+            onTap: () {
+              if (_isGridView) setState(() => _isGridView = false);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGridList(List<Json> childFolders, List<Json> filtered) {
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        final innerW = (constraints.maxWidth - 24).clamp(0.0, double.infinity);
+        final columns = innerW < 210 ? 1 : (innerW / 155).floor().clamp(2, 6);
+        const gap = 10.0;
+
+        final folderRows = (childFolders.length / columns).ceil();
+        final assetRows = (filtered.length / columns).ceil();
+        final hasBoth = childFolders.isNotEmpty && filtered.isNotEmpty;
+        final entries = <Widget>[];
+
+        Widget buildChunkRow(
+          List<Json> source,
+          int rowIndex,
+          Widget Function(Json item) builder,
+        ) {
+          final start = rowIndex * columns;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var c = 0; c < columns; c++) ...[
+                if (c > 0) const SizedBox(width: gap),
+                Expanded(
+                  child: start + c < source.length
+                      ? builder(source[start + c])
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ],
+          );
+        }
+
+        for (var r = 0; r < folderRows; r++) {
+          if (r > 0) entries.add(const SizedBox(height: gap));
+          entries.add(buildChunkRow(childFolders, r, _folderGridTile));
+        }
+
+        if (hasBoth) {
+          entries.add(
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Divider(height: 1),
+            ),
+          );
+        }
+
+        for (var r = 0; r < assetRows; r++) {
+          if (r > 0) entries.add(const SizedBox(height: gap));
+          entries.add(buildChunkRow(filtered, r, _assetGridCard));
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.all(12),
+          itemCount: entries.length,
+          itemBuilder: (_, index) => entries[index],
+        );
+      },
+    );
+  }
+
+  Widget _emptyFolderState() => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.folder_open_rounded, color: muted, size: 28),
+          const SizedBox(height: 8),
+          const Text(
+            'This folder is empty',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Drag assets here or create a subfolder.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, color: muted),
+          ),
+          if (widget.onCreateFolder != null) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () =>
+                  unawaited(_createFolderDialog(parentId: _currentFolderId)),
+              icon: const Icon(Icons.create_new_folder_outlined, size: 15),
+              label: const Text('New subfolder'),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final total = widget.assets.length;
     final filtered = _filteredAssets;
+    final showFolders = _effectiveQuery.isEmpty;
+    final childFolders = showFolders ? _childFolders : const <Json>[];
+    final totalItems = childFolders.length + filtered.length;
     final countText = total == 1 ? '1 asset' : '$total assets';
 
     return ColoredBox(
@@ -1243,36 +2302,74 @@ class _AssetsPanelState extends State<AssetsPanel> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
-                    const Expanded(
-                      child: Text(
-                        'Assets',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: textPrimary,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'Assets',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: textPrimary,
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: elevated,
+                            borderRadius: pillRadius,
+                            border: Border.all(color: line),
+                          ),
+                          child: Text(
+                            countText,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: muted,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: elevated,
-                        borderRadius: pillRadius,
-                        border: Border.all(color: line),
-                      ),
-                      child: Text(
-                        countText,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: muted,
-                        ),
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.onCreateFolder != null) ...[
+                          Tooltip(
+                            message: 'New folder',
+                            child: IconButton(
+                              style: IconButton.styleFrom(
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              constraints: const BoxConstraints.tightFor(
+                                width: 28,
+                                height: 28,
+                              ),
+                              padding: EdgeInsets.zero,
+                              iconSize: 17,
+                              onPressed: () => unawaited(
+                                _createFolderDialog(parentId: _currentFolderId),
+                              ),
+                              icon: const Icon(
+                                Icons.create_new_folder_outlined,
+                                color: muted,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        _viewModeToggle(),
+                      ],
                     ),
                   ],
                 ),
@@ -1305,22 +2402,234 @@ class _AssetsPanelState extends State<AssetsPanel> {
             ),
           ),
           const Divider(height: 1),
+          if (showFolders && _currentFolderId != null) _breadcrumbBar(),
           Expanded(
-            child: total == 0
+            child: total == 0 && widget.folders.isEmpty
                 ? _emptyState()
-                : filtered.isEmpty
+                : _effectiveQuery.isNotEmpty && filtered.isEmpty
                 ? _noMatchesState()
+                : totalItems == 0
+                ? (_currentFolderId != null
+                      ? _emptyFolderState()
+                      : _emptyState())
+                : _isGridView
+                ? _buildGridList(childFolders, filtered)
                 : ListView.separated(
                     padding: const EdgeInsets.all(12),
-                    itemCount: filtered.length,
+                    itemCount: totalItems,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (_, index) => _assetCard(filtered[index]),
+                    itemBuilder: (_, index) {
+                      if (index < childFolders.length) {
+                        return _folderRow(childFolders[index]);
+                      }
+                      return _assetCard(filtered[index - childFolders.length]);
+                    },
                   ),
           ),
         ],
       ),
     );
   }
+}
+
+class _EditAssetDetailsDialog extends StatefulWidget {
+  const _EditAssetDetailsDialog({
+    required this.initialLabel,
+    required this.initialPrompt,
+    required this.initialScriptBeatRef,
+    required this.initialTranscriptRef,
+  });
+
+  final String initialLabel;
+  final String initialPrompt;
+  final String initialScriptBeatRef;
+  final String initialTranscriptRef;
+
+  @override
+  State<_EditAssetDetailsDialog> createState() =>
+      _EditAssetDetailsDialogState();
+}
+
+class _EditAssetDetailsDialogState extends State<_EditAssetDetailsDialog> {
+  late final TextEditingController _label = TextEditingController(
+    text: widget.initialLabel,
+  );
+  late final TextEditingController _prompt = TextEditingController(
+    text: widget.initialPrompt,
+  );
+  late final TextEditingController _scriptBeatRef = TextEditingController(
+    text: widget.initialScriptBeatRef,
+  );
+  late final TextEditingController _transcriptRef = TextEditingController(
+    text: widget.initialTranscriptRef,
+  );
+  String? _error;
+
+  @override
+  void dispose() {
+    _label.dispose();
+    _prompt.dispose();
+    _scriptBeatRef.dispose();
+    _transcriptRef.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final label = _label.text.trim();
+    if (label.isEmpty) {
+      setState(() => _error = 'Label cannot be empty.');
+      return;
+    }
+    Navigator.pop(context, (
+      label: label,
+      prompt: _prompt.text,
+      scriptBeatRef: _scriptBeatRef.text,
+      transcriptRef: _transcriptRef.text,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Edit asset details'),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _label,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Label'),
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
+                onSubmitted: (_) => _submit(),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _prompt,
+                minLines: 2,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'AI prompt (optional)',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _scriptBeatRef,
+                decoration: const InputDecoration(
+                  labelText: 'Script beat ref (optional)',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _transcriptRef,
+                decoration: const InputDecoration(
+                  labelText: 'Transcript ref (optional)',
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _error!,
+                  style: const TextStyle(fontSize: 12, color: recordRed),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
+
+class _FolderShapePainter extends CustomPainter {
+  const _FolderShapePainter({
+    required this.fillColor,
+    required this.borderColor,
+    this.strokeWidth = 1.0,
+    this.tabHeight = 11.0,
+    this.cornerRadius = 10.0,
+  });
+
+  final Color fillColor;
+  final Color borderColor;
+  final double strokeWidth;
+  final double tabHeight;
+  final double cornerRadius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final inset = strokeWidth / 2;
+    final w = size.width - inset * 2;
+    final h = size.height - inset * 2;
+    final r = cornerRadius.clamp(4.0, 14.0);
+    final tabW = (w * 0.44).clamp(42.0, 74.0);
+    final tabH = tabHeight.clamp(8.0, 16.0);
+    const tabR = 6.0;
+    const slope = 9.0;
+
+    final path = Path()
+      ..moveTo(inset, inset + tabR)
+      ..quadraticBezierTo(inset, inset, inset + tabR, inset)
+      ..lineTo(inset + tabW - tabR, inset)
+      ..quadraticBezierTo(
+        inset + tabW,
+        inset,
+        inset + tabW + slope * 0.45,
+        inset + tabH * 0.55,
+      )
+      ..quadraticBezierTo(
+        inset + tabW + slope,
+        inset + tabH,
+        inset + tabW + slope + 6,
+        inset + tabH,
+      )
+      ..lineTo(inset + w - r, inset + tabH)
+      ..quadraticBezierTo(
+        inset + w,
+        inset + tabH,
+        inset + w,
+        inset + tabH + r,
+      )
+      ..lineTo(inset + w, inset + h - r)
+      ..quadraticBezierTo(inset + w, inset + h, inset + w - r, inset + h)
+      ..lineTo(inset + r, inset + h)
+      ..quadraticBezierTo(inset, inset + h, inset, inset + h - r)
+      ..close();
+
+    final fillPaint = Paint()
+      ..color = fillColor
+      ..style = PaintingStyle.fill;
+    final strokePaint = Paint()
+      ..color = borderColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+
+    canvas.drawPath(path, fillPaint);
+    canvas.drawPath(path, strokePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _FolderShapePainter oldDelegate) =>
+      oldDelegate.fillColor != fillColor ||
+      oldDelegate.borderColor != borderColor ||
+      oldDelegate.strokeWidth != strokeWidth ||
+      oldDelegate.tabHeight != tabHeight ||
+      oldDelegate.cornerRadius != cornerRadius;
 }
 
 class _DashedRectPainter extends CustomPainter {

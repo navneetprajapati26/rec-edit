@@ -849,6 +849,7 @@ const _assetPublicFields = {
   'tracks',
   'createdAt',
   'origin',
+  'folderId',
   'metadata',
 };
 
@@ -1180,9 +1181,50 @@ extension ProjectV2Tools on Integration {
 
       case 'validate_timeline':
         return _validateTimeline(e, version);
+
+      case 'list_asset_folders':
+        final rawFolders = _foldersOf(e);
+        final foldersOut = <Json>[];
+        for (final f in rawFolders) {
+          final fid = (f['id'] as String? ?? '').toLowerCase();
+          final itemCount = assets
+              .where(
+                (x) =>
+                    x['folderId'] is String &&
+                    (x['folderId'] as String).toLowerCase() == fid,
+              )
+              .length;
+          final subfolderCount = rawFolders
+              .where(
+                (x) =>
+                    x['parentId'] is String &&
+                    (x['parentId'] as String).toLowerCase() == fid,
+              )
+              .length;
+          foldersOut.add({
+            'id': f['id'],
+            'name': f['name'],
+            'parentId': f['parentId'],
+            'createdAt': f['createdAt'],
+            'itemCount': itemCount,
+            'subfolderCount': subfolderCount,
+          });
+        }
+        final rootAssetCount = assets.where((x) => x['folderId'] == null).length;
+        return {
+          'projectId': e.id,
+          'revision': version,
+          'folders': foldersOut,
+          'count': foldersOut.length,
+          'rootAssetCount': rootAssetCount,
+        };
     }
     invalid('Unknown Schema v2 read tool');
   }
+
+  List<Json> _foldersOf(EditorController e) => e.edit.containsKey('assetFolders')
+      ? assetFoldersOf(e.edit)
+      : assetFoldersOf(e.project);
 
   Json _validateTimeline(EditorController e, int version) {
     final isV2 = e.isMultiClipProject;
@@ -1478,6 +1520,15 @@ extension ProjectV2Tools on Integration {
     }
     if (name == 'commit_asset_upload') {
       return _commitAssetUpload(e, a, version, generation);
+    }
+    if (const {
+      'create_asset_folder',
+      'update_asset_folder',
+      'delete_asset_folder',
+      'update_asset',
+      'delete_asset',
+    }.contains(name)) {
+      return _mutateFoldersAndAssets(e, name, a, version, generation);
     }
     return _mutateProjectV2(e, name, a, version, generation);
   }
@@ -2277,5 +2328,759 @@ extension ProjectV2Tools on Integration {
       'timelineDurationMs': timelineDurationMs,
       ...extra,
     };
+  }
+
+  // ==========================================================================
+  // Phase 11: Asset Folders, Asset Update/Delete, Metadata & Thumbnail Tools
+  // ==========================================================================
+
+  Future<Json> _mutateFoldersAndAssets(
+    EditorController e,
+    String name,
+    Json a,
+    int version,
+    int generation,
+  ) async {
+    if (e.blocked || e.operation?.state == 'running') {
+      invalid('Restore preview or finish analysis first');
+    }
+    final bool preview = a['previewOnly'] ?? true;
+    await authorize({2, if (!preview) 22}, name);
+    if (a['revision'] != null && a['revision'] != version) {
+      invalid('Stale revision');
+    }
+
+    final nextFolders = _foldersOf(e);
+    final nextAssets = e.assets;
+    final nextClips = e.clips;
+
+    int findFolderIndex(String folderId) {
+      final key = folderId.toLowerCase();
+      final idx = nextFolders.indexWhere(
+        (f) => (f['id'] as String?)?.toLowerCase() == key,
+      );
+      if (idx < 0) invalid('Asset folder not found: $folderId');
+      return idx;
+    }
+
+    int findAssetIndex(String assetId) {
+      final key = assetId.toLowerCase();
+      final idx = nextAssets.indexWhere(
+        (x) => (x['id'] as String?)?.toLowerCase() == key,
+      );
+      if (idx < 0) invalid('Asset not found: $assetId');
+      return idx;
+    }
+
+    Json sanitizeFolder(Json f) {
+      final fid = (f['id'] as String? ?? '').toLowerCase();
+      return {
+        'id': f['id'],
+        'name': f['name'],
+        'parentId': f['parentId'],
+        'createdAt': f['createdAt'],
+        'itemCount': nextAssets
+            .where(
+              (x) =>
+                  x['folderId'] is String &&
+                  (x['folderId'] as String).toLowerCase() == fid,
+            )
+            .length,
+        'subfolderCount': nextFolders
+            .where(
+              (x) =>
+                  x['parentId'] is String &&
+                  (x['parentId'] as String).toLowerCase() == fid,
+            )
+            .length,
+      };
+    }
+
+    switch (name) {
+      case 'create_asset_folder':
+        final trimmedName = (a['name'] as String).trim();
+        if (trimmedName.isEmpty ||
+            utf8.encode(trimmedName).length > maxFolderNameBytes) {
+          invalid(
+            'Folder name must be non-empty and at most $maxFolderNameBytes UTF-8 bytes.',
+          );
+        }
+        String? parentId;
+        if (a['parentId'] != null) {
+          final pIdx = findFolderIndex(a['parentId'] as String);
+          parentId = nextFolders[pIdx]['id'] as String;
+        }
+        if (nextFolders.length >= maxAssetFolders) {
+          invalid('Too many asset folders (maximum $maxAssetFolders).');
+        }
+        final folder = <String, dynamic>{
+          'id': _newV2Uuid(),
+          'name': trimmedName,
+          'parentId': parentId,
+          'createdAt': DateTime.now().millisecondsSinceEpoch / 1000.0,
+        };
+        final candidateFolders = [...nextFolders, folder];
+        final err = validateAssetFolders(
+          folders: candidateFolders,
+          assets: nextAssets,
+        );
+        if (err != null) invalid(err);
+        if (generation != epoch ||
+            editor != e ||
+            version != e.revision ||
+            e.blocked) {
+          invalid('Stale project or permissions');
+        }
+        if (!preview) {
+          e.project['version'] = 2;
+          e.change((state) {
+            state['assetFolders'] = [
+              for (final f in candidateFolders) clone(f),
+            ];
+            if (!state.containsKey('assets')) state['assets'] = nextAssets;
+            if (!state.containsKey('clips')) state['clips'] = nextClips;
+            if (!state.containsKey('groups')) state['groups'] = e.groups;
+          });
+          e.project['assetFolders'] = [
+            for (final f in candidateFolders) clone(f),
+          ];
+        }
+        return {
+          'projectId': e.id,
+          'revision': preview ? version : e.revision,
+          'preview': preview,
+          'folder': {
+            'id': folder['id'],
+            'name': folder['name'],
+            'parentId': folder['parentId'],
+            'createdAt': folder['createdAt'],
+            'itemCount': 0,
+            'subfolderCount': 0,
+          },
+          'count': candidateFolders.length,
+        };
+
+      case 'update_asset_folder':
+        final idx = findFolderIndex(a['folderId'] as String);
+        final target = nextFolders[idx];
+        final hasMoveToRoot = a['moveToRoot'] == true;
+        if (!a.containsKey('name') &&
+            !a.containsKey('parentId') &&
+            !hasMoveToRoot) {
+          invalid('Provide name, parentId or moveToRoot to update the folder.');
+        }
+        if (a.containsKey('name')) {
+          final trimmedName = (a['name'] as String).trim();
+          if (trimmedName.isEmpty ||
+              utf8.encode(trimmedName).length > maxFolderNameBytes) {
+            invalid(
+              'Folder name must be non-empty and at most $maxFolderNameBytes UTF-8 bytes.',
+            );
+          }
+          target['name'] = trimmedName;
+        }
+        if (hasMoveToRoot) {
+          target['parentId'] = null;
+        } else if (a['parentId'] != null) {
+          final pIdx = findFolderIndex(a['parentId'] as String);
+          target['parentId'] = nextFolders[pIdx]['id'] as String;
+        }
+        final err = validateAssetFolders(
+          folders: nextFolders,
+          assets: nextAssets,
+        );
+        if (err != null) invalid(err);
+        if (generation != epoch ||
+            editor != e ||
+            version != e.revision ||
+            e.blocked) {
+          invalid('Stale project or permissions');
+        }
+        if (!preview) {
+          e.project['version'] = 2;
+          e.change((state) {
+            state['assetFolders'] = [for (final f in nextFolders) clone(f)];
+            if (!state.containsKey('assets')) state['assets'] = nextAssets;
+            if (!state.containsKey('clips')) state['clips'] = nextClips;
+            if (!state.containsKey('groups')) state['groups'] = e.groups;
+          });
+          e.project['assetFolders'] = [for (final f in nextFolders) clone(f)];
+        }
+        return {
+          'projectId': e.id,
+          'revision': preview ? version : e.revision,
+          'preview': preview,
+          'folder': sanitizeFolder(target),
+        };
+
+      case 'delete_asset_folder':
+        final folderId = a['folderId'] as String;
+        final onNonEmpty = (a['onNonEmpty'] as String?) ?? 'move_to_root';
+        final moveContentsTo = a['moveContentsTo'] as String?;
+        final result = deleteAssetFolderFromState(
+          folders: nextFolders,
+          assets: nextAssets,
+          clips: nextClips,
+          folderId: folderId,
+          onNonEmpty: onNonEmpty,
+          moveContentsTo: moveContentsTo,
+        );
+        if (result.deletedAssetIds.isNotEmpty) {
+          for (final aid in result.deletedAssetIds) {
+            if (clipUsedCount(nextClips, aid) > 0) {
+              invalid(
+                'Cannot delete asset $aid because it is still referenced by timeline clips.',
+              );
+            }
+          }
+        }
+        final err = validateAssetFolders(
+          folders: result.folders,
+          assets: result.assets,
+        );
+        if (err != null) invalid(err);
+        if (generation != epoch ||
+            editor != e ||
+            version != e.revision ||
+            e.blocked) {
+          invalid('Stale project or permissions');
+        }
+        if (!preview) {
+          for (final aid in result.deletedAssetIds) {
+            await e.api.deleteAsset(e.id, aid);
+          }
+          if (generation != epoch || editor != e) {
+            invalid('Access changed during operation');
+          }
+          final deletedLower = {
+            for (final aid in result.deletedAssetIds) aid.toLowerCase(),
+          };
+          e.project['version'] = 2;
+          e.project['assetFolders'] = [
+            for (final f in result.folders) clone(f),
+          ];
+          e.project['assets'] = [for (final x in result.assets) clone(x)];
+          e.change((state) {
+            state['assetFolders'] = [
+              for (final f in result.folders) clone(f),
+            ];
+            state['assets'] = [for (final x in result.assets) clone(x)];
+            if (!state.containsKey('clips')) state['clips'] = nextClips;
+            if (!state.containsKey('groups')) state['groups'] = e.groups;
+          });
+          if (deletedLower.isNotEmpty) {
+            for (final stack in [e.history.undoStack, e.history.redoStack]) {
+              for (final snap in stack) {
+                if (!snap.containsKey('assets')) continue;
+                final list = assetsOf(snap)
+                  ..removeWhere(
+                    (x) =>
+                        x['id'] is String &&
+                        deletedLower.contains((x['id'] as String).toLowerCase()),
+                  );
+                snap['assets'] = list;
+              }
+            }
+          }
+          e.syncV2FromProject();
+          e.refresh();
+        }
+        return {
+          'projectId': e.id,
+          'revision': preview ? version : e.revision,
+          'preview': preview,
+          'folderId': folderId,
+          'deletedFolderIds': result.deletedFolderIds,
+          'deletedAssetIds': result.deletedAssetIds,
+          'count': result.folders.length,
+        };
+
+      case 'update_asset':
+        final idx = findAssetIndex(a['assetId'] as String);
+        final target = nextAssets[idx];
+        final hasMoveToRoot = a['moveToRoot'] == true;
+        if (!a.containsKey('label') &&
+            !a.containsKey('folderId') &&
+            !hasMoveToRoot &&
+            !a.containsKey('prompt') &&
+            !a.containsKey('scriptBeatRef') &&
+            !a.containsKey('transcriptRef')) {
+          invalid(
+            'Provide label, folderId, moveToRoot, prompt, scriptBeatRef or transcriptRef.',
+          );
+        }
+        if (a.containsKey('label')) {
+          final trimmedLabel = (a['label'] as String).trim();
+          if (trimmedLabel.isEmpty ||
+              utf8.encode(trimmedLabel).length > 200) {
+            invalid('Asset label must be non-empty and at most 200 UTF-8 bytes.');
+          }
+          target['label'] = trimmedLabel;
+        }
+        if (hasMoveToRoot) {
+          target['folderId'] = null;
+        } else if (a['folderId'] != null) {
+          final fIdx = findFolderIndex(a['folderId'] as String);
+          target['folderId'] = nextFolders[fIdx]['id'] as String;
+        }
+        if (a.containsKey('prompt') ||
+            a.containsKey('scriptBeatRef') ||
+            a.containsKey('transcriptRef')) {
+          final meta = target['metadata'] is Map
+              ? clone(Map<String, dynamic>.from(target['metadata'] as Map))
+              : <String, dynamic>{};
+          if (a.containsKey('prompt')) {
+            final prompt = _normalizeOptionalText(a['prompt']);
+            if (prompt == null) {
+              meta.remove('prompt');
+            } else if (utf8.encode(prompt).length > 8000) {
+              invalid('Asset prompt must be at most 8000 UTF-8 bytes.');
+            } else {
+              meta['prompt'] = prompt;
+            }
+          }
+          if (a.containsKey('scriptBeatRef')) {
+            final ref = _normalizeOptionalText(a['scriptBeatRef']);
+            if (ref == null) {
+              meta.remove('scriptBeatRef');
+            } else if (utf8.encode(ref).length > 512) {
+              invalid('Asset scriptBeatRef must be at most 512 UTF-8 bytes.');
+            } else {
+              meta['scriptBeatRef'] = ref;
+            }
+          }
+          if (a.containsKey('transcriptRef')) {
+            final ref = _normalizeOptionalText(a['transcriptRef']);
+            if (ref == null) {
+              meta.remove('transcriptRef');
+            } else if (utf8.encode(ref).length > 512) {
+              invalid('Asset transcriptRef must be at most 512 UTF-8 bytes.');
+            } else {
+              meta['transcriptRef'] = ref;
+            }
+          }
+          if (meta.isEmpty) {
+            target.remove('metadata');
+          } else {
+            target['metadata'] = meta;
+          }
+        }
+        final err = validateAssetFolders(
+          folders: nextFolders,
+          assets: nextAssets,
+        );
+        if (err != null) invalid(err);
+        if (generation != epoch ||
+            editor != e ||
+            version != e.revision ||
+            e.blocked) {
+          invalid('Stale project or permissions');
+        }
+        if (!preview) {
+          _upsertAssetInEditor(e, target);
+          e.change((state) {
+            state['assets'] = [for (final x in nextAssets) clone(x)];
+            if (!state.containsKey('assetFolders')) {
+              state['assetFolders'] = [for (final f in nextFolders) clone(f)];
+            }
+            if (!state.containsKey('clips')) state['clips'] = nextClips;
+            if (!state.containsKey('groups')) state['groups'] = e.groups;
+          });
+        }
+        final used = clipUsedCount(nextClips, target['id'] as String);
+        return {
+          'projectId': e.id,
+          'revision': preview ? version : e.revision,
+          'preview': preview,
+          'asset': _sanitizeProjectAsset(target, usedCount: used),
+        };
+
+      case 'delete_asset':
+        final idx = findAssetIndex(a['assetId'] as String);
+        final target = nextAssets[idx];
+        final assetId = target['id'] as String;
+        final used = clipUsedCount(nextClips, assetId);
+        if (used > 0) {
+          invalid(
+            'Cannot delete asset $assetId because it is referenced by $used timeline clip(s).',
+          );
+        }
+        if (generation != epoch ||
+            editor != e ||
+            version != e.revision ||
+            e.blocked) {
+          invalid('Stale project or permissions');
+        }
+        if (!preview) {
+          await e.flush();
+          await e.api.deleteAsset(e.id, assetId);
+          if (generation != epoch || editor != e) {
+            invalid('Access changed during operation');
+          }
+          final key = assetId.toLowerCase();
+          nextAssets.removeAt(idx);
+          e.project['assets'] = [for (final x in nextAssets) clone(x)];
+          if (e.history.value.containsKey('assets')) {
+            e.history.value['assets'] = [
+              for (final x in nextAssets) clone(x),
+            ];
+          }
+          for (final stack in [e.history.undoStack, e.history.redoStack]) {
+            for (final snap in stack) {
+              if (!snap.containsKey('assets')) continue;
+              final list = assetsOf(snap)
+                ..removeWhere(
+                  (x) => (x['id'] as String?)?.toLowerCase() == key,
+                );
+              snap['assets'] = list;
+            }
+          }
+          e.syncV2FromProject();
+          e.revision++;
+          e.saved = e.revision;
+          e.lastSavedAt = DateTime.now().toUtc();
+          e.refresh();
+        }
+        return {
+          'projectId': e.id,
+          'revision': preview ? version : e.revision,
+          'preview': preview,
+          'assetId': assetId,
+          'deleted': !preview,
+        };
+    }
+    invalid('Unknown folder/asset tool');
+  }
+}
+
+const _maxThumbnailBytes = 10485760;
+const _maxThumbnailChunkBytes = 65536;
+const _maxInlineThumbnailBytes = 49152;
+
+extension ProjectMetadataAndThumbnailTools on Integration {
+  Future<Json> handleProjectMetadata(
+    EditorController e,
+    String name,
+    Json a,
+    int version,
+    int generation,
+  ) async {
+    final bool preview = a['previewOnly'] ?? true;
+    await authorize({preview ? 2 : 13}, name);
+    if (a['revision'] != null && a['revision'] != version) {
+      invalid('Stale revision');
+    }
+
+    final currentName = e.project['name'] as String? ?? '';
+    final currentDescription = e.project['description'] as String? ?? '';
+    final rawCurrentTags = e.project['tags'];
+    final currentTags = rawCurrentTags is List
+        ? [for (final t in rawCurrentTags) if (t is String) t]
+        : <String>[];
+
+    final requestedName = (a['title'] as String?) ?? (a['name'] as String?);
+    final nextName = requestedName != null ? requestedName.trim() : currentName;
+    if (nextName.isEmpty) {
+      invalid('Project title/name must not be empty.');
+    }
+
+    final nextDescription = a.containsKey('description')
+        ? (a['description'] as String)
+        : currentDescription;
+    if (nextDescription.length > maxDescriptionChars ||
+        utf8.encode(nextDescription).length > maxDescriptionBytes) {
+      invalid(
+        'Project description exceeds maximum length ($maxDescriptionChars chars / $maxDescriptionBytes UTF-8 bytes).',
+      );
+    }
+
+    List<String> workingTags = a.containsKey('tags')
+        ? List<String>.from(a['tags'] as List)
+        : List<String>.from(currentTags);
+    if (a['addTags'] is List) {
+      workingTags.addAll(List<String>.from(a['addTags'] as List));
+    }
+    if (a['removeTags'] is List) {
+      final removeLower = {
+        for (final t in List<String>.from(a['removeTags'] as List))
+          t.trim().toLowerCase(),
+      };
+      workingTags = [
+        for (final t in workingTags)
+          if (!removeLower.contains(t.trim().toLowerCase())) t,
+      ];
+    }
+    final nextTags = normalizeProjectTags(workingTags);
+
+    if (generation != epoch || editor != e || version != e.revision) {
+      invalid('Stale project or permissions');
+    }
+
+    final previous = {
+      'title': currentName,
+      'name': currentName,
+      'description': currentDescription,
+      'tags': currentTags,
+    };
+    final proposed = {
+      'title': nextName,
+      'name': nextName,
+      'description': nextDescription,
+      'tags': nextTags,
+    };
+
+    if (!preview) {
+      await e.flush();
+      if (generation != epoch || editor != e) {
+        invalid('Access changed during operation');
+      }
+      await e.api.updateProjectMetadata(
+        e.id,
+        nextName,
+        nextDescription,
+        nextTags,
+      );
+      if (generation != epoch || editor != e) {
+        invalid('Access changed during operation');
+      }
+      e.project['name'] = nextName;
+      e.project['description'] = nextDescription;
+      e.project['tags'] = nextTags;
+      e.revision++;
+      e.saved = e.revision;
+      e.lastSavedAt = DateTime.now().toUtc();
+      e.refresh();
+    }
+
+    return {
+      'projectId': e.id,
+      'revision': preview ? version : e.revision,
+      'preview': preview,
+      'title': nextName,
+      'name': nextName,
+      'description': nextDescription,
+      'tags': nextTags,
+      'previous': previous,
+      'proposed': proposed,
+      if (!preview) ...e.persistenceState,
+    };
+  }
+
+  Future<Json> handleThumbnail(
+    EditorController e,
+    String name,
+    Json a,
+    int version,
+    int generation,
+  ) async {
+    switch (name) {
+      case 'begin_thumbnail_upload':
+        await _authorizeEither(13, 22, name);
+        final expectedBytes = a['expectedBytes'] as int;
+        if (expectedBytes < 1 || expectedBytes > _maxThumbnailBytes) {
+          invalid('expectedBytes must be between 1 and $_maxThumbnailBytes');
+        }
+        final uploadId = await e.api.beginThumbnailUpload(
+          e.id,
+          a['mimeType'] as String,
+          expectedBytes,
+        );
+        if (generation != epoch || editor != e) {
+          try {
+            await e.api.abortThumbnailUpload(uploadId);
+          } catch (_) {}
+          invalid('Access changed during operation');
+        }
+        activeUploads[uploadId] = e.id;
+        return {
+          'projectId': e.id,
+          'uploadId': uploadId,
+          'mimeType': a['mimeType'],
+          'expectedBytes': expectedBytes,
+          'maxChunkBytes': _maxThumbnailChunkBytes,
+          'revision': version,
+        };
+
+      case 'append_thumbnail_chunk':
+        await _authorizeEither(13, 22, name);
+        final uploadId = a['uploadId'] as String;
+        if (activeUploads[uploadId] != e.id) {
+          invalid('Unknown or unauthorized uploadId');
+        }
+        final chunk = _decodeStrictBase64(
+          a['dataBase64'] as String,
+          maxBytes: _maxThumbnailChunkBytes,
+        );
+        final written = await e.api.appendThumbnailChunk(
+          uploadId,
+          a['offset'] as int,
+          chunk,
+        );
+        if (generation != epoch || editor != e) {
+          invalid('Access changed during operation');
+        }
+        return {
+          'projectId': e.id,
+          'uploadId': uploadId,
+          'offset': a['offset'],
+          'chunkBytes': chunk.length,
+          'bytesWritten': written,
+          'revision': version,
+        };
+
+      case 'commit_thumbnail_upload':
+        await _authorizeEither(13, 22, name);
+        final uploadId = a['uploadId'] as String;
+        if (activeUploads[uploadId] != e.id) {
+          invalid('Unknown or unauthorized uploadId');
+        }
+        final String raw;
+        try {
+          raw = await e.api.commitThumbnailUpload(uploadId);
+        } finally {
+          activeUploads.remove(uploadId);
+        }
+        if (generation != epoch || editor != e) {
+          invalid('Access changed during operation');
+        }
+        final thumbPath = _parseCommittedThumbnailPath(raw);
+        e.project['customThumbnailPath'] = thumbPath;
+        e.thumbnailVersion++;
+        e.revision++;
+        e.saved = e.revision;
+        e.lastSavedAt = DateTime.now().toUtc();
+        e.refresh();
+        return {
+          'projectId': e.id,
+          'hasCustomThumbnail': true,
+          'customThumbnailPath': thumbPath,
+          'revision': e.revision,
+          ...e.persistenceState,
+        };
+
+      case 'abort_thumbnail_upload':
+        await _authorizeEither(13, 22, name);
+        final uploadId = a['uploadId'] as String;
+        if (activeUploads[uploadId] != e.id) {
+          invalid('Unknown or unauthorized uploadId');
+        }
+        try {
+          await e.api.abortThumbnailUpload(uploadId);
+        } finally {
+          activeUploads.remove(uploadId);
+        }
+        return {
+          'projectId': e.id,
+          'uploadId': uploadId,
+          'aborted': true,
+          'revision': version,
+        };
+
+      case 'set_project_thumbnail':
+        await _authorizeEither(13, 22, name);
+        final bytes = _decodeStrictBase64(
+          a['dataBase64'] as String,
+          maxBytes: _maxInlineThumbnailBytes,
+        );
+        final uploadId = await e.api.beginThumbnailUpload(
+          e.id,
+          a['mimeType'] as String,
+          bytes.length,
+        );
+        if (generation != epoch || editor != e) {
+          try {
+            await e.api.abortThumbnailUpload(uploadId);
+          } catch (_) {}
+          invalid('Access changed during operation');
+        }
+        activeUploads[uploadId] = e.id;
+        final String raw;
+        try {
+          await e.api.appendThumbnailChunk(uploadId, 0, bytes);
+          if (generation != epoch || editor != e) {
+            invalid('Access changed during operation');
+          }
+          raw = await e.api.commitThumbnailUpload(uploadId);
+        } catch (_) {
+          try {
+            await e.api.abortThumbnailUpload(uploadId);
+          } catch (_) {}
+          rethrow;
+        } finally {
+          activeUploads.remove(uploadId);
+        }
+        if (generation != epoch || editor != e) {
+          invalid('Access changed during operation');
+        }
+        final thumbPath = _parseCommittedThumbnailPath(raw);
+        e.project['customThumbnailPath'] = thumbPath;
+        e.thumbnailVersion++;
+        e.revision++;
+        e.saved = e.revision;
+        e.lastSavedAt = DateTime.now().toUtc();
+        e.refresh();
+        return {
+          'projectId': e.id,
+          'hasCustomThumbnail': true,
+          'customThumbnailPath': thumbPath,
+          'bytes': bytes.length,
+          'revision': e.revision,
+          ...e.persistenceState,
+        };
+
+      case 'clear_project_thumbnail':
+        final bool preview = a['previewOnly'] ?? true;
+        if (preview) {
+          await authorize({2}, name);
+        } else {
+          await _authorizeEither(13, 22, name);
+        }
+        if (a['revision'] != null && a['revision'] != version) {
+          invalid('Stale revision');
+        }
+        if (generation != epoch || editor != e || version != e.revision) {
+          invalid('Stale project or permissions');
+        }
+        if (!preview) {
+          await e.api.clearProjectThumbnail(e.id);
+          if (generation != epoch || editor != e) {
+            invalid('Access changed during operation');
+          }
+          e.project['customThumbnailPath'] = null;
+          e.thumbnailVersion++;
+          e.revision++;
+          e.saved = e.revision;
+          e.lastSavedAt = DateTime.now().toUtc();
+          e.refresh();
+        }
+        final currentThumb = e.project['customThumbnailPath'];
+        return {
+          'projectId': e.id,
+          'preview': preview,
+          'hasCustomThumbnail':
+              currentThumb is String &&
+              isValidThumbnailRelativePath(currentThumb),
+          'revision': preview ? version : e.revision,
+          if (!preview) ...e.persistenceState,
+        };
+    }
+    invalid('Unknown thumbnail tool');
+  }
+
+  String _parseCommittedThumbnailPath(String rawJson) {
+    final dynamic decoded;
+    try {
+      decoded = jsonDecode(rawJson);
+    } on FormatException {
+      throw const FormatException('Invalid committed thumbnail response');
+    }
+    if (decoded is! Map) {
+      throw const FormatException('Invalid committed thumbnail response');
+    }
+    final path = decoded['customThumbnailPath'];
+    if (path is! String || !isValidThumbnailRelativePath(path)) {
+      throw const FormatException('Invalid customThumbnailPath');
+    }
+    return path;
   }
 }

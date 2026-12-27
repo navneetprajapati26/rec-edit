@@ -355,8 +355,8 @@ void main() {
     expect(Integration.defaultAllowed.contains(22), isFalse);
   });
 
-  test('All 17 Phase 10+ tools have valid describe, input schema, and response schema', () {
-    expect(projectV2.length, 17);
+  test('All 23 Phase 10+ tools have valid describe, input schema, and response schema', () {
+    expect(projectV2.length, 23);
     for (final name in projectV2) {
       expect(descriptions.containsKey(name), isTrue, reason: 'missing $name');
       expect(descriptions[name]!.isNotEmpty, isTrue);

@@ -66,9 +66,18 @@ final class MovieExport: @unchecked Sendable {
 
       var reader: AVAssetReader?
       var audioPair: (AVAssetReaderAudioMixOutput, AVAssetWriterInput)?
+      let canonicalPCMSettings: [String: Any] = [
+        AVFormatIDKey: kAudioFormatLinearPCM,
+        AVSampleRateKey: 48000,
+        AVNumberOfChannelsKey: 2,
+        AVLinearPCMBitDepthKey: 16,
+        AVLinearPCMIsFloatKey: false,
+        AVLinearPCMIsBigEndianKey: false,
+        AVLinearPCMIsNonInterleaved: false,
+      ]
       if includesAudio {
         let r = try AVAssetReader(asset: composition.asset)
-        let pcm = AVAssetReaderAudioMixOutput(audioTracks: allAudio, audioSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
+        let pcm = AVAssetReaderAudioMixOutput(audioTracks: allAudio, audioSettings: canonicalPCMSettings)
         pcm.audioMix = composition.mix(edit)
         let aac = AVAssetWriterInput(mediaType: .audio, outputSettings: [
           AVFormatIDKey: kAudioFormatMPEG4AAC,
@@ -163,7 +172,16 @@ final class MovieExport: @unchecked Sendable {
         : nil
       var pairs: [(AVAssetReaderOutput, AVAssetWriterInput)] = [(source, video)]
       if includesAudio {
-        let pcm = AVAssetReaderAudioMixOutput(audioTracks: allAudio, audioSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
+        let canonicalPCMSettings: [String: Any] = [
+          AVFormatIDKey: kAudioFormatLinearPCM,
+          AVSampleRateKey: 48000,
+          AVNumberOfChannelsKey: 2,
+          AVLinearPCMBitDepthKey: 16,
+          AVLinearPCMIsFloatKey: false,
+          AVLinearPCMIsBigEndianKey: false,
+          AVLinearPCMIsNonInterleaved: false,
+        ]
+        let pcm = AVAssetReaderAudioMixOutput(audioTracks: allAudio, audioSettings: canonicalPCMSettings)
         pcm.audioMix = composition.mix(edit)
         let aac = AVAssetWriterInput(mediaType: .audio, outputSettings: [
           AVFormatIDKey: kAudioFormatMPEG4AAC,

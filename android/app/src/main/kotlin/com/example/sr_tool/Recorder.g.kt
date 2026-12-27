@@ -2185,6 +2185,14 @@ interface ProjectApi {
   suspend fun assetPreviewCommand(action: String, value: Double)
   suspend fun assetPreviewStatus(): String
   suspend fun closeAssetPreview()
+  suspend fun updateProjectMetadata(id: String, name: String?, description: String?, tags: List<String>?): String
+  suspend fun beginThumbnailUpload(projectId: String, mimeType: String, expectedBytes: Long): String
+  suspend fun appendThumbnailChunk(uploadId: String, offset: Long, chunk: ByteArray): Long
+  suspend fun commitThumbnailUpload(uploadId: String): String
+  suspend fun abortThumbnailUpload(uploadId: String)
+  suspend fun clearProjectThumbnail(projectId: String)
+  suspend fun getProjectThumbnailPath(projectId: String): String?
+  suspend fun exportProjectThumbnail(projectId: String, suggestedName: String): String?
 
   companion object {
     /** The codec used by ProjectApi. */
@@ -3146,6 +3154,168 @@ interface ProjectApi {
               val wrapped: List<Any?> = try {
                 api.closeAssetPreview()
                 listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.updateProjectMetadata$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val idArg = args[0] as String
+            val nameArg = args[1] as String?
+            val descriptionArg = args[2] as String?
+            val tagsArg = args[3] as List<String>?
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.updateProjectMetadata(idArg, nameArg, descriptionArg, tagsArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.beginThumbnailUpload$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val mimeTypeArg = args[1] as String
+            val expectedBytesArg = args[2] as Long
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.beginThumbnailUpload(projectIdArg, mimeTypeArg, expectedBytesArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.appendThumbnailChunk$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val uploadIdArg = args[0] as String
+            val offsetArg = args[1] as Long
+            val chunkArg = args[2] as ByteArray
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.appendThumbnailChunk(uploadIdArg, offsetArg, chunkArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.commitThumbnailUpload$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val uploadIdArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.commitThumbnailUpload(uploadIdArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.abortThumbnailUpload$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val uploadIdArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.abortThumbnailUpload(uploadIdArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.clearProjectThumbnail$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.clearProjectThumbnail(projectIdArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.getProjectThumbnailPath$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.getProjectThumbnailPath(projectIdArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.exportProjectThumbnail$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val suggestedNameArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.exportProjectThumbnail(projectIdArg, suggestedNameArg))
               } catch (exception: Throwable) {
                 RecorderPigeonUtils.wrapError(exception)
               }

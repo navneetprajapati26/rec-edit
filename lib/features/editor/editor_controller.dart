@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 
 import '../../generated/recorder.g.dart';
 import '../silence/proposal.dart';
@@ -45,10 +46,12 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if ((project['version'] ?? 1) >= 2 ||
         project.containsKey('assets') ||
         project.containsKey('clips') ||
-        project.containsKey('groups')) {
+        project.containsKey('groups') ||
+        project.containsKey('assetFolders')) {
       rawEdit['assets'] = assetsOf(project);
       rawEdit['clips'] = clipsOf(project);
       rawEdit['groups'] = groupsOf(project);
+      rawEdit['assetFolders'] = assetFoldersOf(project);
     }
     return rawEdit;
   }
@@ -155,6 +158,26 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       edit.containsKey('clips') ? clipsOf(edit) : clipsOf(project);
   List<Json> get groups =>
       edit.containsKey('groups') ? groupsOf(edit) : groupsOf(project);
+  List<Json> get assetFolders =>
+      edit.containsKey('assetFolders')
+          ? assetFoldersOf(edit)
+          : assetFoldersOf(project);
+
+  // Phase 11: YouTube project metadata & custom thumbnail getters.
+  String get projectDescription => (project['description'] as String?) ?? '';
+  List<String> get projectTags => project['tags'] is List
+      ? [
+          for (final t in project['tags'] as List)
+            if (t is String && t.trim().isNotEmpty) t.trim(),
+        ]
+      : <String>[];
+  String? get customThumbnailPath =>
+      project['customThumbnailPath'] is String &&
+              (project['customThumbnailPath'] as String).isNotEmpty
+          ? project['customThumbnailPath'] as String
+          : null;
+  bool get hasCustomThumbnail => customThumbnailPath != null;
+  int thumbnailVersion = 0;
   bool get isEmptyContainer =>
       clips.isEmpty && ((edit['ranges'] as List?)?.isEmpty ?? true);
   bool get isMultiClipProject =>
@@ -353,6 +376,9 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       debugPrint('Waveform unavailable: $e');
     }
   }
+
+  /// Reloads waveform peaks from native storage (used by MCP and after clip changes).
+  Future<void> refreshWaveform() => _waveform();
 
   Future<void> _poll() async {
     if (_closed || _polling) return;
@@ -737,6 +763,9 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if (edit.containsKey('assets')) project['assets'] = assetsOf(edit);
     if (edit.containsKey('clips')) project['clips'] = clipsOf(edit);
     if (edit.containsKey('groups')) project['groups'] = groupsOf(edit);
+    if (edit.containsKey('assetFolders')) {
+      project['assetFolders'] = assetFoldersOf(edit);
+    }
     if ((project['version'] ?? 1) >= 2 &&
         (edit.containsKey('clips') || isEmptyContainer)) {
       project['editedDuration'] = duration;
@@ -747,15 +776,22 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if ((project['version'] ?? 1) < 2 &&
         !project.containsKey('assets') &&
         !project.containsKey('clips') &&
-        !project.containsKey('groups')) {
+        !project.containsKey('groups') &&
+        !project.containsKey('assetFolders')) {
       return;
     }
     final next = clone(history.value);
     next['assets'] = assetsOf(project);
     next['clips'] = clipsOf(project);
     next['groups'] = groupsOf(project);
+    next['assetFolders'] = assetFoldersOf(project);
     history.value = next;
     _pruneClipSelection();
+    if (hasAudioTrack) {
+      unawaited(_waveform());
+    } else if (peaks.isNotEmpty) {
+      peaks = [];
+    }
     refresh();
   }
 
@@ -1055,11 +1091,14 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     required List<Json> nextAssets,
     required List<Json> nextClips,
     required List<Json> nextGroups,
+    List<Json>? nextFolders,
   }) {
+    final resolvedFolders = nextFolders ?? assetFolders;
     final validationError = validateV2State(
       assets: nextAssets,
       clips: nextClips,
       groups: nextGroups,
+      assetFolders: resolvedFolders,
     );
     if (validationError != null) {
       error = validationError;
@@ -1071,6 +1110,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       state['assets'] = nextAssets;
       state['clips'] = nextClips;
       state['groups'] = nextGroups;
+      state['assetFolders'] = resolvedFolders;
     });
     _pruneClipSelection();
     return true;
@@ -2012,6 +2052,373 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if (idx < 0) return;
     nextAssets[idx]['label'] = trimmed;
     _commitV2(nextAssets: nextAssets, nextClips: clips, nextGroups: groups);
+  }
+
+  // =========================================================================
+  // Phase 11: Asset Folders, Extended Asset Metadata & YouTube Metadata
+  // =========================================================================
+
+  Json? createAssetFolder(String name, {String? parentId}) {
+    if (blocked) return null;
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      error = 'Folder name cannot be empty.';
+      notifyListeners();
+      return null;
+    }
+    if (utf8.encode(trimmed).length > maxFolderNameBytes) {
+      error = 'Folder name must be at most $maxFolderNameBytes UTF-8 bytes.';
+      notifyListeners();
+      return null;
+    }
+    final nextFolders = assetFolders;
+    if (nextFolders.length >= maxAssetFolders) {
+      error = 'Too many asset folders (maximum $maxAssetFolders).';
+      notifyListeners();
+      return null;
+    }
+    String? normalizedParentId;
+    if (parentId != null && parentId.isNotEmpty) {
+      final parent = nextFolders.where(
+        (f) => (f['id'] as String?)?.toLowerCase() == parentId.toLowerCase(),
+      );
+      if (parent.isEmpty) {
+        error = 'Parent folder not found.';
+        notifyListeners();
+        return null;
+      }
+      normalizedParentId = parent.first['id'] as String;
+    }
+    final folder = <String, dynamic>{
+      'id': _newUuidV4(),
+      'name': trimmed,
+      'parentId': normalizedParentId,
+      'createdAt': DateTime.now().millisecondsSinceEpoch / 1000.0,
+    };
+    nextFolders.add(folder);
+    final ok = _commitV2(
+      nextAssets: assets,
+      nextClips: clips,
+      nextGroups: groups,
+      nextFolders: nextFolders,
+    );
+    return ok ? clone(folder) : null;
+  }
+
+  bool renameAssetFolder(String folderId, String name) {
+    if (blocked) return false;
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      error = 'Folder name cannot be empty.';
+      notifyListeners();
+      return false;
+    }
+    if (utf8.encode(trimmed).length > maxFolderNameBytes) {
+      error = 'Folder name must be at most $maxFolderNameBytes UTF-8 bytes.';
+      notifyListeners();
+      return false;
+    }
+    final nextFolders = assetFolders;
+    final idx = nextFolders.indexWhere(
+      (f) => (f['id'] as String?)?.toLowerCase() == folderId.toLowerCase(),
+    );
+    if (idx < 0) return false;
+    nextFolders[idx]['name'] = trimmed;
+    return _commitV2(
+      nextAssets: assets,
+      nextClips: clips,
+      nextGroups: groups,
+      nextFolders: nextFolders,
+    );
+  }
+
+  bool moveAssetFolder(String folderId, String? newParentId) {
+    if (blocked) return false;
+    final nextFolders = assetFolders;
+    final targetKey = folderId.toLowerCase();
+    final idx = nextFolders.indexWhere(
+      (f) => (f['id'] as String?)?.toLowerCase() == targetKey,
+    );
+    if (idx < 0) return false;
+
+    String? resolvedParentId;
+    if (newParentId != null && newParentId.isNotEmpty) {
+      final parentKey = newParentId.toLowerCase();
+      if (parentKey == targetKey) {
+        error = 'A folder cannot be moved into itself.';
+        notifyListeners();
+        return false;
+      }
+      final byId = <String, Json>{
+        for (final f in nextFolders)
+          if (f['id'] is String) (f['id'] as String).toLowerCase(): f,
+      };
+      final dest = byId[parentKey];
+      if (dest == null) {
+        error = 'Destination folder not found.';
+        notifyListeners();
+        return false;
+      }
+      // Prevent circular chains: walk ancestors of dest.
+      var cursor = dest['parentId'];
+      final visited = <String>{parentKey};
+      while (cursor is String) {
+        final cKey = cursor.toLowerCase();
+        if (cKey == targetKey) {
+          error = 'Cannot move a folder into one of its descendants.';
+          notifyListeners();
+          return false;
+        }
+        if (!visited.add(cKey)) break;
+        cursor = byId[cKey]?['parentId'];
+      }
+      resolvedParentId = dest['id'] as String;
+    }
+
+    if (nextFolders[idx]['parentId'] == resolvedParentId) return true;
+    nextFolders[idx]['parentId'] = resolvedParentId;
+    return _commitV2(
+      nextAssets: assets,
+      nextClips: clips,
+      nextGroups: groups,
+      nextFolders: nextFolders,
+    );
+  }
+
+  Future<DeleteAssetFolderResult> deleteAssetFolder(
+    String folderId, {
+    String onNonEmpty = 'move_to_root',
+    String? moveContentsTo,
+  }) async {
+    if (blocked) {
+      throw StateError('Editor is busy.');
+    }
+    final result = deleteAssetFolderFromState(
+      folders: assetFolders,
+      assets: assets,
+      clips: clips,
+      folderId: folderId,
+      onNonEmpty: onNonEmpty,
+      moveContentsTo: moveContentsTo,
+    );
+
+    if (result.deletedAssetIds.isEmpty) {
+      final ok = _commitV2(
+        nextAssets: result.assets,
+        nextClips: clips,
+        nextGroups: groups,
+        nextFolders: result.folders,
+      );
+      if (!ok) {
+        throw StateError(error ?? 'Failed to delete folder.');
+      }
+      return result;
+    }
+
+    // Delete unreferenced assets inside the deleted subtree from native storage.
+    for (final aid in result.deletedAssetIds) {
+      await api.deleteAsset(id, aid);
+    }
+
+    final deletedAssetKeys = {
+      for (final aid in result.deletedAssetIds) aid.toLowerCase(),
+    };
+    project['assets'] = [for (final a in result.assets) clone(a)];
+    project['assetFolders'] = [for (final f in result.folders) clone(f)];
+
+    final nextEdit = clone(history.value);
+    nextEdit['assets'] = result.assets;
+    nextEdit['assetFolders'] = result.folders;
+    nextEdit['clips'] = clips;
+    nextEdit['groups'] = groups;
+    history.value = nextEdit;
+
+    bool referencesDeletedAsset(Json snap) {
+      for (final aid in result.deletedAssetIds) {
+        if (clipUsedCount(clipsOf(snap), aid) > 0) return true;
+      }
+      return false;
+    }
+
+    history.undoStack.removeWhere(referencesDeletedAsset);
+    history.redoStack.removeWhere(referencesDeletedAsset);
+    for (final stack in [history.undoStack, history.redoStack]) {
+      for (final snap in stack) {
+        if (snap.containsKey('assets')) {
+          snap['assets'] = [
+            for (final a in assetsOf(snap))
+              if (!deletedAssetKeys.contains(
+                (a['id'] as String?)?.toLowerCase(),
+              ))
+                a,
+          ];
+        }
+        if (snap.containsKey('assetFolders')) {
+          final deletedFolderKeys = {
+            for (final fid in result.deletedFolderIds) fid.toLowerCase(),
+          };
+          snap['assetFolders'] = [
+            for (final f in assetFoldersOf(snap))
+              if (!deletedFolderKeys.contains(
+                (f['id'] as String?)?.toLowerCase(),
+              ))
+                f,
+          ];
+        }
+      }
+    }
+
+    error = null;
+    _updated();
+    return result;
+  }
+
+  bool moveAssetToFolder(String assetId, String? folderId) {
+    if (blocked) return false;
+    final nextAssets = assets;
+    final idx = nextAssets.indexWhere(
+      (a) => (a['id'] as String?)?.toLowerCase() == assetId.toLowerCase(),
+    );
+    if (idx < 0) return false;
+
+    String? resolvedFolderId;
+    if (folderId != null && folderId.isNotEmpty) {
+      final matches = assetFolders.where(
+        (f) => (f['id'] as String?)?.toLowerCase() == folderId.toLowerCase(),
+      );
+      if (matches.isEmpty) {
+        error = 'Destination folder not found.';
+        notifyListeners();
+        return false;
+      }
+      resolvedFolderId = matches.first['id'] as String;
+    }
+
+    if (nextAssets[idx]['folderId'] == resolvedFolderId) return true;
+    nextAssets[idx]['folderId'] = resolvedFolderId;
+    return _commitV2(nextAssets: nextAssets, nextClips: clips, nextGroups: groups);
+  }
+
+  bool updateAssetMetadata(
+    String assetId, {
+    String? label,
+    String? folderId,
+    bool clearFolderId = false,
+    String? prompt,
+    String? scriptBeatRef,
+    String? transcriptRef,
+  }) {
+    if (blocked) return false;
+    final nextAssets = assets;
+    final idx = nextAssets.indexWhere(
+      (a) => (a['id'] as String?)?.toLowerCase() == assetId.toLowerCase(),
+    );
+    if (idx < 0) return false;
+    final asset = nextAssets[idx];
+
+    if (label != null) {
+      final trimmed = label.trim();
+      if (trimmed.isNotEmpty) {
+        asset['label'] = trimmed;
+      }
+    }
+    if (clearFolderId) {
+      asset['folderId'] = null;
+    } else if (folderId != null && folderId.isNotEmpty) {
+      final matches = assetFolders.where(
+        (f) => (f['id'] as String?)?.toLowerCase() == folderId.toLowerCase(),
+      );
+      if (matches.isEmpty) {
+        error = 'Destination folder not found.';
+        notifyListeners();
+        return false;
+      }
+      asset['folderId'] = matches.first['id'] as String;
+    }
+
+    final meta = asset['metadata'] is Map
+        ? clone(Map<String, dynamic>.from(asset['metadata'] as Map))
+        : <String, dynamic>{};
+    var metaChanged = false;
+    if (prompt != null) {
+      final t = prompt.trim();
+      if (t.isEmpty) {
+        meta.remove('prompt');
+      } else {
+        meta['prompt'] = t;
+      }
+      metaChanged = true;
+    }
+    if (scriptBeatRef != null) {
+      final t = scriptBeatRef.trim();
+      if (t.isEmpty) {
+        meta.remove('scriptBeatRef');
+      } else {
+        meta['scriptBeatRef'] = t;
+      }
+      metaChanged = true;
+    }
+    if (transcriptRef != null) {
+      final t = transcriptRef.trim();
+      if (t.isEmpty) {
+        meta.remove('transcriptRef');
+      } else {
+        meta['transcriptRef'] = t;
+      }
+      metaChanged = true;
+    }
+    if (metaChanged) {
+      asset['metadata'] = meta.isEmpty ? null : meta;
+    }
+
+    return _commitV2(nextAssets: nextAssets, nextClips: clips, nextGroups: groups);
+  }
+
+  Future<void> updateProjectMetadata({
+    String? name,
+    String? description,
+    List<String>? tags,
+  }) async {
+    final normalizedTags = tags == null ? null : normalizeProjectTags(tags);
+    await api.updateProjectMetadata(id, name, description, normalizedTags);
+    if (name != null) {
+      final trimmed = name.trim();
+      if (trimmed.isNotEmpty) project['name'] = trimmed;
+    }
+    if (description != null) {
+      project['description'] = description.length > maxDescriptionChars
+          ? description.substring(0, maxDescriptionChars)
+          : description;
+    }
+    if (normalizedTags != null) {
+      project['tags'] = normalizedTags;
+    }
+    revision++;
+    saved = revision;
+    lastSavedAt = DateTime.now().toUtc();
+    refresh();
+  }
+
+  Future<String?> getCustomThumbnailFilePath() => api.getProjectThumbnailPath(id);
+
+  Future<void> clearCustomThumbnail() async {
+    await api.clearProjectThumbnail(id);
+    project.remove('customThumbnailPath');
+    thumbnailVersion++;
+    revision++;
+    saved = revision;
+    lastSavedAt = DateTime.now().toUtc();
+    refresh();
+  }
+
+  Future<String?> exportProjectThumbnail() {
+    final suggested = (exportConfig['filename'] as String?)?.trim().isNotEmpty ==
+            true
+        ? (exportConfig['filename'] as String).trim()
+        : ((project['name'] as String?)?.trim().isNotEmpty == true
+              ? (project['name'] as String).trim()
+              : 'thumbnail');
+    return api.exportProjectThumbnail(id, suggested);
   }
 
   Future<Json?> createAiPlaceholderAsset(

@@ -1,5 +1,9 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/platform/media_widgets.dart';
 import '../library/workspace.dart';
 import 'color_picker.dart';
 import 'editor_controller.dart';
@@ -115,8 +119,39 @@ class SourceBrowser extends StatefulWidget {
 }
 
 class _SourceBrowserState extends State<SourceBrowser> {
-  String query = '';
   late int _tab = widget.assetsPanel != null ? widget.initialTab : 1;
+
+  late final TextEditingController _titleController = TextEditingController();
+  late final TextEditingController _descriptionController =
+      TextEditingController();
+  late final TextEditingController _tagController = TextEditingController();
+  final FocusNode _titleFocus = FocusNode();
+  final FocusNode _descriptionFocus = FocusNode();
+
+  Timer? _titleDebounce;
+  Timer? _descriptionDebounce;
+  Timer? _copiedResetTimer;
+  Timer? _thumbStatusTimer;
+
+  String? _copiedField; // 'title' | 'description' | 'tags'
+  String? _thumbStatus;
+  bool _thumbBusy = false;
+
+  String _lastSyncedProjectId = '';
+  String _lastSyncedTitle = '';
+  String _lastSyncedDescription = '';
+
+  int _cachedThumbVersion = -1;
+  String? _cachedThumbProjectId;
+  Future<String?>? _customThumbPathFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleFocus.addListener(_onTitleFocusChange);
+    _descriptionFocus.addListener(_onDescriptionFocusChange);
+    _syncFromEditor(force: true);
+  }
 
   @override
   void didUpdateWidget(covariant SourceBrowser oldWidget) {
@@ -124,6 +159,613 @@ class _SourceBrowserState extends State<SourceBrowser> {
     if (widget.assetsPanel == null && _tab == 0) {
       _tab = 1;
     }
+    _syncFromEditor(force: widget.e.id != _lastSyncedProjectId);
+  }
+
+  @override
+  void dispose() {
+    _titleDebounce?.cancel();
+    _descriptionDebounce?.cancel();
+    _copiedResetTimer?.cancel();
+    _thumbStatusTimer?.cancel();
+    _titleFocus.removeListener(_onTitleFocusChange);
+    _descriptionFocus.removeListener(_onDescriptionFocusChange);
+    _titleFocus.dispose();
+    _descriptionFocus.dispose();
+    _titleController.dispose();
+    _descriptionController.dispose();
+    _tagController.dispose();
+    super.dispose();
+  }
+
+  void _syncFromEditor({bool force = false}) {
+    final e = widget.e;
+    final projectChanged = force || e.id != _lastSyncedProjectId;
+    final title = (e.project['name'] as String?) ?? '';
+    final description = e.projectDescription;
+
+    if (projectChanged) {
+      _titleDebounce?.cancel();
+      _descriptionDebounce?.cancel();
+      _lastSyncedProjectId = e.id;
+      _titleController.text = title;
+      _lastSyncedTitle = title;
+      _descriptionController.text = description;
+      _lastSyncedDescription = description;
+      _tagController.clear();
+      _copiedField = null;
+      _thumbStatus = null;
+    } else {
+      if (!_titleFocus.hasFocus && title != _lastSyncedTitle) {
+        _titleController.text = title;
+        _lastSyncedTitle = title;
+      }
+      if (!_descriptionFocus.hasFocus &&
+          description != _lastSyncedDescription) {
+        _descriptionController.text = description;
+        _lastSyncedDescription = description;
+      }
+    }
+
+    if (_cachedThumbProjectId != e.id ||
+        _cachedThumbVersion != e.thumbnailVersion) {
+      _cachedThumbProjectId = e.id;
+      _cachedThumbVersion = e.thumbnailVersion;
+      _customThumbPathFuture = e.hasCustomThumbnail
+          ? e.getCustomThumbnailFilePath().catchError((_) => null)
+          : null;
+    }
+  }
+
+  void _onTitleFocusChange() {
+    if (!_titleFocus.hasFocus) {
+      _titleDebounce?.cancel();
+      unawaited(_persistTitle());
+    }
+  }
+
+  void _onDescriptionFocusChange() {
+    if (!_descriptionFocus.hasFocus) {
+      _descriptionDebounce?.cancel();
+      unawaited(_persistDescription());
+    }
+  }
+
+  Future<void> _persistTitle() async {
+    final next = _titleController.text.trim();
+    if (next.isEmpty || next == _lastSyncedTitle) return;
+    final prev = _lastSyncedTitle;
+    _lastSyncedTitle = next;
+    try {
+      await widget.e.updateProjectMetadata(name: next);
+    } catch (error) {
+      _lastSyncedTitle = prev;
+      if (mounted) message(context, error);
+    }
+  }
+
+  Future<void> _persistDescription() async {
+    final raw = _descriptionController.text;
+    final next = raw.length > maxDescriptionChars
+        ? raw.substring(0, maxDescriptionChars)
+        : raw;
+    if (next == _lastSyncedDescription) return;
+    final prev = _lastSyncedDescription;
+    _lastSyncedDescription = next;
+    try {
+      await widget.e.updateProjectMetadata(description: next);
+    } catch (error) {
+      _lastSyncedDescription = prev;
+      if (mounted) message(context, error);
+    }
+  }
+
+  Future<void> _persistTags(List<String> rawTags) async {
+    final normalized = normalizeProjectTags(rawTags);
+    try {
+      await widget.e.updateProjectMetadata(tags: normalized);
+    } catch (error) {
+      if (mounted) message(context, error);
+    }
+  }
+
+  void _addTagsFromText(String raw) {
+    final parts = raw
+        .split(',')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) {
+      _tagController.clear();
+      return;
+    }
+    _tagController.clear();
+    final merged = normalizeProjectTags([...widget.e.projectTags, ...parts]);
+    if (merged.length != widget.e.projectTags.length ||
+        !_listEquals(merged, widget.e.projectTags)) {
+      unawaited(_persistTags(merged));
+    }
+  }
+
+  bool _listEquals(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  void _removeTag(String tag) {
+    final next = widget.e.projectTags
+        .where((t) => t.toLowerCase() != tag.toLowerCase())
+        .toList();
+    unawaited(_persistTags(next));
+  }
+
+  Future<void> _copyText(String field, String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    setState(() => _copiedField = field);
+    _copiedResetTimer?.cancel();
+    _copiedResetTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted && _copiedField == field) {
+        setState(() => _copiedField = null);
+      }
+    });
+  }
+
+  void _setThumbStatus(String text) {
+    if (!mounted) return;
+    setState(() => _thumbStatus = text);
+    _thumbStatusTimer?.cancel();
+    _thumbStatusTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted && _thumbStatus == text) {
+        setState(() => _thumbStatus = null);
+      }
+    });
+  }
+
+  Future<void> _downloadThumbnail() async {
+    if (_thumbBusy) return;
+    setState(() => _thumbBusy = true);
+    try {
+      final path = await widget.e.exportProjectThumbnail();
+      if (!mounted) return;
+      if (path != null && path.isNotEmpty) {
+        _setThumbStatus('Thumbnail saved');
+      }
+    } catch (error) {
+      if (mounted) message(context, error);
+    } finally {
+      if (mounted) setState(() => _thumbBusy = false);
+    }
+  }
+
+  Future<void> _clearThumbnail() async {
+    if (_thumbBusy) return;
+    setState(() => _thumbBusy = true);
+    try {
+      await widget.e.clearCustomThumbnail();
+      if (!mounted) return;
+      _syncFromEditor();
+      _setThumbStatus('Reset to default');
+    } catch (error) {
+      if (mounted) message(context, error);
+    } finally {
+      if (mounted) setState(() => _thumbBusy = false);
+    }
+  }
+
+  Widget _copyButton(String field, String label, VoidCallback onCopy) {
+    final copied = _copiedField == field;
+    return TextButton.icon(
+      style: TextButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        minimumSize: const Size(0, 24),
+      ),
+      onPressed: onCopy,
+      icon: Icon(
+        copied ? Icons.check_rounded : Icons.copy_rounded,
+        size: 13,
+        color: copied ? success : muted,
+      ),
+      label: Text(
+        copied ? 'Copied' : label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
+          color: copied ? success : muted,
+        ),
+      ),
+    );
+  }
+
+  Widget _projectSectionCard({
+    required Widget child,
+    EdgeInsetsGeometry padding = const EdgeInsets.all(10),
+  }) => Container(
+    padding: padding,
+    decoration: BoxDecoration(
+      color: secondary,
+      borderRadius: radius,
+      border: Border.all(color: line),
+    ),
+    child: child,
+  );
+
+  Widget _buildThumbnailCard(EditorController e) {
+    final generatedThumb = Thumbnail(
+      e.api,
+      e.id,
+      key: ValueKey('${e.id}-${e.thumbnailVersion}'),
+    );
+    final isCustom = e.hasCustomThumbnail;
+    return _projectSectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: isCustom && _customThumbPathFuture != null
+                      ? FutureBuilder<String?>(
+                          future: _customThumbPathFuture,
+                          builder: (_, snapshot) {
+                            final path = snapshot.data;
+                            if (path != null && path.isNotEmpty) {
+                              return platformImage(
+                                path,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => generatedThumb,
+                              );
+                            }
+                            return generatedThumb;
+                          },
+                        )
+                      : generatedThumb,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              Text(
+                '${e.project["width"] ?? "—"} × ${e.project["height"] ?? "—"} · ${e.project["fps"]} fps',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: muted,
+                  fontSize: 11,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 7,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: isCustom
+                      ? accent.withValues(alpha: 0.14)
+                      : elevated,
+                  borderRadius: pillRadius,
+                  border: Border.all(
+                    color: isCustom
+                        ? accent.withValues(alpha: 0.35)
+                        : line,
+                  ),
+                ),
+                child: Text(
+                  isCustom ? 'Custom' : 'Auto',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: isCustom ? accent : muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  minimumSize: const Size(0, 30),
+                  side: const BorderSide(color: line),
+                  backgroundColor: elevated,
+                ),
+                onPressed: _thumbBusy ? null : _downloadThumbnail,
+                icon: const Icon(Icons.download_rounded, size: 14),
+                label: const Text('Download', style: TextStyle(fontSize: 11)),
+              ),
+              if (isCustom)
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    minimumSize: const Size(0, 30),
+                  ),
+                  onPressed: _thumbBusy ? null : _clearThumbnail,
+                  icon: const Icon(
+                    Icons.restart_alt_rounded,
+                    size: 14,
+                    color: muted,
+                  ),
+                  label: const Text(
+                    'Reset to default',
+                    style: TextStyle(fontSize: 11, color: muted),
+                  ),
+                ),
+            ],
+          ),
+          if (_thumbStatus != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              _thumbStatus!,
+              style: const TextStyle(fontSize: 11, color: success),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProjectTab(EditorController e) {
+    final tags = e.projectTags;
+    final descLen = _descriptionController.text.length;
+    return ListView(
+      padding: const EdgeInsets.all(10),
+      children: [
+        _buildThumbnailCard(e),
+        const SizedBox(height: 10),
+        // Title
+        _projectSectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 2,
+                children: [
+                  const Text(
+                    'Title',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: textPrimary,
+                    ),
+                  ),
+                  _copyButton(
+                    'title',
+                    'Copy',
+                    () => unawaited(_copyText('title', _titleController.text)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _titleController,
+                focusNode: _titleFocus,
+                textInputAction: TextInputAction.done,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+                decoration: const InputDecoration(
+                  hintText: 'YouTube video title',
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 9,
+                  ),
+                ),
+                onChanged: (_) {
+                  _titleDebounce?.cancel();
+                  _titleDebounce = Timer(
+                    const Duration(milliseconds: 500),
+                    () => unawaited(_persistTitle()),
+                  );
+                },
+                onSubmitted: (_) {
+                  _titleDebounce?.cancel();
+                  unawaited(_persistTitle());
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        // Description
+        _projectSectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 2,
+                children: [
+                  const Text(
+                    'Description',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: textPrimary,
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          '$descLen / $maxDescriptionChars',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: muted,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      _copyButton(
+                        'description',
+                        'Copy',
+                        () => unawaited(
+                          _copyText(
+                            'description',
+                            _descriptionController.text,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _descriptionController,
+                focusNode: _descriptionFocus,
+                minLines: 4,
+                maxLines: 8,
+                maxLength: maxDescriptionChars,
+                buildCounter:
+                    (
+                      _, {
+                      required currentLength,
+                      required isFocused,
+                      maxLength,
+                    }) => null,
+                style: const TextStyle(fontSize: 12, height: 1.4),
+                decoration: const InputDecoration(
+                  hintText: 'Write a video description for YouTube…',
+                  contentPadding: EdgeInsets.all(10),
+                ),
+                onChanged: (_) {
+                  setState(() {});
+                  _descriptionDebounce?.cancel();
+                  _descriptionDebounce = Timer(
+                    const Duration(milliseconds: 600),
+                    () => unawaited(_persistDescription()),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        // Tags
+        _projectSectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 2,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Tags',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${tags.length}/$maxTagCount',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: muted,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  _copyButton(
+                    'tags',
+                    'Copy all',
+                    () => unawaited(_copyText('tags', tags.join(', '))),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _tagController,
+                enabled: tags.length < maxTagCount,
+                style: const TextStyle(fontSize: 12),
+                decoration: InputDecoration(
+                  hintText: tags.length < maxTagCount
+                      ? 'Add tag (Enter or comma)…'
+                      : 'Tag limit reached',
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                ),
+                onChanged: (value) {
+                  if (value.contains(',')) {
+                    _addTagsFromText(value);
+                  }
+                },
+                onSubmitted: _addTagsFromText,
+              ),
+              if (tags.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final tag in tags)
+                      InputChip(
+                        label: Text(tag, style: const TextStyle(fontSize: 11)),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        backgroundColor: elevated,
+                        side: const BorderSide(color: line),
+                        deleteIcon: const Icon(Icons.close_rounded, size: 13),
+                        onDeleted: () => _removeTag(tag),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _tabButton(int index, IconData icon, String label) {
@@ -168,7 +810,8 @@ class _SourceBrowserState extends State<SourceBrowser> {
 
   @override
   Widget build(BuildContext context) {
-    final e = widget.e, w = widget.w;
+    final e = widget.e;
+    _syncFromEditor();
     final hasAssetsTab = widget.assetsPanel != null;
     final showAssets = hasAssetsTab && _tab == 0;
     return Material(
@@ -197,122 +840,13 @@ class _SourceBrowserState extends State<SourceBrowser> {
                 child: Row(
                   children: [
                     _tabButton(0, Icons.video_library_outlined, 'Assets'),
-                    _tabButton(1, Icons.layers_outlined, 'Project'),
+                    _tabButton(1, Icons.video_settings_outlined, 'Project'),
                   ],
                 ),
               ),
             ),
           Expanded(
-            child: showAssets
-                ? widget.assetsPanel!
-                : ListView(
-                    padding: const EdgeInsets.all(8),
-                    children: [
-                      AspectRatio(
-                        aspectRatio: 16 / 9,
-                        child: Thumbnail(e.api, e.id, key: ValueKey(e.id)),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        e.project['name'],
-                        style: panelTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        '${e.project["width"] ?? "—"} × ${e.project["height"] ?? "—"}   ·   ${e.project["fps"]} fps',
-                        style: const TextStyle(color: muted, fontSize: 11),
-                      ),
-                      const SizedBox(height: 10),
-                      for (final name in [
-                        'screen',
-                        if (!e.project['flattened']) 'camera',
-                        if (e.project['channels'] > 0) 'audio',
-                      ])
-                        ListTile(
-                          leading: Icon(
-                            name == 'screen'
-                                ? Icons.desktop_mac
-                                : name == 'audio'
-                                ? Icons.graphic_eq
-                                : Icons.videocam_outlined,
-                            size: 16,
-                          ),
-                          title: Text(
-                            name == 'camera'
-                                ? 'Webcam'
-                                : name == 'audio'
-                                ? 'Microphone'
-                                : 'Display',
-                          ),
-                          selected: e.view.track == name,
-                          onTap: () {
-                            e.view.track = name;
-                            e.showSilence = name == 'audio';
-                            e.select(
-                              name == 'audio' || e.project['flattened']
-                                  ? 'layout'
-                                  : name,
-                            );
-                          },
-                        ),
-                      if (!e.project['flattened'])
-                        ExpansionTile(
-                          title: const Text('Layout presets'),
-                          children: [
-                            for (final name in w.presets.keys)
-                              Draggable<String>(
-                                data: name,
-                                feedback: Material(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(8),
-                                    child: Text(name),
-                                  ),
-                                ),
-                                child: ListTile(
-                                  title: Text(name),
-                                  onTap: () => e.change(
-                                    (s) =>
-                                        s['layout'] = clone(w.presets[name]!),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      const Divider(),
-                      const SizedBox(height: 8),
-                      TextField(
-                        onChanged: (v) => setState(() => query = v),
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search, size: 16),
-                          hintText: 'Find projects',
-                        ),
-                      ),
-                      for (final p in w.projects.where(
-                        (p) =>
-                            p['trash'] == false &&
-                            p['status'] == 'ready' &&
-                            p['name'].toString().toLowerCase().contains(
-                              query.toLowerCase(),
-                            ),
-                      ))
-                        ListTile(
-                          title: Text(
-                            p['name'],
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(
-                            timestamp(p['duration']),
-                            style: timeStyle,
-                          ),
-                          selected: p['id'] == e.id,
-                          onTap: p['id'] == e.id
-                              ? null
-                              : () => widget.open(p['id']),
-                        ),
-                    ],
-                  ),
+            child: showAssets ? widget.assetsPanel! : _buildProjectTab(e),
           ),
         ],
       ),

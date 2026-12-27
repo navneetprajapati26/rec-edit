@@ -492,6 +492,17 @@ const maxPromptBytes = 8000;
 const maxRefBytes = 512;
 const maxGroupColorHex = 9; // Optional '#' + 8 hex digits (RRGGBBAA).
 
+// Phase 11: Asset folders & YouTube project metadata bounds.
+const maxAssetFolders = 100;
+const maxFolderNameBytes = 128;
+const maxDescriptionChars = 5000;
+const maxDescriptionBytes = 10000;
+const maxTagCount = 50;
+const maxTagBytes = 100;
+const maxTotalTagsChars = 500;
+
+const _validThumbnailExtensions = {'png', 'jpg', 'jpeg', 'webp'};
+
 final _groupColorHexPattern = RegExp(r'^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$');
 
 bool _isValidHexColor(String value) =>
@@ -591,6 +602,345 @@ List<Json> groupsOf(Json project) {
     for (final item in raw)
       if (item is Map) clone(Map<String, dynamic>.from(item)),
   ];
+}
+
+List<Json> assetFoldersOf(Json project) {
+  final raw = project['assetFolders'];
+  if (raw is! List) return [];
+  return [
+    for (final item in raw)
+      if (item is Map) clone(Map<String, dynamic>.from(item)),
+  ];
+}
+
+bool isValidThumbnailRelativePath(String path) {
+  if (path.isEmpty ||
+      path.startsWith('/') ||
+      path.contains('..') ||
+      path.contains('\\')) {
+    return false;
+  }
+  final segments = path.split('/');
+  if (segments.length != 3) return false;
+  if (segments[0] != 'Media' || segments[1] != 'Thumbnails') return false;
+  final filename = segments[2];
+  if (filename.isEmpty) return false;
+  final dot = filename.lastIndexOf('.');
+  if (dot <= 0 || dot == filename.length - 1) return false;
+  final ext = filename.substring(dot + 1).toLowerCase();
+  return _validThumbnailExtensions.contains(ext);
+}
+
+List<String> normalizeProjectTags(Iterable<String> rawTags) {
+  final result = <String>[];
+  final seen = <String>{};
+  var totalChars = 0;
+  for (final raw in rawTags) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) continue;
+    if (utf8.encode(trimmed).length > maxTagBytes) continue;
+    final key = trimmed.toLowerCase();
+    if (seen.contains(key)) continue;
+    if (result.length >= maxTagCount) break;
+    if (totalChars + trimmed.length > maxTotalTagsChars) break;
+    seen.add(key);
+    result.add(trimmed);
+    totalChars += trimmed.length;
+  }
+  return result;
+}
+
+String? validateAssetFolders({
+  required List<Json> folders,
+  required List<Json> assets,
+}) {
+  if (folders.length > maxAssetFolders) {
+    return 'Too many asset folders (maximum $maxAssetFolders).';
+  }
+  final folderById = <String, Json>{};
+  for (final folder in folders) {
+    final id = folder['id'];
+    if (id is! String || !_visualUuidPattern.hasMatch(id)) {
+      return 'Invalid asset folder id: $id';
+    }
+    final key = id.toLowerCase();
+    if (folderById.containsKey(key)) {
+      return 'Duplicate asset folder id: $id';
+    }
+    final name = folder['name'];
+    if (name is! String) {
+      return 'Asset folder name must be a string.';
+    }
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || utf8.encode(trimmed).length > maxFolderNameBytes) {
+      return 'Asset folder name must be non-empty and at most $maxFolderNameBytes UTF-8 bytes.';
+    }
+    final parentId = folder['parentId'];
+    if (parentId != null &&
+        (parentId is! String || !_visualUuidPattern.hasMatch(parentId))) {
+      return 'Invalid asset folder parentId: $parentId';
+    }
+    final createdAt = folder['createdAt'];
+    if (createdAt is! num || !createdAt.isFinite) {
+      return 'Asset folder createdAt must be finite.';
+    }
+    folderById[key] = folder;
+  }
+
+  for (final entry in folderById.entries) {
+    final parentId = entry.value['parentId'];
+    if (parentId is String) {
+      final parentKey = parentId.toLowerCase();
+      if (parentKey == entry.key) {
+        return 'Asset folder "${entry.value['name']}" cannot be its own parent.';
+      }
+      if (!folderById.containsKey(parentKey)) {
+        return 'Asset folder "${entry.value['name']}" references missing parentId "$parentId".';
+      }
+    }
+  }
+
+  // Detect circular parentId chains.
+  for (final startKey in folderById.keys) {
+    final visited = <String>{startKey};
+    var current = folderById[startKey]?['parentId'];
+    while (current is String) {
+      final nextKey = current.toLowerCase();
+      if (!visited.add(nextKey)) {
+        return 'Circular asset folder parent hierarchy detected.';
+      }
+      current = folderById[nextKey]?['parentId'];
+    }
+  }
+
+  for (final asset in assets) {
+    final folderId = asset['folderId'];
+    if (folderId != null) {
+      if (folderId is! String || !_visualUuidPattern.hasMatch(folderId)) {
+        return 'Invalid asset folderId: $folderId';
+      }
+      if (!folderById.containsKey(folderId.toLowerCase())) {
+        return 'Asset "${asset['id']}" references missing folder "$folderId".';
+      }
+    }
+  }
+
+  return null;
+}
+
+class DeleteAssetFolderResult {
+  const DeleteAssetFolderResult({
+    required this.folders,
+    required this.assets,
+    required this.deletedFolderIds,
+    required this.deletedAssetIds,
+  });
+
+  final List<Json> folders;
+  final List<Json> assets;
+  final List<String> deletedFolderIds;
+  final List<String> deletedAssetIds;
+}
+
+DeleteAssetFolderResult deleteAssetFolderFromState({
+  required List<Json> folders,
+  required List<Json> assets,
+  required List<Json> clips,
+  required String folderId,
+  String onNonEmpty = 'move_to_root',
+  String? moveContentsTo,
+}) {
+  final targetKey = folderId.toLowerCase();
+  final folderMap = <String, Json>{
+    for (final f in folders)
+      if (f['id'] is String) (f['id'] as String).toLowerCase(): clone(f),
+  };
+  final target = folderMap[targetKey];
+  if (target == null) {
+    throw FormatException('Asset folder not found: $folderId');
+  }
+
+  // Collect folder subtree (target + all descendants).
+  final subtreeKeys = <String>{targetKey};
+  var changed = true;
+  while (changed) {
+    changed = false;
+    for (final entry in folderMap.entries) {
+      final parentId = entry.value['parentId'];
+      if (parentId is String &&
+          subtreeKeys.contains(parentId.toLowerCase()) &&
+          subtreeKeys.add(entry.key)) {
+        changed = true;
+      }
+    }
+  }
+
+  final childFolderKeys = <String>[
+    for (final entry in folderMap.entries)
+      if (entry.value['parentId'] is String &&
+          (entry.value['parentId'] as String).toLowerCase() == targetKey)
+        entry.key,
+  ];
+  final directAssets = <Json>[
+    for (final a in assets)
+      if (a['folderId'] is String &&
+          (a['folderId'] as String).toLowerCase() == targetKey)
+        a,
+  ];
+  final isNonEmpty = childFolderKeys.isNotEmpty || directAssets.isNotEmpty;
+
+  final nextFolders = [for (final f in folders) clone(f)];
+  final nextAssets = [for (final a in assets) clone(a)];
+
+  switch (onNonEmpty) {
+    case 'reject_if_non_empty':
+      if (isNonEmpty) {
+        throw const FormatException(
+          'Folder is not empty. Move or delete its contents first.',
+        );
+      }
+      nextFolders.removeWhere(
+        (f) => (f['id'] as String).toLowerCase() == targetKey,
+      );
+      return DeleteAssetFolderResult(
+        folders: nextFolders,
+        assets: nextAssets,
+        deletedFolderIds: [target['id'] as String],
+        deletedAssetIds: const [],
+      );
+
+    case 'move_to_root':
+      for (final f in nextFolders) {
+        final parentId = f['parentId'];
+        if (parentId is String && parentId.toLowerCase() == targetKey) {
+          f['parentId'] = null;
+        }
+      }
+      for (final a in nextAssets) {
+        final fid = a['folderId'];
+        if (fid is String && fid.toLowerCase() == targetKey) {
+          a['folderId'] = null;
+        }
+      }
+      nextFolders.removeWhere(
+        (f) => (f['id'] as String).toLowerCase() == targetKey,
+      );
+      return DeleteAssetFolderResult(
+        folders: nextFolders,
+        assets: nextAssets,
+        deletedFolderIds: [target['id'] as String],
+        deletedAssetIds: const [],
+      );
+
+    case 'move_to_parent':
+      final parentId = target['parentId'] as String?;
+      for (final f in nextFolders) {
+        final pid = f['parentId'];
+        if (pid is String && pid.toLowerCase() == targetKey) {
+          f['parentId'] = parentId;
+        }
+      }
+      for (final a in nextAssets) {
+        final fid = a['folderId'];
+        if (fid is String && fid.toLowerCase() == targetKey) {
+          a['folderId'] = parentId;
+        }
+      }
+      nextFolders.removeWhere(
+        (f) => (f['id'] as String).toLowerCase() == targetKey,
+      );
+      return DeleteAssetFolderResult(
+        folders: nextFolders,
+        assets: nextAssets,
+        deletedFolderIds: [target['id'] as String],
+        deletedAssetIds: const [],
+      );
+
+    case 'move_to_folder':
+      if (moveContentsTo == null || moveContentsTo.isEmpty) {
+        throw const FormatException(
+          'moveContentsTo is required when onNonEmpty is move_to_folder.',
+        );
+      }
+      final destKey = moveContentsTo.toLowerCase();
+      final dest = folderMap[destKey];
+      if (dest == null) {
+        throw FormatException('Destination folder not found: $moveContentsTo');
+      }
+      if (subtreeKeys.contains(destKey)) {
+        throw const FormatException(
+          'Cannot move folder contents into itself or a descendant folder.',
+        );
+      }
+      final destId = dest['id'] as String;
+      for (final f in nextFolders) {
+        final pid = f['parentId'];
+        if (pid is String && pid.toLowerCase() == targetKey) {
+          f['parentId'] = destId;
+        }
+      }
+      for (final a in nextAssets) {
+        final fid = a['folderId'];
+        if (fid is String && fid.toLowerCase() == targetKey) {
+          a['folderId'] = destId;
+        }
+      }
+      nextFolders.removeWhere(
+        (f) => (f['id'] as String).toLowerCase() == targetKey,
+      );
+      return DeleteAssetFolderResult(
+        folders: nextFolders,
+        assets: nextAssets,
+        deletedFolderIds: [target['id'] as String],
+        deletedAssetIds: const [],
+      );
+
+    case 'delete_unreferenced':
+      final subtreeAssets = <Json>[
+        for (final a in nextAssets)
+          if (a['folderId'] is String &&
+              subtreeKeys.contains((a['folderId'] as String).toLowerCase()))
+            a,
+      ];
+      final referencedAssetIds = <String>{
+        for (final c in clips)
+          if (c['assetId'] is String) (c['assetId'] as String).toLowerCase(),
+      };
+      for (final a in subtreeAssets) {
+        final aid = (a['id'] as String).toLowerCase();
+        if (referencedAssetIds.contains(aid)) {
+          throw FormatException(
+            'Cannot delete folder because asset "${a['label'] ?? a['id']}" is referenced by a timeline clip.',
+          );
+        }
+      }
+      final deletedFolderIds = [
+        for (final f in nextFolders)
+          if (subtreeKeys.contains((f['id'] as String).toLowerCase()))
+            f['id'] as String,
+      ];
+      final deletedAssetIds = [
+        for (final a in subtreeAssets) a['id'] as String,
+      ];
+      final deletedAssetKeySet = {
+        for (final id in deletedAssetIds) id.toLowerCase(),
+      };
+      nextFolders.removeWhere(
+        (f) => subtreeKeys.contains((f['id'] as String).toLowerCase()),
+      );
+      nextAssets.removeWhere(
+        (a) => deletedAssetKeySet.contains((a['id'] as String).toLowerCase()),
+      );
+      return DeleteAssetFolderResult(
+        folders: nextFolders,
+        assets: nextAssets,
+        deletedFolderIds: deletedFolderIds,
+        deletedAssetIds: deletedAssetIds,
+      );
+
+    default:
+      throw FormatException('Unknown onNonEmpty strategy: $onNonEmpty');
+  }
 }
 
 int timelineDurationOf(List<Json> clips) {
@@ -775,6 +1125,7 @@ String? validateV2State({
   required List<Json> assets,
   required List<Json> clips,
   required List<Json> groups,
+  List<Json> assetFolders = const [],
 }) {
   if (assets.length > maxAssets) {
     return 'Too many assets (maximum $maxAssets).';
@@ -1027,6 +1378,59 @@ String? validateV2State({
     }
   }
 
+  final folderErr = validateAssetFolders(folders: assetFolders, assets: assets);
+  if (folderErr != null) return folderErr;
+
+  return null;
+}
+
+String? _validateYouTubeMetadata(Json project) {
+  final desc = project['description'];
+  if (desc != null) {
+    if (desc is! String) {
+      return 'Project description must be a string.';
+    }
+    if (desc.length > maxDescriptionChars ||
+        utf8.encode(desc).length > maxDescriptionBytes) {
+      return 'Project description exceeds maximum length ($maxDescriptionChars chars / $maxDescriptionBytes UTF-8 bytes).';
+    }
+  }
+  final tags = project['tags'];
+  if (tags != null) {
+    if (tags is! List) {
+      return 'Project tags must be a list of strings.';
+    }
+    if (tags.length > maxTagCount) {
+      return 'Too many project tags (maximum $maxTagCount).';
+    }
+    final seen = <String>{};
+    var totalChars = 0;
+    for (final tag in tags) {
+      if (tag is! String) {
+        return 'Each project tag must be a string.';
+      }
+      final trimmed = tag.trim();
+      if (trimmed.isEmpty) {
+        return 'Project tags must be non-empty.';
+      }
+      if (utf8.encode(trimmed).length > maxTagBytes) {
+        return 'Project tag exceeds maximum length ($maxTagBytes UTF-8 bytes).';
+      }
+      if (!seen.add(trimmed.toLowerCase())) {
+        return 'Duplicate project tag: $trimmed';
+      }
+      totalChars += trimmed.length;
+      if (totalChars > maxTotalTagsChars) {
+        return 'Project tags exceed maximum total length ($maxTotalTagsChars chars).';
+      }
+    }
+  }
+  final customThumb = project['customThumbnailPath'];
+  if (customThumb != null) {
+    if (customThumb is! String || !isValidThumbnailRelativePath(customThumb)) {
+      return 'Invalid customThumbnailPath: $customThumb';
+    }
+  }
   return null;
 }
 
@@ -1061,6 +1465,8 @@ String? validateProjectV2(Json project) {
       (recordingMode is! String || !_validCaptureModes.contains(recordingMode))) {
     return 'Invalid project recordingMode: $recordingMode';
   }
+  final metaErr = _validateYouTubeMetadata(project);
+  if (metaErr != null) return metaErr;
   final rawAssets = project['assets'];
   final rawClips = project['clips'];
   final rawGroups = project['groups'];
@@ -1080,6 +1486,7 @@ String? validateProjectV2(Json project) {
       for (final g in rawGroups)
         if (g is Map) Map<String, dynamic>.from(g),
     ],
+    assetFolders: assetFoldersOf(project),
   );
 }
 
@@ -1101,6 +1508,16 @@ Json migrateProjectToV2(Json raw) {
     project['assets'] = project['assets'] is List ? project['assets'] : <Json>[];
     project['clips'] = project['clips'] is List ? project['clips'] : <Json>[];
     project['groups'] = project['groups'] is List ? project['groups'] : <Json>[];
+    project['assetFolders'] =
+        project['assetFolders'] is List ? project['assetFolders'] : <Json>[];
+    project['description'] =
+        project['description'] is String ? project['description'] : '';
+    project['tags'] = project['tags'] is List ? project['tags'] : <String>[];
+    final customThumb = project['customThumbnailPath'];
+    if (customThumb != null &&
+        (customThumb is! String || !isValidThumbnailRelativePath(customThumb))) {
+      project.remove('customThumbnailPath');
+    }
     return project;
   }
 
@@ -1362,6 +1779,16 @@ Json migrateProjectToV2(Json raw) {
   project['assets'] = migratedAssets;
   project['clips'] = migratedClips;
   project['groups'] = migratedGroups;
+  project['assetFolders'] =
+      project['assetFolders'] is List ? project['assetFolders'] : <Json>[];
+  project['description'] =
+      project['description'] is String ? project['description'] : '';
+  project['tags'] = project['tags'] is List ? project['tags'] : <String>[];
+  final customThumb = project['customThumbnailPath'];
+  if (customThumb != null &&
+      (customThumb is! String || !isValidThumbnailRelativePath(customThumb))) {
+    project.remove('customThumbnailPath');
+  }
   if (migratedClips.isNotEmpty) {
     project['editedDuration'] = timelineDurationOf(migratedClips);
   } else if (media.isEmpty) {

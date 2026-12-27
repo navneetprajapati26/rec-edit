@@ -96,7 +96,7 @@ final class AudioAnalysisService {
       let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
       let inode = attributes[.systemFileNumber] as? NSNumber
       let size = attributes[.size] as? NSNumber
-      let key = "\(sourceURL.path)|\(track)|\(inode?.uint64Value ?? 0)|\(size?.uint64Value ?? 0)|\(modified)"
+      let key = "\(sourceURL.path)|\(track.map(String.init) ?? "first")|\(inode?.uint64Value ?? 0)|\(size?.uint64Value ?? 0)|\(modified)"
       if let cached, cached.0 == normalized, cached.1 == key { return (key,cached.2) }
       return (key,try await Self.read(options,sourceURL,track,meter))
     }
@@ -109,11 +109,13 @@ final class AudioAnalysisService {
     return sections
   }
 
-  private nonisolated static func read(_ o: AudioRequest, _ url: URL, _ id: Int32,
+  private nonisolated static func read(_ o: AudioRequest, _ url: URL, _ id: Int32?,
     _ progress: OSAllocatedUnfairLock<Double>) async throws -> [QuietSection] {
     let asset = AVURLAsset(url: url)
-    guard let track = try await asset.loadTracks(withMediaType: .audio).first(where: { $0.trackID == id }) else {
-      throw MediaFailure("Missing microphone track.")
+    let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+    let resolvedTrack = (id.flatMap { targetID in audioTracks.first(where: { $0.trackID == targetID }) }) ?? audioTracks.first
+    guard let track = resolvedTrack else {
+      throw MediaFailure("No readable audio track found in \(url.lastPathComponent).")
     }
     let available = try await track.load(.timeRange)
     var detector = QuietDetector(o)
@@ -133,7 +135,9 @@ final class AudioAnalysisService {
         AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false])
       guard reader.canAdd(output) else { throw MediaFailure("Cannot decode audio.") }
       reader.add(output)
-      guard reader.startReading() else { throw MediaFailure("Cannot read microphone samples.") }
+      guard reader.startReading() else {
+        throw MediaFailure(reader.error?.localizedDescription ?? "Cannot read audio samples from \(url.lastPathComponent).")
+      }
       defer { reader.cancelReading() }
       var frames = 0, sum = 0.0, first = 0.0, last = 0.0
       while let sample = output.copyNextSampleBuffer() {
@@ -170,7 +174,9 @@ final class AudioAnalysisService {
           progress.withLock { $0 = fraction }
         }
       }
-      guard reader.status == .completed else { throw MediaFailure("Microphone decode interrupted.") }
+      guard reader.status == .completed else {
+        throw MediaFailure(reader.error?.localizedDescription ?? "Audio decode interrupted for \(url.lastPathComponent).")
+      }
       if frames > 0 {
         detector.window(max(span.start,Int64((first*1000).rounded())),min(span.end,Int64((last*1000).rounded())),sum/Double(frames))
       }

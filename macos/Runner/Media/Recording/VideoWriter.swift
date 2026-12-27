@@ -16,6 +16,10 @@ final class VideoWriter {
   let start: CMTime
   private(set) var lastVideo = CMTime.invalid
   private(set) var lastAudio = CMTime.invalid
+  private var lastAudioEnd = CMTime.invalid
+  private var audioAnchorPTS = CMTime.invalid
+  private var audioSamplesWritten: Int64 = 0
+  private var audioSampleRate: CMTimeScale = 48000
   private(set) var dropped = 0
   private(set) var written = 0
 
@@ -146,13 +150,44 @@ final class VideoWriter {
 
   func append(_ sample: CMSampleBuffer, at time: CMTime) throws {
     guard writer.status == .writing else { throw failure }
-    guard time >= start, !lastAudio.isValid || time > lastAudio else { return }
+    guard time >= start else { return }
     guard audio.isReadyForMoreMediaData else { dropped += 1; return }
-    var timing = CMSampleTimingInfo()
-    guard CMSampleBufferGetSampleTimingInfo(sample, at: 0, timingInfoOut: &timing) == noErr
-    else { throw MediaFailure("Invalid microphone timing.") }
-    timing.presentationTimeStamp = time
-    timing.decodeTimeStamp = .invalid
+    guard let desc = sample.formatDescription,
+          let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee,
+          asbd.mSampleRate > 0 else {
+      throw MediaFailure("Invalid microphone audio format.")
+    }
+    let sampleRate = CMTimeScale(asbd.mSampleRate.rounded())
+    let sampleCount = Int64(sample.numSamples)
+    guard sampleCount > 0 else { return }
+
+    // Anchor audio timestamps monotonically using exact PCM sample counts so
+    // clock-drift estimation jitter on CMSyncConvertTime never stretches or
+    // slows down audio near the end of a recording. Re-anchor only if there
+    // is a genuine forward discontinuity (e.g., dropped buffer or mic stall).
+    let pts: CMTime
+    if !audioAnchorPTS.isValid || sampleRate != audioSampleRate {
+      audioAnchorPTS = lastAudioEnd.isValid ? max(time, lastAudioEnd) : time
+      audioSamplesWritten = 0
+      audioSampleRate = sampleRate
+      pts = audioAnchorPTS
+    } else {
+      let expected = audioAnchorPTS + CMTime(value: audioSamplesWritten, timescale: audioSampleRate)
+      if abs((time - expected).seconds) > 0.05 && time > expected {
+        audioAnchorPTS = time
+        audioSamplesWritten = 0
+        pts = audioAnchorPTS
+      } else {
+        pts = expected
+      }
+    }
+    guard !lastAudio.isValid || pts > lastAudio else { return }
+
+    var timing = CMSampleTimingInfo(
+      duration: CMTime(value: 1, timescale: audioSampleRate),
+      presentationTimeStamp: pts,
+      decodeTimeStamp: .invalid
+    )
     var copy: CMSampleBuffer?
     guard CMSampleBufferCreateCopyWithNewTiming(
       allocator: nil,
@@ -163,12 +198,26 @@ final class VideoWriter {
     ) == noErr,
     let copy,
     audio.append(copy) else { throw failure }
-    if !lastAudio.isValid { offsets["audio"] = (time - start).seconds }
-    lastAudio = time
+    if !lastAudio.isValid { offsets["audio"] = (pts - start).seconds }
+    lastAudio = pts
+    audioSamplesWritten += sampleCount
+    lastAudioEnd = audioAnchorPTS + CMTime(value: audioSamplesWritten, timescale: audioSampleRate)
   }
 
   func finish() async throws -> RecordingResult {
     guard writer.status == .writing else { throw failure }
+    let lastVideoEnd = lastVideo.isValid ? (lastVideo + CMTime(value: 1, timescale: 30)) : .invalid
+    let endTime: CMTime
+    if lastVideoEnd.isValid && lastAudioEnd.isValid {
+      endTime = max(lastVideoEnd, lastAudioEnd)
+    } else if lastVideoEnd.isValid {
+      endTime = lastVideoEnd
+    } else {
+      endTime = lastAudioEnd
+    }
+    if endTime.isValid && endTime > start {
+      writer.endSession(atSourceTime: endTime)
+    }
     video?.markAsFinished()
     camera?.markAsFinished()
     audio.markAsFinished()

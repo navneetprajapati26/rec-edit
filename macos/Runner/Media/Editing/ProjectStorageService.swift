@@ -322,7 +322,7 @@ actor ProjectStorageService {
     } else {
       bytes = (try? location(p.id).appendingPathComponent(p.media).resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
     }
-    let fields: [String: Any] = [
+    var fields: [String: Any] = [
       "width": p.width,
       "height": p.height,
       "bytes": bytes,
@@ -340,7 +340,14 @@ actor ProjectStorageService {
       "assetCount": p.assets.count,
       "clipCount": p.clips.count,
       "groupCount": p.groups.count,
+      "assetFolderCount": p.assetFolders.count,
+      "description": p.description,
+      "tags": p.tags,
+      "hasCustomThumbnail": p.customThumbnailPath != nil,
     ]
+    if let customThumbnailPath = p.customThumbnailPath {
+      fields["customThumbnailPath"] = customThumbnailPath
+    }
     return String(decoding: try JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
   }
 
@@ -437,7 +444,7 @@ actor ProjectStorageService {
       if !project.media.isEmpty {
         try fm.copyItem(at: original, to: destination.appendingPathComponent(project.media))
       }
-      for subdir in ["Media/Visuals", "Media/Assets"] {
+      for subdir in ["Media/Visuals", "Media/Assets", "Media/Thumbnails"] {
         let sourceSubdir = folder.appendingPathComponent(subdir)
         var isDirectory: ObjCBool = false
         if fm.fileExists(atPath: sourceSubdir.path, isDirectory: &isDirectory), isDirectory.boolValue {
@@ -884,5 +891,158 @@ actor ProjectStorageService {
     guard !protected.contains(where: { path.hasPrefix($0.resolvingSymlinksInPath().path + "/") }) else {
       throw MediaFailure("Choose a destination outside the original recording and project folders.")
     }
+  }
+
+  // MARK: - Phase 11: Project YouTube metadata & custom thumbnails
+
+  static let thumbnailMimeToExt: [String: String] = [
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/webp": "webp",
+  ]
+  static let maxThumbnailBytes: Int64 = 10 * 1024 * 1024
+
+  func updateProjectMetadata(
+    _ id: String,
+    name: String?,
+    description: String?,
+    tags: [String]?
+  ) throws -> MovieProject {
+    let folder = try location(id)
+    var project = try Self.read(folder)
+    if let name {
+      let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !trimmed.isEmpty else {
+        throw MediaFailure("Project name cannot be empty.")
+      }
+      project.name = trimmed
+    }
+    if let description {
+      guard description.count <= SchemaV2.maxDescriptionChars,
+            description.utf8.count <= SchemaV2.maxDescriptionBytes else {
+        throw MediaFailure("Project description exceeds maximum length (\(SchemaV2.maxDescriptionChars) chars / \(SchemaV2.maxDescriptionBytes) UTF-8 bytes).")
+      }
+      project.description = description
+    }
+    if let tags {
+      project.tags = SchemaV2.normalizeTags(tags)
+    }
+    try project.validateYouTubeMetadata()
+    project.modified = Date().timeIntervalSince1970
+    try Self.write(project, to: folder)
+    return project
+  }
+
+  func validateThumbnailImage(data: Data, ext: String) throws {
+    let normalizedExt = ext.lowercased()
+    guard SchemaV2.imageExtensions.contains(normalizedExt) else {
+      throw MediaFailure("Unsupported thumbnail image format.")
+    }
+    guard !data.isEmpty, Int64(data.count) <= Self.maxThumbnailBytes else {
+      throw MediaFailure("Thumbnail image must be non-empty and under 10 MB.")
+    }
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+          CGImageSourceGetCount(source) > 0,
+          let sourceType = CGImageSourceGetType(source) as String?,
+          let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
+      throw MediaFailure("Thumbnail image is unreadable or unsupported.")
+    }
+    let expectedTypes: Set<String>
+    switch normalizedExt {
+    case "png": expectedTypes = ["public.png"]
+    case "jpg", "jpeg": expectedTypes = ["public.jpeg"]
+    case "webp": expectedTypes = ["org.webmproject.webp"]
+    default: expectedTypes = []
+    }
+    guard expectedTypes.contains(sourceType) else {
+      throw MediaFailure("Thumbnail image contents do not match the declared \(normalizedExt.uppercased()) format.")
+    }
+    var w = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
+    var h = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
+    let orientation = (props[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+    if [5, 6, 7, 8].contains(orientation) { swap(&w, &h) }
+    guard (1...8192).contains(w), (1...8192).contains(h) else {
+      throw MediaFailure("Thumbnail dimensions must be between 1 and 8192 pixels.")
+    }
+  }
+
+  func saveProjectThumbnail(
+    _ id: String,
+    data: Data,
+    mimeType: String
+  ) throws -> MovieProject {
+    guard let ext = Self.thumbnailMimeToExt[mimeType.lowercased()] else {
+      throw MediaFailure("Unsupported thumbnail MIME type. Use image/png, image/jpeg, or image/webp.")
+    }
+    try validateThumbnailImage(data: data, ext: ext)
+    let folder = try location(id)
+    var project = try Self.read(folder)
+    let thumbsDir = folder.appendingPathComponent("Media/Thumbnails")
+    try fm.createDirectory(at: thumbsDir, withIntermediateDirectories: true)
+    let resolvedThumbsPath = thumbsDir.resolvingSymlinksInPath().path
+    let filename = "thumbnail.\(ext)"
+    let relativePath = "Media/Thumbnails/\(filename)"
+    let destURL = thumbsDir.appendingPathComponent(filename)
+    guard destURL.resolvingSymlinksInPath().path.hasPrefix(resolvedThumbsPath + "/") else {
+      throw MediaFailure("Invalid thumbnail destination.")
+    }
+    try data.write(to: destURL, options: .atomic)
+    let destValues = try destURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+    guard destValues.isSymbolicLink != true,
+          destValues.isRegularFile == true,
+          destURL.resolvingSymlinksInPath().path.hasPrefix(resolvedThumbsPath + "/") else {
+      try? fm.removeItem(at: destURL)
+      throw MediaFailure("Thumbnail destination verification failed.")
+    }
+    // Remove stale previous thumbnail files in Media/Thumbnails/.
+    if let existing = try? fm.contentsOfDirectory(at: thumbsDir, includingPropertiesForKeys: nil) {
+      for item in existing where item.lastPathComponent != filename {
+        try? fm.removeItem(at: item)
+      }
+    }
+    project.customThumbnailPath = relativePath
+    project.modified = Date().timeIntervalSince1970
+    try project.validateYouTubeMetadata()
+    try Self.write(project, to: folder)
+    return project
+  }
+
+  func clearProjectThumbnail(_ id: String) throws -> MovieProject {
+    let folder = try location(id)
+    var project = try Self.read(folder)
+    let previous = project.customThumbnailPath
+    project.customThumbnailPath = nil
+    project.modified = Date().timeIntervalSince1970
+    try Self.write(project, to: folder)
+    if let previous, SchemaV2.isValidThumbnailRelativePath(previous) {
+      let thumbsDir = folder.appendingPathComponent("Media/Thumbnails").resolvingSymlinksInPath().path
+      let fileURL = folder.appendingPathComponent(previous)
+      let values = try? fileURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+      if values?.isSymbolicLink != true,
+         values?.isRegularFile == true,
+         fileURL.resolvingSymlinksInPath().path.hasPrefix(thumbsDir + "/") {
+        try? fm.removeItem(at: fileURL)
+      }
+    }
+    return project
+  }
+
+  func projectThumbnailURL(_ id: String) throws -> URL? {
+    let folder = try location(id)
+    let project = try Self.read(folder)
+    guard let relative = project.customThumbnailPath,
+          SchemaV2.isValidThumbnailRelativePath(relative) else {
+      return nil
+    }
+    let thumbsDir = folder.appendingPathComponent("Media/Thumbnails").resolvingSymlinksInPath().path
+    let fileURL = folder.appendingPathComponent(relative)
+    guard fm.isReadableFile(atPath: fileURL.path) else { return nil }
+    let values = try? fileURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+    guard values?.isSymbolicLink != true,
+          values?.isRegularFile == true,
+          fileURL.resolvingSymlinksInPath().path.hasPrefix(thumbsDir + "/") else {
+      return nil
+    }
+    return fileURL
   }
 }

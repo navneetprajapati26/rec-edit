@@ -230,6 +230,12 @@ extension Control on Integration {
     if (projectV2Assets.contains(n) || projectV2Edits.contains(n)) {
       return handleProjectV2(e, n, a, version, generation);
     }
+    if (projectMetadataTools.contains(n)) {
+      return handleProjectMetadata(e, n, a, version, generation);
+    }
+    if (thumbnailTools.contains(n)) {
+      return handleThumbnail(e, n, a, version, generation);
+    }
     if (n == 'set_project_script') {
       final bool preview = a['previewOnly'] ?? true;
       await authorize({preview ? 2 : 19}, n);
@@ -299,6 +305,9 @@ extension Control on Integration {
         return e.operation?.status ?? {'state': 'idle'};
       }
       if (n.startsWith('get_audio_')) {
+        if (e.peaks.isEmpty && e.hasAudioTrack) {
+          await e.refreshWaveform();
+        }
         final peaks = e.peaks;
         final v2Audio = e.activeAudioClips;
         final firstAsset = v2Audio.isEmpty
@@ -313,6 +322,10 @@ extension Control on Integration {
         final audioDuration = e.isMultiClipProject
             ? e.duration
             : ((e.project['duration'] as int?) ?? 0);
+        final sampleMs = audioDuration > 0
+            ? (e.isMultiClipProject ? e.position : t.sourceAt(e.position))
+                .clamp(0, audioDuration)
+            : 0;
         return {
           'channels': channels,
           'sampleRate': sampleRate,
@@ -321,13 +334,13 @@ extension Control on Integration {
           'timebase': e.isMultiClipProject ? 'edited ms' : 'source ms',
           'duration': audioDuration,
           'audioClipCount': v2Audio.length,
-          if (peaks.isNotEmpty && !e.isMultiClipProject && audioDuration > 0) ...{
+          if (peaks.isNotEmpty && audioDuration > 0) ...{
             'peak': peaks.reduce(max),
             'meanPeak': peaks.reduce((a, b) => a + b) / peaks.length,
             'current':
                 peaks[min(
                   peaks.length - 1,
-                  t.sourceAt(e.position) * peaks.length ~/ audioDuration,
+                  max(0, sampleMs * peaks.length ~/ audioDuration),
                 )],
           },
           if (n == 'get_audio_waveform') 'peaks': peaks,

@@ -2039,6 +2039,14 @@ protocol ProjectApi {
   func assetPreviewCommand(action: String, value: Double) async throws
   func assetPreviewStatus() async throws -> String
   func closeAssetPreview() async throws
+  func updateProjectMetadata(id: String, name: String?, description: String?, tags: [String]?) async throws -> String
+  func beginThumbnailUpload(projectId: String, mimeType: String, expectedBytes: Int64) async throws -> String
+  func appendThumbnailChunk(uploadId: String, offset: Int64, chunk: FlutterStandardTypedData) async throws -> Int64
+  func commitThumbnailUpload(uploadId: String) async throws -> String
+  func abortThumbnailUpload(uploadId: String) async throws
+  func clearProjectThumbnail(projectId: String) async throws
+  func getProjectThumbnailPath(projectId: String) async throws -> String?
+  func exportProjectThumbnail(projectId: String, suggestedName: String) async throws -> String?
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -2893,6 +2901,150 @@ class ProjectApiSetup {
       }
     } else {
       closeAssetPreviewChannel.setMessageHandler(nil)
+    }
+    let updateProjectMetadataChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.updateProjectMetadata\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      updateProjectMetadataChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let idArg = args[0] as! String
+        let nameArg: String? = nilOrValue(args[1])
+        let descriptionArg: String? = nilOrValue(args[2])
+        let tagsArg: [String]? = nilOrValue(args[3])
+        Task { @MainActor in
+          do {
+            let result = try await api.updateProjectMetadata(id: idArg, name: nameArg, description: descriptionArg, tags: tagsArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      updateProjectMetadataChannel.setMessageHandler(nil)
+    }
+    let beginThumbnailUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.beginThumbnailUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      beginThumbnailUploadChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let mimeTypeArg = args[1] as! String
+        let expectedBytesArg = args[2] as! Int64
+        Task { @MainActor in
+          do {
+            let result = try await api.beginThumbnailUpload(projectId: projectIdArg, mimeType: mimeTypeArg, expectedBytes: expectedBytesArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      beginThumbnailUploadChannel.setMessageHandler(nil)
+    }
+    let appendThumbnailChunkChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.appendThumbnailChunk\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      appendThumbnailChunkChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let uploadIdArg = args[0] as! String
+        let offsetArg = args[1] as! Int64
+        let chunkArg = args[2] as! FlutterStandardTypedData
+        Task { @MainActor in
+          do {
+            let result = try await api.appendThumbnailChunk(uploadId: uploadIdArg, offset: offsetArg, chunk: chunkArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      appendThumbnailChunkChannel.setMessageHandler(nil)
+    }
+    let commitThumbnailUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.commitThumbnailUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      commitThumbnailUploadChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let uploadIdArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.commitThumbnailUpload(uploadId: uploadIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      commitThumbnailUploadChannel.setMessageHandler(nil)
+    }
+    let abortThumbnailUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.abortThumbnailUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      abortThumbnailUploadChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let uploadIdArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            try await api.abortThumbnailUpload(uploadId: uploadIdArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      abortThumbnailUploadChannel.setMessageHandler(nil)
+    }
+    let clearProjectThumbnailChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.clearProjectThumbnail\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      clearProjectThumbnailChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            try await api.clearProjectThumbnail(projectId: projectIdArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      clearProjectThumbnailChannel.setMessageHandler(nil)
+    }
+    let getProjectThumbnailPathChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.getProjectThumbnailPath\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      getProjectThumbnailPathChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.getProjectThumbnailPath(projectId: projectIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      getProjectThumbnailPathChannel.setMessageHandler(nil)
+    }
+    let exportProjectThumbnailChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.exportProjectThumbnail\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      exportProjectThumbnailChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let suggestedNameArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.exportProjectThumbnail(projectId: projectIdArg, suggestedName: suggestedNameArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      exportProjectThumbnailChannel.setMessageHandler(nil)
     }
   }
 }

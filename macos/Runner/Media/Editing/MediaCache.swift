@@ -197,7 +197,7 @@ actor MediaCache {
           let values = UnsafeRawBufferPointer(start: bytes, count: size).bindMemory(to: Int16.self)
           let index = Int(sample.presentationTimeStamp.seconds * 1000 * Double(peaks.count) / Double(durationMs))
           if peaks.indices.contains(index) {
-            for i in stride(from: 0, to: values.count, by: 8) {
+            for i in stride(from: 0, to: values.count, by: 7) {
               peaks[index] = max(peaks[index], abs(Double(values[i])) / 32768)
             }
           }
@@ -222,13 +222,80 @@ actor MediaCache {
     if asset.kind == "ai_placeholder" || asset.kind == "image" { return [] }
     guard let relative = asset.relativeMediaPath else { return [] }
     let fileURL = try await storage.validateMediaAssetPath(relative: relative, in: folder)
+    var durationMs = asset.mediaDurationMs
+    if durationMs <= 0 {
+      let avAsset = await EditAssetCache.shared.asset(for: fileURL)
+      if let track = try await avAsset.loadTracks(withMediaType: .audio).first {
+        let dur = try await track.load(.timeRange).duration.seconds
+        if dur.isFinite && dur > 0 { durationMs = Int64((dur * 1000).rounded()) }
+      }
+    }
     let cacheURL = folder.appendingPathComponent("Cache/asset_peaks_\(asset.id).json")
-    return try await readAudioPeaks(url: fileURL, durationMs: asset.mediaDurationMs, cacheURL: cacheURL)
+    return try await readAudioPeaks(url: fileURL, durationMs: durationMs, cacheURL: cacheURL)
   }
 
   func waveform(_ id: String) async throws -> [Double] {
+    let folder = try await storage.location(id)
     let (project, url) = try await storage.load(id)
-    if project.media.isEmpty { return [] }
+    if project.media.isEmpty || EditComposition.usesMultiAssetTimeline(project) {
+      let timelineDurationMs = project.computedTimelineDurationMs
+      guard timelineDurationMs > 0 else { return [] }
+      let count = min(16000, max(1, Int(timelineDurationMs / 30) + 1))
+      var combined = [Double](repeating: 0, count: count)
+      let assetsById = Dictionary(uniqueKeysWithValues: project.assets.map { ($0.id.lowercased(), $0) })
+      var assetPeaksCache: [String: (durationMs: Int64, peaks: [Double])] = [:]
+      var hadAnyAudio = false
+
+      for clip in project.clips where !clip.muted && clip.volume > 0 {
+        guard let asset = assetsById[clip.assetId.lowercased()],
+              asset.kind != "ai_placeholder",
+              asset.kind != "image",
+              let relative = asset.relativeMediaPath else { continue }
+        let assetKey = asset.id.lowercased()
+        let entry: (durationMs: Int64, peaks: [Double])
+        if let cached = assetPeaksCache[assetKey] {
+          entry = cached
+        } else {
+          guard let fileURL = try? await storage.validateMediaAssetPath(relative: relative, in: folder) else {
+            continue
+          }
+          var durMs = asset.mediaDurationMs
+          if durMs <= 0 {
+            let avAsset = await EditAssetCache.shared.asset(for: fileURL)
+            if let track = try await avAsset.loadTracks(withMediaType: .audio).first {
+              let dur = try await track.load(.timeRange).duration.seconds
+              if dur.isFinite && dur > 0 { durMs = Int64((dur * 1000).rounded()) }
+            }
+          }
+          let cacheURL = folder.appendingPathComponent("Cache/asset_peaks_\(asset.id).json")
+          let peaks = (try? await readAudioPeaks(url: fileURL, durationMs: durMs, cacheURL: cacheURL)) ?? []
+          entry = (durMs, peaks)
+          assetPeaksCache[assetKey] = entry
+        }
+        guard entry.durationMs > 0, !entry.peaks.isEmpty else { continue }
+        hadAnyAudio = true
+        let clipStartMs = max(Int64(0), clip.timelineStartMs)
+        let clipEndMs = min(timelineDurationMs, clip.timelineEndMs)
+        guard clipEndMs > clipStartMs else { continue }
+        let sourceStartMs = max(Int64(0), clip.sourceStartMs)
+        let sourceEndMs = min(entry.durationMs, clip.sourceEndMs)
+        let clipDur = Double(clipEndMs - clipStartMs)
+        let srcDur = Double(max(Int64(1), sourceEndMs - sourceStartMs))
+        let gain = max(0, min(2.0, clip.volume))
+
+        let dstStartIdx = max(0, min(count - 1, Int(Double(clipStartMs) * Double(count) / Double(timelineDurationMs))))
+        let dstEndIdx = max(dstStartIdx, min(count - 1, Int(Double(clipEndMs) * Double(count) / Double(timelineDurationMs))))
+        let srcCount = entry.peaks.count
+        for dstIdx in dstStartIdx...dstEndIdx {
+          let dstMs = (Double(dstIdx) + 0.5) * Double(timelineDurationMs) / Double(count)
+          let frac = max(0, min(1, (dstMs - Double(clipStartMs)) / clipDur))
+          let srcMs = Double(sourceStartMs) + frac * srcDur
+          let srcIdx = max(0, min(srcCount - 1, Int(srcMs * Double(srcCount) / Double(entry.durationMs))))
+          combined[dstIdx] = max(combined[dstIdx], min(1.0, entry.peaks[srcIdx] * gain))
+        }
+      }
+      return hadAnyAudio ? combined : []
+    }
     let cache = url.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Cache/peaks.json")
     return try await readAudioPeaks(
       url: url,
