@@ -221,6 +221,122 @@ actor VisualUploadService {
     return clip
   }
 
+  /// Commits a staged upload directly into `Media/Assets/<assetId>.<ext>`, registers
+  /// a `ProjectAsset` in `project.assets`, and optionally replaces an existing timeline
+  /// clip (e.g. an `ai_placeholder` slot). Works even on empty v2 projects (`duration == 0`).
+  func commitAsAsset(
+    uploadId: String,
+    origin: String,
+    prompt: String?,
+    scriptBeatRef: String?,
+    transcriptRef: String?,
+    replaceClipId: String? = nil,
+    expectedProjectId: String? = nil
+  ) async throws -> (asset: ProjectAsset, replacedClip: TimelineClip?, project: MovieProject) {
+    pruneExpired()
+    guard let existing = sessions[uploadId] else {
+      throw MediaFailure("Upload session not found or expired.")
+    }
+    if let expectedProjectId, existing.projectId != expectedProjectId {
+      throw MediaFailure("Upload session does not belong to the active project.")
+    }
+    guard let session = sessions.removeValue(forKey: uploadId) else {
+      throw MediaFailure("Upload session not found or expired.")
+    }
+    defer { try? fm.removeItem(at: session.stagingURL) }
+
+    guard session.bytesWritten == session.expectedBytes else {
+      throw MediaFailure("Upload incomplete: expected \(session.expectedBytes) bytes, received \(session.bytesWritten).")
+    }
+    guard Self.allowedOrigins.contains(origin) else {
+      throw MediaFailure("Invalid asset origin.")
+    }
+    let stagingValues = try session.stagingURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey])
+    guard stagingValues.isSymbolicLink != true,
+          stagingValues.isRegularFile == true,
+          Int64(stagingValues.fileSize ?? 0) == session.expectedBytes,
+          session.stagingURL.resolvingSymlinksInPath().path.hasPrefix(session.resolvedUploadsPath + "/") else {
+      throw MediaFailure("Upload staging file verification failed.")
+    }
+
+    _ = try await storage.validateVisualAsset(at: session.stagingURL)
+    let folder = try await storage.location(session.projectId)
+    var project = try ProjectStorageService.read(folder)
+    guard project.assets.count < SchemaV2.maxAssets else {
+      throw MediaFailure("Too many assets (maximum \(SchemaV2.maxAssets)).")
+    }
+
+    let assetsDir = folder.appendingPathComponent("Media/Assets")
+    try fm.createDirectory(at: assetsDir, withIntermediateDirectories: true)
+    let resolvedAssetsPath = assetsDir.resolvingSymlinksInPath().path
+
+    let assetId = UUID().uuidString
+    let filename = "\(assetId).\(session.ext)"
+    let relativePath = "Media/Assets/\(filename)"
+    let destURL = assetsDir.appendingPathComponent(filename)
+    guard destURL.resolvingSymlinksInPath().path.hasPrefix(resolvedAssetsPath + "/") else {
+      throw MediaFailure("Invalid asset destination.")
+    }
+
+    var committed = false
+    defer {
+      if !committed {
+        try? fm.removeItem(at: destURL)
+      }
+    }
+
+    do {
+      try fm.moveItem(at: session.stagingURL, to: destURL)
+    } catch {
+      try fm.copyItem(at: session.stagingURL, to: destURL)
+    }
+
+    let destValues = try destURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+    guard destValues.isSymbolicLink != true,
+          destValues.isRegularFile == true,
+          destURL.resolvingSymlinksInPath().path.hasPrefix(resolvedAssetsPath + "/") else {
+      throw MediaFailure("Asset destination verification failed.")
+    }
+
+    let kind = origin == "ai_generated" ? "ai_video" : "imported_video"
+    let metadata = (prompt != nil || scriptBeatRef != nil || transcriptRef != nil)
+      ? AssetMetadata(prompt: prompt, scriptBeatRef: scriptBeatRef, transcriptRef: transcriptRef)
+      : nil
+    let asset = try await storage.inspectAsset(
+      at: destURL,
+      id: assetId,
+      kind: kind,
+      label: session.label,
+      origin: origin,
+      relativeMediaPath: relativePath,
+      metadata: metadata
+    )
+
+    project.assets.append(asset)
+    var replacedClip: TimelineClip?
+    if let replaceClipId {
+      let targetKey = replaceClipId.lowercased()
+      guard let index = project.clips.firstIndex(where: { $0.id.lowercased() == targetKey }) else {
+        throw MediaFailure("Clip to replace was not found on the timeline.")
+      }
+      var clip = project.clips[index]
+      let slotDuration = max(1, clip.timelineEndMs - clip.timelineStartMs)
+      clip.assetId = asset.id
+      clip.placeholder = false
+      clip.sourceStartMs = 0
+      clip.sourceEndMs = asset.mediaDurationMs
+      clip.timelineEndMs = clip.timelineStartMs + min(slotDuration, asset.mediaDurationMs)
+      project.clips[index] = clip
+      replacedClip = clip
+    }
+
+    try project.validateV2()
+    try await storage.saveProject(project, id: project.id)
+    let saved = try ProjectStorageService.read(folder)
+    committed = true
+    return (asset, replacedClip, saved)
+  }
+
   func abort(uploadId: String) async {
     pruneExpired()
     if let session = sessions.removeValue(forKey: uploadId) {

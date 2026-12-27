@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import ImageIO
 
 actor ProjectStorageService {
   static let shared = ProjectStorageService()
@@ -113,13 +114,97 @@ actor ProjectStorageService {
   }
 
   static func write(_ project: MovieProject, to folder: URL) throws {
+    let fm = FileManager.default
+    let backupsDir = folder.appendingPathComponent("Backups")
+    try fm.createDirectory(at: backupsDir, withIntermediateDirectories: true)
     let url = folder.appendingPathComponent("project.json")
     let encoded = try JSONEncoder().encode(project)
     _ = try MovieProject.decode(encoded)
-    if let old = try? Data(contentsOf: url), let valid = try? MovieProject.decode(old), valid.id == project.id {
-      try old.write(to: folder.appendingPathComponent("Backups/previous.json"), options: .atomic)
+    if let old = try? Data(contentsOf: url),
+       let valid = try? MovieProject.decode(old),
+       valid.id == project.id {
+      let oldHeader = try? JSONSerialization.jsonObject(with: old) as? [String: Any]
+      let oldVersion = (oldHeader?["version"] as? Int) ?? -1
+      if project.version >= 2 && (oldVersion == 0 || oldVersion == 1) {
+        let migrationBackup = backupsDir.appendingPathComponent("v1-before-v2.json")
+        if !fm.fileExists(atPath: migrationBackup.path) {
+          try old.write(to: migrationBackup, options: .atomic)
+        }
+      }
+      try old.write(to: backupsDir.appendingPathComponent("previous.json"), options: .atomic)
     }
     try encoded.write(to: url, options: .atomic)
+  }
+
+  func createEmptyProject(
+    name: String,
+    layout: CanvasLayout = .init(),
+    script: ProjectScript? = nil,
+    root: URL? = nil
+  ) throws -> (MovieProject, URL) {
+    let library = try root ?? activeRoot()
+    let free = try library.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+    if let bytes = free.volumeAvailableCapacityForImportantUsage, bytes < 50_000_000 {
+      throw MediaFailure("Free up disk space before creating a project.")
+    }
+    try layout.validate()
+    try script?.validate()
+    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    let resolvedName = trimmed.isEmpty
+      ? Date().formatted(date: .abbreviated, time: .standard)
+      : trimmed
+    let now = Date().timeIntervalSince1970
+    var project = MovieProject(
+      version: 2,
+      name: resolvedName,
+      created: now,
+      modified: now,
+      duration: 0,
+      editedDuration: 0,
+      media: "",
+      flattened: false,
+      status: "ready",
+      width: Int(layout.width),
+      height: Int(layout.height),
+      fps: 30.0,
+      audioRate: 0.0,
+      channels: 0,
+      initialLayout: layout,
+      edit: EditState(layout: layout, ranges: [], volume: 1.0, muted: false),
+      script: script,
+      assets: [],
+      clips: [],
+      groups: []
+    )
+    project.modified = now
+    try project.validateV2()
+    let folder = library.appendingPathComponent(project.id)
+    for component in ["Media", "Media/Assets", "Media/Visuals", "Backups", "Cache"] {
+      try fm.createDirectory(at: folder.appendingPathComponent(component), withIntermediateDirectories: true)
+    }
+    try Self.write(project, to: folder)
+    locations[project.id] = folder
+    return (project, folder)
+  }
+
+  func saveProject(_ project: MovieProject, id: String) throws {
+    guard project.id == id else {
+      throw MediaFailure("Project identity mismatch.")
+    }
+    var updated = project
+    updated.version = 2
+    try updated.validateV2()
+    if !updated.clips.isEmpty {
+      updated.editedDuration = updated.computedTimelineDurationMs
+    } else if updated.media.isEmpty {
+      updated.editedDuration = 0
+    } else {
+      updated.editedDuration = updated.edit.duration
+    }
+    updated.modified = Date().timeIntervalSince1970
+    let folder = try location(id)
+    try Self.write(updated, to: folder)
+    try? fm.removeItem(at: folder.appendingPathComponent(updated.thumbnail))
   }
 
   func create(layout: CanvasLayout, root: URL? = nil, legacy: String? = nil,
@@ -162,6 +247,9 @@ actor ProjectStorageService {
   func load(_ id: String) throws -> (MovieProject, URL) {
     let folder = try location(id)
     let project = try Self.read(folder)
+    if project.version == 2 && project.media.isEmpty {
+      return (project, folder)
+    }
     let url = folder.appendingPathComponent(project.media)
     guard fm.isReadableFile(atPath: url.path), url.resolvingSymlinksInPath().path.hasPrefix(folder.resolvingSymlinksInPath().path + "/") else {
       throw MediaFailure("Missing media. Reveal the project and restore its Media folder.")
@@ -199,7 +287,8 @@ actor ProjectStorageService {
           do {
             let project = try Self.read(folder)
             if let name = project.legacy { imported.insert(name) }
-            let missing = !fm.isReadableFile(atPath: folder.appendingPathComponent(project.media).path)
+            let missing = !(project.version == 2 && project.media.isEmpty)
+              && !fm.isReadableFile(atPath: folder.appendingPathComponent(project.media).path)
             result.append(try summary(project, trash, missing ? "missing" : project.status))
           } catch {
             var damaged = MovieProject(name: "Metadata unavailable · " + String(id.prefix(8)))
@@ -227,11 +316,31 @@ actor ProjectStorageService {
   }
 
   private func summary(_ p: MovieProject, _ trash: Bool, _ status: String) throws -> String {
-    let bytes = try? location(p.id).appendingPathComponent(p.media).resourceValues(forKeys:[.fileSizeKey]).fileSize
-    let fields: [String: Any] = ["width":p.width,"height":p.height,"bytes":bytes ?? 0,"id": p.id, "name": p.name, "created": p.created, "modified": p.modified,
-      "duration": p.editedDuration, "flat": p.flattened, "trash": trash, "status": status,
+    let bytes: Int
+    if p.media.isEmpty {
+      bytes = 0
+    } else {
+      bytes = (try? location(p.id).appendingPathComponent(p.media).resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+    }
+    let fields: [String: Any] = [
+      "width": p.width,
+      "height": p.height,
+      "bytes": bytes,
+      "id": p.id,
+      "name": p.name,
+      "created": p.created,
+      "modified": p.modified,
+      "duration": p.editedDuration,
+      "flat": p.flattened,
+      "trash": trash,
+      "status": status,
       "recordingMode": p.recordingMode ?? "screen_camera",
-      "hasScript": !(p.script?.text.isEmpty ?? true)]
+      "hasScript": !(p.script?.text.isEmpty ?? true),
+      "version": p.version,
+      "assetCount": p.assets.count,
+      "clipCount": p.clips.count,
+      "groupCount": p.groups.count,
+    ]
     return String(decoding: try JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
   }
 
@@ -256,10 +365,27 @@ actor ProjectStorageService {
 
   func save(_ id: String, edit: EditState, exported: URL? = nil) throws {
     var (project, _) = try load(id)
-    try edit.validate(project.duration)
+    let allowEmpty = project.version == 2 && (project.media.isEmpty || !project.clips.isEmpty)
+    try edit.validate(project.duration, allowEmptyRanges: allowEmpty)
     let folder = try location(id)
+    let editChanged = project.edit != edit
+    let rangesOrVisualsChanged = project.edit.ranges != edit.ranges || project.edit.visualClips != edit.visualClips
+    let isUnmodifiedLegacyProjection: Bool = {
+      guard rangesOrVisualsChanged, !project.media.isEmpty, !project.clips.isEmpty else { return false }
+      var projected = project
+      projected.migrateToV2()
+      return projected.assets == project.assets
+        && projected.clips == project.clips
+        && projected.groups == project.groups
+    }()
     project.edit = edit
-    project.editedDuration = edit.duration
+    let needsMigration = project.version < 2 || (project.assets.isEmpty && project.clips.isEmpty)
+    if editChanged && !project.media.isEmpty && (needsMigration || isUnmodifiedLegacyProjection) {
+      project.migrateToV2()
+    }
+    project.editedDuration = !project.clips.isEmpty
+      ? project.computedTimelineDurationMs
+      : (project.media.isEmpty ? 0 : edit.duration)
     project.modified = Date().timeIntervalSince1970
     if let exported {
       project.lastExport = exported.path
@@ -277,13 +403,16 @@ actor ProjectStorageService {
     if action == .recover {
       if (try? Self.read(folder)) == nil {
         let current = try? JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("project.json"))) as? [String: Any]
-        if let version = current?["version"] as? Int, version > 1 { throw MediaFailure("Newer project version. Update FrameCast.") }
+        if let version = current?["version"] as? Int, version > 2 { throw MediaFailure("Newer project version. Update FrameCast.") }
         let data = try Data(contentsOf: folder.appendingPathComponent("Backups/previous.json"))
         let backup = try MovieProject.decode(data)
         guard backup.id == id else { throw MediaFailure("Backup does not match this project.") }
         try Self.write(backup, to: folder)
       }
-      _ = try await finalize(id)
+      let recovered = try Self.read(folder)
+      if !recovered.media.isEmpty {
+        _ = try await finalize(id)
+      }
       return id
     }
     var project = try Self.read(folder)
@@ -302,14 +431,18 @@ actor ProjectStorageService {
       project.lastExport = nil
       project.exportedAt = nil
       let destination = root.appendingPathComponent(project.id)
-      for path in ["Media","Backups","Cache"] {
+      for path in ["Media", "Backups", "Cache"] {
         try fm.createDirectory(at: destination.appendingPathComponent(path), withIntermediateDirectories: true)
       }
-      try fm.copyItem(at: original, to: destination.appendingPathComponent(project.media))
-      let visualsSource = folder.appendingPathComponent("Media/Visuals")
-      var isDirectory: ObjCBool = false
-      if fm.fileExists(atPath: visualsSource.path, isDirectory: &isDirectory), isDirectory.boolValue {
-        try fm.copyItem(at: visualsSource, to: destination.appendingPathComponent("Media/Visuals"))
+      if !project.media.isEmpty {
+        try fm.copyItem(at: original, to: destination.appendingPathComponent(project.media))
+      }
+      for subdir in ["Media/Visuals", "Media/Assets"] {
+        let sourceSubdir = folder.appendingPathComponent(subdir)
+        var isDirectory: ObjCBool = false
+        if fm.fileExists(atPath: sourceSubdir.path, isDirectory: &isDirectory), isDirectory.boolValue {
+          try fm.copyItem(at: sourceSubdir, to: destination.appendingPathComponent(subdir))
+        }
       }
       try Self.write(project, to: destination)
       locations[project.id] = destination
@@ -436,6 +569,302 @@ actor ProjectStorageService {
     )
     try clip.validate(projectDuration: project.duration)
     return clip
+  }
+
+  func validateMediaAssetPath(relative: String, in folder: URL) throws -> URL {
+    guard SchemaV2.isValidRelativeMediaPath(relative) else {
+      throw MediaFailure("Invalid media asset path.")
+    }
+    let mediaRoot = folder.appendingPathComponent("Media").resolvingSymlinksInPath().path
+    let targetURL = folder.appendingPathComponent(relative)
+    let values = try targetURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+    guard values.isSymbolicLink != true,
+          values.isRegularFile == true,
+          targetURL.resolvingSymlinksInPath().path.hasPrefix(mediaRoot + "/") else {
+      throw MediaFailure("Media asset file is missing, invalid, or outside Media/.")
+    }
+    return targetURL
+  }
+
+  func inspectAsset(
+    at url: URL,
+    id: String,
+    kind: String,
+    label: String,
+    origin: String,
+    relativeMediaPath: String,
+    metadata: AssetMetadata? = nil
+  ) async throws -> ProjectAsset {
+    guard SchemaV2.isValidRelativeMediaPath(relativeMediaPath) else {
+      throw MediaFailure("Invalid asset relativeMediaPath.")
+    }
+    let asset = AVURLAsset(url: url)
+    let length = try await asset.load(.duration)
+    guard length.isNumeric, length.seconds >= 0.04, length.seconds < 1e8,
+          try await asset.load(.isPlayable) else {
+      throw MediaFailure("Asset media is incomplete or unreadable.")
+    }
+    let videoTracks = try await asset.loadTracks(withMediaType: .video)
+    let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+    let durationMs = Int64((length.seconds * 1000).rounded(.down))
+    guard durationMs > 0 else {
+      throw MediaFailure("Asset duration must be positive.")
+    }
+
+    var width = 0
+    var height = 0
+    var fps = 30.0
+    if let firstVideo = videoTracks.first {
+      let dimensions = try await firstVideo.load(.naturalSize).applying(firstVideo.load(.preferredTransform))
+      width = Int(abs(dimensions.width))
+      height = Int(abs(dimensions.height))
+      let nominal = Double(try await firstVideo.load(.nominalFrameRate))
+      if nominal.isFinite && nominal > 0 { fps = nominal }
+    }
+
+    var audioRate = 0.0
+    var channels = 0
+    if let firstAudio = audioTracks.first,
+       let format = try await firstAudio.load(.formatDescriptions).first,
+       let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee {
+      audioRate = asbd.mSampleRate.isFinite ? asbd.mSampleRate : 0.0
+      channels = max(0, Int(asbd.mChannelsPerFrame))
+    }
+
+    var tracks: [String: AssetTrackInfo] = [:]
+    if kind == "screen_camera", videoTracks.count >= 2 {
+      let screenStart = try await videoTracks[0].load(.timeRange).start.seconds
+      let cameraStart = try await videoTracks[1].load(.timeRange).start.seconds
+      tracks["screen"] = AssetTrackInfo(trackID: videoTracks[0].trackID, offsetSec: screenStart.isFinite ? screenStart : 0)
+      tracks["camera"] = AssetTrackInfo(trackID: videoTracks[1].trackID, offsetSec: cameraStart.isFinite ? cameraStart : 0)
+    } else if kind == "camera_only", let firstVideo = videoTracks.first {
+      let start = try await firstVideo.load(.timeRange).start.seconds
+      tracks["camera"] = AssetTrackInfo(trackID: firstVideo.trackID, offsetSec: start.isFinite ? start : 0)
+    } else if kind == "screen_only", let firstVideo = videoTracks.first {
+      let start = try await firstVideo.load(.timeRange).start.seconds
+      tracks["screen"] = AssetTrackInfo(trackID: firstVideo.trackID, offsetSec: start.isFinite ? start : 0)
+    } else if let firstVideo = videoTracks.first {
+      let start = try await firstVideo.load(.timeRange).start.seconds
+      tracks["video"] = AssetTrackInfo(trackID: firstVideo.trackID, offsetSec: start.isFinite ? start : 0)
+    }
+    if let firstAudio = audioTracks.first {
+      let start = try await firstAudio.load(.timeRange).start.seconds
+      tracks["audio"] = AssetTrackInfo(trackID: firstAudio.trackID, offsetSec: start.isFinite ? start : 0)
+    }
+
+    let safeLabel = SchemaV2.clampUTF8(
+      label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Asset" : label.trimmingCharacters(in: .whitespacesAndNewlines),
+      maxBytes: SchemaV2.maxLabelBytes
+    )
+    let result = ProjectAsset(
+      id: id,
+      kind: kind,
+      label: safeLabel,
+      relativeMediaPath: relativeMediaPath,
+      mediaDurationMs: durationMs,
+      width: width,
+      height: height,
+      fps: fps,
+      audioRate: audioRate,
+      channels: channels,
+      tracks: tracks,
+      createdAt: Date().timeIntervalSince1970,
+      origin: origin,
+      metadata: metadata
+    )
+    try result.validate()
+    return result
+  }
+
+  func importAsset(
+    _ projectId: String,
+    from sourceURL: URL,
+    origin: String = "imported",
+    label: String? = nil,
+    prompt: String? = nil,
+    scriptBeatRef: String? = nil,
+    transcriptRef: String? = nil
+  ) async throws -> ProjectAsset {
+    guard origin == "imported" || origin == "ai_generated" || origin == "recorded" else {
+      throw MediaFailure("Invalid asset origin.")
+    }
+    let folder = try location(projectId)
+    var project = try Self.read(folder)
+    guard project.assets.count < SchemaV2.maxAssets else {
+      throw MediaFailure("Too many assets (maximum \(SchemaV2.maxAssets)).")
+    }
+    let ext = sourceURL.pathExtension.lowercased()
+    let isImage = SchemaV2.imageExtensions.contains(ext)
+    var imageWidth = 0
+    var imageHeight = 0
+    if isImage {
+      let values = try sourceURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey])
+      guard values.isSymbolicLink != true, values.isRegularFile == true else {
+        throw MediaFailure("Choose a regular image file (symlinks are not allowed).")
+      }
+      let fileSize = Int64(values.fileSize ?? 0)
+      guard fileSize > 0, fileSize <= 100_000_000 else {
+        throw MediaFailure("Image must be non-empty and under 100 MB.")
+      }
+      guard let source = CGImageSourceCreateWithURL(sourceURL as CFURL, nil),
+            CGImageSourceGetCount(source) > 0,
+            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
+        throw MediaFailure("Image file is unreadable or unsupported.")
+      }
+      var w = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
+      var h = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
+      let orientation = (props[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+      if [5, 6, 7, 8].contains(orientation) { swap(&w, &h) }
+      guard w >= 1, h >= 1, w <= 16384, h <= 16384 else {
+        throw MediaFailure("Image dimensions must be between 1 and 16384 pixels.")
+      }
+      imageWidth = w
+      imageHeight = h
+    } else {
+      _ = try await validateVisualAsset(at: sourceURL)
+    }
+    let sourceSize = Int64((try sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+    let free = try folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+    if let available = free.volumeAvailableCapacityForImportantUsage, available < sourceSize + 50_000_000 {
+      throw MediaFailure("Free up disk space before importing this asset.")
+    }
+    let assetsDir = folder.appendingPathComponent("Media/Assets")
+    try fm.createDirectory(at: assetsDir, withIntermediateDirectories: true)
+    let resolvedAssetsPath = assetsDir.resolvingSymlinksInPath().path
+    let assetId = UUID().uuidString
+    let filename = "\(assetId).\(ext)"
+    let relativePath = "Media/Assets/\(filename)"
+    let tempURL = assetsDir.appendingPathComponent(".\(assetId).tmp.\(ext)")
+    let destURL = assetsDir.appendingPathComponent(filename)
+    guard destURL.resolvingSymlinksInPath().path.hasPrefix(resolvedAssetsPath + "/") else {
+      throw MediaFailure("Invalid asset destination.")
+    }
+    try? fm.removeItem(at: tempURL)
+    do {
+      try fm.copyItem(at: sourceURL, to: tempURL)
+      try fm.moveItem(at: tempURL, to: destURL)
+    } catch {
+      try? fm.removeItem(at: tempURL)
+      throw error
+    }
+    do {
+      _ = try validateMediaAssetPath(relative: relativePath, in: folder)
+      let trimmedLabel = label?.trimmingCharacters(in: .whitespacesAndNewlines)
+      let resolvedLabel = (trimmedLabel?.isEmpty == false)
+        ? trimmedLabel!
+        : sourceURL.deletingPathExtension().lastPathComponent
+      let metadata = (prompt != nil || scriptBeatRef != nil || transcriptRef != nil)
+        ? AssetMetadata(prompt: prompt, scriptBeatRef: scriptBeatRef, transcriptRef: transcriptRef)
+        : nil
+      let asset: ProjectAsset
+      if isImage {
+        asset = ProjectAsset(
+          id: assetId,
+          kind: "image",
+          label: resolvedLabel,
+          relativeMediaPath: relativePath,
+          mediaDurationMs: 300_000,
+          width: imageWidth,
+          height: imageHeight,
+          fps: 30,
+          audioRate: 0,
+          channels: 0,
+          tracks: [:],
+          createdAt: Date().timeIntervalSince1970,
+          origin: origin == "ai_generated" ? "ai_generated" : "imported",
+          metadata: metadata
+        )
+      } else {
+        let kind = origin == "ai_generated" ? "ai_video" : "imported_video"
+        asset = try await inspectAsset(
+          at: destURL,
+          id: assetId,
+          kind: kind,
+          label: resolvedLabel,
+          origin: origin,
+          relativeMediaPath: relativePath,
+          metadata: metadata
+        )
+      }
+      project.assets.append(asset)
+      project.modified = Date().timeIntervalSince1970
+      try project.validateV2()
+      try Self.write(project, to: folder)
+      return asset
+    } catch {
+      try? fm.removeItem(at: destURL)
+      throw error
+    }
+  }
+
+  func createAiPlaceholder(
+    _ projectId: String,
+    label: String,
+    durationMs: Int64,
+    width: Int,
+    height: Int,
+    prompt: String? = nil,
+    scriptBeatRef: String? = nil,
+    transcriptRef: String? = nil
+  ) throws -> ProjectAsset {
+    let folder = try location(projectId)
+    var project = try Self.read(folder)
+    guard project.assets.count < SchemaV2.maxAssets else {
+      throw MediaFailure("Too many assets (maximum \(SchemaV2.maxAssets)).")
+    }
+    let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
+    let metadata = (prompt != nil || scriptBeatRef != nil || transcriptRef != nil)
+      ? AssetMetadata(prompt: prompt, scriptBeatRef: scriptBeatRef, transcriptRef: transcriptRef)
+      : nil
+    let asset = ProjectAsset(
+      id: UUID().uuidString,
+      kind: "ai_placeholder",
+      label: trimmedLabel.isEmpty ? "AI Visual Placeholder" : trimmedLabel,
+      relativeMediaPath: nil,
+      mediaDurationMs: durationMs,
+      width: width,
+      height: height,
+      fps: 30.0,
+      audioRate: 0.0,
+      channels: 0,
+      tracks: [:],
+      createdAt: Date().timeIntervalSince1970,
+      origin: "placeholder",
+      metadata: metadata
+    )
+    try asset.validate()
+    project.assets.append(asset)
+    project.modified = Date().timeIntervalSince1970
+    try project.validateV2()
+    try Self.write(project, to: folder)
+    return asset
+  }
+
+  func deleteAsset(_ projectId: String, assetId: String) throws {
+    let folder = try location(projectId)
+    var project = try Self.read(folder)
+    let targetKey = assetId.lowercased()
+    guard let index = project.assets.firstIndex(where: { $0.id.lowercased() == targetKey }) else {
+      throw MediaFailure("Asset not found.")
+    }
+    if project.clips.contains(where: { $0.assetId.lowercased() == targetKey }) {
+      throw MediaFailure("Cannot delete an asset that is still referenced by timeline clips.")
+    }
+    let removed = project.assets.remove(at: index)
+    project.modified = Date().timeIntervalSince1970
+    try project.validateV2()
+    try Self.write(project, to: folder)
+    // Only delete managed files strictly inside Media/Assets/ (never sources.mov or Visuals/).
+    if let relativePath = removed.relativeMediaPath, relativePath.hasPrefix("Media/Assets/") {
+      let assetsDir = folder.appendingPathComponent("Media/Assets").resolvingSymlinksInPath().path
+      let fileURL = folder.appendingPathComponent(relativePath)
+      let values = try? fileURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+      if values?.isSymbolicLink != true,
+         values?.isRegularFile == true,
+         fileURL.resolvingSymlinksInPath().path.hasPrefix(assetsDir + "/") {
+        try? fm.removeItem(at: fileURL)
+      }
+    }
   }
 
   func addBackground(_ source: URL) throws -> String {

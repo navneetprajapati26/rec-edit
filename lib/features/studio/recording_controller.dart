@@ -5,6 +5,38 @@ import 'package:flutter/foundation.dart';
 import '../../core/platform/platform_selection.dart';
 import '../../generated/recorder.g.dart';
 
+/// Returned by `StudioScreen` when recording directly into an existing
+/// multi-clip project (`targetProjectId != null` or `returnAssetOnFinish`).
+class StudioCaptureResult {
+  const StudioCaptureResult({
+    required this.projectId,
+    required this.assetId,
+    required this.captureMode,
+    required this.durationMs,
+    this.path,
+  });
+
+  final String projectId;
+  final String assetId;
+  final CaptureMode captureMode;
+  final int durationMs;
+  final String? path;
+
+  String get captureModeWire => switch (captureMode) {
+    CaptureMode.screenCamera => 'screen_camera',
+    CaptureMode.screenOnly => 'screen_only',
+    CaptureMode.cameraOnly => 'camera_only',
+  };
+
+  Map<String, dynamic> toJson() => {
+    'projectId': projectId,
+    'assetId': assetId,
+    'captureMode': captureModeWire,
+    'durationMs': durationMs,
+    if (path != null) 'path': path,
+  };
+}
+
 abstract class RecordingController extends ChangeNotifier
     implements RecorderFlutterApi {
   RecordingController(this.host) {

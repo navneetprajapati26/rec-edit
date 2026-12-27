@@ -412,6 +412,111 @@ class ProjectBridge(
 
     override suspend fun cancelExport() = exporter.cancel()
 
+    override suspend fun createEmptyProject(
+        name: String,
+        layoutJson: String?,
+        scriptText: String?,
+    ): String {
+        throw FlutterError(
+            "unsupported",
+            "Multi-clip projects are currently supported on macOS.",
+            null,
+        )
+    }
+
+    override suspend fun createAiPlaceholder(
+        projectId: String,
+        label: String,
+        durationMs: Long,
+        width: Long,
+        height: Long,
+        prompt: String?,
+        scriptBeatRef: String?,
+        transcriptRef: String?,
+    ): String {
+        throw FlutterError(
+            "unsupported",
+            "Multi-clip projects are currently supported on macOS.",
+            null,
+        )
+    }
+
+    override suspend fun importAsset(projectId: String): String? = null
+
+    override suspend fun commitAssetUpload(
+        uploadId: String,
+        origin: String,
+        prompt: String?,
+        scriptBeatRef: String?,
+        transcriptRef: String?,
+        replaceClipId: String?,
+    ): String {
+        throw FlutterError(
+            "unsupported",
+            "Multi-clip projects are currently supported on macOS.",
+            null,
+        )
+    }
+
+    override suspend fun revealAsset(projectId: String, assetId: String) {
+        throw FlutterError(
+            "unsupported",
+            "Multi-clip projects are currently supported on macOS.",
+            null,
+        )
+    }
+
+    override suspend fun deleteAsset(projectId: String, assetId: String) {
+        throw FlutterError(
+            "unsupported",
+            "Multi-clip projects are currently supported on macOS.",
+            null,
+        )
+    }
+
+    override suspend fun finalizeRecordedAsset(
+        projectId: String,
+        assetId: String,
+        label: String,
+        captureMode: String,
+    ): String {
+        throw FlutterError(
+            "unsupported",
+            "Multi-clip projects are currently supported on macOS.",
+            null,
+        )
+    }
+
+    override suspend fun getAssetThumbnail(
+        projectId: String,
+        assetId: String,
+        timeMs: Long,
+    ): String? = null
+
+    override suspend fun getAssetWaveform(
+        projectId: String,
+        assetId: String,
+    ): List<Double> = emptyList()
+
+    override suspend fun openAssetPreview(
+        projectId: String,
+        assetId: String,
+    ): String = throw FlutterError(
+        "unsupported",
+        "Native asset video preview is currently supported on macOS.",
+        null,
+    )
+
+    override suspend fun assetPreviewCommand(
+        action: String,
+        value: Double,
+    ) = Unit
+
+    override suspend fun assetPreviewStatus(): String =
+        """{"positionMs":0,"durationMs":0,"playing":false,"muted":false,"volume":1,"ended":false,"error":""}"""
+
+    override suspend fun closeAssetPreview() = Unit
+
     fun dispose() {
         player.close()
     }

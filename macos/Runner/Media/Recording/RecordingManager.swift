@@ -1,5 +1,67 @@
+import AVFoundation
 import FlutterMacOS
 import AppKit
+
+/// Microphone-only capture session for `screenOnly` recording mode so no camera
+/// device or camera permission is required.
+private final class MicrophoneCaptureManager: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
+  private let session = AVCaptureSession()
+  private let microphone = AVCaptureAudioDataOutput()
+  private let queue = DispatchQueue(label: "FrameCast.micOnly", qos: .userInitiated)
+  private let frames: FrameSynchronizer
+  private var observers: [NSObjectProtocol] = []
+
+  init(_ frames: FrameSynchronizer) { self.frames = frames }
+
+  func start(_ config: RecordingConfiguration) throws {
+    guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
+      throw MediaFailure("Allow microphone access in Media setup.")
+    }
+    guard let audio = AVCaptureDevice(uniqueID: config.microphoneId), audio.hasMediaType(.audio) else {
+      throw MediaFailure("Microphone unavailable. Refresh devices.")
+    }
+    let input = try AVCaptureDeviceInput(device: audio)
+    guard session.canAddInput(input) else { throw MediaFailure("Cannot use \(audio.localizedName).") }
+    session.addInput(input)
+    observe(AVCaptureDevice.wasDisconnectedNotification, audio, audio.localizedName)
+
+    microphone.setSampleBufferDelegate(self, queue: queue)
+    microphone.audioSettings = [
+      AVFormatIDKey: kAudioFormatLinearPCM,
+      AVLinearPCMBitDepthKey: 16,
+      AVLinearPCMIsFloatKey: false,
+      AVLinearPCMIsNonInterleaved: false,
+      AVLinearPCMIsBigEndianKey: false,
+    ]
+    guard session.canAddOutput(microphone) else { throw MediaFailure("Cannot attach microphone output.") }
+    session.addOutput(microphone)
+
+    observe(AVCaptureSession.runtimeErrorNotification, session, "Microphone interrupted")
+    observe(AVCaptureSession.wasInterruptedNotification, session, "Audio capture session interrupted")
+    session.startRunning()
+    guard session.isRunning else { throw MediaFailure("Microphone could not start.") }
+  }
+
+  private func observe(_ name: Notification.Name, _ object: AnyObject, _ message: String) {
+    observers.append(NotificationCenter.default.addObserver(forName: name, object: object, queue: nil) {
+      [weak frames] _ in frames?.disconnected(message)
+    })
+  }
+
+  func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer,
+                     from connection: AVCaptureConnection) {
+    guard output === microphone, sample.isValid, sample.dataReadiness == .ready else { return }
+    let time = FrameSynchronizer.hostTime(sample.presentationTimeStamp, session.synchronizationClock)
+    frames.audio(sample, at: time)
+  }
+
+  func stop() {
+    observers.forEach { NotificationCenter.default.removeObserver($0) }
+    observers.removeAll()
+    microphone.setSampleBufferDelegate(nil, queue: nil)
+    if session.isRunning { session.stopRunning() }
+  }
+}
 
 // Lifecycle mutations are serialized on the main actor. The capture delegates never wait for it.
 @MainActor
@@ -9,6 +71,7 @@ final class RecordingManager {
   let player = PlayerFactory()
   private var texture: PreviewTexture?
   private var devices: CameraCaptureManager?
+  private var microphoneOnly: MicrophoneCaptureManager?
   private var screen: ScreenCaptureManager?
   private var frames: FrameSynchronizer?
   private var stopButton: NSStatusItem?
@@ -82,11 +145,23 @@ final class RecordingManager {
     current = nil
     pendingFailure = nil
     do {
+      if let targetProjectId = config.projectId {
+        _ = try await ProjectStorageService.shared.location(targetProjectId)
+        if let targetAssetId = config.targetAssetId, UUID(uuidString: targetAssetId) == nil {
+          throw MediaFailure("Invalid target asset identifier.")
+        }
+      }
       let isCameraOnly = config.captureMode == .cameraOnly
+      let isScreenOnly = config.captureMode == .screenOnly
       let frames = try await Task.detached {
-        try FrameSynchronizer(layout: CanvasLayout.decode(config.layoutJson),
-                              cameraOnly: isCameraOnly,
-                              scriptText: config.scriptText)
+        try FrameSynchronizer(
+          layout: CanvasLayout.decode(config.layoutJson),
+          cameraOnly: isCameraOnly,
+          screenOnly: isScreenOnly,
+          scriptText: config.scriptText,
+          targetProjectId: config.projectId,
+          targetAssetId: config.targetAssetId
+        )
       }.value
       self.frames = frames
       let texture = PreviewTexture(registry)
@@ -97,9 +172,15 @@ final class RecordingManager {
         self.screen = screen
         try await screen.start(config)
       }
-      let devices = CameraCaptureManager(frames)
-      self.devices = devices
-      try await Task.detached { try devices.start(config) }.value
+      if isScreenOnly {
+        let mic = MicrophoneCaptureManager(frames)
+        self.microphoneOnly = mic
+        try await Task.detached { try mic.start(config) }.value
+      } else {
+        let devices = CameraCaptureManager(frames)
+        self.devices = devices
+        try await Task.detached { try devices.start(config) }.value
+      }
       activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical],
                                                        reason: "FrameCast live video")
       frames.run(texture: texture) { [weak self, weak frames] event in
@@ -186,6 +267,9 @@ final class RecordingManager {
     let capture = devices
     devices = nil
     await Task.detached { capture?.stop() }.value
+    let micCapture = microphoneOnly
+    microphoneOnly = nil
+    await Task.detached { micCapture?.stop() }.value
     await screen?.stop()
     screen = nil
     if writer == nil { endActivity() }

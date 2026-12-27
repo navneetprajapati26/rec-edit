@@ -206,6 +206,7 @@ FrameCastPlatformBundle _bundle(PlatformKind kind) {
     supportsIndexedDb: kind == PlatformKind.web,
     supportsMediaStore: kind == PlatformKind.android,
     supportsLocalNotifications: kind == PlatformKind.android,
+    supportsMultiClipProjects: kind == PlatformKind.macos,
     storageLabel: 'Test storage',
     fileManagerLabel: kind == PlatformKind.macos ? 'Reveal in Finder' : 'Open',
     disabledReasons: {},

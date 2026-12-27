@@ -32,10 +32,10 @@ class SetupController extends ChangeNotifier {
   CaptureMode captureMode = CaptureMode.screenCamera;
   String scriptText = '';
 
-  void setCaptureMode(CaptureMode mode) {
+  void setCaptureMode(CaptureMode mode, {bool notify = true}) {
     if (captureMode == mode) return;
     captureMode = mode;
-    notifyListeners();
+    if (notify) notifyListeners();
   }
 
   void setScriptText(String text) {
@@ -57,11 +57,12 @@ class SetupController extends ChangeNotifier {
     final microphone = selection['Microphone'];
     final window = selection['Window'];
     final source = window ?? selection['Display'];
-    if (busy || error != null || camera == null || microphone == null) {
+    if (busy || error != null || microphone == null) {
       return null;
     }
     final normalizedScript = scriptText.trim().isEmpty ? null : scriptText;
     if (captureMode == CaptureMode.cameraOnly) {
+      if (camera == null) return null;
       return RecordingConfiguration(
         cameraId: camera,
         microphoneId: microphone,
@@ -72,6 +73,19 @@ class SetupController extends ChangeNotifier {
       );
     }
     if (source == null) {
+      return null;
+    }
+    if (captureMode == CaptureMode.screenOnly) {
+      return RecordingConfiguration(
+        cameraId: '',
+        microphoneId: microphone,
+        sourceId: source,
+        kind: window == null ? SourceKind.display : SourceKind.window,
+        captureMode: CaptureMode.screenOnly,
+        scriptText: normalizedScript,
+      );
+    }
+    if (camera == null) {
       return null;
     }
     return RecordingConfiguration(

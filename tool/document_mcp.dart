@@ -24,6 +24,10 @@ dynamic example(String key, Map rule) {
   if (key == 'index' || key == 'start') return 0;
   if (key == 'dataBase64') return 'AAAA';
   if (key == 'offset') return 0;
+  if (key == 'clipIds') return ['example-clip-1', 'example-clip-2'];
+  if (key == 'layerOverride') {
+    return {'x': 24, 'y': 24, 'width': 640, 'height': 360};
+  }
   return switch (rule['type']) {
     'object' => {
       for (final k in rule['required']) k: example(k, rule['properties'][k]),
@@ -73,17 +77,28 @@ String access(String n) {
   ].contains(n)) {
     return 'Library access for library-wide scope';
   }
-  if (n == 'get_project_script' || n == 'list_visual_clips') return 'Read';
+  if (n == 'get_project_script' ||
+      n == 'list_visual_clips' ||
+      projectV2Reads.contains(n)) {
+    return 'Read';
+  }
+  if (projectV2Assets.contains(n)) {
+    return 'Manage project assets, clips & groups';
+  }
+  if (projectV2Edits.contains(n)) {
+    return 'Create proposals (preview) or Manage project assets, clips & groups (apply)';
+  }
   if (n == 'set_project_script') {
     return 'Create proposals (preview) or Edit project script (apply)';
   }
   if ([
     'begin_visual_upload',
     'append_visual_chunk',
-    'commit_visual_upload',
     'abort_visual_upload',
-    'import_visual_clip',
   ].contains(n)) {
+    return 'Import & sync generated visual clips or Manage project assets, clips & groups';
+  }
+  if (['commit_visual_upload', 'import_visual_clip'].contains(n)) {
     return 'Import & sync generated visual clips';
   }
   if ([

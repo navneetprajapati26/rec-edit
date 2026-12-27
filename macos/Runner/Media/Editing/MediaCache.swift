@@ -44,8 +44,28 @@ actor MediaCache {
       layout = project.edit.layout
     } else {
       let (saved, media) = try await store.load(id)
-      edit = try await EditComposition.make(saved,media)
+      let savedFolder = saved.media.isEmpty ? media : media.deletingLastPathComponent().deletingLastPathComponent()
+      edit = try await EditComposition.make(saved, media, projectFolder: savedFolder)
       layout = saved.edit.layout
+    }
+    if edit.hasNoVideoTracks {
+      let fm = FileManager.default
+      let parent = url.deletingLastPathComponent()
+      if time >= 0 {
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+      }
+      let height = time < 0 ? 270 : 90
+      let size = layout.size(shortSide: height)
+      let ms = time < 0 ? 0 : time
+      let layers = edit.activeMultiLayers(at: CMTime(value: ms, timescale: 1000))
+      let image = try MultiAssetFrameRenderer().renderCGImage(layout, layers: layers, size: size)
+      let data = NSMutableData()
+      guard let sink = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
+      else { throw MediaFailure("Thumbnail unavailable.") }
+      CGImageDestinationAddImage(sink, image, nil)
+      guard CGImageDestinationFinalize(sink) else { throw MediaFailure("Thumbnail write failed.") }
+      try (data as Data).write(to: url, options: .atomic)
+      return url.path
     }
     let key = UUID()
     let generator = AVAssetImageGenerator(asset: edit.asset)
@@ -80,32 +100,105 @@ actor MediaCache {
     return url.path
   }
 
-  func waveform(_ id: String) async throws -> [Double] {
-    let (project, url) = try await storage.load(id)
-    let cache = url.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Cache/peaks.json")
-    if let data = try? Data(contentsOf: cache), let saved = try? JSONDecoder().decode([Double].self,from: data) { return saved }
-    let asset = AVURLAsset(url: url)
+  func assetThumbnail(projectId: String, assetId: String, timeMs: Int64) async throws -> String? {
+    let folder = try await storage.location(projectId)
+    let project = try ProjectStorageService.read(folder)
+    guard let asset = project.assets.first(where: { $0.id.lowercased() == assetId.lowercased() }) else {
+      throw MediaFailure("Asset not found.")
+    }
+    if asset.kind == "ai_placeholder" {
+      return nil
+    }
+    guard let relative = asset.relativeMediaPath else {
+      return nil
+    }
+    let cacheDir = folder.appendingPathComponent("Cache")
+    let fm = FileManager.default
+    try fm.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+    let fileName = timeMs <= 0 ? "asset_\(asset.id).jpg" : "asset_\(asset.id)_\(timeMs).jpg"
+    let thumbURL = cacheDir.appendingPathComponent(fileName)
+    if fm.fileExists(atPath: thumbURL.path) {
+      return thumbURL.path
+    }
+    let fileURL = try await storage.validateMediaAssetPath(relative: relative, in: folder)
+    if asset.kind == "image" && timeMs < 0 {
+      return fileURL.path
+    }
+    let cgImage: CGImage
+    if asset.kind == "image" {
+      let options: [CFString: Any] = [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: 320,
+      ]
+      guard let source = CGImageSourceCreateWithURL(fileURL as CFURL, nil),
+            let img = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+        throw MediaFailure("Unable to decode image thumbnail.")
+      }
+      cgImage = img
+    } else {
+      let avAsset = await EditAssetCache.shared.asset(for: fileURL)
+      let generator = AVAssetImageGenerator(asset: avAsset)
+      generator.appliesPreferredTrackTransform = true
+      generator.maximumSize = CGSize(width: 320, height: 180)
+      generator.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 5)
+      generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 5)
+      defer { generator.cancelAllCGImageGeneration() }
+      let requestedMs = timeMs > 0 ? min(timeMs, max(0, asset.mediaDurationMs - 1)) : min(250, max(0, asset.mediaDurationMs / 4))
+      cgImage = try await generator.image(at: CMTime(value: requestedMs, timescale: 1000)).image
+    }
+    let data = NSMutableData()
+    guard let sink = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else {
+      throw MediaFailure("Asset thumbnail encoding unavailable.")
+    }
+    CGImageDestinationAddImage(sink, cgImage, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
+    guard CGImageDestinationFinalize(sink) else {
+      throw MediaFailure("Asset thumbnail write failed.")
+    }
+    try (data as Data).write(to: thumbURL, options: .atomic)
+    return thumbURL.path
+  }
+
+  private func readAudioPeaks(
+    url: URL,
+    durationMs: Int64,
+    cacheURL: URL,
+    trackCancellation: Bool = false
+  ) async throws -> [Double] {
+    if durationMs <= 0 { return [] }
+    if let data = try? Data(contentsOf: cacheURL),
+       let saved = try? JSONDecoder().decode([Double].self, from: data) {
+      return saved
+    }
+    let asset = await EditAssetCache.shared.asset(for: url)
     guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return [] }
     let reader = try AVAssetReader(asset: asset)
-    let output = AVAssetReaderTrackOutput(track: track,outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM,
-      AVLinearPCMBitDepthKey: 16,AVLinearPCMIsFloatKey: false,AVLinearPCMIsNonInterleaved: false])
+    let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+      AVFormatIDKey: kAudioFormatLinearPCM,
+      AVLinearPCMBitDepthKey: 16,
+      AVLinearPCMIsFloatKey: false,
+      AVLinearPCMIsNonInterleaved: false,
+    ])
     guard reader.canAdd(output) else { return [] }
     reader.add(output)
-    waveformReader = reader
+    if trackCancellation { waveformReader = reader }
     guard reader.startReading() else { return [] }
-    var peaks = [Double](repeating: 0,count: min(16000,Int(project.duration/30)+1))
+    defer {
+      if trackCancellation, waveformReader === reader { waveformReader = nil }
+    }
+    var peaks = [Double](repeating: 0, count: min(16000, max(1, Int(durationMs / 30) + 1)))
     var count = 0
     while let sample = output.copyNextSampleBuffer() {
       if let buffer = sample.dataBuffer {
         var size = 0
         var bytes: UnsafeMutablePointer<Int8>?
-        if CMBlockBufferGetDataPointer(buffer,atOffset: 0,lengthAtOffsetOut: &size,totalLengthOut: nil,
+        if CMBlockBufferGetDataPointer(buffer, atOffset: 0, lengthAtOffsetOut: &size, totalLengthOut: nil,
                                        dataPointerOut: &bytes) == noErr, let bytes {
-          let values = UnsafeRawBufferPointer(start: bytes,count: size).bindMemory(to: Int16.self)
-          let index = Int(sample.presentationTimeStamp.seconds*1000*Double(peaks.count)/Double(project.duration))
+          let values = UnsafeRawBufferPointer(start: bytes, count: size).bindMemory(to: Int16.self)
+          let index = Int(sample.presentationTimeStamp.seconds * 1000 * Double(peaks.count) / Double(durationMs))
           if peaks.indices.contains(index) {
-            for i in stride(from: 0,to: values.count,by: 8) {
-              peaks[index] = max(peaks[index],abs(Double(values[i]))/32768)
+            for i in stride(from: 0, to: values.count, by: 8) {
+              peaks[index] = max(peaks[index], abs(Double(values[i])) / 32768)
             }
           }
         }
@@ -114,8 +207,34 @@ actor MediaCache {
       if count % 32 == 0 { await Task.yield() }
     }
     guard reader.status == .completed else { return [] }
-    waveformReader = nil
-    try? JSONEncoder().encode(peaks).write(to: cache,options: .atomic)
+    let parent = cacheURL.deletingLastPathComponent()
+    try? FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+    try? JSONEncoder().encode(peaks).write(to: cacheURL, options: .atomic)
     return peaks
+  }
+
+  func assetWaveform(projectId: String, assetId: String) async throws -> [Double] {
+    let folder = try await storage.location(projectId)
+    let project = try ProjectStorageService.read(folder)
+    guard let asset = project.assets.first(where: { $0.id.lowercased() == assetId.lowercased() }) else {
+      throw MediaFailure("Asset not found.")
+    }
+    if asset.kind == "ai_placeholder" || asset.kind == "image" { return [] }
+    guard let relative = asset.relativeMediaPath else { return [] }
+    let fileURL = try await storage.validateMediaAssetPath(relative: relative, in: folder)
+    let cacheURL = folder.appendingPathComponent("Cache/asset_peaks_\(asset.id).json")
+    return try await readAudioPeaks(url: fileURL, durationMs: asset.mediaDurationMs, cacheURL: cacheURL)
+  }
+
+  func waveform(_ id: String) async throws -> [Double] {
+    let (project, url) = try await storage.load(id)
+    if project.media.isEmpty { return [] }
+    let cache = url.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Cache/peaks.json")
+    return try await readAudioPeaks(
+      url: url,
+      durationMs: Int64(project.duration),
+      cacheURL: cache,
+      trackCancellation: true
+    )
   }
 }

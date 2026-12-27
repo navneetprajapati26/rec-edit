@@ -89,7 +89,7 @@ enum RecorderState {
 
 enum SourceKind { display, window }
 
-enum CaptureMode { screenCamera, cameraOnly }
+enum CaptureMode { screenCamera, screenOnly, cameraOnly }
 
 enum PlayerCommand { toggle, replay, reveal }
 
@@ -103,6 +103,8 @@ class RecordingConfiguration {
     this.captureHeight,
     this.captureMode,
     this.scriptText,
+    this.projectId,
+    this.targetAssetId,
   });
   String cameraId;
   String microphoneId;
@@ -112,12 +114,21 @@ class RecordingConfiguration {
   int? captureHeight;
   CaptureMode? captureMode;
   String? scriptText;
+  String? projectId;
+  String? targetAssetId;
 }
 
 class RecordingResult {
-  RecordingResult({required this.path, required this.durationMs});
+  RecordingResult({
+    required this.path,
+    required this.durationMs,
+    this.projectId,
+    this.assetId,
+  });
   String path;
   int durationMs;
+  String? projectId;
+  String? assetId;
 }
 
 class RecordingStatus {
@@ -322,6 +333,55 @@ abstract class ProjectApi {
   String? exportMovie(ExportOptions options, String name);
   @async
   void cancelExport();
+
+  // Phase 10: Multi-clip projects & asset pool
+  @async
+  String createEmptyProject(String name, String? layoutJson, String? scriptText);
+  @async
+  String createAiPlaceholder(
+    String projectId,
+    String label,
+    int durationMs,
+    int width,
+    int height,
+    String? prompt,
+    String? scriptBeatRef,
+    String? transcriptRef,
+  );
+  @async
+  String? importAsset(String projectId);
+  @async
+  String commitAssetUpload(
+    String uploadId,
+    String origin,
+    String? prompt,
+    String? scriptBeatRef,
+    String? transcriptRef,
+    String? replaceClipId,
+  );
+  @async
+  void revealAsset(String projectId, String assetId);
+  @async
+  void deleteAsset(String projectId, String assetId);
+  @async
+  String finalizeRecordedAsset(
+    String projectId,
+    String assetId,
+    String label,
+    String captureMode,
+  );
+  @async
+  String? getAssetThumbnail(String projectId, String assetId, int timeMs);
+  @async
+  List<double> getAssetWaveform(String projectId, String assetId);
+  @async
+  String openAssetPreview(String projectId, String assetId);
+  @async
+  void assetPreviewCommand(String action, double value);
+  @async
+  String assetPreviewStatus();
+  @async
+  void closeAssetPreview();
 }
 
 @FlutterApi()

@@ -18,17 +18,32 @@ import '../library/workspace.dart';
 import '../mcp/integration.dart';
 import '../setup/setup_controller.dart';
 import '../setup/setup_screen.dart';
+import 'recording_controller.dart';
 import 'session_state.dart';
 
+export 'recording_controller.dart' show StudioCaptureResult;
+
 class StudioScreen extends ConsumerStatefulWidget {
-  const StudioScreen({super.key});
+  const StudioScreen({
+    super.key,
+    this.targetProjectId,
+    this.targetProjectName,
+    this.initialCaptureMode,
+    this.returnAssetOnFinish = false,
+  });
+
+  final String? targetProjectId;
+  final String? targetProjectName;
+  final CaptureMode? initialCaptureMode;
+  final bool returnAssetOnFinish;
+
   @override
   ConsumerState<StudioScreen> createState() => _StudioScreenState();
 }
 
 class _StudioScreenState extends ConsumerState<StudioScreen> {
   late final workspace = ref.read(workspaceProvider);
-  late Json layout = clone(workspace.presets[workspace.defaultPreset]!);
+  late Json layout = _initialLayoutForMode(widget.initialCaptureMode);
   late int height = workspace.prefs['capture'] ?? 2160;
   String selected = 'layout';
   bool properties = false;
@@ -39,6 +54,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   final view = Workbench();
   bool full = false;
   bool _customCameraOnlyLayout = false;
+  bool _customScreenOnlyLayout = false;
   bool _showScriptPanel = false;
   bool _showTeleprompter = false;
   bool _teleprompterAutoScroll = false;
@@ -49,12 +65,38 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   final ScrollController _teleprompterScroll = ScrollController();
   Timer? _teleprompterTimer;
   late final integration = ref.read(integrationProvider);
+
+  bool get _isInProjectRecording =>
+      widget.targetProjectId != null || widget.returnAssetOnFinish;
+
+  Json _initialLayoutForMode(CaptureMode? mode) {
+    final fallback =
+        workspace.presets[workspace.defaultPreset] ?? builtins()[tutorial]!;
+    if (mode == CaptureMode.cameraOnly) {
+      return clone(workspace.presets['Webcam Only'] ?? fallback);
+    }
+    if (mode == CaptureMode.screenOnly) {
+      return clone(workspace.presets['Screen Only'] ?? fallback);
+    }
+    return clone(fallback);
+  }
+
   @override
   void initState() {
     super.initState();
     integration.recorder = remote;
+    final setup = ref.read(setupProvider);
+    final initialMode = widget.initialCaptureMode;
+    if (initialMode != null) {
+      setup.setCaptureMode(initialMode, notify: false);
+      if (initialMode == CaptureMode.cameraOnly) {
+        selected = 'camera';
+      } else if (initialMode == CaptureMode.screenOnly) {
+        selected = 'screen';
+      }
+    }
     _scriptController = TextEditingController(
-      text: ref.read(setupProvider).scriptText,
+      text: setup.scriptText,
     );
   }
 
@@ -127,12 +169,21 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
           selected = 'camera';
         }
       }
+    } else if (mode == CaptureMode.screenOnly) {
+      if (!_customScreenOnlyLayout) {
+        final screenPreset = workspace.presets['Screen Only'];
+        if (screenPreset != null) {
+          layout = clone(screenPreset);
+          selected = 'screen';
+        }
+      }
     } else {
       final defaultPreset =
           workspace.presets[workspace.defaultPreset] ?? builtins()[tutorial]!;
       layout = clone(defaultPreset);
       selected = 'layout';
       _customCameraOnlyLayout = false;
+      _customScreenOnlyLayout = false;
     }
     if (mounted) setState(() {});
   }
@@ -227,6 +278,9 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       }
       c.layoutJson = jsonEncode(layout);
       c.captureHeight = height;
+      if (widget.targetProjectId != null) {
+        c.projectId = widget.targetProjectId;
+      }
       await ctrl.preview(c);
     }
     if (name == 'stop_preview' && ctrl.state == RecorderState.previewing) {
@@ -253,7 +307,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     };
   }
 
-  Widget placeholders({bool cameraOnly = false}) {
+  Widget placeholders({bool cameraOnly = false, bool screenOnly = false}) {
     if (layout['imageID'] != backgroundId) {
       backgroundId = layout['imageID'];
       background = backgroundId == null
@@ -333,7 +387,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
               ),
             if (!cameraOnly && layout['screen']['visible'])
               layerBox('screen', Icons.desktop_windows_rounded, 'Screen'),
-            if (layout['camera']['visible'])
+            if (!screenOnly && layout['camera']['visible'])
               layerBox('camera', Icons.videocam_rounded, 'Camera'),
           ],
         );
@@ -347,8 +401,11 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
 
   Future<void> changeLayout(void Function(Json) update) async {
     setState(() {
-      if (ref.read(setupProvider).captureMode == CaptureMode.cameraOnly) {
+      final currentMode = ref.read(setupProvider).captureMode;
+      if (currentMode == CaptureMode.cameraOnly) {
         _customCameraOnlyLayout = true;
+      } else if (currentMode == CaptureMode.screenOnly) {
+        _customScreenOnlyLayout = true;
       }
       update(layout);
     });
@@ -378,6 +435,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     required bool canSwitchMode,
   }) {
     final isCameraOnly = setup.captureMode == CaptureMode.cameraOnly;
+    final isScreenOnly = setup.captureMode == CaptureMode.screenOnly;
     final hasScript = setup.scriptText.trim().isNotEmpty;
 
     Widget modeButton(CaptureMode mode, IconData icon, String label) {
@@ -389,7 +447,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
           borderRadius: BorderRadius.circular(8),
           onTap: canSwitchMode ? () => _setCaptureMode(mode) : null,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -401,16 +459,20 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                       : (canSwitchMode ? muted : muted.withValues(alpha: 0.45)),
                 ),
                 const SizedBox(width: 5),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: active
-                        ? textPrimary
-                        : (canSwitchMode
-                              ? muted
-                              : muted.withValues(alpha: 0.45)),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: active
+                          ? textPrimary
+                          : (canSwitchMode
+                                ? muted
+                                : muted.withValues(alpha: 0.45)),
+                    ),
                   ),
                 ),
               ],
@@ -488,15 +550,26 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              modeButton(
-                CaptureMode.screenCamera,
-                Icons.screen_share_rounded,
-                'Screen + Camera',
+              Flexible(
+                child: modeButton(
+                  CaptureMode.screenCamera,
+                  Icons.screen_share_rounded,
+                  'Screen + Cam',
+                ),
               ),
-              modeButton(
-                CaptureMode.cameraOnly,
-                Icons.videocam_rounded,
-                'Camera Only',
+              Flexible(
+                child: modeButton(
+                  CaptureMode.screenOnly,
+                  Icons.desktop_windows_rounded,
+                  'Screen Only',
+                ),
+              ),
+              Flexible(
+                child: modeButton(
+                  CaptureMode.cameraOnly,
+                  Icons.videocam_rounded,
+                  'Camera Only',
+                ),
               ),
             ],
           ),
@@ -530,6 +603,12 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
             if (isCameraOnly)
               const StatusPill(
                 label: 'No screen source needed',
+                color: accent,
+                icon: Icons.check_circle_outline_rounded,
+              )
+            else if (isScreenOnly)
+              const StatusPill(
+                label: 'No camera needed',
                 color: accent,
                 icon: Icons.check_circle_outline_rounded,
               ),
@@ -857,6 +936,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     final ctrl = ref.watch(developerControllerProvider);
     final setup = ref.watch(setupProvider);
     final isCameraOnly = setup.captureMode == CaptureMode.cameraOnly;
+    final isScreenOnly = setup.captureMode == CaptureMode.screenOnly;
     final config = setup.configuration;
     final idle = session == SessionState.idle;
     final recording = session == SessionState.recording;
@@ -870,17 +950,36 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
         !locked &&
         !leaving) {
       leaving = true;
-      final segments = Uri.tryParse(ctrl.movie!.path)?.pathSegments ??
-          Uri.file(ctrl.movie!.path).pathSegments;
-      final id = segments.length >= 3
+      final movie = ctrl.movie!;
+      final segments = Uri.tryParse(movie.path)?.pathSegments ??
+          Uri.file(movie.path).pathSegments;
+      final parsedId = segments.length >= 3
           ? segments.reversed.elementAt(2)
           : (segments.isNotEmpty ? segments.last : '');
+      final captureMode = setup.captureMode;
+      final targetProjectId = widget.targetProjectId;
+      final returnAsset = _isInProjectRecording;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final problem = ctrl.problem;
         await ctrl.reset();
-        if (context.mounted) {
-          if (problem != null) message(context, problem);
-          Navigator.pop(context, id);
+        if (!context.mounted) return;
+        if (problem != null) message(context, problem);
+        if (returnAsset) {
+          final fallbackAssetStem = segments.isNotEmpty
+              ? segments.last.replaceFirst(RegExp(r'\.[^.]+$'), '')
+              : '';
+          final result = StudioCaptureResult(
+            projectId: targetProjectId ?? movie.projectId ?? parsedId,
+            assetId: (movie.assetId != null && movie.assetId!.isNotEmpty)
+                ? movie.assetId!
+                : fallbackAssetStem,
+            captureMode: captureMode,
+            durationMs: movie.durationMs,
+            path: movie.path,
+          );
+          Navigator.pop(context, result);
+        } else {
+          Navigator.pop(context, parsedId);
         }
       });
     }
@@ -889,6 +988,9 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       if (config == null) return;
       config.layoutJson = jsonEncode(layout);
       config.captureHeight = height;
+      if (widget.targetProjectId != null) {
+        config.projectId = widget.targetProjectId;
+      }
       ctrl.preview(config);
     }
 
@@ -1008,7 +1110,10 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                             layout: layout,
                           ),
                         ),
-                      SessionState.idle => placeholders(cameraOnly: isCameraOnly),
+                      SessionState.idle => placeholders(
+                        cameraOnly: isCameraOnly,
+                        screenOnly: isScreenOnly,
+                      ),
                       SessionState.failed => const Text(
                         'Recording session ended',
                       ),
@@ -1236,12 +1341,30 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                     ),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: Text(
-                        recording
-                            ? 'Recording  ·  ${timestamp(ctrl.durationMs)}'
-                            : 'New recording',
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleLarge,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            recording
+                                ? 'Recording  ·  ${timestamp(ctrl.durationMs)}'
+                                : widget.targetProjectId != null
+                                ? 'Add recording to project'
+                                : 'New recording',
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          if (widget.targetProjectId != null)
+                            Text(
+                              'Recording into project: ${widget.targetProjectName ?? widget.targetProjectId}',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: accent,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                     if (idle && !isCompact)
@@ -1329,6 +1452,8 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                 child: Text(
                                   isCameraOnly
                                       ? 'Choose Camera and Microphone in Media setup for live preview'
+                                      : isScreenOnly
+                                      ? 'Choose a Display or Window and Microphone in Media setup for live preview'
                                       : 'Choose sources in Media setup for live preview',
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(
