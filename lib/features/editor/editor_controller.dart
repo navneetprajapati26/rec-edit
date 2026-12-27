@@ -114,6 +114,9 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       }
     }
     scriptRevision++;
+    revision++;
+    saved = revision;
+    lastSavedAt = DateTime.now().toUtc();
     refresh();
   }
 
@@ -167,6 +170,83 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if (isEmptyContainer) return 0;
     return rangesLen;
   }
+
+  /// Unified check for whether this project has usable audio in either Schema v1 or v2.
+  bool get hasAudioTrack {
+    if (((project['channels'] as num?)?.toInt() ?? 0) > 0) return true;
+    final assetMap = <String, Json>{
+      for (final a in assets)
+        if (a['id'] is String) (a['id'] as String).toLowerCase(): a,
+    };
+    for (final c in clips) {
+      if (c['muted'] == true) continue;
+      final a = assetMap[(c['assetId'] as String? ?? '').toLowerCase()];
+      if (a == null) continue;
+      final channels = (a['channels'] as num?)?.toInt() ?? 0;
+      final tracks = a['tracks'] is Map ? a['tracks'] as Map : const {};
+      if (channels > 0 || tracks.containsKey('audio')) return true;
+    }
+    return false;
+  }
+
+  /// Unmuted audio clips (or clips backed by audio-bearing assets) on the Schema v2 timeline.
+  List<Json> get activeAudioClips {
+    final assetMap = <String, Json>{
+      for (final a in assets)
+        if (a['id'] is String) (a['id'] as String).toLowerCase(): a,
+    };
+    final out = <Json>[];
+    for (final c in clips) {
+      if (c['muted'] == true) continue;
+      final a = assetMap[(c['assetId'] as String? ?? '').toLowerCase()];
+      if (a == null) continue;
+      final channels = (a['channels'] as num?)?.toInt() ?? 0;
+      final tracks = a['tracks'] is Map ? a['tracks'] as Map : const {};
+      if (channels > 0 || tracks.containsKey('audio')) out.add(c);
+    }
+    out.sort(
+      (x, y) => ((x['timelineStartMs'] as int?) ?? 0).compareTo(
+        (y['timelineStartMs'] as int?) ?? 0,
+      ),
+    );
+    return out;
+  }
+
+  /// Effective canvas dimensions from active layout (falls back to project metadata).
+  int get canvasWidth =>
+      ((layout['width'] as num?) ?? (project['width'] as num?) ?? 1920).round();
+  int get canvasHeight =>
+      ((layout['height'] as num?) ?? (project['height'] as num?) ?? 1080)
+          .round();
+
+  /// Active source/track names for both Schema v1 and v2.
+  List<String> get activeTrackNames {
+    if (isMultiClipProject) {
+      final seen = <String>{};
+      for (final c in clips) {
+        final t = c['track'] as String?;
+        if (t != null && t.isNotEmpty) seen.add(t);
+      }
+      if (hasAudioTrack) seen.add('audio');
+      return seen.toList();
+    }
+    return [
+      for (final k in ((project['trackIDs'] as Map?)?.keys ?? const []))
+        k.toString(),
+    ];
+  }
+
+  /// Persistence snapshot for MCP `save_project` and `get_active_project`.
+  Json get persistenceState => {
+    'savedRevision': saved,
+    'currentRevision': revision,
+    'dirty': isDirty,
+    'lastSavedAt': lastSavedAt?.toIso8601String(),
+    if (saveError != null) 'saveError': saveError,
+  };
+
+  DateTime? lastSavedAt;
+  bool get isDirty => saved < revision;
   late final grid = FrameGrid(project['fps']);
   int _seekVersion = 0;
   void step(int delta) {
@@ -481,10 +561,27 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       'matte',
       'fill',
       'mirror',
+      'locked',
       'shape',
       if (includeVisible) 'visible',
     ]) {
-      if (a[key] != b[key]) return false;
+      final av = switch (key) {
+        'visible' || 'locked' => (a[key] as bool?) ?? true,
+        'fill' || 'mirror' => (a[key] as bool?) ?? false,
+        'shape' => (a[key] as String?) ?? 'rounded',
+        'borderColor' => (a[key] as String?) ?? 'FFFFFF',
+        'matte' => (a[key] as String?) ?? '0D1721',
+        _ => a[key],
+      };
+      final bv = switch (key) {
+        'visible' || 'locked' => (b[key] as bool?) ?? true,
+        'fill' || 'mirror' => (b[key] as bool?) ?? false,
+        'shape' => (b[key] as String?) ?? 'rounded',
+        'borderColor' => (b[key] as String?) ?? 'FFFFFF',
+        'matte' => (b[key] as String?) ?? '0D1721',
+        _ => b[key],
+      };
+      if (av != bv) return false;
     }
     final ac = a['crop'];
     final bc = b['crop'];
@@ -720,6 +817,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if (_submitted < revision) throw StateError(saveError ?? 'Save failed');
     await api.saveProject();
     saved = _submitted;
+    lastSavedAt = DateTime.now().toUtc();
     saveError = null;
     if (!_closed) notifyListeners();
   }

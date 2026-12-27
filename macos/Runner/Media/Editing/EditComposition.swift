@@ -23,7 +23,7 @@ struct MultiAssetLayerSpec {
   let track: String
   let zIndex: Int
   let fitMode: String
-  let layerOverride: LayerStyle?
+  var layerOverride: LayerStyle?
   let sourceTrackID: CMPersistentTrackID?
   let transform: CGAffineTransform
   let placeholder: Bool
@@ -422,6 +422,7 @@ final class MultiAssetFrameRenderer {
     for entry in layers {
       let spec = entry.spec
       let style = spec.layerOverride ?? defaultLayerStyle(for: spec.track, fitMode: spec.fitMode, layout: layout)
+      if !style.visible { continue }
       let scale = canvas.width / layout.width
       let targetSize = CGSize(width: max(64, style.width * scale), height: max(64, style.height * scale))
       let sourceImage: CIImage?
@@ -662,6 +663,44 @@ struct EditComposition {
       return last.layers
     }
     return []
+  }
+
+  /// Returns a lightweight copy of this composition with updated per-clip `layerOverride`
+  /// and `fitMode` values so interactive resize/drag updates avoid rebuilding AVPlayerItem.
+  func withUpdatedClipStyles(_ clips: [TimelineClip]) -> EditComposition {
+    let byId = Dictionary(uniqueKeysWithValues: clips.map { ($0.id.lowercased(), $0) })
+    let updatedSegments = multiSegments.map { segment -> MultiAssetSegmentSpec in
+      let updatedLayers = segment.layers.map { layer -> MultiAssetLayerSpec in
+        guard let clip = byId[layer.clipId.lowercased()] else { return layer }
+        return MultiAssetLayerSpec(
+          clipId: layer.clipId,
+          track: layer.track,
+          zIndex: layer.zIndex,
+          fitMode: clip.fitMode,
+          layerOverride: clip.layerOverride,
+          sourceTrackID: layer.sourceTrackID,
+          transform: layer.transform,
+          placeholder: layer.placeholder,
+          label: layer.label,
+          durationMs: layer.durationMs,
+          imageURL: layer.imageURL
+        )
+      }
+      return MultiAssetSegmentSpec(range: segment.range, layers: updatedLayers)
+    }
+    return EditComposition(
+      asset: asset,
+      sources: sources,
+      audio: audio,
+      extraAudio: extraAudio,
+      audioTracks: audioTracks,
+      duration: duration,
+      visualSegments: visualSegments,
+      multiSegments: updatedSegments,
+      isCameraOnly: isCameraOnly,
+      isMultiAsset: isMultiAsset,
+      isEmpty: isEmpty
+    )
   }
 
   static func usesMultiAssetTimeline(_ project: MovieProject) -> Bool {

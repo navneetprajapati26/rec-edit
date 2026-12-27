@@ -40,13 +40,13 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   }
   func analyzeAudio(request: AudioRequest) async throws -> [QuietSection] {
     guard let editor else { throw MediaFailure("Open the project first.") }
-    return try await analysis.analyze(request, editor.project, editor.url)
+    return try await analysis.analyze(request, editor.project, editor.url, folder: editor.folder)
   }
   func analysisProgress(operation: String) throws -> Double { analysis.fraction(operation) }
   func cancelAnalysis(operation: String) throws { analysis.cancel(operation) }
   func analyzeSpeech(request: SpeechRequest) async throws -> SpeechResult {
     guard let editor else { throw MediaFailure("Open the project first.") }
-    return try await speech.analyze(request, editor.project, editor.url)
+    return try await speech.analyze(request, editor.project, editor.url, folder: editor.folder)
   }
   func speechProgress(operation: String) throws -> Double { speech.fraction(operation) }
   func cancelSpeech(operation: String) throws { speech.cancel(operation) }

@@ -12,14 +12,47 @@ import 'editor_controller.dart';
 // Only encoded images cross Pigeon. A sheet is rendered from project data,
 // never from desktop pixels or a screenshot of the Flutter window.
 class Inspection {
-  Inspection(this.e, this.state, this.a) : timeline = Timeline(state['ranges']);
+  Inspection(this.e, Json inputState, this.a)
+    : state = _prepareState(e, inputState),
+      timeline = Timeline(inputState['ranges']),
+      isV2 = _isV2Timeline(e, inputState);
   final EditorController e;
   final Json state, a;
   final Timeline timeline;
+  final bool isV2;
+
+  static bool _isV2Timeline(EditorController e, Json state) {
+    final clips = state['clips'] is List ? state['clips'] as List : e.clips;
+    final ranges = state['ranges'] is List ? state['ranges'] as List : const [];
+    return e.isMultiClipProject && (clips.isNotEmpty || ranges.isEmpty);
+  }
+
+  static Json _prepareState(EditorController e, Json inputState) {
+    final copy = clone(inputState);
+    if (e.isMultiClipProject) {
+      copy['assets'] ??= e.assets;
+      copy['clips'] ??= e.clips;
+      copy['groups'] ??= e.groups;
+    }
+    return copy;
+  }
+
+  int get effectiveDuration {
+    if (isV2) {
+      final clips = state['clips'] is List ? clipsOf(state) : e.clips;
+      return clips.isEmpty ? 0 : timelineDurationOf(clips);
+    }
+    return timeline.duration;
+  }
+
+  int _sourceMsAt(int editedMs) =>
+      isV2 ? editedMs : timeline.sourceAt(editedMs);
+
   int get start => a['startMs'] ?? 0;
-  int get end => a['endMs'] ?? timeline.duration;
+  int get end => a['endMs'] ?? effectiveDuration;
   void checkRange() {
-    if (start >= end || end > timeline.duration) {
+    if (effectiveDuration <= 0) invalid('Empty timeline');
+    if (start >= end || end > effectiveDuration) {
       invalid('Range outside timeline');
     }
   }
@@ -40,8 +73,10 @@ class Inspection {
     bool measure = false,
   }) async {
     final String source = track ?? a['source'] ?? 'composite';
-    if (times.any((t) => t < 0 || t >= timeline.duration)) {
-      invalid('Frame outside timeline');
+    if (times.any((t) => t < 0 || t >= effectiveDuration)) {
+      invalid(
+        'Frame outside timeline (effective duration: $effectiveDuration ms)',
+      );
     }
     if (e.project['flattened'] && source == 'webcam') {
       invalid('No separate webcam');
@@ -50,7 +85,9 @@ class Inspection {
       e.id,
       jsonEncode(state),
       source,
-      source == 'composite' ? times : times.map(timeline.sourceAt).toList(),
+      source == 'composite' || isV2
+          ? times
+          : times.map(timeline.sourceAt).toList(),
       width ?? a['maximumWidth'] ?? 960,
       height ?? a['maximumHeight'] ?? 720,
       a['imageFormat'] == 'png',
@@ -106,7 +143,7 @@ class Inspection {
           {
             'requestedMs': times[i],
             'actualMs': item.actualMs,
-            'sourceMs': timeline.sourceAt(times[i]),
+            'sourceMs': _sourceMsAt(times[i]),
             'actualTimebase': (a['source'] ?? 'composite') == 'composite'
                 ? a['timelineMode'] ?? 'edited'
                 : 'source',
@@ -159,7 +196,7 @@ class Inspection {
     final canvas = surface.canvas;
     final double top = editor ? h * .56 : 0;
     if (editor) {
-      final t = min(e.position, timeline.duration - 1);
+      final t = min(e.position, max(0, effectiveDuration - 1));
       final frame = (await frames(
         [t],
         width: (w * .7).round(),
@@ -184,7 +221,7 @@ class Inspection {
     final tracks = [
       if (!wave && !e.project['flattened']) 'V2 Webcam',
       if (!wave) 'V1 Screen',
-      if (e.project['channels'] > 0 && a['includeWaveform'] != false) 'A1 Mic',
+      if (e.hasAudioTrack && a['includeWaveform'] != false) 'A1 Mic',
     ];
     final width = w - 100.0;
     final row = (h - top - 32) / max(1, tracks.length);

@@ -308,19 +308,31 @@ How to connect:
     }
   }
 
-  Json details(EditorController e) => {
-    'projectId': e.id,
-    'name': e.project['name'],
-    'duration': e.project['duration'],
-    'editedDuration': Timeline(e.edit['ranges']).duration,
-    'width': e.project['width'],
-    'height': e.project['height'],
-    'fps': e.project['fps'],
-    'sources': (e.project['trackIDs'] as Map?)?.keys.toList() ?? [],
-    'audio': e.project['channels'] > 0,
-    'revision': e.revision,
-    'preview': e.previewEdit != null,
-  };
+  Json details(EditorController e) {
+    final isV2 = e.isMultiClipProject;
+    final editedDuration = e.duration;
+    return {
+      'projectId': e.id,
+      'name': e.project['name'],
+      'schemaVersion': isV2 ? 2 : (e.project['version'] ?? 1),
+      'duration': isV2 ? editedDuration : e.project['duration'],
+      'editedDuration': editedDuration,
+      'width': e.canvasWidth,
+      'height': e.canvasHeight,
+      'sourceWidth': e.project['width'],
+      'sourceHeight': e.project['height'],
+      'fps': e.project['fps'],
+      'sources': e.activeTrackNames,
+      'tracks': e.activeTrackNames,
+      'audio': e.hasAudioTrack,
+      'assetCount': e.assets.length,
+      'clipCount': e.clips.length,
+      'groupCount': e.groups.length,
+      'revision': e.revision,
+      'preview': e.previewEdit != null,
+      ...e.persistenceState,
+    };
+  }
   Future<Json> _execute(String name, Json a) async {
     final id = a['projectId'];
     if (name == 'list_projects') {
@@ -367,6 +379,36 @@ How to connect:
     }
     final t = Timeline(e.edit['ranges']);
     if (name == 'get_timeline') {
+      if (e.isMultiClipProject && e.clips.isNotEmpty) {
+        final allClips = e.clips;
+        final totalMs = timelineDurationOf(allClips);
+        final rawSpans = <Span>[
+          for (final c in allClips)
+            [c['timelineStartMs'] as int, c['timelineEndMs'] as int],
+        ];
+        final merged = SilenceRemovalService.merge(rawSpans, totalMs);
+        final gaps = <Span>[];
+        var cursor = 0;
+        final mapping = <Json>[];
+        for (final r in merged) {
+          if (cursor < r.first) gaps.add([cursor, r.first]);
+          mapping.add({'source': r, 'edited': r});
+          cursor = r.last;
+        }
+        if (cursor < totalMs) gaps.add([cursor, totalMs]);
+        return {
+          'projectId': e.id,
+          'schemaVersion': 2,
+          'revision': e.revision,
+          'timebase': 'milliseconds, exclusive end',
+          'timelineDurationMs': totalMs,
+          'clipCount': allClips.length,
+          'retained': merged,
+          'removed': const <Span>[],
+          'gaps': gaps,
+          'mapping': mapping,
+        };
+      }
       var cursor = 0, source = 0;
       final mapping = <Json>[], removed = <Span>[];
       for (final r in t.ranges) {
@@ -383,10 +425,14 @@ How to connect:
         removed.add([source, e.project['duration']]);
       }
       return {
+        'projectId': e.id,
+        'schemaVersion': e.isMultiClipProject ? 2 : (e.project['version'] ?? 1),
         'revision': e.revision,
         'timebase': 'milliseconds, exclusive end',
+        'timelineDurationMs': t.duration,
         'retained': t.ranges,
         'removed': removed,
+        'gaps': const <Span>[],
         'mapping': mapping,
       };
     }
@@ -470,7 +516,11 @@ How to connect:
     if (name != 'save_project') require(4);
     if (name == 'save_project') {
       await e.flush();
-      return details(e);
+      return {
+        ...details(e),
+        ...e.persistenceState,
+        'persisted': !e.isDirty,
+      };
     }
     final version = e.revision, generation = epoch;
     final exclude = List<int>.from(a['exclude'] ?? []);

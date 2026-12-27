@@ -355,8 +355,8 @@ void main() {
     expect(Integration.defaultAllowed.contains(22), isFalse);
   });
 
-  test('All 15 Phase 10 tools have valid describe, input schema, and response schema', () {
-    expect(projectV2.length, 15);
+  test('All 17 Phase 10+ tools have valid describe, input schema, and response schema', () {
+    expect(projectV2.length, 17);
     for (final name in projectV2) {
       expect(descriptions.containsKey(name), isTrue, reason: 'missing $name');
       expect(descriptions[name]!.isNotEmpty, isTrue);
@@ -771,6 +771,108 @@ void main() {
         },
         () => expect(editor.clipById(addedClipId), isNotNull),
       );
+    },
+  );
+
+  testWidgets(
+    'Schema v2 unified state, validate_timeline, portrait export config, and save metadata',
+    (tester) async {
+      final api = _FakeV2Api();
+      final container = ProviderContainer(
+        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+      );
+      addTearDown(container.dispose);
+
+      final project = _buildSeedProject();
+      project['duration'] = 0;
+      project['channels'] = 0;
+      project['edit']['ranges'] = <List<int>>[];
+      project['edit']['layout'] = builtins()['Mobile Reels / Shorts (9:16)']!;
+      final editor = EditorController(api, project);
+      addTearDown(editor.dispose);
+      final mcp = container.read(integrationProvider);
+      mcp.editor = editor;
+      addTearDown(() => mcp.editor = null);
+      mcp.allowAllPermissions();
+      mcp.automatic = true;
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Builder(
+              builder: (ctx) {
+                mcp.screen = ctx;
+                return const Scaffold(body: SizedBox.shrink());
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // 1. Unified state resolver reports canvas dims (1080x1920) and clip duration.
+      final active = await mcp.invoke('test', 'get_active_project', {});
+      expect(active['project']['schemaVersion'], 2);
+      expect(active['project']['duration'], 10000);
+      expect(active['project']['width'], 1080);
+      expect(active['project']['height'], 1920);
+      expect(active['project']['savedRevision'], 0);
+      expect(active['project']['dirty'], isFalse);
+
+      // 2. get_timeline reports non-empty retained ranges & mapping for Schema v2.
+      final tl = await mcp.invoke('test', 'get_timeline', {
+        'projectId': _projectId,
+      });
+      expect(tl['schemaVersion'], 2);
+      expect(tl['timelineDurationMs'], 10000);
+      expect((tl['retained'] as List).isNotEmpty, isTrue);
+      expect((tl['mapping'] as List).isNotEmpty, isTrue);
+
+      // 3. validate_timeline returns a structured Schema v2 report.
+      final validation = await mcp.invoke('test', 'validate_timeline', {
+        'projectId': _projectId,
+      });
+      expect(validation['schemaVersion'], 2);
+      expect(validation['timelineDurationMs'], 10000);
+      expect(validation['valid'], isTrue);
+      expect(validation['summary'], isA<Map>());
+
+      // 4. Portrait export config accepts height 1920 & explicit width/height.
+      final exp = await mcp.invoke('test', 'set_export_configuration', {
+        'projectId': _projectId,
+        'width': 1080,
+        'height': 1920,
+      });
+      expect(exp['widthPx'], 1080);
+      expect(exp['heightPx'], 1920);
+      expect((exp['presets'] as Map).containsKey('Instagram Reels'), isTrue);
+      expect((exp['presets'] as Map).containsKey('YouTube Shorts'), isTrue);
+
+      // 5. save_project returns persistence metadata.
+      final saved = await mcp.invoke('test', 'save_project', {
+        'projectId': _projectId,
+      });
+      expect(saved['persisted'], isTrue);
+      expect(saved['savedRevision'], editor.revision);
+      expect(saved['currentRevision'], editor.revision);
+      expect(saved['dirty'], isFalse);
+      expect(saved['lastSavedAt'], isNotNull);
+
+      // 6. apply_layout_preset succeeds on Schema v2 with empty legacy ranges.
+      final layoutRes = await mcp.invoke('test', 'apply_layout_preset', {
+        'projectId': _projectId,
+        'name': 'Portrait Post (4:5)',
+        'previewOnly': false,
+      });
+      expect(layoutRes['proposed']['layout']['width'], 1080.0);
+      expect(layoutRes['proposed']['layout']['height'], 1350.0);
+
+      // 7. Regression: toggling camera 'locked' updates active camera clip layerOverride.
+      editor.changeLayout((next) => next['camera']['locked'] = false);
+      expect(editor.effectivePreviewLayout['camera']['locked'], isFalse);
+      editor.changeLayout((next) => next['camera']['locked'] = true);
+      expect(editor.effectivePreviewLayout['camera']['locked'], isTrue);
     },
   );
 }

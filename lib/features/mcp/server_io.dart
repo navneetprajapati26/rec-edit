@@ -3,11 +3,95 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dart_mcp/server.dart';
+import 'package:flutter/services.dart';
 import 'package:stream_channel/stream_channel.dart';
 
 import '../editor/edit_model.dart';
 import '../silence/proposal.dart';
 import 'tools.dart';
+
+Json _structuredToolError(
+  Object err, {
+  required String operation,
+  String? projectId,
+}) {
+  String code = 'operation_failed';
+  String message;
+  String? reason;
+  bool retryable = false;
+  String suggestion =
+      'Inspect the error details and project state before retrying.';
+
+  if (err is FormatException) {
+    message = err.message;
+    final lower = message.toLowerCase();
+    if (lower.contains('permission denied') ||
+        lower.contains('approval denied')) {
+      code = 'permission_denied';
+      suggestion =
+          'Enable the required permission in FrameCast MCP Settings or approve the prompt.';
+    } else if (lower.contains('stale revision') || lower.contains('revision')) {
+      code = 'stale_revision';
+      retryable = true;
+      suggestion =
+          'Call get_active_project or list_timeline_clips to fetch the latest revision and retry.';
+    } else if (lower.contains('editor busy') ||
+        lower.contains('another operation')) {
+      code = 'editor_busy';
+      retryable = true;
+      suggestion = 'Wait for the current operation to finish and retry.';
+    } else if (lower.contains('not found') || lower.contains('unknown')) {
+      code = 'not_found';
+      suggestion = 'Verify the ID exists in the active project.';
+    } else if (lower.contains('unauthorized') ||
+        lower.contains('unavailable')) {
+      code = 'unauthorized_or_unavailable';
+      suggestion =
+          'Open the project in FrameCast and confirm it is authorized for MCP.';
+    } else {
+      code = 'invalid_argument';
+      suggestion = 'Check parameter values, ranges, and units in the tool schema.';
+    }
+  } else if (err is PlatformException) {
+    code = err.code.isNotEmpty ? 'native_${err.code}' : 'native_error';
+    message = (err.message?.trim().isNotEmpty == true)
+        ? err.message!.trim()
+        : 'Native media operation failed (${err.code}).';
+    reason = err.details?.toString();
+    retryable = false;
+    suggestion =
+        'Check the native error reason, media file validity, and project storage availability.';
+  } else if (err is FileSystemException) {
+    code = 'filesystem_error';
+    message = err.message;
+    reason = err.osError?.message;
+    retryable = false;
+    suggestion = 'Check disk space, permissions, and storage connection.';
+  } else if (err is StateError) {
+    code = 'invalid_state';
+    message = err.message;
+    retryable = false;
+    suggestion = 'Refresh project state with get_active_project and retry.';
+  } else if (err is ArgumentError) {
+    code = 'invalid_argument';
+    message = err.message?.toString() ?? err.toString();
+    suggestion = 'Verify the arguments match the tool schema.';
+  } else {
+    message = err.toString();
+    reason = err.runtimeType.toString();
+  }
+
+  return {
+    'error': message,
+    'code': code,
+    'message': message,
+    'operation': operation,
+    if (reason != null && reason.isNotEmpty) 'reason': reason,
+    if (projectId != null && projectId.isNotEmpty) 'projectId': projectId,
+    'retryable': retryable,
+    'suggestion': suggestion,
+  };
+}
 
 final class _Protocol extends MCPServer with ToolsSupport, ResourcesSupport {
   _Protocol(super.channel, String client, Invoke invoke)
@@ -74,9 +158,14 @@ final class _Protocol extends MCPServer with ToolsSupport, ResourcesSupport {
             final args = Map<String, dynamic>.from(request.arguments ?? {});
             return response(await invoke(client, name, args), false);
           } catch (err) {
-            return response({
-              'error': err is FormatException ? err.message : 'Operation failed. Check the editor and media availability.',
-            }, true);
+            return response(
+              _structuredToolError(
+                err,
+                operation: name,
+                projectId: request.arguments?['projectId'] as String?,
+              ),
+              true,
+            );
           }
         },
         validateArguments: false,

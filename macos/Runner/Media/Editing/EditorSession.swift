@@ -236,7 +236,9 @@ final class EditorSession {
       next.editedDuration = edit.duration
     }
 
-    let shouldRebuild = rangesChanged || visualClipsChanged || clipsChanged || assetsChanged
+    let clipStructureChanged = clipsChanged && !Self.onlyClipStylesChanged(project.clips, next.clips)
+    let clipStylesOnlyChanged = clipsChanged && !clipStructureChanged
+    let shouldRebuild = rangesChanged || visualClipsChanged || clipStructureChanged || assetsChanged
     if shouldRebuild {
       let updated = try await EditComposition.make(
         next,
@@ -251,8 +253,11 @@ final class EditorSession {
       usesV2Save = usesV2Save || hasV2Fields || next.media.isEmpty || updated.isMultiAsset
       install(at: currentPosition())
     } else {
+      if clipStylesOnlyChanged && timeline.isMultiAsset {
+        timeline = timeline.withUpdatedClipStyles(next.clips)
+      }
       project = next
-      if layoutChanged {
+      if layoutChanged || clipStylesOnlyChanged {
         if timeline.hasNoVideoTracks {
           renderStaticFrame(at: virtualTime)
         } else {
@@ -283,6 +288,29 @@ final class EditorSession {
         self?.saveError = error.localizedDescription
       }
     }
+  }
+
+  private static func onlyClipStylesChanged(_ a: [TimelineClip], _ b: [TimelineClip]) -> Bool {
+    guard a.count == b.count else { return false }
+    for (lhs, rhs) in zip(a, b) {
+      if lhs.id != rhs.id ||
+         lhs.assetId != rhs.assetId ||
+         lhs.track != rhs.track ||
+         lhs.sourceStartMs != rhs.sourceStartMs ||
+         lhs.sourceEndMs != rhs.sourceEndMs ||
+         lhs.timelineStartMs != rhs.timelineStartMs ||
+         lhs.timelineEndMs != rhs.timelineEndMs ||
+         lhs.muted != rhs.muted ||
+         lhs.volume != rhs.volume ||
+         lhs.zIndex != rhs.zIndex ||
+         lhs.placeholder != rhs.placeholder {
+        return false
+      }
+      if (lhs.layerOverride?.visible ?? true) != (rhs.layerOverride?.visible ?? true) {
+        return false
+      }
+    }
+    return true
   }
 
   /// Syncs an externally mutated project (e.g. after asset upload, import, recording,
