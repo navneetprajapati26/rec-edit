@@ -23,6 +23,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   private let mcp: McpLifecycle
   private let registry: FlutterTextureRegistry
   private var editor: EditorSession?
+  private var assetPreview: AssetPreviewSession?
   private var exportedURL: URL?
   private var opening = false
 
@@ -52,7 +53,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   func speechAvailability() async throws -> String { speech.availability() }
   func previewRanges(id: String, editJson: String?) async throws {
     guard let editor, editor.project.id == id else { throw MediaFailure("Project changed.") }
-    try await editor.preview(editJson.map { try JSONDecoder().decode(EditState.self,from: Data($0.utf8)) })
+    try await editor.preview(payload: editJson.map { try EditPayload.decode($0) })
   }
 
   func projects() async throws -> [String] { try await storage.list() }
@@ -165,17 +166,18 @@ final class ProjectBridge: @preconcurrency ProjectApi {
     guard !opening, editor == nil else { throw MediaFailure("Close the current edit before opening another.") }
     opening = true
     defer { opening = false }
-    let (project,url) = try await storage.load(id)
+    let (project, url) = try await storage.load(id)
     guard project.status == "ready" else { throw MediaFailure("Use Recover before opening this recording.") }
-    let timeline = try await EditComposition.make(project,url)
-    let session = EditorSession(project,url: url,timeline: timeline,registry: registry)
+    let folder = project.media.isEmpty ? url : url.deletingLastPathComponent().deletingLastPathComponent()
+    let timeline = try await EditComposition.make(project, url, projectFolder: folder)
+    let session = EditorSession(project, url: url, timeline: timeline, registry: registry, projectFolder: folder)
     editor = session
     return "{\"texture\":\(session.texture.id),\"project\":\(try project.jsonString())}"
   }
 
-  func updateEdit(id: String,editJson: String,revision: Int64) async throws {
+  func updateEdit(id: String, editJson: String, revision: Int64) async throws {
     guard let editor, editor.project.id == id else { throw MediaFailure("Project changed.") }
-    try await editor.apply(JSONDecoder().decode(EditState.self,from: Data(editJson.utf8)),number: revision)
+    try await editor.apply(EditPayload.decode(editJson), number: revision)
   }
 
   func updateScript(id: String, scriptText: String) async throws {
@@ -194,6 +196,8 @@ final class ProjectBridge: @preconcurrency ProjectApi {
     analysis.cancel()
     speech.cancel()
     await uploads.abortAll(for: editor.project.id)
+    assetPreview?.close()
+    assetPreview = nil
     editor.close()
     self.editor = nil
     await cache.cancel()
@@ -250,6 +254,9 @@ final class ProjectBridge: @preconcurrency ProjectApi {
 
   func exportMovie(options: ExportOptions, name: String) async throws -> String? {
     guard let editor, !editor.previewing, editor.export == nil else { throw MediaFailure("Editor unavailable or already exporting.") }
+    guard !editor.timeline.isEmpty, editor.timeline.duration > .zero else {
+      throw MediaFailure("Add at least one clip to the timeline before exporting.")
+    }
     editor.player.pause()
     try await editor.flush()
     let panel = NSSavePanel()
@@ -266,15 +273,227 @@ final class ProjectBridge: @preconcurrency ProjectApi {
     do {
       var project = editor.project
       var timeline = editor.timeline
-      if let json=options.rangeJson {
-        project.edit.ranges=try JSONDecoder().decode([[Int64]].self,from:Data(json.utf8))
-        timeline=try await EditComposition.make(project,editor.url)
+      if let json = options.rangeJson {
+        project.edit.ranges = try JSONDecoder().decode([[Int64]].self, from: Data(json.utf8))
+        timeline = try await EditComposition.make(project, editor.url, projectFolder: editor.folder)
       }
-      try await job.write(timeline,edit: project.edit,options: options,to: destination)
+      try await job.write(timeline, edit: project.edit, options: options, to: destination)
     } catch is CancellationError { return nil }
     exportedURL = destination
-    try await storage.save(editor.project.id,edit: editor.project.edit,exported: destination)
+    if editor.project.media.isEmpty || EditComposition.usesMultiAssetTimeline(editor.project) {
+      var updated = editor.project
+      updated.lastExport = destination.path
+      updated.exportedAt = Date().timeIntervalSince1970
+      try await storage.saveProject(updated, id: updated.id)
+    } else {
+      try await storage.save(editor.project.id, edit: editor.project.edit, exported: destination)
+    }
     return destination.path
   }
   func cancelExport() async { editor?.export?.cancel() }
+
+  // Phase 10: Multi-clip projects & asset pool
+  func createEmptyProject(name: String, layoutJson: String?, scriptText: String?) async throws -> String {
+    let layout = try CanvasLayout.decode(layoutJson)
+    let script: ProjectScript?
+    if let scriptText, !scriptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      script = ProjectScript(text: scriptText, updatedAt: Date().timeIntervalSince1970, version: 1)
+    } else {
+      script = nil
+    }
+    let (project, _) = try await storage.createEmptyProject(name: name, layout: layout, script: script)
+    return project.id
+  }
+
+  func createAiPlaceholder(
+    projectId: String,
+    label: String,
+    durationMs: Int64,
+    width: Int64,
+    height: Int64,
+    prompt: String?,
+    scriptBeatRef: String?,
+    transcriptRef: String?
+  ) async throws -> String {
+    if let editor, editor.project.id == projectId {
+      try await editor.flush()
+    }
+    let asset = try await storage.createAiPlaceholder(
+      projectId,
+      label: label,
+      durationMs: durationMs,
+      width: Int(width),
+      height: Int(height),
+      prompt: prompt,
+      scriptBeatRef: scriptBeatRef,
+      transcriptRef: transcriptRef
+    )
+    if let editor, editor.project.id == projectId {
+      let (reloaded, _) = try await storage.load(projectId)
+      try await editor.syncProject(reloaded)
+    }
+    return try asset.jsonString()
+  }
+
+  func importAsset(projectId: String) async throws -> String? {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.mpeg4Movie, .quickTimeMovie, .png, .jpeg, .webP]
+    panel.allowsMultipleSelection = false
+    guard await panel.begin() == .OK, let url = panel.url else { return nil }
+    if let editor, editor.project.id == projectId {
+      try await editor.flush()
+    }
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    let asset = try await storage.importAsset(projectId, from: url, origin: "imported")
+    if let editor, editor.project.id == projectId {
+      let (reloaded, _) = try await storage.load(projectId)
+      try await editor.syncProject(reloaded)
+    }
+    return try asset.jsonString()
+  }
+
+  func commitAssetUpload(
+    uploadId: String,
+    origin: String,
+    prompt: String?,
+    scriptBeatRef: String?,
+    transcriptRef: String?,
+    replaceClipId: String?
+  ) async throws -> String {
+    guard let editor else {
+      throw MediaFailure("Open the project first.")
+    }
+    try await editor.flush()
+    let result = try await uploads.commitAsAsset(
+      uploadId: uploadId,
+      origin: origin,
+      prompt: prompt,
+      scriptBeatRef: scriptBeatRef,
+      transcriptRef: transcriptRef,
+      replaceClipId: replaceClipId,
+      expectedProjectId: editor.project.id
+    )
+    try await editor.syncProject(result.project)
+    if let replacedClip = result.replacedClip {
+      return "{\"asset\":\(try result.asset.jsonString()),\"replacedClip\":\(try replacedClip.jsonString())}"
+    }
+    return "{\"asset\":\(try result.asset.jsonString())}"
+  }
+
+  func revealAsset(projectId: String, assetId: String) async throws {
+    let folder = try await storage.location(projectId)
+    let project = try ProjectStorageService.read(folder)
+    guard let asset = project.assets.first(where: { $0.id.lowercased() == assetId.lowercased() }) else {
+      throw MediaFailure("Asset not found.")
+    }
+    guard let relative = asset.relativeMediaPath else {
+      throw MediaFailure("Placeholder assets do not have a media file on disk.")
+    }
+    let fileURL = try await storage.validateMediaAssetPath(relative: relative, in: folder)
+    NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+  }
+
+  func deleteAsset(projectId: String, assetId: String) async throws {
+    if let editor, editor.project.id == projectId {
+      try await editor.flush()
+    }
+    try await storage.deleteAsset(projectId, assetId: assetId)
+    if let editor, editor.project.id == projectId {
+      let (reloaded, _) = try await storage.load(projectId)
+      try await editor.syncProject(reloaded)
+    }
+  }
+
+  func finalizeRecordedAsset(
+    projectId: String,
+    assetId: String,
+    label: String,
+    captureMode: String
+  ) async throws -> String {
+    guard ["screen_camera", "screen_only", "camera_only"].contains(captureMode) else {
+      throw MediaFailure("Invalid capture mode: \(captureMode).")
+    }
+    guard UUID(uuidString: assetId) != nil else {
+      throw MediaFailure("Invalid asset identifier.")
+    }
+    if let editor, editor.project.id == projectId {
+      try await editor.flush()
+    }
+    let folder = try await storage.location(projectId)
+    var project = try ProjectStorageService.read(folder)
+    if let existing = project.assets.first(where: { $0.id.lowercased() == assetId.lowercased() }) {
+      return try existing.jsonString()
+    }
+    let relativePath = "Media/Assets/\(assetId).mov"
+    let fileURL = try await storage.validateMediaAssetPath(relative: relativePath, in: folder)
+    let metadata = AssetMetadata(captureMode: captureMode)
+    let asset = try await storage.inspectAsset(
+      at: fileURL,
+      id: assetId,
+      kind: captureMode,
+      label: label,
+      origin: "recorded",
+      relativeMediaPath: relativePath,
+      metadata: metadata
+    )
+    project.assets.append(asset)
+    try project.validateV2()
+    try await storage.saveProject(project, id: project.id)
+    if let editor, editor.project.id == projectId {
+      let (reloaded, _) = try await storage.load(projectId)
+      try await editor.syncProject(reloaded)
+    }
+    return try asset.jsonString()
+  }
+
+  func getAssetThumbnail(projectId: String, assetId: String, timeMs: Int64) async throws -> String? {
+    try await cache.assetThumbnail(projectId: projectId, assetId: assetId, timeMs: timeMs)
+  }
+
+  func getAssetWaveform(projectId: String, assetId: String) async throws -> [Double] {
+    try await cache.assetWaveform(projectId: projectId, assetId: assetId)
+  }
+
+  func openAssetPreview(projectId: String, assetId: String) async throws -> String {
+    assetPreview?.close()
+    assetPreview = nil
+    if let editor, editor.player.rate != 0 {
+      editor.command(.playPause, 0)
+    }
+    let folder = try await storage.location(projectId)
+    let project = try ProjectStorageService.read(folder)
+    guard let asset = project.assets.first(where: { $0.id.lowercased() == assetId.lowercased() }) else {
+      throw MediaFailure("Asset not found.")
+    }
+    if asset.kind == "ai_placeholder" {
+      throw MediaFailure("AI placeholder slots do not have playable video yet.")
+    }
+    if asset.kind == "image" {
+      throw MediaFailure("Static images use the image preview dialog.")
+    }
+    guard let relative = asset.relativeMediaPath else {
+      throw MediaFailure("Asset has no media file.")
+    }
+    let fileURL = try await storage.validateMediaAssetPath(relative: relative, in: folder)
+    let opened = try await AssetPreviewSession.open(fileURL: fileURL, registry: registry)
+    assetPreview = opened.session
+    return opened.metadataJson
+  }
+
+  func assetPreviewCommand(action: String, value: Double) async throws {
+    assetPreview?.command(action, value: value)
+  }
+
+  func assetPreviewStatus() async throws -> String {
+    guard let assetPreview else {
+      return "{\"positionMs\":0,\"durationMs\":0,\"playing\":false,\"muted\":false,\"volume\":1,\"ended\":false,\"error\":\"\"}"
+    }
+    return try assetPreview.status()
+  }
+
+  func closeAssetPreview() async throws {
+    assetPreview?.close()
+    assetPreview = nil
+  }
 }

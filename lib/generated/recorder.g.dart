@@ -138,6 +138,7 @@ enum SourceKind {
 
 enum CaptureMode {
   screenCamera,
+  screenOnly,
   cameraOnly;
 }
 
@@ -566,6 +567,8 @@ class RecordingConfiguration {
     this.captureHeight,
     this.captureMode,
     this.scriptText,
+    this.projectId,
+    this.targetAssetId,
   });
 
   String cameraId;
@@ -584,6 +587,10 @@ class RecordingConfiguration {
 
   String? scriptText;
 
+  String? projectId;
+
+  String? targetAssetId;
+
   List<Object?> _toList() {
     return <Object?>[
       cameraId,
@@ -594,6 +601,8 @@ class RecordingConfiguration {
       captureHeight,
       captureMode,
       scriptText,
+      projectId,
+      targetAssetId,
     ];
   }
 
@@ -611,6 +620,8 @@ class RecordingConfiguration {
       captureHeight: result[5] as int?,
       captureMode: result[6] as CaptureMode?,
       scriptText: result[7] as String?,
+      projectId: result[8] as String?,
+      targetAssetId: result[9] as String?,
     );
   }
 
@@ -623,7 +634,7 @@ class RecordingConfiguration {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(cameraId, other.cameraId) && _deepEquals(microphoneId, other.microphoneId) && _deepEquals(kind, other.kind) && _deepEquals(sourceId, other.sourceId) && _deepEquals(layoutJson, other.layoutJson) && _deepEquals(captureHeight, other.captureHeight) && _deepEquals(captureMode, other.captureMode) && _deepEquals(scriptText, other.scriptText);
+    return _deepEquals(cameraId, other.cameraId) && _deepEquals(microphoneId, other.microphoneId) && _deepEquals(kind, other.kind) && _deepEquals(sourceId, other.sourceId) && _deepEquals(layoutJson, other.layoutJson) && _deepEquals(captureHeight, other.captureHeight) && _deepEquals(captureMode, other.captureMode) && _deepEquals(scriptText, other.scriptText) && _deepEquals(projectId, other.projectId) && _deepEquals(targetAssetId, other.targetAssetId);
   }
 
   @override
@@ -632,7 +643,7 @@ class RecordingConfiguration {
 
   @override
   String toString() {
-    return 'RecordingConfiguration(cameraId: $cameraId, microphoneId: $microphoneId, kind: $kind, sourceId: $sourceId, layoutJson: $layoutJson, captureHeight: $captureHeight, captureMode: $captureMode, scriptText: $scriptText)';
+    return 'RecordingConfiguration(cameraId: $cameraId, microphoneId: $microphoneId, kind: $kind, sourceId: $sourceId, layoutJson: $layoutJson, captureHeight: $captureHeight, captureMode: $captureMode, scriptText: $scriptText, projectId: $projectId, targetAssetId: $targetAssetId)';
   }
 }
 
@@ -640,16 +651,24 @@ class RecordingResult {
   RecordingResult({
     required this.path,
     required this.durationMs,
+    this.projectId,
+    this.assetId,
   });
 
   String path;
 
   int durationMs;
 
+  String? projectId;
+
+  String? assetId;
+
   List<Object?> _toList() {
     return <Object?>[
       path,
       durationMs,
+      projectId,
+      assetId,
     ];
   }
 
@@ -661,6 +680,8 @@ class RecordingResult {
     return RecordingResult(
       path: result[0]! as String,
       durationMs: result[1]! as int,
+      projectId: result[2] as String?,
+      assetId: result[3] as String?,
     );
   }
 
@@ -673,7 +694,7 @@ class RecordingResult {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(path, other.path) && _deepEquals(durationMs, other.durationMs);
+    return _deepEquals(path, other.path) && _deepEquals(durationMs, other.durationMs) && _deepEquals(projectId, other.projectId) && _deepEquals(assetId, other.assetId);
   }
 
   @override
@@ -682,7 +703,7 @@ class RecordingResult {
 
   @override
   String toString() {
-    return 'RecordingResult(path: $path, durationMs: $durationMs)';
+    return 'RecordingResult(path: $path, durationMs: $durationMs, projectId: $projectId, assetId: $assetId)';
   }
 }
 
@@ -2732,6 +2753,236 @@ class ProjectApi {
 
   Future<void> cancelExport() async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.cancelExport$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<String> createEmptyProject(String name, String? layoutJson, String? scriptText) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.createEmptyProject$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[name, layoutJson, scriptText]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<String> createAiPlaceholder(String projectId, String label, int durationMs, int width, int height, String? prompt, String? scriptBeatRef, String? transcriptRef) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.createAiPlaceholder$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId, label, durationMs, width, height, prompt, scriptBeatRef, transcriptRef]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<String?> importAsset(String projectId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.importAsset$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as String?;
+  }
+
+  Future<String> commitAssetUpload(String uploadId, String origin, String? prompt, String? scriptBeatRef, String? transcriptRef, String? replaceClipId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.commitAssetUpload$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[uploadId, origin, prompt, scriptBeatRef, transcriptRef, replaceClipId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<void> revealAsset(String projectId, String assetId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.revealAsset$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId, assetId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> deleteAsset(String projectId, String assetId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.deleteAsset$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId, assetId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<String> finalizeRecordedAsset(String projectId, String assetId, String label, String captureMode) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.finalizeRecordedAsset$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId, assetId, label, captureMode]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<String?> getAssetThumbnail(String projectId, String assetId, int timeMs) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.getAssetThumbnail$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId, assetId, timeMs]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as String?;
+  }
+
+  Future<List<double>> getAssetWaveform(String projectId, String assetId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.getAssetWaveform$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId, assetId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return (pigeonVar_replyValue! as List<Object?>).cast<double>();
+  }
+
+  Future<String> openAssetPreview(String projectId, String assetId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.openAssetPreview$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId, assetId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<void> assetPreviewCommand(String action, double value) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.assetPreviewCommand$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[action, value]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<String> assetPreviewStatus() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.assetPreviewStatus$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<void> closeAssetPreview() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.closeAssetPreview$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,

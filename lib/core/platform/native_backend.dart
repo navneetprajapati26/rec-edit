@@ -49,6 +49,7 @@ class NativePlatformCapabilitiesService implements PlatformCapabilitiesService {
         supportsIndexedDb: false,
         supportsMediaStore: false,
         supportsLocalNotifications: false,
+        supportsMultiClipProjects: true,
         storageLabel: 'Application Support / Custom Folder',
         fileManagerLabel: 'Reveal in Finder',
         disabledReasons: {},
@@ -86,11 +87,13 @@ class NativePlatformCapabilitiesService implements PlatformCapabilitiesService {
         supportsIndexedDb: false,
         supportsMediaStore: true,
         supportsLocalNotifications: true,
+        supportsMultiClipProjects: false,
         storageLabel: 'App Storage / MediaStore Gallery',
         fileManagerLabel: 'Open Gallery',
         disabledReasons: {
           'hevcEncoding': 'HEVC depends on device hardware encoder support.',
           'revealInFinder': 'Use Gallery or Files app on Android.',
+          'multiClipProjects': 'Multi-clip projects are currently supported on macOS.',
         },
       );
     }
@@ -124,10 +127,12 @@ class NativePlatformCapabilitiesService implements PlatformCapabilitiesService {
       supportsIndexedDb: false,
       supportsMediaStore: false,
       supportsLocalNotifications: false,
+      supportsMultiClipProjects: false,
       storageLabel: 'Local storage',
       fileManagerLabel: 'Show file',
       disabledReasons: {
         'screenCapture': 'Native capture requires macOS, Android, or Web.',
+        'multiClipProjects': 'Multi-clip projects are currently supported on macOS.',
       },
     );
   }

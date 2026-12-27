@@ -54,6 +54,7 @@ const rights = [
   'Edit project script',
   'Analyze speech and transcripts',
   'Import & sync generated visual clips',
+  'Manage project assets, clips & groups',
 ];
 
 class Integration extends ChangeNotifier implements McpLifecycle {
@@ -76,7 +77,7 @@ class Integration extends ChangeNotifier implements McpLifecycle {
   );
   static const defaultAllowed = <int>{0, 1, 2, 3};
   static const defaultAsk = <int>{
-    5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21,
+    5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22,
   };
   final allowed = <int>{...defaultAllowed};
   final ask = <int>{...defaultAsk};
@@ -147,7 +148,8 @@ How to connect:
    - After initialize, include Mcp-Session-Id from the response header and Mcp-Protocol-Version: 2025-11-25.
 2. First call initialize, then send notifications/initialized, then call tools/call.
 3. Start by calling get_application_status and get_active_project (and get_project_script / get_timeline if a project is open).
-4. For narration & AI visual sync: use analyze_speech / get_narration_segments, upload MP4 clips in <= 48 KB raw base64 chunks via begin_visual_upload -> append_visual_chunk -> commit_visual_upload, place with propose_visual_plan, verify with get_sync_preview, and flush with save_project.''';
+4. For narration & AI visual sync: use analyze_speech / get_narration_segments, upload MP4 clips in <= 48 KB raw base64 chunks via begin_visual_upload -> append_visual_chunk -> commit_visual_upload, place with propose_visual_plan, verify with get_sync_preview, and flush with save_project.
+5. For Schema v2 multi-clip projects: inspect with list_project_assets, list_timeline_clips, get_clip_details, and list_clip_groups. Create placeholders with create_ai_placeholder, upload assets via begin_visual_upload -> append_visual_chunk -> commit_asset_upload (optionally passing replaceClipId), and edit with add_clip_to_timeline / move_clip / update_clip / split_clip / remove_clip / replace_clip_asset / group_clips / ungroup_clips / update_group (all previewOnly: true by default).''';
   }
   final Map<String, Map<String, Json>> stagedVisualClips = {};
   final Map<String, String> activeUploads = {};

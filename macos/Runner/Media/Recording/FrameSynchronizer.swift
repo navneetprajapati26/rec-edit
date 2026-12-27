@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import os
 
 // Inputs are lock-protected. All scheduler and writer state is confined to queue.
@@ -16,6 +17,9 @@ final class FrameSynchronizer: @unchecked Sendable {
   private let inputs = OSAllocatedUnfairLock(uncheckedState: Inputs())
   private let queue = DispatchQueue(label: "FrameCast.render", qos: .userInitiated)
   private var compositor: VideoCompositor
+  private var screenOnlyRenderer = LayerRenderer()
+  private var screenOnlyPool: CVPixelBufferPool?
+  private var screenOnlySize = CGSize.zero
   private var timer: DispatchSourceTimer?
   private var writer: VideoWriter?
   private var lastIndex: Int64 = -1
@@ -35,11 +39,25 @@ final class FrameSynchronizer: @unchecked Sendable {
   private var screenSize = CGSize.zero
   private var cameraSize = CGSize.zero
   private let cameraOnly: Bool
+  private let screenOnly: Bool
+  private let targetProjectId: String?
+  private let targetAssetId: String?
   private var scriptText: String?
 
-  init(layout: CanvasLayout = .init(), cameraOnly: Bool = false, scriptText: String? = nil) throws {
+  init(
+    layout: CanvasLayout = .init(),
+    cameraOnly: Bool = false,
+    screenOnly: Bool = false,
+    scriptText: String? = nil,
+    targetProjectId: String? = nil,
+    targetAssetId: String? = nil
+  ) throws {
+    precondition(!(cameraOnly && screenOnly), "Cannot be both cameraOnly and screenOnly.")
     self.cameraOnly = cameraOnly
+    self.screenOnly = screenOnly
     self.scriptText = scriptText
+    self.targetProjectId = targetProjectId
+    self.targetAssetId = targetAssetId
     compositor = try VideoCompositor(layout: layout)
   }
 
@@ -78,6 +96,33 @@ final class FrameSynchronizer: @unchecked Sendable {
 
   func disconnected(_ message: String) { inputs.withLockUnchecked { $0.failure = message } }
 
+  private func renderScreenOnly(screen: CVPixelBuffer) throws -> CVPixelBuffer? {
+    let size = compositor.layout.size(shortSide: 1080)
+    if screenOnlyPool == nil || screenOnlySize != size {
+      let attributes: [CFString: Any] = [
+        kCVPixelBufferWidthKey: Int(size.width),
+        kCVPixelBufferHeightKey: Int(size.height),
+        kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+        kCVPixelBufferMetalCompatibilityKey: true,
+        kCVPixelBufferIOSurfacePropertiesKey: [:] as NSDictionary,
+      ]
+      var pool: CVPixelBufferPool?
+      guard CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &pool) == 0,
+            let pool else {
+        throw MediaFailure("Cannot allocate the screen preview buffer pool.")
+      }
+      screenOnlyPool = pool
+      screenOnlySize = size
+    }
+    var buffer: CVPixelBuffer?
+    let limit = [kCVPixelBufferPoolAllocationThresholdKey: 9] as CFDictionary
+    let status = CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nil, screenOnlyPool!, limit, &buffer)
+    if status == kCVReturnWouldExceedAllocationThreshold { return nil }
+    guard let buffer else { throw MediaFailure("Screen preview buffer allocation failed.") }
+    try screenOnlyRenderer.draw(compositor.layout, screen: CIImage(cvPixelBuffer: screen), camera: nil, into: buffer)
+    return buffer
+  }
+
   func run(texture: PreviewTexture, emit: @escaping (Event) -> Void) {
     queue.async {
       self.epoch = Self.now
@@ -115,15 +160,23 @@ final class FrameSynchronizer: @unchecked Sendable {
     lastIndex = index
     if let failure = snapshot.3 { failed = true; emit(.disconnected(failure)); return }
     if let last = snapshot.2.last { lastSound = last.time }
-    guard let camera = snapshot.0, cameraOnly || snapshot.1 != nil, lastSound > .zero,
-          (time - lastSound).seconds < 3, (time - camera.time).seconds < 3 else {
+
+    let hasCamera = screenOnly || (snapshot.0 != nil && (time - snapshot.0!.time).seconds < 3)
+    let hasScreen = cameraOnly || (snapshot.1 != nil && (time - snapshot.1!.time).seconds < 3)
+    guard hasCamera, hasScreen, lastSound > .zero, (time - lastSound).seconds < 3 else {
       if ready || (time - epoch).seconds > 12 {
-        throw MediaFailure(cameraOnly
-          ? "Waiting for media timed out. Check your camera and microphone access."
-          : "Waiting for media timed out. Check your camera, microphone and screen access.")
+        if cameraOnly {
+          throw MediaFailure("Waiting for media timed out. Check your camera and microphone access.")
+        } else if screenOnly {
+          throw MediaFailure("Waiting for media timed out. Check your screen and microphone access.")
+        } else {
+          throw MediaFailure("Waiting for media timed out. Check your camera, microphone and screen access.")
+        }
       }
       return
     }
+
+    let camera = screenOnly ? nil : snapshot.0
     let screen = cameraOnly ? nil : snapshot.1
     if let writer, (time - writer.start).seconds > 5 {
       let latestVideo = writer.lastVideo.isValid ? writer.lastVideo : writer.start
@@ -141,10 +194,21 @@ final class FrameSynchronizer: @unchecked Sendable {
       if let screen {
         screenSize = CGSize(width: CVPixelBufferGetWidth(screen.image), height: CVPixelBufferGetHeight(screen.image))
       }
-      cameraSize = CGSize(width: CVPixelBufferGetWidth(camera.image), height: CVPixelBufferGetHeight(camera.image))
+      if let camera {
+        cameraSize = CGSize(width: CVPixelBufferGetWidth(camera.image), height: CVPixelBufferGetHeight(camera.image))
+      }
     }
-    try writer?.append(screen?.image, webcam: camera.image, at: time, screenTime: screen?.time, cameraTime: camera.time)
-    guard let frame = try compositor.render(screen: screen?.image, camera: camera.image) else {
+    try writer?.append(screen?.image, webcam: camera?.image, at: time, screenTime: screen?.time, cameraTime: camera?.time)
+
+    let frame: CVPixelBuffer?
+    if screenOnly, let screen {
+      frame = try renderScreenOnly(screen: screen.image)
+    } else if let camera {
+      frame = try compositor.render(screen: screen?.image, camera: camera.image)
+    } else {
+      frame = nil
+    }
+    guard let frame else {
       inputs.withLockUnchecked { $0.dropped += 1 }
       return
     }
@@ -161,8 +225,8 @@ final class FrameSynchronizer: @unchecked Sendable {
       let total = writer?.written ?? 0
       let delta = writer.map { ($0.lastAudio - $0.lastVideo).seconds } ?? 0
       NSLog("FPS camera %.1f screen %.1f composed %.1f written %.1f | drops %d writer %d | %.1fs A/V %.3fs",
-        Double(counts[0])/interval, Double(counts[1])/interval, Double(rendered)/interval,
-        Double(total-written)/interval, counts[2], writer?.dropped ?? 0,
+        Double(counts[0]) / interval, Double(counts[1]) / interval, Double(rendered) / interval,
+        Double(total - written) / interval, counts[2], writer?.dropped ?? 0,
         writer.map { (time - $0.start).seconds } ?? 0, delta)
       written = total
       rendered = 0
@@ -192,6 +256,7 @@ final class FrameSynchronizer: @unchecked Sendable {
             self.compositor.layout = layout
           } else {
             self.compositor = try VideoCompositor(layout: layout)
+            self.screenOnlyPool = nil
           }
           reply.resume()
         } catch { reply.resume(throwing: error) }
@@ -219,24 +284,54 @@ final class FrameSynchronizer: @unchecked Sendable {
       }
     }
     guard let snapshot else { throw MediaFailure("Preview unavailable.") }
-    let mode = cameraOnly ? "camera_only" : "screen_camera"
-    let initialScript: ProjectScript?
-    if let text = snapshot.scriptText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      let script = ProjectScript(text: text, updatedAt: Date().timeIntervalSince1970, version: 1)
-      try script.validate()
-      initialScript = script
+
+    let outputDir: URL
+    let projectID: String
+    let assetID: String?
+
+    if let targetProjectId {
+      let folder = try await ProjectStorageService.shared.location(targetProjectId)
+      _ = try ProjectStorageService.read(folder)
+      let assetsDir = folder.appendingPathComponent("Media/Assets")
+      try FileManager.default.createDirectory(at: assetsDir, withIntermediateDirectories: true)
+      let resolvedAssetId = targetAssetId ?? UUID().uuidString
+      guard UUID(uuidString: resolvedAssetId) != nil else {
+        throw MediaFailure("Invalid target asset identifier.")
+      }
+      outputDir = assetsDir
+      projectID = targetProjectId
+      assetID = resolvedAssetId
     } else {
-      initialScript = nil
+      let mode = cameraOnly ? "camera_only" : (screenOnly ? "screen_only" : "screen_camera")
+      let initialScript: ProjectScript?
+      if let text = snapshot.scriptText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        let script = ProjectScript(text: text, updatedAt: Date().timeIntervalSince1970, version: 1)
+        try script.validate()
+        initialScript = script
+      } else {
+        initialScript = nil
+      }
+      let (project, folder) = try await ProjectStorageService.shared.create(
+        layout: snapshot.layout, recordingMode: mode, script: initialScript)
+      outputDir = folder.appendingPathComponent("Media")
+      projectID = project.id
+      assetID = nil
     }
-    let (project, folder) = try await ProjectStorageService.shared.create(
-      layout: snapshot.layout, recordingMode: mode, script: initialScript)
+
     try await withCheckedThrowingContinuation { (reply: CheckedContinuation<Void, Error>) in
       queue.async {
         do {
           guard self.ready, !self.failed, self.writer == nil else { throw MediaFailure("Preview unavailable.") }
-          self.writer = try VideoWriter(start: Self.now, directory: folder.appendingPathComponent("Media"),
-            screenSize: self.screenSize, cameraSize: self.cameraSize, projectID: project.id,
-            cameraOnly: self.cameraOnly)
+          self.writer = try VideoWriter(
+            start: Self.now,
+            directory: outputDir,
+            screenSize: self.screenSize,
+            cameraSize: self.cameraSize,
+            projectID: projectID,
+            targetAssetID: assetID,
+            cameraOnly: self.cameraOnly,
+            screenOnly: self.screenOnly
+          )
           reply.resume()
         } catch { reply.resume(throwing: error) }
       }
