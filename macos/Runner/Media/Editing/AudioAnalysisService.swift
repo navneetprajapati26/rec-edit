@@ -70,23 +70,35 @@ final class AudioAnalysisService {
   func fraction(_ id: String) -> Double { id == operation ? progress.withLock { $0 } : 0 }
   func cancel(_ id: String? = nil) { if id == nil || id == operation { job?.cancel() } }
 
-  func analyze(_ options: AudioRequest, _ project: MovieProject, _ url: URL) async throws -> [QuietSection] {
-    guard job == nil, options.projectId == project.id, let track = project.trackIDs["audio"] else {
-      throw MediaFailure("Analysis busy or microphone unavailable.")
+  func analyze(_ options: AudioRequest, _ project: MovieProject, _ url: URL, folder: URL? = nil) async throws -> [QuietSection] {
+    guard job == nil else {
+      throw MediaFailure("Audio analysis is already running.")
     }
+    guard options.projectId == project.id else {
+      throw MediaFailure("Project identity mismatch for audio analysis.")
+    }
+    guard let resolvedAudio = SpeechAnalysisService.resolvePrimaryAudioSource(
+      project: project,
+      fallbackURL: url,
+      folder: folder
+    ) else {
+      throw MediaFailure("No readable audio track found on the project timeline.")
+    }
+    let sourceURL = resolvedAudio.url
+    let track = resolvedAudio.trackID
     operation = options.operation
     progress.withLock { $0 = 0 }
     let meter = progress
     var normalized = options
     normalized.operation = ""
     let task = Task.detached(priority: .utility) { [cached, normalized] () throws -> (String,[QuietSection]) in
-      let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+      let attributes = try FileManager.default.attributesOfItem(atPath: sourceURL.path)
       let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
       let inode = attributes[.systemFileNumber] as? NSNumber
       let size = attributes[.size] as? NSNumber
-      let key = "\(url.path)|\(track)|\(inode?.uint64Value ?? 0)|\(size?.uint64Value ?? 0)|\(modified)"
+      let key = "\(sourceURL.path)|\(track)|\(inode?.uint64Value ?? 0)|\(size?.uint64Value ?? 0)|\(modified)"
       if let cached, cached.0 == normalized, cached.1 == key { return (key,cached.2) }
-      return (key,try await Self.read(options,url,track,meter))
+      return (key,try await Self.read(options,sourceURL,track,meter))
     }
     job = task
     defer { job = nil }

@@ -136,31 +136,62 @@ extension Plans on Integration {
       rightsNeeded.addAll([10, 4, 11]);
     }
     if (e.project['flattened'] != true) validateLayout(draft['layout']);
+    final isV2 = e.isMultiClipProject;
+    final draftClips = draft.containsKey('clips') ? clipsOf(draft) : e.clips;
+    final beforeDurationMs = isV2
+        ? (e.clips.isEmpty ? 0 : timelineDurationOf(e.clips))
+        : Timeline(before['ranges']).duration;
+    final afterDurationMs = isV2
+        ? (draftClips.isEmpty ? 0 : timelineDurationOf(draftClips))
+        : Timeline(draft['ranges']).duration;
     final visualError = validateVisualClips(
       visualClipsOf(draft),
-      (e.project['duration'] as int?) ?? 0,
+      isV2 ? afterDurationMs : ((e.project['duration'] as int?) ?? 0),
     );
     if (visualError != null) invalid(visualError);
-    if (Timeline(draft['ranges']).duration < 1) invalid('Empty timeline');
+    final layoutOnlyOps = const {
+      'update_layout',
+      'set_background_image',
+      'set_background_color',
+      'align_webcam',
+      'set_webcam_size',
+      'set_webcam_shape',
+      'reset_layout',
+      'apply_layout_preset',
+    };
+    final isLayoutOnly = !applying &&
+        (name == 'execute_edit_plan'
+            ? List<Json>.from(args['commands'])
+                .every((c) => layoutOnlyOps.contains(c['action']))
+            : layoutOnlyOps.contains(name));
+    if (!isLayoutOnly && afterDurationMs < 1) invalid('Empty timeline');
     final key = uniqueId();
     final result = <String, dynamic>{
       'projectId': e.id,
       'revision': version,
       'previous': before,
       'proposed': draft,
-      'beforeMs': Timeline(before['ranges']).duration,
-      'afterMs': Timeline(draft['ranges']).duration,
+      'beforeMs': beforeDurationMs,
+      'afterMs': afterDurationMs,
       'warnings': [],
       'commands': changes,
     };
-    if (args['includeImage'] == true) {
+    if (args['includeImage'] == true && afterDurationMs > 0) {
       await authorize({6, if (!e.project['flattened']) 8}, name);
+      final previewState = isV2
+          ? {
+              ...draft,
+              'assets': e.assets,
+              'clips': draftClips,
+              'groups': e.groups,
+            }
+          : draft;
       result.addAll(
         await Inspection(
           e,
-          draft,
+          previewState,
           {},
-        ).images([min(e.position, (result['afterMs'] as int) - 1)]),
+        ).images([min(e.position, afterDurationMs - 1)]),
       );
     }
     if (generation != epoch ||
@@ -702,14 +733,28 @@ extension Visuals on Integration {
     await authorize({6, if (hasCamera) 8}, 'get_sync_preview');
     final state = clone(e.edit);
     if (e.previewEdit != null) state['ranges'] = e.previewEdit!.retained;
+    final isV2 = e.isMultiClipProject;
+    if (isV2) {
+      state['assets'] = e.assets;
+      state['clips'] = e.clips;
+      state['groups'] = e.groups;
+    }
     final timeline = Timeline(state['ranges']);
-    final editedDuration = timeline.duration;
+    final editedDuration = isV2 ? e.duration : timeline.duration;
     if (editedDuration < 1) invalid('Empty timeline');
 
-    final projectDuration = (e.project['duration'] as int?) ?? 0;
+    final projectDuration = isV2
+        ? editedDuration
+        : ((e.project['duration'] as int?) ?? 0);
     final int paddingMs = (a['paddingMs'] as int?) ?? 250;
     final int maxWidth = (a['maximumWidth'] as int?) ?? 640;
-    final allClips = visualClipsOf(state);
+    final allClips = isV2 && e.clips.isNotEmpty
+        ? [
+            for (final c in e.clips)
+              if (c['track'] == 'overlay' || c['track'] == 'screen' || c['track'] == 'main')
+                c,
+          ]
+        : visualClipsOf(state);
     final filterId = a['clipId'] as String?;
     final targetClips = filterId == null
         ? allClips
@@ -733,7 +778,7 @@ extension Visuals on Integration {
       ];
       for (final (role, srcMs) in candidates) {
         if (samples.length >= _maxSyncPreviewFrames) break;
-        final editedMs = timeline.editedAt(srcMs);
+        final editedMs = isV2 ? srcMs : timeline.editedAt(srcMs);
         if (editedMs == null || editedMs < 0 || editedMs >= editedDuration) {
           continue;
         }
@@ -1132,8 +1177,290 @@ extension ProjectV2Tools on Integration {
           'group': rawGroup == null ? null : _sanitizeClipGroup(rawGroup),
           'neighbors': {'previous': prev, 'next': next},
         };
+
+      case 'validate_timeline':
+        return _validateTimeline(e, version);
     }
     invalid('Unknown Schema v2 read tool');
+  }
+
+  Json _validateTimeline(EditorController e, int version) {
+    final isV2 = e.isMultiClipProject;
+    final allAssets = e.assets;
+    final allClips = e.clips;
+    final allGroups = e.groups;
+    final canvasW = e.canvasWidth;
+    final canvasH = e.canvasHeight;
+    final canvasRatio = canvasW / max(1, canvasH);
+    final totalMs = isV2 ? e.duration : Timeline(e.edit['ranges']).duration;
+    final issues = <Json>[];
+
+    void addIssue(
+      String kind,
+      String severity,
+      String message, {
+      String? clipId,
+      String? assetId,
+      String? groupId,
+      int? startMs,
+      int? endMs,
+      String? suggestion,
+    }) {
+      issues.add({
+        'kind': kind,
+        'severity': severity,
+        'message': message,
+        'clipId': ?clipId,
+        'assetId': ?assetId,
+        'groupId': ?groupId,
+        'startMs': ?startMs,
+        'endMs': ?endMs,
+        'suggestion': ?suggestion,
+      });
+    }
+
+    if (totalMs <= 0) {
+      addIssue(
+        'empty_timeline',
+        'warning',
+        'The timeline has no media duration.',
+        suggestion: 'Import or record media and add clips to the timeline.',
+      );
+    }
+
+    if (!isV2) {
+      return {
+        'projectId': e.id,
+        'schemaVersion': 1,
+        'revision': version,
+        'valid': issues.every((i) => i['severity'] != 'error'),
+        'timelineDurationMs': totalMs,
+        'issues': issues,
+        'summary': {'errorCount': 0, 'warningCount': issues.length},
+      };
+    }
+
+    final assetById = <String, Json>{
+      for (final a in allAssets)
+        if (a['id'] is String) (a['id'] as String).toLowerCase(): a,
+    };
+    final clipById = <String, Json>{
+      for (final c in allClips)
+        if (c['id'] is String) (c['id'] as String).toLowerCase(): c,
+    };
+
+    // 1. Timeline coverage gaps across all clips.
+    if (allClips.isNotEmpty && totalMs > 0) {
+      final merged = SilenceRemovalService.merge([
+        for (final c in allClips)
+          [c['timelineStartMs'] as int, c['timelineEndMs'] as int],
+      ], totalMs);
+      var cursor = 0;
+      for (final r in merged) {
+        if (cursor < r.first) {
+          addIssue(
+            'timeline_gap',
+            'warning',
+            'Empty timeline gap from $cursor ms to ${r.first} ms.',
+            startMs: cursor,
+            endMs: r.first,
+            suggestion: 'Shift subsequent clips earlier or fill with a visual clip.',
+          );
+        }
+        cursor = r.last;
+      }
+      if (cursor < totalMs) {
+        addIssue(
+          'timeline_gap',
+          'warning',
+          'Trailing gap from $cursor ms to $totalMs ms.',
+          startMs: cursor,
+          endMs: totalMs,
+          suggestion: 'Extend or trim clips to close the trailing gap.',
+        );
+      }
+    }
+
+    // 2. Per-clip asset, placeholder, source range, visibility, and aspect ratio checks.
+    final byTrack = <String, List<Json>>{};
+    for (final c in allClips) {
+      final cid = c['id'] as String? ?? '';
+      final track = c['track'] as String? ?? '';
+      byTrack.putIfAbsent(track, () => []).add(c);
+      final assetId = c['assetId'] as String? ?? '';
+      final asset = assetById[assetId.toLowerCase()];
+      if (asset == null) {
+        addIssue(
+          'missing_asset',
+          'error',
+          'Clip references missing asset $assetId.',
+          clipId: cid,
+          assetId: assetId,
+          suggestion: 'Replace the clip asset or remove the broken clip.',
+        );
+        continue;
+      }
+      if (c['placeholder'] == true || asset['kind'] == 'ai_placeholder') {
+        addIssue(
+          'unresolved_placeholder',
+          'warning',
+          'Clip "${c['label']}" is an unresolved AI placeholder.',
+          clipId: cid,
+          assetId: assetId,
+          startMs: c['timelineStartMs'] as int?,
+          endMs: c['timelineEndMs'] as int?,
+          suggestion: 'Upload a generated clip and pass replaceClipId to commit_asset_upload.',
+        );
+      }
+      final ss = (c['sourceStartMs'] as int?) ?? 0;
+      final se = (c['sourceEndMs'] as int?) ?? 0;
+      final mediaDur = (asset['mediaDurationMs'] as int?) ?? 0;
+      if (ss < 0 || se <= ss || (mediaDur > 0 && se > mediaDur)) {
+        addIssue(
+          'invalid_source_range',
+          'error',
+          'Clip "${c['label']}" source range [$ss, $se) exceeds asset duration $mediaDur ms.',
+          clipId: cid,
+          assetId: assetId,
+          suggestion: 'Adjust sourceStartMs/sourceEndMs with update_clip.',
+        );
+      }
+      final lo = c['layerOverride'];
+      if (lo is Map) {
+        if (lo['visible'] == false) {
+          addIssue(
+            'invisible_layer',
+            'warning',
+            'Clip "${c['label']}" has layerOverride.visible set to false.',
+            clipId: cid,
+            suggestion: 'Set visible to true if the clip should be rendered.',
+          );
+        }
+        final lx = (lo['x'] as num?)?.toDouble() ?? 0;
+        final ly = (lo['y'] as num?)?.toDouble() ?? 0;
+        final lw = (lo['width'] as num?)?.toDouble() ?? 0;
+        final lh = (lo['height'] as num?)?.toDouble() ?? 0;
+        if (lx + lw > canvasW + 1 || ly + lh > canvasH + 1) {
+          addIssue(
+            'off_canvas_layer',
+            'warning',
+            'Clip "${c['label']}" extends beyond canvas (${canvasW}x$canvasH).',
+            clipId: cid,
+            suggestion: 'Update layerOverride coordinates to fit inside the canvas.',
+          );
+        }
+      }
+      final aw = (asset['width'] as num?)?.toDouble() ?? 0;
+      final ah = (asset['height'] as num?)?.toDouble() ?? 0;
+      if (track != 'audio' && aw > 0 && ah > 0) {
+        final assetRatio = aw / ah;
+        final ratioDiff = (assetRatio - canvasRatio).abs() / max(canvasRatio, 0.01);
+        if (ratioDiff > 0.35 && c['fitMode'] != 'fit') {
+          addIssue(
+            'aspect_ratio_mismatch',
+            'info',
+            'Clip "${c['label']}" (${aw.round()}x${ah.round()}) differs from canvas aspect ratio (${canvasW}x$canvasH).',
+            clipId: cid,
+            assetId: assetId,
+            suggestion: 'Consider setting fitMode to "fit" or updating the clip layerOverride.',
+          );
+        }
+      }
+    }
+
+    // 3. Same-track overlap detection.
+    for (final entry in byTrack.entries) {
+      final ordered = _sortClipsByTimeline(entry.value);
+      for (var i = 1; i < ordered.length; i++) {
+        final prev = ordered[i - 1];
+        final curr = ordered[i];
+        final prevEnd = prev['timelineEndMs'] as int;
+        final currStart = curr['timelineStartMs'] as int;
+        if (prevEnd > currStart) {
+          addIssue(
+            'overlapping_clips',
+            'error',
+            'Clips overlap on track "${entry.key}" between $currStart ms and $prevEnd ms.',
+            clipId: curr['id'] as String?,
+            startMs: currStart,
+            endMs: prevEnd,
+            suggestion: 'Move or trim one of the overlapping clips.',
+          );
+        }
+      }
+    }
+
+    // 4. Audio coverage gaps.
+    final audioClips = e.activeAudioClips;
+    if (totalMs > 0 && audioClips.isNotEmpty) {
+      final mergedAudio = SilenceRemovalService.merge([
+        for (final c in audioClips)
+          [c['timelineStartMs'] as int, c['timelineEndMs'] as int],
+      ], totalMs);
+      var cursor = 0;
+      for (final r in mergedAudio) {
+        if (cursor < r.first) {
+          addIssue(
+            'audio_gap',
+            'warning',
+            'No unmuted audio between $cursor ms and ${r.first} ms.',
+            startMs: cursor,
+            endMs: r.first,
+            suggestion: 'Verify this silence is intentional or extend the audio clip.',
+          );
+        }
+        cursor = r.last;
+      }
+      if (cursor < totalMs) {
+        addIssue(
+          'audio_gap',
+          'warning',
+          'No unmuted audio between $cursor ms and $totalMs ms.',
+          startMs: cursor,
+          endMs: totalMs,
+          suggestion: 'Verify this trailing silence is intentional.',
+        );
+      }
+    }
+
+    // 5. Broken clip groups.
+    for (final g in allGroups) {
+      final gid = g['id'] as String? ?? '';
+      final memberIds = List<String>.from(g['clipIds'] as List? ?? const []);
+      for (final mid in memberIds) {
+        if (!clipById.containsKey(mid.toLowerCase())) {
+          addIssue(
+            'broken_group',
+            'error',
+            'Group "${g['name']}" references missing clip $mid.',
+            groupId: gid,
+            clipId: mid,
+            suggestion: 'Ungroup or remove the stale clip reference.',
+          );
+        }
+      }
+    }
+
+    final errorCount = issues.where((i) => i['severity'] == 'error').length;
+    final warningCount = issues.where((i) => i['severity'] == 'warning').length;
+    final infoCount = issues.where((i) => i['severity'] == 'info').length;
+    return {
+      'projectId': e.id,
+      'schemaVersion': 2,
+      'revision': version,
+      'valid': errorCount == 0,
+      'timelineDurationMs': totalMs,
+      'canvas': {'width': canvasW, 'height': canvasH},
+      'issues': issues,
+      'summary': {
+        'errorCount': errorCount,
+        'warningCount': warningCount,
+        'infoCount': infoCount,
+        'assetCount': allAssets.length,
+        'clipCount': allClips.length,
+        'groupCount': allGroups.length,
+      },
+    };
   }
 
   Future<Json> handleProjectV2(
@@ -1145,6 +1472,9 @@ extension ProjectV2Tools on Integration {
   ) async {
     if (name == 'create_ai_placeholder') {
       return _createAiPlaceholder(e, a, version, generation);
+    }
+    if (name == 'batch_create_placeholders') {
+      return _batchCreatePlaceholders(e, a, version, generation);
     }
     if (name == 'commit_asset_upload') {
       return _commitAssetUpload(e, a, version, generation);
@@ -1245,6 +1575,10 @@ extension ProjectV2Tools on Integration {
     }
     final asset = _parseAndVerifyProjectAsset(raw);
     _upsertAssetInEditor(e, asset);
+    e.revision++;
+    e.saved = e.revision;
+    e.lastSavedAt = DateTime.now().toUtc();
+    e.refresh();
     return {
       'projectId': e.id,
       'revision': e.revision,
@@ -1253,6 +1587,107 @@ extension ProjectV2Tools on Integration {
         asset,
         usedCount: clipUsedCount(e.clips, asset['id'] as String),
       ),
+      ...e.persistenceState,
+    };
+  }
+
+  Future<Json> _batchCreatePlaceholders(
+    EditorController e,
+    Json a,
+    int version,
+    int generation,
+  ) async {
+    await authorize({22}, 'batch_create_placeholders');
+    if (a['revision'] != null && a['revision'] != version) {
+      invalid('Stale revision');
+    }
+    final bool preview = a['previewOnly'] ?? true;
+    final rawItems = List<Json>.from(a['placeholders'] as List);
+    final proposed = <Json>[];
+    final nowSec = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    for (final item in rawItems) {
+      final label = (item['label'] as String).trim();
+      if (label.isEmpty) invalid('Asset label must not be empty');
+      final durationMs = item['durationMs'] as int;
+      final width = (item['width'] as int?) ?? e.canvasWidth;
+      final height = (item['height'] as int?) ?? e.canvasHeight;
+      final prompt = _normalizeOptionalText(item['prompt']);
+      final scriptBeatRef = _normalizeOptionalText(item['scriptBeatRef']);
+      final transcriptRef = _normalizeOptionalText(item['transcriptRef']);
+      proposed.add({
+        'id': _newV2Uuid(),
+        'kind': 'ai_placeholder',
+        'label': label,
+        'relativeMediaPath': null,
+        'mediaDurationMs': durationMs,
+        'width': width,
+        'height': height,
+        'fps': 30.0,
+        'audioRate': 0.0,
+        'channels': 0,
+        'tracks': <String, Json>{},
+        'createdAt': nowSec,
+        'origin': 'placeholder',
+        if (prompt != null || scriptBeatRef != null || transcriptRef != null)
+          'metadata': {
+            'prompt': ?prompt,
+            'scriptBeatRef': ?scriptBeatRef,
+            'transcriptRef': ?transcriptRef,
+          },
+      });
+    }
+    final validationError = validateV2State(
+      assets: [...e.assets, ...proposed],
+      clips: e.clips,
+      groups: e.groups,
+    );
+    if (validationError != null) invalid(validationError);
+    if (preview) {
+      return {
+        'projectId': e.id,
+        'revision': version,
+        'preview': true,
+        'count': proposed.length,
+        'assets': [
+          for (final asset in proposed)
+            _sanitizeProjectAsset(asset, usedCount: 0),
+        ],
+      };
+    }
+    if (e.blocked || e.operation?.state == 'running') {
+      invalid('Restore preview or finish analysis first');
+    }
+    await e.flush();
+    final created = <Json>[];
+    for (final item in rawItems) {
+      if (generation != epoch || editor != e) {
+        invalid('Access changed during operation');
+      }
+      final raw = await e.api.createAiPlaceholder(
+        e.id,
+        (item['label'] as String).trim(),
+        item['durationMs'] as int,
+        (item['width'] as int?) ?? e.canvasWidth,
+        (item['height'] as int?) ?? e.canvasHeight,
+        _normalizeOptionalText(item['prompt']),
+        _normalizeOptionalText(item['scriptBeatRef']),
+        _normalizeOptionalText(item['transcriptRef']),
+      );
+      final asset = _parseAndVerifyProjectAsset(raw);
+      _upsertAssetInEditor(e, asset);
+      created.add(_sanitizeProjectAsset(asset, usedCount: 0));
+    }
+    e.revision++;
+    e.saved = e.revision;
+    e.lastSavedAt = DateTime.now().toUtc();
+    e.refresh();
+    return {
+      'projectId': e.id,
+      'revision': e.revision,
+      'preview': false,
+      'count': created.length,
+      'assets': created,
+      ...e.persistenceState,
     };
   }
 
@@ -1349,6 +1784,10 @@ extension ProjectV2Tools on Integration {
       e.project['editedDuration'] = timelineDurationOf(nextClips);
     }
     e.syncV2FromProject();
+    e.revision++;
+    e.saved = e.revision;
+    e.lastSavedAt = DateTime.now().toUtc();
+    e.refresh();
 
     final used = clipUsedCount(e.clips, asset['id'] as String);
     return {
@@ -1357,6 +1796,7 @@ extension ProjectV2Tools on Integration {
       'asset': _sanitizeProjectAsset(asset, usedCount: used),
       if (replacedClip != null)
         'replacedClip': _sanitizeTimelineClip(replacedClip),
+      ...e.persistenceState,
     };
   }
 

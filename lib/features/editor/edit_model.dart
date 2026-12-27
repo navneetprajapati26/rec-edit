@@ -396,6 +396,20 @@ Map<String, Json> builtins() {
     'screen': layer(24, 40, 1032, 1180)..['radius'] = 36.0,
     'camera': layer(24, 1244, 1032, 616, fill: true)..['radius'] = 36.0,
   };
+  final portrait45 = <String, dynamic>{
+    'width': 1080.0,
+    'height': 1350.0,
+    'color': '0D1721',
+    'screen': layer(24, 24, 1032, 820)..['radius'] = 32.0,
+    'camera': layer(24, 868, 1032, 458, fill: true)..['radius'] = 32.0,
+  };
+  final square = <String, dynamic>{
+    'width': 1080.0,
+    'height': 1080.0,
+    'color': '0D1721',
+    'screen': layer(24, 24, 1032, 680)..['radius'] = 32.0,
+    'camera': layer(24, 728, 1032, 328, fill: true)..['radius'] = 32.0,
+  };
   return {
     tutorial: base,
     'Full Screen with Webcam Overlay': full,
@@ -404,6 +418,8 @@ Map<String, Json> builtins() {
     'Circular Webcam Overlay': circle,
     'Camera + Visual Slot (AI)': cameraVisualSlot,
     'Mobile Reels / Shorts (9:16)': reels,
+    'Portrait Post (4:5)': portrait45,
+    'Square Post (1:1)': square,
   };
 }
 

@@ -125,7 +125,8 @@ final intervalArgs = <String, dynamic>{
 };
 final exportArgs = <String, dynamic>{
   'filename': string,
-  'height': intField(720, 2160),
+  'width': intField(64, 8192),
+  'height': intField(64, 8192),
   'fps': intField(1, 120),
   'mbps': intField(1, 200),
   'codec': choice(['H.264', 'HEVC']),
@@ -295,9 +296,11 @@ const projectV2Reads = <String>{
   'get_clip_details',
   'list_timeline_clips',
   'list_clip_groups',
+  'validate_timeline',
 };
 const projectV2Assets = <String>{
   'create_ai_placeholder',
+  'batch_create_placeholders',
   'commit_asset_upload',
 };
 const projectV2Edits = <String>{
@@ -595,6 +598,29 @@ Spec extendedSchema(String n) {
       'prompt': v2Prompt,
       'scriptBeatRef': v2Ref,
       'transcriptRef': v2Ref,
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'batch_create_placeholders') {
+    need('placeholders', {
+      'type': 'array',
+      'minItems': 1,
+      'maxItems': 50,
+      'items': fields(
+        {
+          'label': v2Label,
+          'durationMs': positive,
+          'width': intField(64, 8192),
+          'height': intField(64, 8192),
+          'prompt': v2Prompt,
+          'scriptBeatRef': v2Ref,
+          'transcriptRef': v2Ref,
+        },
+        ['label', 'durationMs'],
+      ),
+    });
+    args.addAll({
       'previewOnly': flag,
       'revision': time,
     });

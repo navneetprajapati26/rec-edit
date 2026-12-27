@@ -21,7 +21,7 @@ void resizeLayer(
   final ratio = frame['shape'] == 'circle'
       ? 1.0
       : (frame['width'] / frame['height']) as double;
-  if (frame['locked'] || frame['shape'] == 'circle') {
+  if ((frame['locked'] ?? true) == true || frame['shape'] == 'circle') {
     final minimum = min(min(limitW, limitH * ratio), max(24.0, 24 * ratio));
     width = (vertical ? height * ratio : width).clamp(
       minimum,
@@ -58,7 +58,7 @@ void moveLayer(
         0.0,
         maxValue / 2,
         maxValue,
-        if (other['visible']) ...[
+        if (other['visible'] != false) ...[
           origin,
           origin + extent,
           origin - span,
@@ -419,7 +419,8 @@ class LayoutControls extends ConsumerWidget {
         ..addAll(clone(value));
     });
     Widget color(String name, String field) {
-      final value = (frame ?? layout)[field] as String;
+      final fallback = field == 'borderColor' ? 'FFFFFF' : '0D1721';
+      final value = ((frame ?? layout)[field] as String?) ?? fallback;
       void submit(String? raw) {
         final hex = normalizeHexColor(raw);
         if (hex != null) {
@@ -454,13 +455,14 @@ class LayoutControls extends ConsumerWidget {
       dense: true,
       contentPadding: EdgeInsets.zero,
       title: Text(title),
-      value: (frame ?? layout)[field],
+      value: ((frame ?? layout)[field] as bool?) ??
+          (field == 'visible' || field == 'locked'),
       onChanged: (v) => set(field, v),
     );
     Widget numeric(String field) {
       return Entry(
         field[0].toUpperCase() + field.substring(1),
-        (frame ?? layout)[field],
+        (frame ?? layout)[field] ?? (field == 'radius' ? 32.0 : 0.0),
         (text) {
           final value = double.tryParse(text);
           if (value == null || !value.isFinite) return;
@@ -681,13 +683,13 @@ class LayoutControls extends ConsumerWidget {
           pair('x', 'y'),
           pair('width', 'height'),
           flag('Lock aspect ratio', 'locked'),
-          choices<String>(frame['fill'] ? 'fill' : 'fit', {
+          choices<String>(frame['fill'] == true ? 'fill' : 'fit', {
             'fit': 'Aspect fit',
             'fill': 'Aspect fill',
           }, (v) => set('fill', v == 'fill')),
           const SizedBox(height: 12),
           choices<String>(
-            frame['shape'],
+            (frame['shape'] as String?) ?? 'rounded',
             {
               'rectangle': 'Rectangle',
               'rounded': 'Rounded rectangle',

@@ -100,10 +100,51 @@ final class SpeechAnalysisService {
     return "{\"available\":false,\"supportsOnDevice\":false,\"authorizationStatus\":\"\(statusName)\",\"locale\":\"\(localeID)\",\"reason\":\"\(Self.unavailableReason)\"}"
   }
 
-  func analyze(_ request: SpeechRequest, _ project: MovieProject, _ url: URL) async throws -> SpeechResult {
-    guard job == nil, request.projectId == project.id, let trackID = project.trackIDs["audio"] else {
-      throw MediaFailure("Speech analysis busy or microphone unavailable.")
+  nonisolated static func resolvePrimaryAudioSource(
+    project: MovieProject,
+    fallbackURL: URL,
+    folder: URL?
+  ) -> (url: URL, trackID: Int32)? {
+    if let legacyTrackID = project.trackIDs["audio"], !project.media.isEmpty {
+      return (fallbackURL, legacyTrackID)
     }
+    let root = folder ?? (project.media.isEmpty
+      ? fallbackURL
+      : fallbackURL.deletingLastPathComponent().deletingLastPathComponent())
+    let assetById = Dictionary(
+      uniqueKeysWithValues: project.assets.map { ($0.id.lowercased(), $0) }
+    )
+    let orderedClips = project.clips
+      .filter { !$0.muted }
+      .sorted { $0.timelineStartMs < $1.timelineStartMs }
+    for clip in orderedClips {
+      guard let asset = assetById[clip.assetId.lowercased()],
+            let relative = asset.relativeMediaPath,
+            let audioInfo = asset.tracks["audio"] else { continue }
+      let fileURL = root.appendingPathComponent(relative)
+      if FileManager.default.isReadableFile(atPath: fileURL.path) {
+        return (fileURL, audioInfo.trackID)
+      }
+    }
+    return nil
+  }
+
+  func analyze(_ request: SpeechRequest, _ project: MovieProject, _ url: URL, folder: URL? = nil) async throws -> SpeechResult {
+    guard job == nil else {
+      throw MediaFailure("Speech analysis is already running.")
+    }
+    guard request.projectId == project.id else {
+      throw MediaFailure("Project identity mismatch for speech analysis.")
+    }
+    guard let resolvedAudio = Self.resolvePrimaryAudioSource(
+      project: project,
+      fallbackURL: url,
+      folder: folder
+    ) else {
+      throw MediaFailure("No readable audio track found on the project timeline.")
+    }
+    let sourceURL = resolvedAudio.url
+    let trackID = resolvedAudio.trackID
 
     let locale = Self.resolveLocale(request.locale)
     let localeID = locale.identifier
@@ -137,7 +178,7 @@ final class SpeechAnalysisService {
 
     let task = Task.detached(priority: .utility) { () throws -> SpeechResult in
       try await Self.run(
-        url: url,
+        url: sourceURL,
         trackID: trackID,
         spans: spans,
         locale: locale,
