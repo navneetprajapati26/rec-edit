@@ -2,6 +2,7 @@ import Foundation
 
 actor VisualUploadService {
   static let maxUploadBytes: Int64 = 50 * 1024 * 1024
+  static let maxThumbnailBytes: Int64 = 10 * 1024 * 1024
   static let maxChunkBytes = 65_536
   static let maxConcurrentSessions = 4
   static let sessionTTL: TimeInterval = 15 * 60
@@ -9,6 +10,11 @@ actor VisualUploadService {
     "video/mp4": "mp4",
     "video/quicktime": "mov",
     "video/x-m4v": "m4v",
+  ]
+  static let thumbnailMimeToExt: [String: String] = [
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/webp": "webp",
   ]
 
   private static let allowedOrigins = Set(["ai_generated", "imported"])
@@ -26,9 +32,22 @@ actor VisualUploadService {
     var lastActivity: Date
   }
 
+  private struct ThumbnailSession {
+    let id: String
+    let projectId: String
+    let mimeType: String
+    let ext: String
+    let expectedBytes: Int64
+    var bytesWritten: Int64
+    let stagingURL: URL
+    let resolvedUploadsPath: String
+    var lastActivity: Date
+  }
+
   private let fm = FileManager.default
   private let storage: ProjectStorageService
   private var sessions: [String: Session] = [:]
+  private var thumbnailSessions: [String: ThumbnailSession] = [:]
 
   init(storage: ProjectStorageService = .shared) {
     self.storage = storage
@@ -40,6 +59,14 @@ actor VisualUploadService {
     }
     for id in expiredIds {
       if let session = sessions.removeValue(forKey: id) {
+        try? fm.removeItem(at: session.stagingURL)
+      }
+    }
+    let expiredThumbIds = thumbnailSessions.compactMap { id, session in
+      now.timeIntervalSince(session.lastActivity) > Self.sessionTTL ? id : nil
+    }
+    for id in expiredThumbIds {
+      if let session = thumbnailSessions.removeValue(forKey: id) {
         try? fm.removeItem(at: session.stagingURL)
       }
     }
@@ -352,6 +379,133 @@ actor VisualUploadService {
       if let session = sessions.removeValue(forKey: id) {
         try? fm.removeItem(at: session.stagingURL)
       }
+    }
+    let thumbIds = thumbnailSessions.compactMap { id, session in
+      session.projectId == projectId ? id : nil
+    }
+    for id in thumbIds {
+      if let session = thumbnailSessions.removeValue(forKey: id) {
+        try? fm.removeItem(at: session.stagingURL)
+      }
+    }
+  }
+
+  // MARK: - Phase 11: Bounded thumbnail upload sessions
+
+  func beginThumbnail(projectId: String, mimeType: String, expectedBytes: Int64) async throws -> String {
+    pruneExpired()
+    guard thumbnailSessions.count < Self.maxConcurrentSessions else {
+      throw MediaFailure("Too many concurrent thumbnail uploads (maximum \(Self.maxConcurrentSessions)).")
+    }
+    let normalizedMime = mimeType.lowercased()
+    guard let ext = Self.thumbnailMimeToExt[normalizedMime] else {
+      throw MediaFailure("Unsupported thumbnail MIME type. Use image/png, image/jpeg, or image/webp.")
+    }
+    guard expectedBytes > 0, expectedBytes <= Self.maxThumbnailBytes else {
+      throw MediaFailure("Thumbnail upload size must be between 1 byte and 10 MB.")
+    }
+    let folder = try await storage.location(projectId)
+    let free = try folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+    if let available = free.volumeAvailableCapacityForImportantUsage,
+       available < expectedBytes + Self.minFreeDiskHeadroom {
+      throw MediaFailure("Free up disk space before uploading this thumbnail.")
+    }
+    let uploadsDir = folder.appendingPathComponent("Cache/Uploads")
+    try fm.createDirectory(at: uploadsDir, withIntermediateDirectories: true)
+    let resolvedUploadsPath = uploadsDir.resolvingSymlinksInPath().path
+
+    let uploadId = UUID().uuidString
+    let stagingURL = uploadsDir.appendingPathComponent("thumb-\(uploadId).\(ext)")
+    guard stagingURL.resolvingSymlinksInPath().path.hasPrefix(resolvedUploadsPath + "/") else {
+      throw MediaFailure("Invalid thumbnail upload staging destination.")
+    }
+    guard fm.createFile(atPath: stagingURL.path, contents: Data()) else {
+      throw MediaFailure("Failed to create thumbnail upload staging file.")
+    }
+
+    thumbnailSessions[uploadId] = ThumbnailSession(
+      id: uploadId,
+      projectId: projectId,
+      mimeType: normalizedMime,
+      ext: ext,
+      expectedBytes: expectedBytes,
+      bytesWritten: 0,
+      stagingURL: stagingURL,
+      resolvedUploadsPath: resolvedUploadsPath,
+      lastActivity: Date()
+    )
+    return uploadId
+  }
+
+  func appendThumbnail(uploadId: String, offset: Int64, data: Data) async throws -> Int64 {
+    pruneExpired()
+    guard var session = thumbnailSessions[uploadId] else {
+      throw MediaFailure("Thumbnail upload session not found or expired.")
+    }
+    guard offset == session.bytesWritten else {
+      throw MediaFailure("Thumbnail upload chunk offset mismatch: expected \(session.bytesWritten), got \(offset).")
+    }
+    guard !data.isEmpty, data.count <= Self.maxChunkBytes else {
+      throw MediaFailure("Thumbnail upload chunk size must be between 1 byte and \(Self.maxChunkBytes) bytes.")
+    }
+    let nextBytes = session.bytesWritten + Int64(data.count)
+    guard nextBytes <= session.expectedBytes else {
+      throw MediaFailure("Thumbnail upload chunk exceeds declared size of \(session.expectedBytes) bytes.")
+    }
+    let values = try session.stagingURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+    guard values.isSymbolicLink != true,
+          values.isRegularFile == true,
+          session.stagingURL.resolvingSymlinksInPath().path.hasPrefix(session.resolvedUploadsPath + "/") else {
+      throw MediaFailure("Thumbnail upload staging file verification failed.")
+    }
+
+    let handle = try FileHandle(forWritingTo: session.stagingURL)
+    defer { try? handle.close() }
+    try handle.seekToEnd()
+    try handle.write(contentsOf: data)
+
+    session.bytesWritten = nextBytes
+    session.lastActivity = Date()
+    thumbnailSessions[uploadId] = session
+    return nextBytes
+  }
+
+  func commitThumbnail(uploadId: String, expectedProjectId: String? = nil) async throws -> MovieProject {
+    pruneExpired()
+    guard let existing = thumbnailSessions[uploadId] else {
+      throw MediaFailure("Thumbnail upload session not found or expired.")
+    }
+    if let expectedProjectId, existing.projectId != expectedProjectId {
+      throw MediaFailure("Thumbnail upload session does not belong to the active project.")
+    }
+    guard let session = thumbnailSessions.removeValue(forKey: uploadId) else {
+      throw MediaFailure("Thumbnail upload session not found or expired.")
+    }
+    defer { try? fm.removeItem(at: session.stagingURL) }
+
+    guard session.bytesWritten == session.expectedBytes else {
+      throw MediaFailure("Thumbnail upload incomplete: expected \(session.expectedBytes) bytes, received \(session.bytesWritten).")
+    }
+    let stagingValues = try session.stagingURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey])
+    guard stagingValues.isSymbolicLink != true,
+          stagingValues.isRegularFile == true,
+          Int64(stagingValues.fileSize ?? 0) == session.expectedBytes,
+          session.stagingURL.resolvingSymlinksInPath().path.hasPrefix(session.resolvedUploadsPath + "/") else {
+      throw MediaFailure("Thumbnail upload staging file verification failed.")
+    }
+
+    let data = try Data(contentsOf: session.stagingURL)
+    return try await storage.saveProjectThumbnail(
+      session.projectId,
+      data: data,
+      mimeType: session.mimeType
+    )
+  }
+
+  func abortThumbnail(uploadId: String) async {
+    pruneExpired()
+    if let session = thumbnailSessions.removeValue(forKey: uploadId) {
+      try? fm.removeItem(at: session.stagingURL)
     }
   }
 }

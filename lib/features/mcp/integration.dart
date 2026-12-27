@@ -311,9 +311,24 @@ How to connect:
   Json details(EditorController e) {
     final isV2 = e.isMultiClipProject;
     final editedDuration = e.duration;
+    final rawName = e.project['name'] as String? ?? '';
+    final rawDescription = e.project['description'] as String? ?? '';
+    final rawTags = e.project['tags'];
+    final tags = rawTags is List
+        ? [for (final t in rawTags) if (t is String) t]
+        : const <String>[];
+    final customThumb = e.project['customThumbnailPath'];
+    final folders = e.edit.containsKey('assetFolders')
+        ? assetFoldersOf(e.edit)
+        : assetFoldersOf(e.project);
     return {
       'projectId': e.id,
-      'name': e.project['name'],
+      'title': rawName,
+      'name': rawName,
+      'description': rawDescription,
+      'tags': tags,
+      'hasCustomThumbnail':
+          customThumb is String && isValidThumbnailRelativePath(customThumb),
       'schemaVersion': isV2 ? 2 : (e.project['version'] ?? 1),
       'duration': isV2 ? editedDuration : e.project['duration'],
       'editedDuration': editedDuration,
@@ -326,6 +341,7 @@ How to connect:
       'tracks': e.activeTrackNames,
       'audio': e.hasAudioTrack,
       'assetCount': e.assets.length,
+      'assetFolderCount': folders.length,
       'clipCount': e.clips.length,
       'groupCount': e.groups.length,
       'revision': e.revision,

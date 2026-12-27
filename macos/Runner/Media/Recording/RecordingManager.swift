@@ -28,6 +28,8 @@ private final class MicrophoneCaptureManager: NSObject, AVCaptureAudioDataOutput
     microphone.setSampleBufferDelegate(self, queue: queue)
     microphone.audioSettings = [
       AVFormatIDKey: kAudioFormatLinearPCM,
+      AVSampleRateKey: 48000,
+      AVNumberOfChannelsKey: 2,
       AVLinearPCMBitDepthKey: 16,
       AVLinearPCMIsFloatKey: false,
       AVLinearPCMIsNonInterleaved: false,

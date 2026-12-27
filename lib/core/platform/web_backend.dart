@@ -606,6 +606,66 @@ class WebProjectApi implements ProjectApi {
   Future<void> closeAssetPreview() async {}
 
   @override
+  Future<String> updateProjectMetadata(
+    String id,
+    String? name,
+    String? description,
+    List<String>? tags,
+  ) async {
+    throw UnsupportedError(
+      'Project metadata updates are currently supported on macOS.',
+    );
+  }
+
+  @override
+  Future<String> beginThumbnailUpload(
+    String projectId,
+    String mimeType,
+    int expectedBytes,
+  ) async {
+    throw UnsupportedError(
+      'Custom thumbnail uploads are currently supported on macOS.',
+    );
+  }
+
+  @override
+  Future<int> appendThumbnailChunk(
+    String uploadId,
+    int offset,
+    Uint8List chunk,
+  ) async {
+    throw UnsupportedError(
+      'Custom thumbnail uploads are currently supported on macOS.',
+    );
+  }
+
+  @override
+  Future<String> commitThumbnailUpload(String uploadId) async {
+    throw UnsupportedError(
+      'Custom thumbnail uploads are currently supported on macOS.',
+    );
+  }
+
+  @override
+  Future<void> abortThumbnailUpload(String uploadId) async {}
+
+  @override
+  Future<void> clearProjectThumbnail(String projectId) async {
+    throw UnsupportedError(
+      'Custom thumbnails are currently supported on macOS.',
+    );
+  }
+
+  @override
+  Future<String?> getProjectThumbnailPath(String projectId) async => null;
+
+  @override
+  Future<String?> exportProjectThumbnail(
+    String projectId,
+    String suggestedName,
+  ) async => null;
+
+  @override
   Future<String?> chooseBackground() async =>
       (await _chooseBackground().toDart)?.toDart;
 

@@ -159,7 +159,7 @@ final class EditorSession {
   var previewing: Bool { original != nil }
 
   func preview(_ candidate: EditState?) async throws {
-    try await preview(payload: candidate.map { EditPayload(edit: $0, assets: nil, clips: nil, groups: nil) })
+    try await preview(payload: candidate.map { EditPayload(edit: $0, assets: nil, clips: nil, groups: nil, assetFolders: nil) })
   }
 
   func preview(payload candidate: EditPayload?) async throws {
@@ -175,6 +175,7 @@ final class EditorSession {
       if let assets = candidate.assets { draft.assets = assets }
       if let clips = candidate.clips { draft.clips = clips }
       if let groups = candidate.groups { draft.groups = groups }
+      if let assetFolders = candidate.assetFolders { draft.assetFolders = assetFolders }
       let temporary = try await EditComposition.make(
         draft,
         url,
@@ -194,7 +195,7 @@ final class EditorSession {
   }
 
   func apply(_ edit: EditState, number: Int64) async throws {
-    try await apply(EditPayload(edit: edit, assets: nil, clips: nil, groups: nil), number: number)
+    try await apply(EditPayload(edit: edit, assets: nil, clips: nil, groups: nil, assetFolders: nil), number: number)
   }
 
   func apply(_ payload: EditPayload, number: Int64) async throws {
@@ -202,11 +203,12 @@ final class EditorSession {
     guard number > revision else { return }
 
     let edit = payload.edit
-    let hasV2Fields = payload.assets != nil || payload.clips != nil || payload.groups != nil
+    let hasV2Fields = payload.assets != nil || payload.clips != nil || payload.groups != nil || payload.assetFolders != nil
     var next = project
     if let assets = payload.assets { next.assets = assets }
     if let clips = payload.clips { next.clips = clips }
     if let groups = payload.groups { next.groups = groups }
+    if let assetFolders = payload.assetFolders { next.assetFolders = assetFolders }
     if hasV2Fields {
       next.version = 2
       try next.validateV2()
@@ -337,6 +339,25 @@ final class EditorSession {
   func updateScript(_ script: ProjectScript?) {
     project.script = script
     project.modified = script?.updatedAt ?? Date().timeIntervalSince1970
+  }
+
+  func updateMetadata(name: String?, description: String?, tags: [String]?) {
+    if let name {
+      let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+      if !trimmed.isEmpty { project.name = trimmed }
+    }
+    if let description {
+      project.description = description
+    }
+    if let tags {
+      project.tags = SchemaV2.normalizeTags(tags)
+    }
+    project.modified = Date().timeIntervalSince1970
+  }
+
+  func updateCustomThumbnail(_ path: String?) {
+    project.customThumbnailPath = path
+    project.modified = Date().timeIntervalSince1970
   }
 
   func flush() async throws {

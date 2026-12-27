@@ -64,6 +64,10 @@ extension SilenceEditing on EditorController {
     final t = timeline;
     // A split by itself does not interrupt the sound. Keep real gaps separate.
     final spans = _resolveAudioSourceSpans(from, to, t);
+    if (spans.isEmpty) {
+      operation = null;
+      throw const FormatException('No unmuted audio spans in selected range');
+    }
     final request = AudioRequest(
       operation: op.id,
       projectId: id,
@@ -136,9 +140,16 @@ extension SilenceEditing on EditorController {
     } catch (err) {
       if (op.state == 'running') {
         op.state = 'failed';
-        op.error = err is FormatException
-            ? err.message
-            : 'Cannot decode microphone. Check media availability.';
+        if (err is FormatException) {
+          op.error = err.message;
+        } else if (err is PlatformException &&
+            (err.message?.trim().isNotEmpty ?? false)) {
+          op.error = err.message!.trim();
+        } else {
+          op.error = err.toString().isNotEmpty
+              ? err.toString()
+              : 'Cannot analyze audio. Check media availability.';
+        }
       }
     } finally {
       timer.cancel();
@@ -330,9 +341,16 @@ extension SpeechAnalysis on EditorController {
     } catch (err) {
       if (op.state == 'running') {
         op.state = 'failed';
-        op.error = err is FormatException
-            ? err.message
-            : 'Cannot analyze speech. Check microphone availability and permissions.';
+        if (err is FormatException) {
+          op.error = err.message;
+        } else if (err is PlatformException &&
+            (err.message?.trim().isNotEmpty ?? false)) {
+          op.error = err.message!.trim();
+        } else {
+          op.error = err.toString().isNotEmpty
+              ? err.toString()
+              : 'Cannot analyze speech. Check audio availability and permissions.';
+        }
       }
     } finally {
       timer.cancel();

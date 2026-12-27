@@ -496,4 +496,89 @@ final class ProjectBridge: @preconcurrency ProjectApi {
     assetPreview?.close()
     assetPreview = nil
   }
+
+  // Phase 11: Project YouTube metadata & custom thumbnail
+  func updateProjectMetadata(id: String, name: String?, description: String?, tags: [String]?) async throws -> String {
+    if let editor, editor.project.id == id {
+      try await editor.flush()
+    }
+    let updated = try await storage.updateProjectMetadata(id, name: name, description: description, tags: tags)
+    if let editor, editor.project.id == id {
+      editor.updateMetadata(name: name, description: description, tags: tags)
+    }
+    return try updated.jsonString()
+  }
+
+  func beginThumbnailUpload(projectId: String, mimeType: String, expectedBytes: Int64) async throws -> String {
+    guard let editor, editor.project.id == projectId else {
+      throw MediaFailure("Open the project first.")
+    }
+    return try await uploads.beginThumbnail(projectId: projectId, mimeType: mimeType, expectedBytes: expectedBytes)
+  }
+
+  func appendThumbnailChunk(uploadId: String, offset: Int64, chunk: FlutterStandardTypedData) async throws -> Int64 {
+    try await uploads.appendThumbnail(uploadId: uploadId, offset: offset, data: chunk.data)
+  }
+
+  func commitThumbnailUpload(uploadId: String) async throws -> String {
+    guard let editor else {
+      throw MediaFailure("Open the project first.")
+    }
+    try await editor.flush()
+    let updated = try await uploads.commitThumbnail(uploadId: uploadId, expectedProjectId: editor.project.id)
+    editor.updateCustomThumbnail(updated.customThumbnailPath)
+    return try updated.jsonString()
+  }
+
+  func abortThumbnailUpload(uploadId: String) async throws {
+    await uploads.abortThumbnail(uploadId: uploadId)
+  }
+
+  func clearProjectThumbnail(projectId: String) async throws {
+    if let editor, editor.project.id == projectId {
+      try await editor.flush()
+    }
+    let updated = try await storage.clearProjectThumbnail(projectId)
+    if let editor, editor.project.id == projectId {
+      editor.updateCustomThumbnail(updated.customThumbnailPath)
+    }
+  }
+
+  func getProjectThumbnailPath(projectId: String) async throws -> String? {
+    try await storage.projectThumbnailURL(projectId)?.path
+  }
+
+  func exportProjectThumbnail(projectId: String, suggestedName: String) async throws -> String? {
+    let sourceURL: URL
+    if let customURL = try await storage.projectThumbnailURL(projectId) {
+      sourceURL = customURL
+    } else {
+      let folder = try await storage.location(projectId)
+      let project = try ProjectStorageService.read(folder)
+      let fallbackURL = folder.appendingPathComponent(project.thumbnail)
+      guard FileManager.default.isReadableFile(atPath: fallbackURL.path) else {
+        throw MediaFailure("No thumbnail available to export.")
+      }
+      sourceURL = fallbackURL
+    }
+
+    let ext = sourceURL.pathExtension.lowercased()
+    let allowedTypes: [UTType]
+    switch ext {
+    case "png": allowedTypes = [.png]
+    case "webp": allowedTypes = [.webP]
+    default: allowedTypes = [.jpeg]
+    }
+
+    let trimmed = suggestedName.trimmingCharacters(in: .whitespacesAndNewlines)
+    let baseName = trimmed.isEmpty ? "thumbnail" : (trimmed as NSString).deletingPathExtension
+    let panel = NSSavePanel()
+    panel.allowedContentTypes = allowedTypes
+    panel.nameFieldStringValue = "\(baseName).\(ext.isEmpty ? "jpg" : ext)"
+    guard await panel.begin() == .OK, let destination = panel.url else { return nil }
+    try await storage.protect(destination)
+    let data = try Data(contentsOf: sourceURL)
+    try data.write(to: destination, options: .atomic)
+    return destination.path
+  }
 }

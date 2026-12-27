@@ -31,9 +31,15 @@ final class CameraCaptureManager: NSObject, AVCaptureVideoDataOutputSampleBuffer
     camera.alwaysDiscardsLateVideoFrames = true
     camera.setSampleBufferDelegate(self, queue: queue)
     microphone.setSampleBufferDelegate(self, queue: queue)
-    microphone.audioSettings = [AVFormatIDKey: kAudioFormatLinearPCM,
-      AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false,
-      AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false]
+    microphone.audioSettings = [
+      AVFormatIDKey: kAudioFormatLinearPCM,
+      AVSampleRateKey: 48000,
+      AVNumberOfChannelsKey: 2,
+      AVLinearPCMBitDepthKey: 16,
+      AVLinearPCMIsFloatKey: false,
+      AVLinearPCMIsNonInterleaved: false,
+      AVLinearPCMIsBigEndianKey: false,
+    ]
     for output in [camera as AVCaptureOutput, microphone] {
       guard session.canAddOutput(output) else { throw MediaFailure("Cannot attach capture output.") }
       session.addOutput(output)

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,6 +54,31 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     integration.editor = e;
     integration.screen = context;
   }
+
+  static const double _kMinProgramWidth = 220;
+  static const double _kLeftHandleWidth = 12;
+  static const double _kToolRailWidth = 36;
+  static const double _kRightHandleWidth = 12;
+
+  double _maxLeftWidth(
+    double totalWidth, {
+    required bool hasRight,
+    required double rightWidth,
+  }) {
+    final reserved =
+        _kLeftHandleWidth +
+        _kToolRailWidth +
+        _kMinProgramWidth +
+        (hasRight ? rightWidth + _kRightHandleWidth : 0);
+    final byAvailable = totalWidth - reserved;
+    final byFraction = totalWidth * 0.70;
+    return math.max(
+      Workbench.minLeft,
+      math.min(Workbench.maxLeft, math.min(byAvailable, byFraction)),
+    );
+  }
+
+  final _leftHandleKey = GlobalKey();
 
   Workbench get v => e.view;
   void persist() {
@@ -351,6 +378,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       api: e.api,
       assets: e.assets,
       clips: e.clips,
+      folders: e.assetFolders,
       supportsMultiClip: caps.supportsMultiClipProjects,
       supportsRevealInFileManager: caps.supportsRevealInFileManager,
       fileManagerLabel: caps.fileManagerLabel,
@@ -358,6 +386,33 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       onAppendToEnd: (asset) => e.addClipFromAsset(asset, append: true),
       onRenameAsset: e.renameAsset,
       onDeleteAsset: e.deleteAsset,
+      onCreateFolder: (name, parentId) {
+        e.createAssetFolder(name, parentId: parentId);
+      },
+      onRenameFolder: (folderId, name) {
+        e.renameAssetFolder(folderId, name);
+      },
+      onDeleteFolder: (folderId, onNonEmpty) async {
+        await e.deleteAssetFolder(folderId, onNonEmpty: onNonEmpty);
+      },
+      onMoveAssetToFolder: (assetId, folderId) {
+        e.moveAssetToFolder(assetId, folderId);
+      },
+      onUpdateAsset: (
+        assetId, {
+        label,
+        prompt,
+        scriptBeatRef,
+        transcriptRef,
+      }) {
+        e.updateAssetMetadata(
+          assetId,
+          label: label,
+          prompt: prompt,
+          scriptBeatRef: scriptBeatRef,
+          transcriptRef: transcriptRef,
+        );
+      },
       onCopyAiPrompt: (asset) => _openCopyAiPrompt(
         forceType: ClipPromptSelectionType.asset,
         asset: asset,
@@ -1046,12 +1101,29 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
               (v.properties || e.showSilence) &&
               v.maximized != 'timeline' &&
               v.maximized != 'left';
+          final effectiveRightWidth = right
+              ? (e.showSilence ? 312.0 : v.right)
+              : 0.0;
+          final maxLeft = _maxLeftWidth(
+            size.width,
+            hasRight: right,
+            rightWidth: effectiveRightWidth,
+          );
+          final minWorkspaceForLeft =
+              Workbench.minLeft +
+              _kLeftHandleWidth +
+              _kToolRailWidth +
+              _kMinProgramWidth +
+              (right ? effectiveRightWidth + _kRightHandleWidth : 0);
           final left =
               !full &&
               ((v.browser &&
                       v.maximized.isEmpty &&
-                      size.width > v.left + (right ? v.right : 0) + 425) ||
+                      size.width >= minWorkspaceForLeft) ||
                   v.maximized == 'left');
+          final leftWidth = v.maximized == 'left'
+              ? size.width
+              : v.left.clamp(Workbench.minLeft, maxLeft).toDouble();
           return Scaffold(
             body: Column(
               children: [
@@ -1208,12 +1280,22 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                             Icons.folder_open,
                             () => e.command(EditorAction.reveal),
                           ),
-                        tool('Toggle inspector', Icons.tune, () {
-                          v.properties = !v.properties;
-                          v.maximized = '';
-                          persist();
-                          e.refresh();
-                        }),
+                        tool(
+                          right ? 'Hide inspector' : 'Show inspector',
+                          Icons.tune,
+                          () {
+                            if (right) {
+                              v.properties = false;
+                              e.showSilence = false;
+                            } else {
+                              v.properties = true;
+                              v.maximized = '';
+                            }
+                            persist();
+                            e.refresh();
+                          },
+                          color: right ? accent : null,
+                        ),
                         SizedBox(width: size.width < 1040 ? 6 : 10),
                         FilledButton.icon(
                           onPressed: e.blocked ? null : export,
@@ -1273,7 +1355,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                       children: [
                         if (left) ...[
                           SizedBox(
-                            width: v.maximized == 'left' ? size.width : v.left,
+                            width: leftWidth,
                             child: GestureDetector(
                               onDoubleTap: () => toggle('left'),
                               child: SourceBrowser(
@@ -1286,10 +1368,37 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                             ),
                           ),
                           if (v.maximized != 'left')
-                            Splitter((dx) {
-                              v.left = (v.left + dx).clamp(160, 360);
-                              e.refresh();
-                            }, persist),
+                            _ResizeHandle(
+                              key: _leftHandleKey,
+                              thickness: _kLeftHandleWidth,
+                              onDragUpdate: (dx) {
+                                final current = v.left
+                                    .clamp(Workbench.minLeft, maxLeft)
+                                    .toDouble();
+                                v.left = (current + dx).clamp(
+                                  Workbench.minLeft,
+                                  maxLeft,
+                                );
+                                e.refresh();
+                              },
+                              onDragEnd: persist,
+                              onDoubleTap: () {
+                                final expanded = math.min(
+                                  maxLeft,
+                                  math.max(
+                                    Workbench.defaultLeft + 160,
+                                    size.width * 0.55,
+                                  ),
+                                );
+                                v.left =
+                                    (leftWidth - Workbench.defaultLeft).abs() <
+                                        24
+                                    ? expanded
+                                    : Workbench.defaultLeft;
+                                persist();
+                                e.refresh();
+                              },
+                            ),
                         ],
                         if (!full && v.maximized.isEmpty)
                           ColoredBox(
@@ -1456,34 +1565,102 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           ),
                         if (right) ...[
                           if (v.maximized.isEmpty)
-                            Splitter((dx) {
-                              v.right = (v.right - dx).clamp(254, 410);
-                              e.refresh();
-                            }, persist),
+                            _ResizeHandle(
+                              key: const ValueKey('inspector-split-handle'),
+                              thickness: _kRightHandleWidth,
+                              onDragUpdate: (dx) {
+                                final maxRight = (size.width * 0.48)
+                                    .clamp(Workbench.minRight, Workbench.maxRight)
+                                    .toDouble();
+                                final current = (e.showSilence ? 312.0 : v.right)
+                                    .clamp(Workbench.minRight, maxRight)
+                                    .toDouble();
+                                e.showSilence = false;
+                                v.right = (current - dx).clamp(
+                                  Workbench.minRight,
+                                  maxRight,
+                                );
+                                e.refresh();
+                              },
+                              onDragEnd: persist,
+                              onDoubleTap: () {
+                                final maxRight = (size.width * 0.48)
+                                    .clamp(Workbench.minRight, Workbench.maxRight)
+                                    .toDouble();
+                                final expanded = (maxRight < 420 ? maxRight : 420.0);
+                                e.showSilence = false;
+                                v.right = (v.right - Workbench.defaultRight).abs() < 24
+                                    ? expanded
+                                    : Workbench.defaultRight;
+                                persist();
+                                e.refresh();
+                              },
+                            ),
                           SizedBox(
                             width: v.maximized == 'right'
                                 ? size.width
                                 : e.showSilence
                                 ? 312
-                                : v.right,
+                                : v.right.clamp(
+                                    Workbench.minRight,
+                                    (size.width * 0.48)
+                                        .clamp(
+                                          Workbench.minRight,
+                                          Workbench.maxRight,
+                                        )
+                                        .toDouble(),
+                                  ),
                             child: e.showSilence
                                 ? SilencePanel(e)
                                 : properties(),
                           ),
-                        ],
+                        ] else if (!full && v.maximized.isEmpty)
+                          Tooltip(
+                            message: 'Open inspector',
+                            child: InkWell(
+                              onTap: () {
+                                v.properties = true;
+                                v.maximized = '';
+                                persist();
+                                e.refresh();
+                              },
+                              child: Container(
+                                width: 20,
+                                color: panel,
+                                alignment: Alignment.center,
+                                child: const Icon(
+                                  Icons.chevron_left_rounded,
+                                  size: 16,
+                                  color: muted,
+                                ),
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),
                 if (!full &&
                     v.timeline &&
                     (v.maximized.isEmpty || v.maximized == 'timeline')) ...[
-                  Splitter(
-                    (dy) {
-                      v.height = (v.height - dy).clamp(168, size.height * .52);
+                  _ResizeHandle(
+                    key: const ValueKey('timeline-split-handle'),
+                    thickness: 12,
+                    vertical: true,
+                    onDragUpdate: (dy) {
+                      final maxH = (size.height * .52).clamp(168.0, 900.0);
+                      v.height = (v.height - dy).clamp(168.0, maxH);
                       e.refresh();
                     },
-                    persist,
-                    vertical: true,
+                    onDragEnd: persist,
+                    onDoubleTap: () {
+                      final maxH = (size.height * .52).clamp(168.0, 900.0);
+                      final expanded = (size.height * .40).clamp(260.0, maxH);
+                      v.height = (v.height - 210.0).abs() < 24
+                          ? expanded
+                          : 210.0;
+                      persist();
+                      e.refresh();
+                    },
                   ),
                   if (v.maximized == 'timeline')
                     Expanded(
@@ -1545,4 +1722,106 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       ),
     ),
   );
+}
+
+class _ResizeHandle extends StatefulWidget {
+  const _ResizeHandle({
+    super.key,
+    required this.thickness,
+    required this.onDragUpdate,
+    required this.onDragEnd,
+    required this.onDoubleTap,
+    this.vertical = false,
+  });
+
+  final double thickness;
+  final ValueChanged<double> onDragUpdate;
+  final VoidCallback onDragEnd;
+  final VoidCallback onDoubleTap;
+  final bool vertical;
+
+  @override
+  State<_ResizeHandle> createState() => _ResizeHandleState();
+}
+
+class _ResizeHandleState extends State<_ResizeHandle> {
+  bool _hovered = false;
+  bool _dragging = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = _hovered || _dragging;
+    final v = widget.vertical;
+    return MouseRegion(
+      cursor: v
+          ? SystemMouseCursors.resizeUpDown
+          : SystemMouseCursors.resizeLeftRight,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: v ? null : (_) => setState(() => _dragging = true),
+        onHorizontalDragUpdate: v
+            ? null
+            : (details) => widget.onDragUpdate(details.delta.dx),
+        onHorizontalDragEnd: v
+            ? null
+            : (_) {
+                setState(() => _dragging = false);
+                widget.onDragEnd();
+              },
+        onHorizontalDragCancel: v
+            ? null
+            : () {
+                setState(() => _dragging = false);
+                widget.onDragEnd();
+              },
+        onVerticalDragStart: v ? (_) => setState(() => _dragging = true) : null,
+        onVerticalDragUpdate: v
+            ? (details) => widget.onDragUpdate(details.delta.dy)
+            : null,
+        onVerticalDragEnd: v
+            ? (_) {
+                setState(() => _dragging = false);
+                widget.onDragEnd();
+              }
+            : null,
+        onVerticalDragCancel: v
+            ? () {
+                setState(() => _dragging = false);
+                widget.onDragEnd();
+              }
+            : null,
+        onDoubleTap: widget.onDoubleTap,
+        child: SizedBox(
+          width: v ? double.infinity : widget.thickness,
+          height: v ? widget.thickness : null,
+          child: ColoredBox(
+            color: appBackground,
+            child: LayoutBuilder(
+              builder: (_, constraints) {
+                final maxSpan = v
+                    ? constraints.maxWidth
+                    : constraints.maxHeight;
+                final barLength = active
+                    ? (maxSpan.isFinite ? maxSpan : 48.0)
+                    : 48.0;
+                return Center(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 120),
+                    width: v ? barLength : (active ? 2 : 1.5),
+                    height: v ? (active ? 2 : 1.5) : barLength,
+                    decoration: BoxDecoration(
+                      color: active ? accent : line,
+                      borderRadius: active ? BorderRadius.zero : pillRadius,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

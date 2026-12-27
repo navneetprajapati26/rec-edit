@@ -297,6 +297,7 @@ const projectV2Reads = <String>{
   'list_timeline_clips',
   'list_clip_groups',
   'validate_timeline',
+  'list_asset_folders',
 };
 const projectV2Assets = <String>{
   'create_ai_placeholder',
@@ -313,6 +314,22 @@ const projectV2Edits = <String>{
   'group_clips',
   'ungroup_clips',
   'update_group',
+  'create_asset_folder',
+  'update_asset_folder',
+  'delete_asset_folder',
+  'update_asset',
+  'delete_asset',
+};
+const projectMetadataTools = <String>{
+  'update_project_metadata',
+};
+const thumbnailTools = <String>{
+  'begin_thumbnail_upload',
+  'append_thumbnail_chunk',
+  'commit_thumbnail_upload',
+  'abort_thumbnail_upload',
+  'set_project_thumbnail',
+  'clear_project_thumbnail',
 };
 const projectV2 = <String>{
   ...projectV2Reads,
@@ -320,6 +337,14 @@ const projectV2 = <String>{
   ...projectV2Edits,
 };
 final visualMimeType = choice(['video/mp4', 'video/quicktime', 'video/x-m4v']);
+final thumbnailMimeType = choice(['image/png', 'image/jpeg', 'image/webp']);
+final folderOnNonEmpty = choice([
+  'move_to_root',
+  'move_to_parent',
+  'move_to_folder',
+  'reject_if_non_empty',
+  'delete_unreferenced',
+]);
 final visualOrigin = choice(['ai_generated', 'imported']);
 final visualFitMode = choice(['fit', 'fill']);
 final clipTrack = choice(['main', 'screen', 'camera', 'overlay', 'audio']);
@@ -329,6 +354,8 @@ const v2Label = {'type': 'string', 'minLength': 1, 'maxLength': 200};
 const v2Prompt = {'type': 'string', 'minLength': 0, 'maxLength': 8000};
 const v2Ref = {'type': 'string', 'minLength': 1, 'maxLength': 512};
 const v2Color = {'type': 'string', 'minLength': 0, 'maxLength': 9};
+const projectTag = {'type': 'string', 'minLength': 1, 'maxLength': 100};
+const projectDescription = {'type': 'string', 'minLength': 0, 'maxLength': 5000};
 final clipLayerOverride = fields(
   {
     'x': number(0, 16384),
@@ -383,6 +410,8 @@ final extraTools = <String>{
   ...narration,
   ...visuals,
   ...projectV2,
+  ...projectMetadataTools,
+  ...thumbnailTools,
   ...commands.keys.where(
     (n) => !['trim_video', 'remove_ranges', 'remove_silence'].contains(n),
   ),
@@ -719,6 +748,87 @@ Spec extendedSchema(String n) {
     args.addAll({
       'name': v2Label,
       'color': v2Color,
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'create_asset_folder') {
+    need('name', string);
+    args.addAll({
+      'parentId': string,
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'update_asset_folder') {
+    need('folderId', string);
+    args.addAll({
+      'name': string,
+      'parentId': string,
+      'moveToRoot': flag,
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'delete_asset_folder') {
+    need('folderId', string);
+    args.addAll({
+      'onNonEmpty': folderOnNonEmpty,
+      'moveContentsTo': string,
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'update_asset') {
+    need('assetId', string);
+    args.addAll({
+      'label': v2Label,
+      'folderId': string,
+      'moveToRoot': flag,
+      'prompt': v2Prompt,
+      'scriptBeatRef': v2Ref,
+      'transcriptRef': v2Ref,
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'delete_asset') {
+    need('assetId', string);
+    args.addAll({
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'update_project_metadata') {
+    args.addAll({
+      'title': string,
+      'name': string,
+      'description': projectDescription,
+      'tags': array(projectTag, 50, 0),
+      'addTags': array(projectTag, 50, 0),
+      'removeTags': array(projectTag, 50, 0),
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'begin_thumbnail_upload') {
+    need('mimeType', thumbnailMimeType);
+    need('expectedBytes', intField(1, 10485760));
+  }
+  if (n == 'append_thumbnail_chunk') {
+    need('uploadId', string);
+    need('offset', intField(0, 10485760));
+    need('dataBase64', visualChunkData);
+  }
+  if (n == 'commit_thumbnail_upload' || n == 'abort_thumbnail_upload') {
+    need('uploadId', string);
+  }
+  if (n == 'set_project_thumbnail') {
+    need('mimeType', thumbnailMimeType);
+    need('dataBase64', visualInlineData);
+  }
+  if (n == 'clear_project_thumbnail') {
+    args.addAll({
       'previewOnly': flag,
       'revision': time,
     });

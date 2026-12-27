@@ -104,13 +104,26 @@ final class SpeechAnalysisService {
     project: MovieProject,
     fallbackURL: URL,
     folder: URL?
-  ) -> (url: URL, trackID: Int32)? {
-    if let legacyTrackID = project.trackIDs["audio"], !project.media.isEmpty {
+  ) -> (url: URL, trackID: Int32?)? {
+    if let legacyTrackID = project.trackIDs["audio"],
+       !project.media.isEmpty,
+       FileManager.default.isReadableFile(atPath: fallbackURL.path) {
       return (fallbackURL, legacyTrackID)
     }
     let root = folder ?? (project.media.isEmpty
       ? fallbackURL
       : fallbackURL.deletingLastPathComponent().deletingLastPathComponent())
+    let resolvedRootPath = root.appendingPathComponent("Media").resolvingSymlinksInPath().path
+    func safeMediaURL(_ relative: String) -> URL? {
+      guard SchemaV2.isValidRelativeMediaPath(relative) else { return nil }
+      let fileURL = root.appendingPathComponent(relative)
+      guard let values = try? fileURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey]),
+            values.isSymbolicLink != true,
+            values.isRegularFile == true,
+            fileURL.resolvingSymlinksInPath().path.hasPrefix(resolvedRootPath + "/"),
+            FileManager.default.isReadableFile(atPath: fileURL.path) else { return nil }
+      return fileURL
+    }
     let assetById = Dictionary(
       uniqueKeysWithValues: project.assets.map { ($0.id.lowercased(), $0) }
     )
@@ -119,11 +132,24 @@ final class SpeechAnalysisService {
       .sorted { $0.timelineStartMs < $1.timelineStartMs }
     for clip in orderedClips {
       guard let asset = assetById[clip.assetId.lowercased()],
-            let relative = asset.relativeMediaPath,
-            let audioInfo = asset.tracks["audio"] else { continue }
-      let fileURL = root.appendingPathComponent(relative)
-      if FileManager.default.isReadableFile(atPath: fileURL.path) {
-        return (fileURL, audioInfo.trackID)
+            asset.kind != "image",
+            asset.kind != "ai_placeholder",
+            let relative = asset.relativeMediaPath else { continue }
+      let audioInfo = asset.tracks["audio"]
+      if audioInfo == nil && asset.channels <= 0 { continue }
+      if let fileURL = safeMediaURL(relative) {
+        return (fileURL, audioInfo?.trackID)
+      }
+    }
+    // Fallback: if an audio-bearing clip's asset metadata omitted tracks["audio"]/channels,
+    // still try readable video/audio files so AVAsset can inspect the actual tracks.
+    for clip in orderedClips {
+      guard let asset = assetById[clip.assetId.lowercased()],
+            asset.kind != "image",
+            asset.kind != "ai_placeholder",
+            let relative = asset.relativeMediaPath else { continue }
+      if let fileURL = safeMediaURL(relative) {
+        return (fileURL, asset.tracks["audio"]?.trackID)
       }
     }
     return nil
@@ -338,7 +364,7 @@ final class SpeechAnalysisService {
 
   private nonisolated static func run(
     url: URL,
-    trackID: Int32,
+    trackID: Int32?,
     spans: [AudioSpan],
     locale: Locale,
     localeID: String,
@@ -349,9 +375,15 @@ final class SpeechAnalysisService {
     let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
     let inode = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
     let size = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
+    let asset = AVURLAsset(url: url)
+    let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+    let resolvedTrack = (trackID.flatMap { id in audioTracks.first(where: { $0.trackID == id }) }) ?? audioTracks.first
+    guard let track = resolvedTrack else {
+      throw MediaFailure("No readable audio track found in \(url.lastPathComponent).")
+    }
     let key = cacheKey(
       path: url.path,
-      trackID: trackID,
+      trackID: track.trackID,
       inode: inode,
       size: size,
       modified: modified,
@@ -379,11 +411,6 @@ final class SpeechAnalysisService {
       return SpeechResult(available: true, locale: localeID, segments: [], reason: nil)
     }
 
-    let asset = AVURLAsset(url: url)
-    guard let track = try await asset.loadTracks(withMediaType: .audio)
-      .first(where: { $0.trackID == trackID }) else {
-      throw MediaFailure("Missing microphone track.")
-    }
     let available = try await track.load(.timeRange)
 
     try FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)

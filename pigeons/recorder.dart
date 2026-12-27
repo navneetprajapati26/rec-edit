@@ -382,6 +382,33 @@ abstract class ProjectApi {
   String assetPreviewStatus();
   @async
   void closeAssetPreview();
+
+  // Phase 11: Project YouTube metadata & custom thumbnail
+  @async
+  String updateProjectMetadata(
+    String id,
+    String? name,
+    String? description,
+    List<String>? tags,
+  );
+  @async
+  String beginThumbnailUpload(
+    String projectId,
+    String mimeType,
+    int expectedBytes,
+  );
+  @async
+  int appendThumbnailChunk(String uploadId, int offset, Uint8List chunk);
+  @async
+  String commitThumbnailUpload(String uploadId);
+  @async
+  void abortThumbnailUpload(String uploadId);
+  @async
+  void clearProjectThumbnail(String projectId);
+  @async
+  String? getProjectThumbnailPath(String projectId);
+  @async
+  String? exportProjectThumbnail(String projectId, String suggestedName);
 }
 
 @FlutterApi()

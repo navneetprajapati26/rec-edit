@@ -1,7 +1,14 @@
 part of 'editor_controller.dart';
 
 class Workbench {
-  double left = 204, right = 280, height = 210, zoom = 0;
+  static const double defaultLeft = 204;
+  static const double minLeft = 160;
+  static const double maxLeft = 1600;
+  static const double defaultRight = 280;
+  static const double minRight = 240;
+  static const double maxRight = 620;
+
+  double left = defaultLeft, right = defaultRight, height = 210, zoom = 0;
   bool browser = true,
       properties = true,
       timeline = true,
@@ -15,8 +22,8 @@ class Workbench {
   final locks = <String>{};
   void restore(Json? value) {
     if (value == null) return;
-    left = (value['left'] as num).toDouble().clamp(160, 360);
-    right = (value['right'] as num).toDouble().clamp(254, 410);
+    left = (value['left'] as num).toDouble().clamp(minLeft, maxLeft);
+    right = (value['right'] as num).toDouble().clamp(minRight, maxRight);
     height = (value['height'] as num).toDouble().clamp(168, 480);
     browser = value['browser'];
     properties = value['properties'];
