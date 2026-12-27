@@ -1256,6 +1256,12 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     bool append = false,
   }) {
     if (blocked) return null;
+    if (isScriptAsset(asset)) {
+      error =
+          'Scripts are reference assets and cannot be placed on the timeline.';
+      notifyListeners();
+      return null;
+    }
     final assetId = asset['id'] as String?;
     final mediaDuration = (asset['mediaDurationMs'] as num?)?.toInt() ?? 0;
     if (assetId == null || mediaDuration <= 0) {
@@ -2054,6 +2060,119 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     _commitV2(nextAssets: nextAssets, nextClips: clips, nextGroups: groups);
   }
 
+  static String _clampLabelUtf8(String value, int maxBytes) {
+    if (utf8.encode(value).length <= maxBytes) return value;
+    final buf = StringBuffer();
+    var count = 0;
+    for (final rune in value.runes) {
+      final char = String.fromCharCode(rune);
+      final bytes = utf8.encode(char).length;
+      if (count + bytes > maxBytes) break;
+      buf.write(char);
+      count += bytes;
+    }
+    final out = buf.toString();
+    return out.isEmpty ? 'Script' : out;
+  }
+
+  String? _resolveFolderId(String? folderId) {
+    if (folderId == null || folderId.isEmpty) return null;
+    final key = folderId.toLowerCase();
+    for (final f in assetFolders) {
+      final id = f['id'];
+      if (id is String && id.toLowerCase() == key) return id;
+    }
+    return null;
+  }
+
+  Json? addScriptAsset(
+    String label,
+    String scriptText, {
+    String? folderId,
+  }) {
+    if (blocked) return null;
+    final trimmedLabel = label.trim();
+    if (trimmedLabel.isEmpty) {
+      error = 'Script label cannot be empty.';
+      notifyListeners();
+      return null;
+    }
+    String? resolvedFolderId;
+    if (folderId != null && folderId.isNotEmpty) {
+      resolvedFolderId = _resolveFolderId(folderId);
+      if (resolvedFolderId == null) {
+        error = 'Destination folder not found.';
+        notifyListeners();
+        return null;
+      }
+    }
+    final asset = <String, dynamic>{
+      'id': _newUuidV4(),
+      'kind': 'script',
+      'label': trimmedLabel,
+      'relativeMediaPath': null,
+      'mediaDurationMs': 1,
+      'width': 0,
+      'height': 0,
+      'fps': 0.0,
+      'audioRate': 0.0,
+      'channels': 0,
+      'tracks': <String, dynamic>{},
+      'createdAt': DateTime.now().millisecondsSinceEpoch / 1000.0,
+      'origin': 'recorded',
+      'folderId': resolvedFolderId,
+      'metadata': <String, dynamic>{'scriptText': scriptText},
+    };
+    final nextAssets = [...assets, asset];
+    final prevVersion = project['version'];
+    project['version'] = 2;
+    final ok = _commitV2(
+      nextAssets: nextAssets,
+      nextClips: clips,
+      nextGroups: groups,
+    );
+    if (!ok) {
+      project['version'] = prevVersion;
+      return null;
+    }
+    return clone(asset);
+  }
+
+  bool updateScriptAsset(
+    String assetId,
+    String scriptText, {
+    String? label,
+  }) {
+    if (blocked) return false;
+    final nextAssets = assets;
+    final idx = nextAssets.indexWhere(
+      (a) => (a['id'] as String?)?.toLowerCase() == assetId.toLowerCase(),
+    );
+    if (idx < 0) return false;
+    final asset = nextAssets[idx];
+    if (!isScriptAsset(asset)) {
+      error = 'Asset is not a script reference asset.';
+      notifyListeners();
+      return false;
+    }
+    if (label != null) {
+      final trimmed = label.trim();
+      if (trimmed.isNotEmpty) {
+        asset['label'] = trimmed;
+      }
+    }
+    final meta = asset['metadata'] is Map
+        ? clone(Map<String, dynamic>.from(asset['metadata'] as Map))
+        : <String, dynamic>{};
+    meta['scriptText'] = scriptText;
+    asset['metadata'] = meta;
+    return _commitV2(
+      nextAssets: nextAssets,
+      nextClips: clips,
+      nextGroups: groups,
+    );
+  }
+
   // =========================================================================
   // Phase 11: Asset Folders, Extended Asset Metadata & YouTube Metadata
   // =========================================================================
@@ -2531,6 +2650,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     StudioCaptureResult result, {
     String? label,
     bool autoPlace = true,
+    String? folderId,
+    String? scriptText,
   }) async {
     final resolvedLabel = (label != null && label.trim().isNotEmpty)
         ? label.trim()
@@ -2547,8 +2668,48 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
         result.captureModeWire,
       );
       final asset = jsonDecode(raw) as Json;
-      _ensureAssetRegisteredLocally(asset);
+      final resolvedFolderId = _resolveFolderId(folderId);
+      if (resolvedFolderId != null) {
+        asset['folderId'] = resolvedFolderId;
+      }
       error = null;
+      _ensureAssetRegisteredLocally(asset);
+      final rawScript = scriptText ?? (projectScript['text'] as String?);
+      final hasScript = rawScript != null && rawScript.trim().isNotEmpty;
+      if (hasScript) {
+        const suffix = ' · Script';
+        final maxBaseBytes = maxLabelBytes - utf8.encode(suffix).length;
+        final scriptLabel =
+            '${_clampLabelUtf8(resolvedLabel, maxBaseBytes)}$suffix';
+        final scriptAsset = <String, dynamic>{
+          'id': _newUuidV4(),
+          'kind': 'script',
+          'label': scriptLabel,
+          'relativeMediaPath': null,
+          'mediaDurationMs': 1,
+          'width': 0,
+          'height': 0,
+          'fps': 0.0,
+          'audioRate': 0.0,
+          'channels': 0,
+          'tracks': <String, dynamic>{},
+          'createdAt': DateTime.now().millisecondsSinceEpoch / 1000.0,
+          'origin': 'recorded',
+          'folderId': resolvedFolderId,
+          'metadata': <String, dynamic>{'scriptText': rawScript},
+        };
+        _commitV2(
+          nextAssets: [...assets, scriptAsset],
+          nextClips: clips,
+          nextGroups: groups,
+        );
+      } else if (resolvedFolderId != null) {
+        _commitV2(
+          nextAssets: assets,
+          nextClips: clips,
+          nextGroups: groups,
+        );
+      }
       if (autoPlace) {
         addClipFromAsset(asset, startMs: position);
       } else {

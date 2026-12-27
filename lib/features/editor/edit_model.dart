@@ -461,6 +461,7 @@ const validAssetKinds = {
   'imported_video',
   'image',
   'flattened_legacy',
+  'script',
 };
 
 const validAssetOrigins = {
@@ -490,6 +491,7 @@ const maxClips = 500;
 const maxLabelBytes = 500;
 const maxPromptBytes = 8000;
 const maxRefBytes = 512;
+const maxScriptBytes = 200000;
 const maxGroupColorHex = 9; // Optional '#' + 8 hex digits (RRGGBBAA).
 
 // Phase 11: Asset folders & YouTube project metadata bounds.
@@ -576,6 +578,8 @@ String deterministicUuid(String seed) {
 
   return '${hexRange(0, 4)}-${hexRange(4, 6)}-${hexRange(6, 8)}-${hexRange(8, 10)}-${hexRange(10, 16)}';
 }
+
+bool isScriptAsset(Json asset) => asset['kind'] == 'script';
 
 List<Json> assetsOf(Json project) {
   final raw = project['assets'];
@@ -1113,6 +1117,12 @@ String? _validateAssetMetadata(dynamic raw) {
           utf8.encode(transcriptRef).length > maxRefBytes)) {
     return 'Asset transcriptRef exceeds maximum length ($maxRefBytes UTF-8 bytes).';
   }
+  final scriptText = raw['scriptText'];
+  if (scriptText != null &&
+      (scriptText is! String ||
+          utf8.encode(scriptText).length > maxScriptBytes)) {
+    return 'Asset scriptText exceeds maximum length ($maxScriptBytes UTF-8 bytes).';
+  }
   final captureMode = raw['captureMode'];
   if (captureMode != null &&
       (captureMode is! String || !_validCaptureModes.contains(captureMode))) {
@@ -1159,9 +1169,11 @@ String? validateV2State({
       return 'Asset label must be non-empty and at most $maxLabelBytes UTF-8 bytes.';
     }
     final path = asset['relativeMediaPath'];
-    if (kind == 'ai_placeholder') {
+    if (kind == 'ai_placeholder' || kind == 'script') {
       if (path != null) {
-        return 'Placeholder asset "$id" must have null relativeMediaPath.';
+        return kind == 'script'
+            ? 'Script asset "$id" must have null relativeMediaPath.'
+            : 'Placeholder asset "$id" must have null relativeMediaPath.';
       }
     } else {
       if (path is! String || !isValidAssetRelativePath(path)) {
@@ -1233,6 +1245,9 @@ String? validateV2State({
     final asset = assetById[assetId.toLowerCase()];
     if (asset == null) {
       return 'Clip "$id" references missing asset "$assetId".';
+    }
+    if (asset['kind'] == 'script') {
+      return 'Clip "$id" cannot reference script asset "$assetId".';
     }
     final track = clip['track'];
     if (track is! String || !validClipTracks.contains(track)) {
