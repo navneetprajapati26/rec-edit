@@ -431,3 +431,925 @@ void resizeCanvas(Json layout, double width, double height) {
   layout['width'] = width;
   layout['height'] = height;
 }
+
+// ============================================================================
+// Phase 10: Schema v2 (Multi-Clip Projects, Asset Pool, Timeline Clips, Groups)
+// ============================================================================
+
+const validAssetKinds = {
+  'screen_camera',
+  'screen_only',
+  'camera_only',
+  'ai_video',
+  'ai_placeholder',
+  'imported_video',
+  'image',
+  'flattened_legacy',
+};
+
+const validAssetOrigins = {
+  'recorded',
+  'ai_generated',
+  'imported',
+  'placeholder',
+};
+
+const validClipTracks = {'main', 'screen', 'camera', 'overlay', 'audio'};
+
+const validAssetTrackRoles = {'screen', 'camera', 'audio', 'video'};
+
+const _validAssetExtensions = {
+  'mp4',
+  'mov',
+  'm4v',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+};
+const _validCaptureModes = {'screen_camera', 'screen_only', 'camera_only'};
+
+const maxAssets = 200;
+const maxClips = 500;
+const maxLabelBytes = 500;
+const maxPromptBytes = 8000;
+const maxRefBytes = 512;
+const maxGroupColorHex = 9; // Optional '#' + 8 hex digits (RRGGBBAA).
+
+final _groupColorHexPattern = RegExp(r'^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$');
+
+bool _isValidHexColor(String value) =>
+    value.length <= maxGroupColorHex && _groupColorHexPattern.hasMatch(value);
+
+String _clampUtf8(String value, int maxBytes) {
+  if (utf8.encode(value).length <= maxBytes) return value;
+  final buf = StringBuffer();
+  var count = 0;
+  for (final rune in value.runes) {
+    final char = String.fromCharCode(rune);
+    final bytes = utf8.encode(char).length;
+    if (count + bytes > maxBytes) break;
+    buf.write(char);
+    count += bytes;
+  }
+  final out = buf.toString();
+  return out.isEmpty ? 'Recording' : out;
+}
+
+bool isValidAssetRelativePath(String path) {
+  if (path.isEmpty ||
+      path.startsWith('/') ||
+      path.contains('..') ||
+      path.contains('\\') ||
+      !path.startsWith('Media/')) {
+    return false;
+  }
+  final segments = path.split('/');
+  if (segments.length < 2 || segments[0] != 'Media') return false;
+  if (segments.any((s) => s.isEmpty)) return false;
+  final filename = segments.last;
+  final dot = filename.lastIndexOf('.');
+  if (dot <= 0 || dot == filename.length - 1) return false;
+  final ext = filename.substring(dot + 1).toLowerCase();
+  return _validAssetExtensions.contains(ext);
+}
+
+/// Exact cross-language deterministic UUID matching Swift's `SchemaV2.deterministicUuid`.
+/// Uses JS/Web-safe 32-bit FNV-1a lanes (no >53-bit float precision loss).
+String deterministicUuid(String seed) {
+  int fnv1a32(String input) {
+    var hash = 0x811c9dc5;
+    for (final byte in utf8.encode(input)) {
+      hash ^= byte;
+      // Exact mod-2^32 multiplication by 0x01000193 safe on 53-bit JS doubles.
+      hash = ((hash * 0x0193) + ((hash & 0xFF) << 24)) & 0xFFFFFFFF;
+    }
+    return hash;
+  }
+
+  final lanes = [
+    fnv1a32(seed),
+    fnv1a32('1:$seed'),
+    fnv1a32('2:$seed'),
+    fnv1a32('3:$seed'),
+  ];
+  final bytes = <int>[];
+  for (final lane in lanes) {
+    bytes.add((lane >> 24) & 0xFF);
+    bytes.add((lane >> 16) & 0xFF);
+    bytes.add((lane >> 8) & 0xFF);
+    bytes.add(lane & 0xFF);
+  }
+  bytes[6] = (bytes[6] & 0x0F) | 0x50;
+  bytes[8] = (bytes[8] & 0x3F) | 0x80;
+
+  String hexRange(int start, int end) => [
+    for (var i = start; i < end; i++) bytes[i].toRadixString(16).padLeft(2, '0'),
+  ].join();
+
+  return '${hexRange(0, 4)}-${hexRange(4, 6)}-${hexRange(6, 8)}-${hexRange(8, 10)}-${hexRange(10, 16)}';
+}
+
+List<Json> assetsOf(Json project) {
+  final raw = project['assets'];
+  if (raw is! List) return [];
+  return [
+    for (final item in raw)
+      if (item is Map) clone(Map<String, dynamic>.from(item)),
+  ];
+}
+
+List<Json> clipsOf(Json project) {
+  final raw = project['clips'];
+  if (raw is! List) return [];
+  return [
+    for (final item in raw)
+      if (item is Map) clone(Map<String, dynamic>.from(item)),
+  ];
+}
+
+List<Json> groupsOf(Json project) {
+  final raw = project['groups'];
+  if (raw is! List) return [];
+  return [
+    for (final item in raw)
+      if (item is Map) clone(Map<String, dynamic>.from(item)),
+  ];
+}
+
+int timelineDurationOf(List<Json> clips) {
+  var maxEnd = 0;
+  for (final clip in clips) {
+    final end = clip['timelineEndMs'];
+    if (end is int && end > maxEnd) maxEnd = end;
+  }
+  return maxEnd;
+}
+
+bool hasSameTrackOverlap(List<Json> clips) {
+  final byTrack = <String, List<Json>>{};
+  for (final clip in clips) {
+    final track = clip['track'];
+    if (track is! String) continue;
+    byTrack.putIfAbsent(track, () => []).add(clip);
+  }
+  for (final trackClips in byTrack.values) {
+    trackClips.sort((a, b) {
+      final sa = a['timelineStartMs'] as int? ?? 0;
+      final sb = b['timelineStartMs'] as int? ?? 0;
+      if (sa != sb) return sa.compareTo(sb);
+      final ea = a['timelineEndMs'] as int? ?? 0;
+      final eb = b['timelineEndMs'] as int? ?? 0;
+      return ea.compareTo(eb);
+    });
+    for (var i = 1; i < trackClips.length; i++) {
+      final prevEnd = trackClips[i - 1]['timelineEndMs'] as int? ?? 0;
+      final currStart = trackClips[i]['timelineStartMs'] as int? ?? 0;
+      if (prevEnd > currStart) return true;
+    }
+  }
+  return false;
+}
+
+int resolveNonOverlappingStart(
+  List<Json> clips,
+  String track,
+  int preferredStartMs,
+  int clipDurationMs,
+) {
+  if (clipDurationMs <= 0) return max(0, preferredStartMs);
+  final preferred = max(0, preferredStartMs);
+  final occupied = <(int, int)>[];
+  for (final clip in clips) {
+    if (clip['track'] != track) continue;
+    final start = clip['timelineStartMs'];
+    final end = clip['timelineEndMs'];
+    if (start is int && end is int && end > start) {
+      occupied.add((start, end));
+    }
+  }
+  if (occupied.isEmpty) return preferred;
+  occupied.sort((a, b) {
+    final cmp = a.$1.compareTo(b.$1);
+    return cmp != 0 ? cmp : a.$2.compareTo(b.$2);
+  });
+  final merged = <(int, int)>[];
+  for (final interval in occupied) {
+    if (merged.isEmpty || interval.$1 > merged.last.$2) {
+      merged.add(interval);
+    } else if (interval.$2 > merged.last.$2) {
+      merged[merged.length - 1] = (merged.last.$1, interval.$2);
+    }
+  }
+
+  // Check if preferredStartMs fits cleanly before the first interval or inside a gap.
+  var cursor = 0;
+  for (final interval in merged) {
+    final gapStart = cursor;
+    final gapEnd = interval.$1;
+    if (gapEnd > gapStart) {
+      final candidate = max(gapStart, preferred);
+      if (candidate >= gapStart && candidate + clipDurationMs <= gapEnd) {
+        return candidate;
+      }
+    }
+    cursor = max(cursor, interval.$2);
+  }
+  return max(cursor, preferred);
+}
+
+int nextClipZIndex(List<Json> clips, String track) {
+  var maxZ = track == 'overlay'
+      ? 9
+      : (track == 'camera' ? 0 : -1);
+  for (final clip in clips) {
+    if (clip['track'] != track) continue;
+    final z = clip['zIndex'];
+    if (z is int && z > maxZ) maxZ = z;
+  }
+  return maxZ + 1;
+}
+
+int clipUsedCount(List<Json> clips, String assetId) {
+  final key = assetId.toLowerCase();
+  var count = 0;
+  for (final clip in clips) {
+    final cid = clip['assetId'];
+    if (cid is String && cid.toLowerCase() == key) count++;
+  }
+  return count;
+}
+
+bool _isValidLayerStyle(dynamic raw) {
+  if (raw is! Map) return false;
+  num? finiteBounded(dynamic value) {
+    if (value is! num || !value.isFinite || value < 0 || value > 16384) {
+      return null;
+    }
+    return value;
+  }
+
+  final x = finiteBounded(raw['x']);
+  final y = finiteBounded(raw['y']);
+  final width = finiteBounded(raw['width']);
+  final height = finiteBounded(raw['height']);
+  final radius = raw.containsKey('radius') ? finiteBounded(raw['radius']) : 32.0;
+  final border = raw.containsKey('border') ? finiteBounded(raw['border']) : 0.0;
+  final padding = raw.containsKey('padding') ? finiteBounded(raw['padding']) : 0.0;
+  if (x == null ||
+      y == null ||
+      width == null ||
+      height == null ||
+      radius == null ||
+      border == null ||
+      padding == null) {
+    return false;
+  }
+  if (width < 1 || height < 1) return false;
+  final opacity = raw['opacity'];
+  if (opacity != null) {
+    if (opacity is! num || !opacity.isFinite || opacity < 0 || opacity > 1) {
+      return false;
+    }
+  }
+  final crop = raw['crop'];
+  if (crop != null) {
+    if (crop is! List || crop.length != 4) return false;
+    final vals = <double>[];
+    for (final item in crop) {
+      if (item is! num || !item.isFinite || item < 0 || item > 0.99) {
+        return false;
+      }
+      vals.add(item.toDouble());
+    }
+    if (vals[0] + vals[2] >= 1 || vals[1] + vals[3] >= 1) return false;
+  }
+  return true;
+}
+
+String? _validateAssetMetadata(dynamic raw) {
+  if (raw == null) return null;
+  if (raw is! Map) return 'Asset metadata must be an object.';
+  final prompt = raw['prompt'];
+  if (prompt != null &&
+      (prompt is! String || utf8.encode(prompt).length > maxPromptBytes)) {
+    return 'Asset prompt exceeds maximum length ($maxPromptBytes UTF-8 bytes).';
+  }
+  final scriptBeatRef = raw['scriptBeatRef'];
+  if (scriptBeatRef != null &&
+      (scriptBeatRef is! String ||
+          utf8.encode(scriptBeatRef).length > maxRefBytes)) {
+    return 'Asset scriptBeatRef exceeds maximum length ($maxRefBytes UTF-8 bytes).';
+  }
+  final transcriptRef = raw['transcriptRef'];
+  if (transcriptRef != null &&
+      (transcriptRef is! String ||
+          utf8.encode(transcriptRef).length > maxRefBytes)) {
+    return 'Asset transcriptRef exceeds maximum length ($maxRefBytes UTF-8 bytes).';
+  }
+  final captureMode = raw['captureMode'];
+  if (captureMode != null &&
+      (captureMode is! String || !_validCaptureModes.contains(captureMode))) {
+    return 'Invalid asset captureMode: $captureMode';
+  }
+  return null;
+}
+
+String? validateV2State({
+  required List<Json> assets,
+  required List<Json> clips,
+  required List<Json> groups,
+}) {
+  if (assets.length > maxAssets) {
+    return 'Too many assets (maximum $maxAssets).';
+  }
+  if (clips.length > maxClips) {
+    return 'Too many timeline clips (maximum $maxClips).';
+  }
+
+  final assetById = <String, Json>{};
+  for (final asset in assets) {
+    final id = asset['id'];
+    if (id is! String || !_visualUuidPattern.hasMatch(id)) {
+      return 'Invalid asset id: $id';
+    }
+    final key = id.toLowerCase();
+    if (assetById.containsKey(key)) {
+      return 'Duplicate asset id: $id';
+    }
+    final kind = asset['kind'];
+    if (kind is! String || !validAssetKinds.contains(kind)) {
+      return 'Invalid asset kind: $kind';
+    }
+    final origin = asset['origin'];
+    if (origin is! String || !validAssetOrigins.contains(origin)) {
+      return 'Invalid asset origin: $origin';
+    }
+    final label = asset['label'];
+    if (label is! String ||
+        label.isEmpty ||
+        utf8.encode(label).length > maxLabelBytes) {
+      return 'Asset label must be non-empty and at most $maxLabelBytes UTF-8 bytes.';
+    }
+    final path = asset['relativeMediaPath'];
+    if (kind == 'ai_placeholder') {
+      if (path != null) {
+        return 'Placeholder asset "$id" must have null relativeMediaPath.';
+      }
+    } else {
+      if (path is! String || !isValidAssetRelativePath(path)) {
+        return 'Invalid asset relativeMediaPath: $path';
+      }
+    }
+    final duration = asset['mediaDurationMs'];
+    if (duration is! int || duration <= 0) {
+      return 'Asset mediaDurationMs must be a positive integer.';
+    }
+    final width = asset['width'];
+    final height = asset['height'];
+    final channels = asset['channels'];
+    if (width is! int || width < 0 || height is! int || height < 0) {
+      return 'Asset width and height must be non-negative integers.';
+    }
+    if (channels is! int || channels < 0) {
+      return 'Asset channels must be a non-negative integer.';
+    }
+    final fps = asset['fps'];
+    if (fps is! num || !fps.isFinite || fps < 0) {
+      return 'Asset fps must be finite and non-negative.';
+    }
+    final audioRate = asset['audioRate'];
+    if (audioRate is! num || !audioRate.isFinite || audioRate < 0) {
+      return 'Asset audioRate must be finite and non-negative.';
+    }
+    final createdAt = asset['createdAt'];
+    if (createdAt is! num || !createdAt.isFinite) {
+      return 'Asset createdAt must be finite.';
+    }
+    final tracks = asset['tracks'];
+    if (tracks != null) {
+      if (tracks is! Map) return 'Asset tracks must be an object.';
+      for (final entry in tracks.entries) {
+        if (!validAssetTrackRoles.contains(entry.key)) {
+          return 'Invalid asset track role: ${entry.key}';
+        }
+        final info = entry.value;
+        if (info is! Map) return 'Asset track entry must be an object.';
+        final trackId = info['trackID'];
+        final offsetSec = info['offsetSec'];
+        if (trackId is! int) return 'Asset trackID must be an integer.';
+        if (offsetSec is! num || !offsetSec.isFinite) {
+          return 'Asset track offsetSec must be finite.';
+        }
+      }
+    }
+    final metaErr = _validateAssetMetadata(asset['metadata']);
+    if (metaErr != null) return metaErr;
+    assetById[key] = asset;
+  }
+
+  final clipById = <String, Json>{};
+  final clipsByTrack = <String, List<Json>>{};
+  for (final clip in clips) {
+    final id = clip['id'];
+    if (id is! String || !_visualUuidPattern.hasMatch(id)) {
+      return 'Invalid clip id: $id';
+    }
+    final key = id.toLowerCase();
+    if (clipById.containsKey(key)) {
+      return 'Duplicate clip id: $id';
+    }
+    final assetId = clip['assetId'];
+    if (assetId is! String || !_visualUuidPattern.hasMatch(assetId)) {
+      return 'Invalid clip assetId: $assetId';
+    }
+    final asset = assetById[assetId.toLowerCase()];
+    if (asset == null) {
+      return 'Clip "$id" references missing asset "$assetId".';
+    }
+    final track = clip['track'];
+    if (track is! String || !validClipTracks.contains(track)) {
+      return 'Invalid clip track: $track';
+    }
+    final sourceStart = clip['sourceStartMs'];
+    final sourceEnd = clip['sourceEndMs'];
+    final assetDuration = asset['mediaDurationMs'] as int;
+    if (sourceStart is! int ||
+        sourceEnd is! int ||
+        sourceStart < 0 ||
+        sourceEnd <= sourceStart ||
+        sourceEnd > assetDuration) {
+      return 'Invalid clip source range for "$id".';
+    }
+    final timelineStart = clip['timelineStartMs'];
+    final timelineEnd = clip['timelineEndMs'];
+    if (timelineStart is! int ||
+        timelineEnd is! int ||
+        timelineStart < 0 ||
+        timelineEnd <= timelineStart) {
+      return 'Invalid clip timeline range for "$id".';
+    }
+    if ((timelineEnd - timelineStart) > (sourceEnd - sourceStart)) {
+      return 'Clip "$id" timeline duration exceeds its source duration.';
+    }
+    final label = clip['label'];
+    if (label != null &&
+        (label is! String || utf8.encode(label).length > maxLabelBytes)) {
+      return 'Clip label exceeds maximum length ($maxLabelBytes UTF-8 bytes).';
+    }
+    final groupId = clip['groupId'];
+    if (groupId != null &&
+        (groupId is! String || !_visualUuidPattern.hasMatch(groupId))) {
+      return 'Invalid clip groupId: $groupId';
+    }
+    final muted = clip['muted'];
+    if (muted is! bool) {
+      return 'Clip muted must be a boolean.';
+    }
+    final volume = clip['volume'];
+    if (volume is! num || !volume.isFinite || volume < 0 || volume > 1) {
+      return 'Clip volume must be finite and between 0 and 1.';
+    }
+    final fitMode = clip['fitMode'];
+    if (fitMode is! String || !_validVisualFitModes.contains(fitMode)) {
+      return 'Invalid clip fitMode: $fitMode';
+    }
+    final layerOverride = clip['layerOverride'];
+    if (layerOverride != null && !_isValidLayerStyle(layerOverride)) {
+      return 'Invalid clip layerOverride for "$id".';
+    }
+    final zIndex = clip['zIndex'];
+    if (zIndex is! int) {
+      return 'Clip zIndex must be an integer.';
+    }
+    final placeholder = clip['placeholder'];
+    if (placeholder is! bool) {
+      return 'Clip placeholder must be a boolean.';
+    }
+    clipById[key] = clip;
+    clipsByTrack.putIfAbsent(track, () => []).add(clip);
+  }
+
+  for (final entry in clipsByTrack.entries) {
+    final ordered = List<Json>.from(entry.value)
+      ..sort((a, b) {
+        final sa = a['timelineStartMs'] as int;
+        final sb = b['timelineStartMs'] as int;
+        if (sa != sb) return sa.compareTo(sb);
+        return (a['timelineEndMs'] as int).compareTo(b['timelineEndMs'] as int);
+      });
+    for (var i = 1; i < ordered.length; i++) {
+      final prevEnd = ordered[i - 1]['timelineEndMs'] as int;
+      final currStart = ordered[i]['timelineStartMs'] as int;
+      if (prevEnd > currStart) {
+        return 'Overlapping clips on track "${entry.key}" are not allowed.';
+      }
+    }
+  }
+
+  final groupById = <String, Json>{};
+  for (final group in groups) {
+    final id = group['id'];
+    if (id is! String || !_visualUuidPattern.hasMatch(id)) {
+      return 'Invalid group id: $id';
+    }
+    final key = id.toLowerCase();
+    if (groupById.containsKey(key)) {
+      return 'Duplicate group id: $id';
+    }
+    final name = group['name'];
+    if (name is! String ||
+        name.isEmpty ||
+        utf8.encode(name).length > maxLabelBytes) {
+      return 'Group name must be non-empty and at most $maxLabelBytes UTF-8 bytes.';
+    }
+    final color = group['color'];
+    if (color != null && (color is! String || !_isValidHexColor(color))) {
+      return 'Invalid group color hex: $color';
+    }
+    final createdAt = group['createdAt'];
+    if (createdAt is! num || !createdAt.isFinite) {
+      return 'Group createdAt must be finite.';
+    }
+    final clipIds = group['clipIds'];
+    if (clipIds is! List || clipIds.isEmpty) {
+      return 'Group "$name" must contain at least one clip.';
+    }
+    final seenInGroup = <String>{};
+    for (final rawClipId in clipIds) {
+      if (rawClipId is! String || !_visualUuidPattern.hasMatch(rawClipId)) {
+        return 'Invalid clipId in group "$name": $rawClipId';
+      }
+      final clipKey = rawClipId.toLowerCase();
+      if (!seenInGroup.add(clipKey)) {
+        return 'Duplicate clipId "$rawClipId" in group "$name".';
+      }
+      final clip = clipById[clipKey];
+      if (clip == null) {
+        return 'Group "$name" references missing clip "$rawClipId".';
+      }
+      final clipGroupId = clip['groupId'];
+      if (clipGroupId is! String || clipGroupId.toLowerCase() != key) {
+        return 'Clip "$rawClipId" does not share groupId with group "$id".';
+      }
+    }
+    groupById[key] = group;
+  }
+
+  for (final clip in clips) {
+    final groupId = clip['groupId'];
+    if (groupId is String) {
+      final group = groupById[groupId.toLowerCase()];
+      if (group == null) {
+        return 'Clip "${clip['id']}" references missing group "$groupId".';
+      }
+      final clipIds = (group['clipIds'] as List).cast<String>();
+      final idKey = (clip['id'] as String).toLowerCase();
+      if (!clipIds.any((cid) => cid.toLowerCase() == idKey)) {
+        return 'Group "$groupId" does not list member clip "${clip['id']}".';
+      }
+    }
+  }
+
+  return null;
+}
+
+String? validateProjectV2(Json project) {
+  final version = project['version'];
+  if (version != 2) {
+    return 'Expected project version 2, got $version.';
+  }
+  final id = project['id'];
+  if (id is! String || !_visualUuidPattern.hasMatch(id)) {
+    return 'Invalid project id: $id';
+  }
+  final duration = project['duration'];
+  if (duration is! int || duration < 0) {
+    return 'Project duration must be a non-negative integer.';
+  }
+  final media = project['media'];
+  if (media is! String) {
+    return 'Project media field must be a string.';
+  }
+  if (media.isNotEmpty) {
+    final segments = media.split('/');
+    if (!media.startsWith('Media/') ||
+        segments.length != 2 ||
+        media.contains('..') ||
+        media.contains('\\')) {
+      return 'Invalid project media path: $media';
+    }
+  }
+  final recordingMode = project['recordingMode'];
+  if (recordingMode != null &&
+      (recordingMode is! String || !_validCaptureModes.contains(recordingMode))) {
+    return 'Invalid project recordingMode: $recordingMode';
+  }
+  final rawAssets = project['assets'];
+  final rawClips = project['clips'];
+  final rawGroups = project['groups'];
+  if (rawAssets is! List || rawClips is! List || rawGroups is! List) {
+    return 'Project assets, clips, and groups must be lists.';
+  }
+  return validateV2State(
+    assets: [
+      for (final a in rawAssets)
+        if (a is Map) Map<String, dynamic>.from(a),
+    ],
+    clips: [
+      for (final c in rawClips)
+        if (c is Map) Map<String, dynamic>.from(c),
+    ],
+    groups: [
+      for (final g in rawGroups)
+        if (g is Map) Map<String, dynamic>.from(g),
+    ],
+  );
+}
+
+/// Losslessly migrates a v0 or v1 project JSON document to Schema v2 in memory
+/// without modifying original media paths (`Media/sources.mov`, `Media/Visuals/*`).
+/// Existing v2 documents are cloned with missing top-level collections defaulted to `[]`.
+Json migrateProjectToV2(Json raw) {
+  final version = raw['version'];
+  if (version is! int || version < 0 || version > 2) {
+    throw FormatException('Unsupported project schema version: $version');
+  }
+  final project = clone(raw);
+  if (version == 0) {
+    project['version'] = 1;
+    project['thumbnail'] = 'thumbnail.jpg';
+    project['editedDuration'] = project['duration'];
+  }
+  if (version == 2) {
+    project['assets'] = project['assets'] is List ? project['assets'] : <Json>[];
+    project['clips'] = project['clips'] is List ? project['clips'] : <Json>[];
+    project['groups'] = project['groups'] is List ? project['groups'] : <Json>[];
+    return project;
+  }
+
+  final projectId = (project['id'] as String?) ?? '';
+  final name = (project['name'] as String?) ?? '';
+  final media = (project['media'] as String?) ?? '';
+  final duration = (project['duration'] as num?)?.toInt() ?? 0;
+  final flattened = project['flattened'] == true;
+  final recordingMode = project['recordingMode'] as String?;
+  final isCameraOnly = recordingMode == 'camera_only';
+  final isScreenOnly = recordingMode == 'screen_only';
+  final rawWidth = (project['width'] as num?)?.toInt() ?? 0;
+  final rawHeight = (project['height'] as num?)?.toInt() ?? 0;
+  final rawFps = (project['fps'] as num?)?.toDouble() ?? 30.0;
+  final rawAudioRate = (project['audioRate'] as num?)?.toDouble() ?? 0.0;
+  final rawChannels = (project['channels'] as num?)?.toInt() ?? 0;
+  final rawCreated = (project['created'] as num?)?.toDouble() ?? 0.0;
+  final safeCreated = rawCreated.isFinite ? rawCreated : 0.0;
+  final safeFps = (rawFps.isFinite && rawFps > 0) ? rawFps : 30.0;
+  final safeAudioRate =
+      (rawAudioRate.isFinite && rawAudioRate >= 0) ? rawAudioRate : 0.0;
+
+  final edit = project['edit'] is Map
+      ? Map<String, dynamic>.from(project['edit'] as Map)
+      : <String, dynamic>{};
+  final rawRanges = edit['ranges'] is List ? edit['ranges'] as List : const [];
+  final editVolume = (edit['volume'] as num?)?.toDouble() ?? 1.0;
+  final editMuted = edit['muted'] == true;
+  final layout = edit['layout'] is Map
+      ? Map<String, dynamic>.from(edit['layout'] as Map)
+      : <String, dynamic>{};
+  final cameraLayout = layout['camera'] is Map ? layout['camera'] as Map : null;
+  final screenLayout = layout['screen'] is Map ? layout['screen'] as Map : null;
+
+  final trackIDs = project['trackIDs'] is Map
+      ? Map<String, dynamic>.from(project['trackIDs'] as Map)
+      : <String, dynamic>{};
+  final trackOffsets = project['trackOffsets'] is Map
+      ? Map<String, dynamic>.from(project['trackOffsets'] as Map)
+      : <String, dynamic>{};
+
+  final migratedAssets = <Json>[];
+  final migratedClips = <Json>[];
+  final migratedGroups = <Json>[];
+
+  if (media.isNotEmpty && duration > 0) {
+    final String primaryKind;
+    if (flattened) {
+      primaryKind = 'flattened_legacy';
+    } else if (isCameraOnly) {
+      primaryKind = 'camera_only';
+    } else if (isScreenOnly) {
+      primaryKind = 'screen_only';
+    } else {
+      primaryKind = 'screen_camera';
+    }
+
+    final tracks = <String, Json>{};
+    for (final entry in trackIDs.entries) {
+      if (!validAssetTrackRoles.contains(entry.key)) continue;
+      final trackId = (entry.value as num?)?.toInt() ?? 0;
+      final rawOffset = (trackOffsets[entry.key] as num?)?.toDouble() ?? 0.0;
+      tracks[entry.key] = {
+        'trackID': trackId,
+        'offsetSec': rawOffset.isFinite ? rawOffset : 0.0,
+      };
+    }
+
+    final primaryAssetId = deterministicUuid('$projectId:primary:$media');
+    final initialLayout = project['initialLayout'];
+    Json? primaryMetadata;
+    if (recordingMode != null || initialLayout != null) {
+      primaryMetadata = {
+        'captureMode': ?recordingMode,
+        if (initialLayout is Map)
+          'initialLayout': clone(Map<String, dynamic>.from(initialLayout)),
+      };
+    }
+
+    migratedAssets.add({
+      'id': primaryAssetId,
+      'kind': primaryKind,
+      'label': _clampUtf8(name.isEmpty ? 'Recording' : name, maxLabelBytes),
+      'relativeMediaPath': media,
+      'mediaDurationMs': duration,
+      'width': max(0, rawWidth),
+      'height': max(0, rawHeight),
+      'fps': safeFps,
+      'audioRate': safeAudioRate,
+      'channels': max(0, rawChannels),
+      'tracks': tracks,
+      'createdAt': safeCreated,
+      'origin': 'recorded',
+      'metadata': ?primaryMetadata,
+    });
+
+    final hasAudio = rawChannels > 0 || trackIDs.containsKey('audio');
+    final baseTracks = <String>[
+      if (flattened)
+        'main'
+      else if (isCameraOnly) ...[
+        'camera',
+        if (hasAudio) 'audio',
+      ] else if (isScreenOnly) ...[
+        'screen',
+        if (hasAudio) 'audio',
+      ] else ...[
+        'screen',
+        'camera',
+        if (hasAudio) 'audio',
+      ],
+    ];
+
+    var cursor = 0;
+    for (var rangeIndex = 0; rangeIndex < rawRanges.length; rangeIndex++) {
+      final pair = rawRanges[rangeIndex];
+      if (pair is! List || pair.length != 2) continue;
+      final s = (pair[0] as num).toInt();
+      final e = (pair[1] as num).toInt();
+      if (e <= s) continue;
+      final length = e - s;
+      final groupId = baseTracks.length > 1
+          ? deterministicUuid('$projectId:group:$rangeIndex:$s-$e')
+          : null;
+      final groupClipIds = <String>[];
+      for (final trackRole in baseTracks) {
+        final clipId =
+            deterministicUuid('$projectId:clip:$rangeIndex:$trackRole:$s-$e');
+        groupClipIds.add(clipId);
+        final usesProjectAudio = trackRole == 'audio' || trackRole == 'main';
+        final String fitMode;
+        if (trackRole == 'camera') {
+          fitMode = cameraLayout?['fill'] == true ? 'fill' : 'fit';
+        } else if (trackRole == 'screen' || trackRole == 'main') {
+          fitMode = screenLayout?['fill'] == true ? 'fill' : 'fit';
+        } else {
+          fitMode = 'fit';
+        }
+        migratedClips.add({
+          'id': clipId,
+          'assetId': primaryAssetId,
+          'track': trackRole,
+          'sourceStartMs': s,
+          'sourceEndMs': e,
+          'timelineStartMs': cursor,
+          'timelineEndMs': cursor + length,
+          'label': null,
+          'groupId': groupId,
+          'muted': usesProjectAudio ? editMuted : true,
+          'volume': usesProjectAudio ? editVolume : 0.0,
+          'fitMode': fitMode,
+          'layerOverride': null,
+          'zIndex': trackRole == 'camera' ? 1 : 0,
+          'placeholder': false,
+        });
+      }
+      if (groupId != null) {
+        migratedGroups.add({
+          'id': groupId,
+          'name': 'Segment ${rangeIndex + 1}',
+          'clipIds': groupClipIds,
+          'color': null,
+          'createdAt': safeCreated,
+        });
+      }
+      cursor += length;
+    }
+  }
+
+  final visuals = visualClipsOf(edit);
+  if (visuals.isNotEmpty) {
+    sortVisualClips(visuals);
+    final existingAssetIds = <String>{
+      for (final a in migratedAssets) (a['id'] as String).toLowerCase(),
+    };
+    for (final vc in visuals) {
+      final vcId = vc['id'] as String;
+      final assetId = existingAssetIds.contains(vcId.toLowerCase())
+          ? deterministicUuid('$projectId:visual-asset:$vcId')
+          : vcId;
+      existingAssetIds.add(assetId.toLowerCase());
+      final origin = (vc['origin'] as String?) ?? 'imported';
+      final kind = origin == 'ai_generated' ? 'ai_video' : 'imported_video';
+      final prompt = vc['prompt'] as String?;
+      final transcriptRef = vc['transcriptRef'] as String?;
+      final vcLabel = (vc['label'] as String?) ?? '';
+      Json? metadata;
+      if (prompt != null || transcriptRef != null) {
+        metadata = {
+          'prompt': ?prompt,
+          'transcriptRef': ?transcriptRef,
+        };
+      }
+      migratedAssets.add({
+        'id': assetId,
+        'kind': kind,
+        'label': _clampUtf8(
+          vcLabel.isEmpty ? 'Visual Clip' : vcLabel,
+          maxLabelBytes,
+        ),
+        'relativeMediaPath': vc['relativeMediaPath'],
+        'mediaDurationMs': (vc['mediaDurationMs'] as num).toInt(),
+        'width': 0,
+        'height': 0,
+        'fps': 30.0,
+        'audioRate': 0.0,
+        'channels': 0,
+        'tracks': <String, Json>{},
+        'createdAt': safeCreated,
+        'origin': origin,
+        'metadata': ?metadata,
+      });
+
+      final vcTimelineStart = (vc['timelineStartMs'] as num).toInt();
+      final vcTimelineEnd = (vc['timelineEndMs'] as num).toInt();
+      final vcSourceStart = (vc['sourceStartMs'] as num).toInt();
+      var rangeCursor = 0;
+      for (var rangeIndex = 0; rangeIndex < rawRanges.length; rangeIndex++) {
+        final pair = rawRanges[rangeIndex];
+        if (pair is! List || pair.length != 2) continue;
+        final rangeStart = (pair[0] as num).toInt();
+        final rangeEnd = (pair[1] as num).toInt();
+        if (rangeEnd <= rangeStart) continue;
+        final segStart = max(vcTimelineStart, rangeStart);
+        final segEnd = min(vcTimelineEnd, rangeEnd);
+        if (segEnd > segStart) {
+          final offsetInClip = segStart - vcTimelineStart;
+          final srcStart = vcSourceStart + offsetInClip;
+          final srcEnd = srcStart + (segEnd - segStart);
+          final tlStart = rangeCursor + (segStart - rangeStart);
+          final tlEnd = rangeCursor + (segEnd - rangeStart);
+          final overlayId = deterministicUuid(
+            '$projectId:overlay:$vcId:$rangeIndex:$segStart-$segEnd',
+          );
+          migratedClips.add({
+            'id': overlayId,
+            'assetId': assetId,
+            'track': 'overlay',
+            'sourceStartMs': srcStart,
+            'sourceEndMs': srcEnd,
+            'timelineStartMs': tlStart,
+            'timelineEndMs': tlEnd,
+            'label': vcLabel.isEmpty ? null : _clampUtf8(vcLabel, maxLabelBytes),
+            'groupId': null,
+            'muted': vc['muted'] == true,
+            'volume': (vc['volume'] as num?)?.toDouble() ?? 0.0,
+            'fitMode': (vc['fitMode'] as String?) ?? 'fit',
+            'layerOverride': null,
+            'zIndex': 10,
+            'placeholder': false,
+          });
+        }
+        rangeCursor += rangeEnd - rangeStart;
+      }
+    }
+  }
+
+  project['version'] = 2;
+  project['assets'] = migratedAssets;
+  project['clips'] = migratedClips;
+  project['groups'] = migratedGroups;
+  if (migratedClips.isNotEmpty) {
+    project['editedDuration'] = timelineDurationOf(migratedClips);
+  } else if (media.isEmpty) {
+    project['editedDuration'] = 0;
+  }
+  return project;
+}

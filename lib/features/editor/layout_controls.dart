@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../library/settings.dart';
 import '../library/workspace.dart';
+import 'color_picker.dart';
 import 'edit_model.dart';
 
 typedef ChangeLayout = void Function(void Function(Json) mutate);
@@ -419,66 +420,33 @@ class LayoutControls extends ConsumerWidget {
     });
     Widget color(String name, String field) {
       final value = (frame ?? layout)[field] as String;
-      void submit(String raw) {
-        final hex = raw.replaceFirst('#', '').toUpperCase();
-        if (RegExp(r'^[0-9A-F]{6}$').hasMatch(hex)) {
+      void submit(String? raw) {
+        final hex = normalizeHexColor(raw);
+        if (hex != null) {
           set(field, hex);
         } else {
           message(context, 'Enter six hexadecimal digits.');
         }
       }
 
-      return Column(
-        children: [
-          Entry('$name · hex', value, submit),
-          Entry(
-            'RGB',
-            [
-              for (int i = 0; i < 6; i += 2)
-                int.parse(value.substring(i, i + 2), radix: 16),
-            ].join(', '),
-            (raw) {
-              final rgb = raw
-                  .split(',')
-                  .map((s) => int.tryParse(s.trim()))
-                  .toList();
-              if (rgb.length == 3 &&
-                  rgb.every((n) => n != null && n >= 0 && n <= 255)) {
-                submit(
-                  rgb.map((n) => n!.toRadixString(16).padLeft(2, '0')).join(),
-                );
-              }
-            },
-          ),
-          Wrap(
-            spacing: 6,
-            children: [
-              for (final hex in [
-                '0D1721',
-                '000000',
-                'FFFFFF',
-                '26364E',
-                '524079',
-                '376357',
-                'F7B381',
-                'EA6172',
-              ])
-                InkWell(
-                  onTap: () => submit(hex),
-                  child: Container(
-                    height: 19,
-                    width: 19,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: line),
-                      color: Color(int.parse('FF$hex', radix: 16)),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-        ],
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: ColorPalettePicker(
+          label: name,
+          value: value,
+          fallbackHex: value,
+          presets: const [
+            ColorPreset('Midnight', '0D1721'),
+            ColorPreset('Black', '000000'),
+            ColorPreset('White', 'FFFFFF'),
+            ColorPreset('Slate', '26364E'),
+            ColorPreset('Plum', '524079'),
+            ColorPreset('Forest', '376357'),
+            ColorPreset('Peach', 'F7B381'),
+            ColorPreset('Coral', 'EA6172'),
+          ],
+          onChanged: submit,
+        ),
       );
     }
 

@@ -95,6 +95,30 @@ void message(BuildContext context, Object error) {
   }
 }
 
+/// Formats a duration in milliseconds concisely as `M:SS` or `H:MM:SS`.
+String formatShortMs(int ms) {
+  final totalSeconds = (ms < 0 ? 0 : ms) ~/ 1000;
+  final hours = totalSeconds ~/ 3600;
+  final minutes = (totalSeconds % 3600) ~/ 60;
+  final seconds = totalSeconds % 60;
+  String two(int v) => v.toString().padLeft(2, '0');
+  if (hours > 0) return '$hours:${two(minutes)}:${two(seconds)}';
+  return '$minutes:${two(seconds)}';
+}
+
+/// Extracts a project ID from `ProjectApi.createEmptyProject`, supporting both
+/// a raw UUID string and a JSON object containing an `id` field.
+String extractCreatedProjectId(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.startsWith('{')) {
+    final decoded = jsonDecode(trimmed);
+    if (decoded is Map && decoded['id'] is String) {
+      return (decoded['id'] as String).trim();
+    }
+  }
+  return trimmed;
+}
+
 Future<String?> askName(
   BuildContext context,
   String title,

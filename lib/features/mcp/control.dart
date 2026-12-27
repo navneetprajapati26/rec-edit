@@ -58,6 +58,8 @@ extension Control on Integration {
             editor != null &&
             permits(editor!.id) &&
             editor!.project['flattened'] == false,
+        'supportsMultiClipProjects':
+            capabilities?.supportsMultiClipProjects ?? true,
         'permissions': {
           for (final (i, r) in rights.indexed)
             r: allowed.contains(i)
@@ -216,11 +218,17 @@ extension Control on Integration {
     if (n == 'list_visual_clips') {
       return listVisualClips(e, version);
     }
+    if (projectV2Reads.contains(n)) {
+      return readProjectV2(e, n, a, version);
+    }
     if (e.externalBusy || e.transition || e.scrubbing || e.history.grouping) {
       invalid('Editor busy');
     }
     if (visuals.contains(n)) {
       return handleVisual(e, n, a, version, generation);
+    }
+    if (projectV2Assets.contains(n) || projectV2Edits.contains(n)) {
+      return handleProjectV2(e, n, a, version, generation);
     }
     if (n == 'set_project_script') {
       final bool preview = a['previewOnly'] ?? true;

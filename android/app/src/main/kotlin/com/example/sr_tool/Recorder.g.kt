@@ -262,7 +262,8 @@ enum class SourceKind(val raw: Int) {
 
 enum class CaptureMode(val raw: Int) {
   SCREEN_CAMERA(0),
-  CAMERA_ONLY(1);
+  SCREEN_ONLY(1),
+  CAMERA_ONLY(2);
 
   companion object {
     private val pigeonValues = values()
@@ -660,7 +661,9 @@ data class RecordingConfiguration (
   val layoutJson: String? = null,
   val captureHeight: Long? = null,
   val captureMode: CaptureMode? = null,
-  val scriptText: String? = null
+  val scriptText: String? = null,
+  val projectId: String? = null,
+  val targetAssetId: String? = null
 )
  {
   companion object {
@@ -673,7 +676,9 @@ data class RecordingConfiguration (
       val captureHeight = pigeonVar_list[5] as Long?
       val captureMode = pigeonVar_list[6] as CaptureMode?
       val scriptText = pigeonVar_list[7] as String?
-      return RecordingConfiguration(cameraId, microphoneId, kind, sourceId, layoutJson, captureHeight, captureMode, scriptText)
+      val projectId = pigeonVar_list[8] as String?
+      val targetAssetId = pigeonVar_list[9] as String?
+      return RecordingConfiguration(cameraId, microphoneId, kind, sourceId, layoutJson, captureHeight, captureMode, scriptText, projectId, targetAssetId)
     }
   }
   fun toList(): List<Any?> {
@@ -686,6 +691,8 @@ data class RecordingConfiguration (
       captureHeight,
       captureMode,
       scriptText,
+      projectId,
+      targetAssetId,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -696,7 +703,7 @@ data class RecordingConfiguration (
       return true
     }
     val other = other as RecordingConfiguration
-    return RecorderPigeonUtils.deepEquals(this.cameraId, other.cameraId) && RecorderPigeonUtils.deepEquals(this.microphoneId, other.microphoneId) && RecorderPigeonUtils.deepEquals(this.kind, other.kind) && RecorderPigeonUtils.deepEquals(this.sourceId, other.sourceId) && RecorderPigeonUtils.deepEquals(this.layoutJson, other.layoutJson) && RecorderPigeonUtils.deepEquals(this.captureHeight, other.captureHeight) && RecorderPigeonUtils.deepEquals(this.captureMode, other.captureMode) && RecorderPigeonUtils.deepEquals(this.scriptText, other.scriptText)
+    return RecorderPigeonUtils.deepEquals(this.cameraId, other.cameraId) && RecorderPigeonUtils.deepEquals(this.microphoneId, other.microphoneId) && RecorderPigeonUtils.deepEquals(this.kind, other.kind) && RecorderPigeonUtils.deepEquals(this.sourceId, other.sourceId) && RecorderPigeonUtils.deepEquals(this.layoutJson, other.layoutJson) && RecorderPigeonUtils.deepEquals(this.captureHeight, other.captureHeight) && RecorderPigeonUtils.deepEquals(this.captureMode, other.captureMode) && RecorderPigeonUtils.deepEquals(this.scriptText, other.scriptText) && RecorderPigeonUtils.deepEquals(this.projectId, other.projectId) && RecorderPigeonUtils.deepEquals(this.targetAssetId, other.targetAssetId)
   }
 
   override fun hashCode(): Int {
@@ -709,30 +716,38 @@ data class RecordingConfiguration (
     result = 31 * result + RecorderPigeonUtils.deepHash(this.captureHeight)
     result = 31 * result + RecorderPigeonUtils.deepHash(this.captureMode)
     result = 31 * result + RecorderPigeonUtils.deepHash(this.scriptText)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.projectId)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.targetAssetId)
     return result
   }
   override fun toString(): String {
-    return "RecordingConfiguration(cameraId=$cameraId, microphoneId=$microphoneId, kind=$kind, sourceId=$sourceId, layoutJson=$layoutJson, captureHeight=$captureHeight, captureMode=$captureMode, scriptText=$scriptText)"
+    return "RecordingConfiguration(cameraId=$cameraId, microphoneId=$microphoneId, kind=$kind, sourceId=$sourceId, layoutJson=$layoutJson, captureHeight=$captureHeight, captureMode=$captureMode, scriptText=$scriptText, projectId=$projectId, targetAssetId=$targetAssetId)"
   }
 }
 
 /** Generated class from Pigeon that represents data sent in messages. */
 data class RecordingResult (
   val path: String,
-  val durationMs: Long
+  val durationMs: Long,
+  val projectId: String? = null,
+  val assetId: String? = null
 )
  {
   companion object {
     fun fromList(pigeonVar_list: List<Any?>): RecordingResult {
       val path = pigeonVar_list[0] as String
       val durationMs = pigeonVar_list[1] as Long
-      return RecordingResult(path, durationMs)
+      val projectId = pigeonVar_list[2] as String?
+      val assetId = pigeonVar_list[3] as String?
+      return RecordingResult(path, durationMs, projectId, assetId)
     }
   }
   fun toList(): List<Any?> {
     return listOf(
       path,
       durationMs,
+      projectId,
+      assetId,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -743,17 +758,19 @@ data class RecordingResult (
       return true
     }
     val other = other as RecordingResult
-    return RecorderPigeonUtils.deepEquals(this.path, other.path) && RecorderPigeonUtils.deepEquals(this.durationMs, other.durationMs)
+    return RecorderPigeonUtils.deepEquals(this.path, other.path) && RecorderPigeonUtils.deepEquals(this.durationMs, other.durationMs) && RecorderPigeonUtils.deepEquals(this.projectId, other.projectId) && RecorderPigeonUtils.deepEquals(this.assetId, other.assetId)
   }
 
   override fun hashCode(): Int {
     var result = javaClass.hashCode()
     result = 31 * result + RecorderPigeonUtils.deepHash(this.path)
     result = 31 * result + RecorderPigeonUtils.deepHash(this.durationMs)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.projectId)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.assetId)
     return result
   }
   override fun toString(): String {
-    return "RecordingResult(path=$path, durationMs=$durationMs)"
+    return "RecordingResult(path=$path, durationMs=$durationMs, projectId=$projectId, assetId=$assetId)"
   }
 }
 
@@ -2155,6 +2172,19 @@ interface ProjectApi {
   suspend fun waveform(id: String): List<Double>
   suspend fun exportMovie(options: ExportOptions, name: String): String?
   suspend fun cancelExport()
+  suspend fun createEmptyProject(name: String, layoutJson: String?, scriptText: String?): String
+  suspend fun createAiPlaceholder(projectId: String, label: String, durationMs: Long, width: Long, height: Long, prompt: String?, scriptBeatRef: String?, transcriptRef: String?): String
+  suspend fun importAsset(projectId: String): String?
+  suspend fun commitAssetUpload(uploadId: String, origin: String, prompt: String?, scriptBeatRef: String?, transcriptRef: String?, replaceClipId: String?): String
+  suspend fun revealAsset(projectId: String, assetId: String)
+  suspend fun deleteAsset(projectId: String, assetId: String)
+  suspend fun finalizeRecordedAsset(projectId: String, assetId: String, label: String, captureMode: String): String
+  suspend fun getAssetThumbnail(projectId: String, assetId: String, timeMs: Long): String?
+  suspend fun getAssetWaveform(projectId: String, assetId: String): List<Double>
+  suspend fun openAssetPreview(projectId: String, assetId: String): String
+  suspend fun assetPreviewCommand(action: String, value: Double)
+  suspend fun assetPreviewStatus(): String
+  suspend fun closeAssetPreview()
 
   companion object {
     /** The codec used by ProjectApi. */
@@ -2844,6 +2874,277 @@ interface ProjectApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 api.cancelExport()
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.createEmptyProject$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val nameArg = args[0] as String
+            val layoutJsonArg = args[1] as String?
+            val scriptTextArg = args[2] as String?
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.createEmptyProject(nameArg, layoutJsonArg, scriptTextArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.createAiPlaceholder$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val labelArg = args[1] as String
+            val durationMsArg = args[2] as Long
+            val widthArg = args[3] as Long
+            val heightArg = args[4] as Long
+            val promptArg = args[5] as String?
+            val scriptBeatRefArg = args[6] as String?
+            val transcriptRefArg = args[7] as String?
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.createAiPlaceholder(projectIdArg, labelArg, durationMsArg, widthArg, heightArg, promptArg, scriptBeatRefArg, transcriptRefArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.importAsset$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.importAsset(projectIdArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.commitAssetUpload$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val uploadIdArg = args[0] as String
+            val originArg = args[1] as String
+            val promptArg = args[2] as String?
+            val scriptBeatRefArg = args[3] as String?
+            val transcriptRefArg = args[4] as String?
+            val replaceClipIdArg = args[5] as String?
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.commitAssetUpload(uploadIdArg, originArg, promptArg, scriptBeatRefArg, transcriptRefArg, replaceClipIdArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.revealAsset$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val assetIdArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.revealAsset(projectIdArg, assetIdArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.deleteAsset$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val assetIdArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.deleteAsset(projectIdArg, assetIdArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.finalizeRecordedAsset$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val assetIdArg = args[1] as String
+            val labelArg = args[2] as String
+            val captureModeArg = args[3] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.finalizeRecordedAsset(projectIdArg, assetIdArg, labelArg, captureModeArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.getAssetThumbnail$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val assetIdArg = args[1] as String
+            val timeMsArg = args[2] as Long
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.getAssetThumbnail(projectIdArg, assetIdArg, timeMsArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.getAssetWaveform$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val assetIdArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.getAssetWaveform(projectIdArg, assetIdArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.openAssetPreview$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val assetIdArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.openAssetPreview(projectIdArg, assetIdArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.assetPreviewCommand$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val actionArg = args[0] as String
+            val valueArg = args[1] as Double
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.assetPreviewCommand(actionArg, valueArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.assetPreviewStatus$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.assetPreviewStatus())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sr_tool.ProjectApi.closeAssetPreview$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.closeAssetPreview()
                 listOf(null)
               } catch (exception: Throwable) {
                 RecorderPigeonUtils.wrapError(exception)

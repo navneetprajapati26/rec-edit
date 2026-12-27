@@ -1,25 +1,56 @@
 import 'dart:async';
-import 'dart:math';
-
-import 'commands.dart';
-
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
 import '../../generated/recorder.g.dart';
+import '../silence/proposal.dart';
+import '../studio/recording_controller.dart' show StudioCaptureResult;
+import 'assets_panel.dart' show AiPlaceholderDraft;
+import 'commands.dart';
 import 'edit_model.dart';
 import 'speech.dart';
-import '../silence/proposal.dart';
 part 'analysis.dart';
 part 'workbench.dart';
 
+String _newUuidV4() {
+  final random = Random.secure();
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0F) | 0x40;
+  bytes[8] = (bytes[8] & 0x3F) | 0x80;
+  String h(int a, int b) =>
+      [for (var i = a; i < b; i++) bytes[i].toRadixString(16).padLeft(2, '0')]
+          .join();
+  return '${h(0, 4)}-${h(4, 6)}-${h(6, 8)}-${h(8, 10)}-${h(10, 16)}';
+}
+
 class EditorController extends ChangeNotifier implements EditorLifecycle {
   EditorController(this.api, this.project)
-    : history = EditHistory(project['edit']) {
+    : history = EditHistory(_seedHistory(project)) {
     if (!kIsWeb) EditorLifecycle.setUp(this);
     _timer = Timer.periodic(const Duration(milliseconds: 100), (_) => _poll());
     _waveform();
+  }
+
+  static Json _seedHistory(Json project) {
+    final rawEdit = project['edit'] is Map
+        ? clone(Map<String, dynamic>.from(project['edit'] as Map))
+        : <String, dynamic>{
+            'ranges': <dynamic>[],
+            'layout': builtins()[tutorial]!,
+            'volume': 1.0,
+            'muted': false,
+          };
+    if ((project['version'] ?? 1) >= 2 ||
+        project.containsKey('assets') ||
+        project.containsKey('clips') ||
+        project.containsKey('groups')) {
+      rawEdit['assets'] = assetsOf(project);
+      rawEdit['clips'] = clipsOf(project);
+      rawEdit['groups'] = groupsOf(project);
+    }
+    return rawEdit;
   }
   final ProjectApi api;
   Workbench view = Workbench();
@@ -115,7 +146,27 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   }
 
   Timeline get timeline => Timeline(previewEdit?.retained ?? edit['ranges']);
-  int get duration => timeline.duration;
+  List<Json> get assets =>
+      edit.containsKey('assets') ? assetsOf(edit) : assetsOf(project);
+  List<Json> get clips =>
+      edit.containsKey('clips') ? clipsOf(edit) : clipsOf(project);
+  List<Json> get groups =>
+      edit.containsKey('groups') ? groupsOf(edit) : groupsOf(project);
+  bool get isEmptyContainer =>
+      clips.isEmpty && ((edit['ranges'] as List?)?.isEmpty ?? true);
+  bool get isMultiClipProject =>
+      (project['version'] ?? 1) >= 2 &&
+      (assets.isNotEmpty || clips.isNotEmpty || isEmptyContainer);
+  int get duration {
+    final rangesLen = timeline.duration;
+    if (previewEdit != null) return rangesLen;
+    final currentClips = clips;
+    if (isMultiClipProject) {
+      return currentClips.isEmpty ? 0 : timelineDurationOf(currentClips);
+    }
+    if (isEmptyContainer) return 0;
+    return rangesLen;
+  }
   late final grid = FrameGrid(project['fps']);
   int _seekVersion = 0;
   void step(int delta) {
@@ -128,6 +179,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   int? markIn, markOut;
   String selected = 'layout';
   String? selectedVisualClipId;
+  final Set<String> selectedClipIds = {};
+  String? selectedGroupId;
   bool playing = false, muted = false, scrubbing = false;
   double speed = 1, progress = 0;
   List<double> peaks = [];
@@ -144,6 +197,65 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if (clipId == null) return null;
     for (final clip in visualClipsOf(edit)) {
       if (clip['id'] == clipId) return clip;
+    }
+    return null;
+  }
+  List<Json> get selectedClips {
+    if (selectedClipIds.isEmpty) return const [];
+    return [
+      for (final clip in clips)
+        if (selectedClipIds.contains(clip['id'])) clip,
+    ];
+  }
+  Json? get selectedClip {
+    final list = selectedClips;
+    if (list.isEmpty) return null;
+    if (list.length == 1) return list.first;
+    final firstId = selectedClipIds.first;
+    for (final clip in list) {
+      if (clip['id'] == firstId) return clip;
+    }
+    return list.first;
+  }
+  Json? get selectedGroup {
+    final gid = selectedGroupId;
+    if (gid != null) {
+      for (final g in groups) {
+        if (g['id'] == gid) return g;
+      }
+    }
+    final list = selectedClips;
+    if (list.isEmpty) return null;
+    final shared = list.first['groupId'] as String?;
+    if (shared == null) return null;
+    if (list.every((c) => c['groupId'] == shared)) {
+      for (final g in groups) {
+        if (g['id'] == shared) return g;
+      }
+    }
+    return null;
+  }
+  Json? assetById(String assetId) {
+    final key = assetId.toLowerCase();
+    for (final asset in assets) {
+      final id = asset['id'];
+      if (id is String && id.toLowerCase() == key) return asset;
+    }
+    return null;
+  }
+  Json? groupById(String groupId) {
+    final key = groupId.toLowerCase();
+    for (final group in groups) {
+      final id = group['id'];
+      if (id is String && id.toLowerCase() == key) return group;
+    }
+    return null;
+  }
+  Json? clipById(String clipId) {
+    final key = clipId.toLowerCase();
+    for (final clip in clips) {
+      final id = clip['id'];
+      if (id is String && id.toLowerCase() == key) return clip;
     }
     return null;
   }
@@ -172,21 +284,26 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       final old = (position, playing, saved, progress, saveError, error);
       if (!scrubbing &&
           version == _seekVersion &&
-          (playing || info["playing"] == true)) {
-        position = (info['position'] as int).clamp(0, duration);
+          (playing || info['playing'] == true)) {
+        position = ((info['position'] as num?)?.toInt() ?? 0).clamp(
+          0,
+          duration,
+        );
       }
-      playing = info['playing'];
+      playing = info['playing'] == true;
       if (_stopAt != null && position >= _stopAt!) {
         seek(_stopAt!);
       }
-      saved = info['saved'];
-      progress = (info['progress'] as num).toDouble();
-      if (info['saveError'] != '') {
-        saveError = info['saveError'];
+      saved = (info['saved'] as num?)?.toInt() ?? saved;
+      progress = (info['progress'] as num?)?.toDouble() ?? progress;
+      final statusSaveError = info['saveError'] as String? ?? '';
+      if (statusSaveError.isNotEmpty) {
+        saveError = statusSaveError;
       } else if (saved == revision) {
         saveError = null;
       }
-      if (info['error'] != '') error = info['error'];
+      final statusError = info['error'] as String? ?? '';
+      if (statusError.isNotEmpty) error = statusError;
       if (old != (position, playing, saved, progress, saveError, error)) {
         notifyListeners();
       }
@@ -260,10 +377,307 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if (before != edit) _updated();
   }
 
-  void changeLayout(void Function(Json) fn) =>
+  void changeLayout(void Function(Json) fn) {
+    if (blocked) return;
+    if (!isMultiClipProject) {
       change((value) => fn(value['layout']));
+      return;
+    }
+    final beforePreview = effectivePreviewLayout;
+    final draft = clone(beforePreview);
+    fn(draft);
+
+    final canvasChanged =
+        !_valuesClose(draft['width'], beforePreview['width']) ||
+        !_valuesClose(draft['height'], beforePreview['height']) ||
+        draft['color'] != beforePreview['color'] ||
+        draft['gradient'] != beforePreview['gradient'] ||
+        draft['imageID'] != beforePreview['imageID'];
+
+    final screenChanged = !_layerStylesMatch(
+      Map<String, dynamic>.from(draft['screen'] as Map),
+      Map<String, dynamic>.from(beforePreview['screen'] as Map),
+      includeVisible: true,
+    );
+    final cameraChanged = !_layerStylesMatch(
+      Map<String, dynamic>.from(draft['camera'] as Map),
+      Map<String, dynamic>.from(beforePreview['camera'] as Map),
+      includeVisible: true,
+    );
+
+    if (!canvasChanged && (screenChanged || cameraChanged)) {
+      final targetScreen = screenChanged ? activeLayerClipFor('screen') : null;
+      final targetCamera = cameraChanged ? activeLayerClipFor('camera') : null;
+      final canApplyScreen =
+          targetScreen != null && !isFlattenedClip(targetScreen);
+      final canApplyCamera =
+          targetCamera != null && !isFlattenedClip(targetCamera);
+
+      if (canApplyScreen || canApplyCamera) {
+        final nextClips = clips;
+        var updatedClip = false;
+        if (canApplyScreen) {
+          final sid = targetScreen['id'] as String;
+          final idx = nextClips.indexWhere((c) => c['id'] == sid);
+          if (idx >= 0) {
+            final style = clone(Map<String, dynamic>.from(draft['screen'] as Map));
+            nextClips[idx]['layerOverride'] = style;
+            nextClips[idx]['fitMode'] = style['fill'] == true ? 'fill' : 'fit';
+            updatedClip = true;
+          }
+        }
+        if (canApplyCamera) {
+          final cid = targetCamera['id'] as String;
+          final idx = nextClips.indexWhere((c) => c['id'] == cid);
+          if (idx >= 0) {
+            final style = clone(Map<String, dynamic>.from(draft['camera'] as Map));
+            nextClips[idx]['layerOverride'] = style;
+            nextClips[idx]['fitMode'] = style['fill'] == true ? 'fill' : 'fit';
+            updatedClip = true;
+          }
+        }
+        if (updatedClip) {
+          _commitV2(
+            nextAssets: assets,
+            nextClips: nextClips,
+            nextGroups: groups,
+          );
+        }
+        return;
+      }
+    }
+
+    change((value) => value['layout'] = draft);
+  }
+
+  static bool _valuesClose(dynamic a, dynamic b, {double eps = 0.5}) {
+    if (a == null && b == null) return true;
+    if (a is num && b is num) return (a.toDouble() - b.toDouble()).abs() <= eps;
+    return a == b;
+  }
+
+  static bool _layerStylesMatch(
+    Json a,
+    Json b, {
+    double eps = 0.5,
+    bool includeVisible = false,
+  }) {
+    for (final key in [
+      'x',
+      'y',
+      'width',
+      'height',
+      'radius',
+      'border',
+      'padding',
+      'opacity',
+    ]) {
+      final av = key == 'opacity' ? (a[key] ?? 1.0) : (a[key] ?? 0.0);
+      final bv = key == 'opacity' ? (b[key] ?? 1.0) : (b[key] ?? 0.0);
+      if (!_valuesClose(av, bv, eps: eps)) return false;
+    }
+    for (final key in [
+      'borderColor',
+      'matte',
+      'fill',
+      'mirror',
+      'shape',
+      if (includeVisible) 'visible',
+    ]) {
+      if (a[key] != b[key]) return false;
+    }
+    final ac = a['crop'];
+    final bc = b['crop'];
+    if (ac == null && bc == null) return true;
+    if (ac is List && bc is List && ac.length == 4 && bc.length == 4) {
+      for (var i = 0; i < 4; i++) {
+        if (!_valuesClose(ac[i], bc[i], eps: 0.005)) return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  bool isFlattenedClip(Json clip) {
+    final asset = assetById(clip['assetId'] as String? ?? '');
+    return asset?['kind'] == 'flattened_legacy';
+  }
+
+  /// Resolves the exact frame style rendered for [clip] (custom `layerOverride` or track default).
+  Json effectiveClipLayerStyle(Json clip) {
+    if (clip['layerOverride'] is Map) {
+      return clone(Map<String, dynamic>.from(clip['layerOverride'] as Map));
+    }
+    return _defaultLayerStyleForClip(clip);
+  }
+
+  /// Picks the clip currently governing the `'screen'` or `'camera'` canvas frame.
+  Json? activeLayerClipFor(String trackKey) {
+    if (!isMultiClipProject) return null;
+    final currentClips = clips;
+    for (final c in selectedClips) {
+      if ((c['track'] as String?) == trackKey) return c;
+    }
+    for (final c in currentClips) {
+      if ((c['track'] as String?) != trackKey) continue;
+      final start = (c['timelineStartMs'] as num?)?.toInt() ?? 0;
+      final end = (c['timelineEndMs'] as num?)?.toInt() ?? 0;
+      if (position >= start && position < end) return c;
+    }
+    // If playhead is at the exact end of a clip on this track, pick that clip.
+    Json? latest;
+    for (final c in currentClips) {
+      if ((c['track'] as String?) != trackKey) continue;
+      final start = (c['timelineStartMs'] as num?)?.toInt() ?? 0;
+      final end = (c['timelineEndMs'] as num?)?.toInt() ?? 0;
+      if (position == end && start <= end) latest = c;
+    }
+    return latest;
+  }
+
+  /// Canvas layout merged with the active clip's per-clip `layerOverride` frames so
+  /// the monitor drag box and inspector always match the pixels rendered natively.
+  Json get effectivePreviewLayout {
+    final merged = clone(layout);
+    if (!isMultiClipProject) return merged;
+    final activeScreen = activeLayerClipFor('screen');
+    if (activeScreen != null && !isFlattenedClip(activeScreen)) {
+      merged['screen'] = effectiveClipLayerStyle(activeScreen);
+    }
+    final activeCamera = activeLayerClipFor('camera');
+    if (activeCamera != null && !isFlattenedClip(activeCamera)) {
+      merged['camera'] = effectiveClipLayerStyle(activeCamera);
+    }
+    return merged;
+  }
+
+  /// Resets a clip's custom frame override so it inherits the project layout default again.
+  void resetClipLayerOverride(String clipId) {
+    if (blocked) return;
+    final nextClips = clips;
+    final idx = nextClips.indexWhere((c) => c['id'] == clipId);
+    if (idx < 0 || nextClips[idx]['layerOverride'] == null) return;
+    nextClips[idx]['layerOverride'] = null;
+    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
+  }
+
+  /// Copies a clip's current effective frame style to every other non-flattened clip on the same track.
+  void applyClipFrameToTrack(String clipId) {
+    if (blocked) return;
+    final nextClips = clips;
+    final idx = nextClips.indexWhere((c) => c['id'] == clipId);
+    if (idx < 0) return;
+    final source = nextClips[idx];
+    final track = source['track'] as String? ?? '';
+    if (track == 'audio') return;
+    final sourceStyle = effectiveClipLayerStyle(source);
+    final sourceFit = sourceStyle['fill'] == true ? 'fill' : 'fit';
+    var changed = false;
+    for (final c in nextClips) {
+      if ((c['track'] as String?) != track || isFlattenedClip(c)) continue;
+      final copy = clone(sourceStyle);
+      copy['visible'] = !isClipHidden(c);
+      c['layerOverride'] = copy;
+      c['fitMode'] = sourceFit;
+      changed = true;
+    }
+    if (changed) {
+      _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
+    }
+  }
+
+  /// Detects same-track frame positioning conflicts among [clipIds] before grouping.
+  /// Different tracks (e.g. `screen` + `camera`) are intentionally allowed distinct positions.
+  List<GroupFrameConflict> detectGroupFrameConflicts(Iterable<String> clipIds) {
+    final targetSet = clipIds.toSet();
+    final byTrack = <String, List<Json>>{};
+    for (final c in clips) {
+      if (!targetSet.contains(c['id'])) continue;
+      final track = c['track'] as String? ?? 'main';
+      if (track == 'audio' || isFlattenedClip(c)) continue;
+      byTrack.putIfAbsent(track, () => []).add(c);
+    }
+    final conflicts = <GroupFrameConflict>[];
+    for (final entry in byTrack.entries) {
+      final trackClips = entry.value;
+      if (trackClips.length < 2) continue;
+      final options = <GroupFrameOption>[];
+      for (final c in trackClips) {
+        final style = effectiveClipLayerStyle(c);
+        final cid = c['id'] as String;
+        final label = (c['label'] as String?)?.trim().isNotEmpty == true
+            ? (c['label'] as String).trim()
+            : entry.key;
+        final existingIdx = options.indexWhere(
+          (opt) => _layerStylesMatch(opt.style, style),
+        );
+        if (existingIdx >= 0) {
+          options[existingIdx].clipLabels.add(label);
+        } else {
+          options.add(
+            GroupFrameOption(
+              sourceClipId: cid,
+              clipLabels: [label],
+              style: style,
+            ),
+          );
+        }
+      }
+      if (options.length >= 2) {
+        conflicts.add(
+          GroupFrameConflict(
+            track: entry.key,
+            canvasWidth: ((layout['width'] as num?) ?? 1920).toDouble(),
+            canvasHeight: ((layout['height'] as num?) ?? 1080).toDouble(),
+            options: options,
+          ),
+        );
+      }
+    }
+    return conflicts;
+  }
+  void _syncProjectV2FromEdit() {
+    if (edit.containsKey('assets')) project['assets'] = assetsOf(edit);
+    if (edit.containsKey('clips')) project['clips'] = clipsOf(edit);
+    if (edit.containsKey('groups')) project['groups'] = groupsOf(edit);
+    if ((project['version'] ?? 1) >= 2 &&
+        (edit.containsKey('clips') || isEmptyContainer)) {
+      project['editedDuration'] = duration;
+    }
+  }
+
+  void syncV2FromProject() {
+    if ((project['version'] ?? 1) < 2 &&
+        !project.containsKey('assets') &&
+        !project.containsKey('clips') &&
+        !project.containsKey('groups')) {
+      return;
+    }
+    final next = clone(history.value);
+    next['assets'] = assetsOf(project);
+    next['clips'] = clipsOf(project);
+    next['groups'] = groupsOf(project);
+    history.value = next;
+    _pruneClipSelection();
+    refresh();
+  }
+
+  void _pruneClipSelection() {
+    final validClipIds = {for (final c in clips) c['id'] as String};
+    selectedClipIds.removeWhere((cid) => !validClipIds.contains(cid));
+    if (selectedGroupId != null && groupById(selectedGroupId!) == null) {
+      selectedGroupId = null;
+    }
+    if (selectedClipIds.isEmpty && selectedGroupId == null) {
+      if (selected == 'clip' || selected == 'group') selected = 'layout';
+    } else if (selectedGroupId == null && selected == 'group') {
+      selected = selectedClipIds.isNotEmpty ? 'clip' : 'layout';
+    }
+  }
+
   void _updated() {
     _stopAt = null;
+    _syncProjectV2FromEdit();
     revision++;
     drafts.clear();
     proposal = null;
@@ -349,7 +763,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     );
     final desiredDuration = sourceEnd - sourceStart;
     final existing = visualClipsOf(edit);
-    final preferredStart = timeline.sourceAt(position);
+    final preferredStart = timeline.ranges.isEmpty ? 0 : timeline.sourceAt(position);
 
     var start = nextVisualClipStartMs(
       existing,
@@ -476,8 +890,1173 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       selectedVisualClipId = null;
       if (selected == 'visualClip') selected = 'layout';
     }
+    _pruneClipSelection();
     markIn = markOut = null;
     _updated();
+  }
+
+  // =========================================================================
+  // Phase 10: Multi-Clip Selection, Timeline Mutations & Asset Pool Bridge
+  // =========================================================================
+
+  void selectClip(String clipId, {bool additive = false}) {
+    if (clipById(clipId) == null) return;
+    if (additive) {
+      if (selectedClipIds.contains(clipId)) {
+        selectedClipIds.remove(clipId);
+      } else {
+        selectedClipIds.add(clipId);
+      }
+    } else {
+      selectedClipIds
+        ..clear()
+        ..add(clipId);
+    }
+    selectedVisualClipId = null;
+    final list = selectedClips;
+    if (list.isEmpty) {
+      selectedGroupId = null;
+      if (selected == 'clip' || selected == 'group') selected = 'layout';
+    } else {
+      final firstGroup = list.first['groupId'] as String?;
+      if (firstGroup != null && list.every((c) => c['groupId'] == firstGroup)) {
+        selectedGroupId = firstGroup;
+      } else {
+        selectedGroupId = null;
+      }
+      selected = 'clip';
+    }
+    notifyListeners();
+  }
+
+  void selectGroup(String groupId) {
+    final group = groupById(groupId);
+    if (group == null) return;
+    final memberIds = [
+      for (final cid in (group['clipIds'] as List? ?? const []))
+        if (cid is String && clipById(cid) != null) cid,
+    ];
+    selectedClipIds
+      ..clear()
+      ..addAll(memberIds);
+    selectedGroupId = groupId;
+    selectedVisualClipId = null;
+    selected = 'group';
+    notifyListeners();
+  }
+
+  void clearClipSelection() {
+    if (selectedClipIds.isEmpty && selectedGroupId == null) return;
+    selectedClipIds.clear();
+    selectedGroupId = null;
+    if (selected == 'clip' || selected == 'group') selected = 'layout';
+    notifyListeners();
+  }
+
+  bool _commitV2({
+    required List<Json> nextAssets,
+    required List<Json> nextClips,
+    required List<Json> nextGroups,
+  }) {
+    final validationError = validateV2State(
+      assets: nextAssets,
+      clips: nextClips,
+      groups: nextGroups,
+    );
+    if (validationError != null) {
+      error = validationError;
+      notifyListeners();
+      return false;
+    }
+    error = null;
+    change((state) {
+      state['assets'] = nextAssets;
+      state['clips'] = nextClips;
+      state['groups'] = nextGroups;
+    });
+    _pruneClipSelection();
+    return true;
+  }
+
+  void _ensureAssetRegisteredLocally(Json asset) {
+    final assetId = (asset['id'] as String?)?.toLowerCase();
+    if (assetId == null) return;
+    final nextAssets = assetsOf(project);
+    final idx = nextAssets.indexWhere(
+      (a) => (a['id'] as String?)?.toLowerCase() == assetId,
+    );
+    if (idx >= 0) {
+      nextAssets[idx] = clone(asset);
+    } else {
+      nextAssets.add(clone(asset));
+    }
+    project['version'] = 2;
+    project['assets'] = nextAssets;
+    final nextEdit = clone(history.value);
+    nextEdit['assets'] = [for (final a in nextAssets) clone(a)];
+    nextEdit['clips'] = clips;
+    nextEdit['groups'] = groups;
+    history.value = nextEdit;
+
+    // Keep undo/redo snapshots consistent with newly created file-backed assets
+    // so timeline undo never drops a disk-backed asset reference.
+    void appendToSnapshot(Json snap) {
+      if (!snap.containsKey('assets')) return;
+      final list = assetsOf(snap);
+      final pos = list.indexWhere(
+        (a) => (a['id'] as String?)?.toLowerCase() == assetId,
+      );
+      if (pos >= 0) {
+        list[pos] = clone(asset);
+      } else {
+        list.add(clone(asset));
+      }
+      snap['assets'] = list;
+    }
+
+    for (final snap in history.undoStack) {
+      appendToSnapshot(snap);
+    }
+    for (final snap in history.redoStack) {
+      appendToSnapshot(snap);
+    }
+  }
+
+  int _resolveSyncedStart(
+    List<Json> existingClips,
+    List<String> targetTracks,
+    int preferredStartMs,
+    int clipDurationMs,
+  ) {
+    var candidate = max(0, preferredStartMs);
+    for (var pass = 0; pass < existingClips.length + 2; pass++) {
+      var nextCandidate = candidate;
+      for (final track in targetTracks) {
+        final resolved = resolveNonOverlappingStart(
+          existingClips,
+          track,
+          candidate,
+          clipDurationMs,
+        );
+        if (resolved > nextCandidate) nextCandidate = resolved;
+      }
+      if (nextCandidate == candidate) return candidate;
+      candidate = nextCandidate;
+    }
+    return candidate;
+  }
+
+  Json _makeClip({
+    required String id,
+    required String assetId,
+    required String track,
+    required int sourceStartMs,
+    required int sourceEndMs,
+    required int timelineStartMs,
+    required int timelineEndMs,
+    String? label,
+    String? groupId,
+    required bool muted,
+    required double volume,
+    String fitMode = 'fit',
+    Json? layerOverride,
+    required int zIndex,
+    required bool placeholder,
+  }) => {
+    'id': id,
+    'assetId': assetId,
+    'track': track,
+    'sourceStartMs': sourceStartMs,
+    'sourceEndMs': sourceEndMs,
+    'timelineStartMs': timelineStartMs,
+    'timelineEndMs': timelineEndMs,
+    'label': label,
+    'groupId': groupId,
+    'muted': muted,
+    'volume': volume,
+    'fitMode': fitMode,
+    'layerOverride': layerOverride,
+    'zIndex': zIndex,
+    'placeholder': placeholder,
+  };
+
+  List<String> _tracksForAsset(
+    Json asset,
+    List<Json> existingClips, {
+    String? preferredTrack,
+  }) {
+    if (preferredTrack != null && validClipTracks.contains(preferredTrack)) {
+      return [preferredTrack];
+    }
+    final kind = asset['kind'] as String? ?? 'imported_video';
+    final channels = (asset['channels'] as num?)?.toInt() ?? 0;
+    final trackMap = asset['tracks'] is Map ? asset['tracks'] as Map : const {};
+    final hasAudio = channels > 0 || trackMap.containsKey('audio');
+    return switch (kind) {
+      'screen_camera' => [
+        'screen',
+        'camera',
+        if (hasAudio) 'audio',
+      ],
+      'screen_only' => ['screen', if (hasAudio) 'audio'],
+      'camera_only' => ['camera', if (hasAudio) 'audio'],
+      'ai_placeholder' => ['overlay'],
+      'flattened_legacy' => ['main'],
+      'ai_video' || 'imported_video' || 'image' => [
+        existingClips.isEmpty ? 'main' : 'overlay',
+      ],
+      _ => [existingClips.isEmpty ? 'main' : 'overlay'],
+    };
+  }
+
+  /// Adds one clip (or an auto-grouped screen/camera/audio cluster) from [asset]
+  /// as a single undoable step. Returns the primary clip ID on success.
+  String? addClipFromAsset(
+    Json asset, {
+    int? startMs,
+    String? track,
+    bool append = false,
+  }) {
+    if (blocked) return null;
+    final assetId = asset['id'] as String?;
+    final mediaDuration = (asset['mediaDurationMs'] as num?)?.toInt() ?? 0;
+    if (assetId == null || mediaDuration <= 0) {
+      error = 'Asset has invalid identifier or duration.';
+      notifyListeners();
+      return null;
+    }
+
+    final nextAssets = assets;
+    if (!nextAssets.any(
+      (a) => (a['id'] as String?)?.toLowerCase() == assetId.toLowerCase(),
+    )) {
+      nextAssets.add(clone(asset));
+    }
+    final nextClips = clips;
+    final nextGroups = groups;
+    final kind = asset['kind'] as String? ?? 'imported_video';
+    final isPlaceholder = kind == 'ai_placeholder';
+    final isImage = kind == 'image';
+    final initialDuration = isImage ? min(5000, mediaDuration) : mediaDuration;
+    final label = asset['label'] as String?;
+    final tracks = _tracksForAsset(asset, nextClips, preferredTrack: track);
+
+    final preferredStart = append
+        ? timelineDurationOf(nextClips)
+        : max(0, startMs ?? position);
+    final placedStart = _resolveSyncedStart(
+      nextClips,
+      tracks,
+      preferredStart,
+      initialDuration,
+    );
+
+    final shouldGroup = tracks.length > 1;
+    final groupId = shouldGroup ? _newUuidV4() : null;
+    final createdClipIds = <String>[];
+    final zByTrack = <String, int>{};
+    for (final t in tracks) {
+      zByTrack[t] = nextClipZIndex(nextClips, t);
+    }
+
+    for (final t in tracks) {
+      final clipId = _newUuidV4();
+      createdClipIds.add(clipId);
+      final carriesAudio = !isImage && (t == 'audio' || t == 'main' ||
+          ((t == 'screen' || t == 'camera') && !tracks.contains('audio') &&
+              ((asset['channels'] as num?)?.toInt() ?? 0) > 0));
+      final fitMode = t == 'camera' ? 'fill' : 'fit';
+      nextClips.add(
+        _makeClip(
+          id: clipId,
+          assetId: assetId,
+          track: t,
+          sourceStartMs: 0,
+          sourceEndMs: initialDuration,
+          timelineStartMs: placedStart,
+          timelineEndMs: placedStart + initialDuration,
+          label: label,
+          groupId: groupId,
+          muted: !carriesAudio,
+          volume: carriesAudio ? 1.0 : 0.0,
+          fitMode: fitMode,
+          layerOverride: null,
+          zIndex: zByTrack[t] ?? 0,
+          placeholder: isPlaceholder,
+        ),
+      );
+    }
+
+    if (groupId != null) {
+      nextGroups.add({
+        'id': groupId,
+        'name': (label != null && label.isNotEmpty)
+            ? label
+            : 'Clip ${nextGroups.length + 1}',
+        'clipIds': createdClipIds,
+        'color': null,
+        'createdAt': DateTime.now().millisecondsSinceEpoch / 1000.0,
+      });
+    }
+
+    project['version'] = 2;
+    final ok = _commitV2(
+      nextAssets: nextAssets,
+      nextClips: nextClips,
+      nextGroups: nextGroups,
+    );
+    if (!ok) return null;
+
+    selectedClipIds
+      ..clear()
+      ..addAll(createdClipIds);
+    selectedGroupId = groupId;
+    selectedVisualClipId = null;
+    selected = groupId != null ? 'group' : 'clip';
+    notifyListeners();
+    return createdClipIds.first;
+  }
+
+  /// Moves a clip (or its entire linked group atomically) so no member goes below 0ms.
+  void moveClip(
+    String clipId,
+    int newTimelineStartMs, {
+    String? targetTrack,
+  }) {
+    if (blocked) return;
+    final nextClips = clips;
+    final targetIdx = nextClips.indexWhere((c) => c['id'] == clipId);
+    if (targetIdx < 0) return;
+    final target = nextClips[targetIdx];
+    final origStart = target['timelineStartMs'] as int;
+    final groupId = target['groupId'] as String?;
+
+    if (groupId != null) {
+      final members = [for (final c in nextClips) if (c['groupId'] == groupId) c];
+      final minStart = members
+          .map((c) => c['timelineStartMs'] as int)
+          .reduce(min);
+      final delta = max(newTimelineStartMs - origStart, -minStart);
+      if (delta == 0) return;
+      for (final m in members) {
+        m['timelineStartMs'] = (m['timelineStartMs'] as int) + delta;
+        m['timelineEndMs'] = (m['timelineEndMs'] as int) + delta;
+      }
+    } else {
+      final clampedStart = max(0, newTimelineStartMs);
+      final span = (target['timelineEndMs'] as int) - origStart;
+      final trackChanged = targetTrack != null &&
+          validClipTracks.contains(targetTrack) &&
+          target['track'] != targetTrack;
+      if (clampedStart == origStart && !trackChanged) return;
+      if (trackChanged) {
+        target['track'] = targetTrack;
+        target['zIndex'] = nextClipZIndex(
+          [for (final c in nextClips) if (c['id'] != clipId) c],
+          targetTrack,
+        );
+      }
+      target['timelineStartMs'] = clampedStart;
+      target['timelineEndMs'] = clampedStart + span;
+    }
+
+    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
+  }
+
+  /// Atomically shifts all selected clips (and any linked group-mates) by [deltaMs].
+  void moveSelectedClips(int deltaMs) {
+    if (blocked || selectedClipIds.isEmpty || deltaMs == 0) return;
+    final nextClips = clips;
+    final movingIds = Set<String>.from(selectedClipIds);
+    for (final c in nextClips) {
+      if (movingIds.contains(c['id']) && c['groupId'] is String) {
+        final gid = c['groupId'] as String;
+        for (final other in nextClips) {
+          if (other['groupId'] == gid) movingIds.add(other['id'] as String);
+        }
+      }
+    }
+    final moving = [
+      for (final c in nextClips)
+        if (movingIds.contains(c['id'])) c,
+    ];
+    if (moving.isEmpty) return;
+    final minStart = moving
+        .map((c) => c['timelineStartMs'] as int)
+        .reduce(min);
+    final effectiveDelta = max(deltaMs, -minStart);
+    if (effectiveDelta == 0) return;
+    for (final c in moving) {
+      c['timelineStartMs'] = (c['timelineStartMs'] as int) + effectiveDelta;
+      c['timelineEndMs'] = (c['timelineEndMs'] as int) + effectiveDelta;
+    }
+    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
+  }
+
+  /// Trims the start and/or end of a single clip strictly within `[0, asset.mediaDurationMs]`
+  /// and adjacent same-track neighbor bounds.
+  void trimClip(
+    String clipId, {
+    int? newTimelineStartMs,
+    int? newTimelineEndMs,
+  }) {
+    if (blocked) return;
+    final nextAssets = assets;
+    final nextClips = clips;
+    final idx = nextClips.indexWhere((c) => c['id'] == clipId);
+    if (idx < 0) return;
+    final clip = nextClips[idx];
+    final assetId = (clip['assetId'] as String).toLowerCase();
+    Json? asset;
+    for (final a in nextAssets) {
+      if ((a['id'] as String).toLowerCase() == assetId) {
+        asset = a;
+        break;
+      }
+    }
+    if (asset == null) return;
+    final mediaDuration = asset['mediaDurationMs'] as int;
+    final track = clip['track'] as String;
+    var tlStart = clip['timelineStartMs'] as int;
+    var tlEnd = clip['timelineEndMs'] as int;
+    var srcStart = clip['sourceStartMs'] as int;
+    var srcEnd = clip['sourceEndMs'] as int;
+
+    var prevBound = 0;
+    int? nextBound;
+    for (final other in nextClips) {
+      if (other['id'] == clipId || other['track'] != track) continue;
+      final os = other['timelineStartMs'] as int;
+      final oe = other['timelineEndMs'] as int;
+      if (oe <= tlStart && oe > prevBound) prevBound = oe;
+      if (os >= tlEnd && (nextBound == null || os < nextBound)) nextBound = os;
+    }
+
+    final minLen = max(1, min(100, tlEnd - tlStart));
+    var changed = false;
+
+    if (newTimelineStartMs != null) {
+      final minDelta = max(prevBound - tlStart, -srcStart);
+      final maxDelta = (tlEnd - tlStart) - minLen;
+      final delta = (newTimelineStartMs - tlStart)
+          .clamp(minDelta, max(minDelta, maxDelta))
+          .toInt();
+      if (delta != 0) {
+        tlStart += delta;
+        srcStart += delta;
+        changed = true;
+      }
+    }
+
+    if (newTimelineEndMs != null) {
+      final minDelta = -((tlEnd - tlStart) - minLen);
+      final upperFromTrack = nextBound == null
+          ? mediaDuration - srcEnd
+          : nextBound - tlEnd;
+      final maxDelta = min(upperFromTrack, mediaDuration - srcEnd);
+      final delta = (newTimelineEndMs - tlEnd)
+          .clamp(min(minDelta, maxDelta), maxDelta)
+          .toInt();
+      if (delta != 0) {
+        tlEnd += delta;
+        srcEnd += delta;
+        changed = true;
+      }
+    }
+
+    if (!changed) return;
+    clip['timelineStartMs'] = tlStart;
+    clip['timelineEndMs'] = tlEnd;
+    clip['sourceStartMs'] = srcStart;
+    clip['sourceEndMs'] = srcEnd;
+    _commitV2(nextAssets: nextAssets, nextClips: nextClips, nextGroups: groups);
+  }
+
+  /// Splits the target clip (or entire linked group) at the current [position].
+  void splitClipAtPlayhead({String? clipId}) {
+    if (blocked) return;
+    final splitMs = position;
+    final nextClips = clips;
+    final nextGroups = groups;
+
+    Json? target;
+    if (clipId != null) {
+      for (final c in nextClips) {
+        if (c['id'] == clipId) {
+          target = c;
+          break;
+        }
+      }
+    } else {
+      for (final c in nextClips) {
+        if (selectedClipIds.contains(c['id']) &&
+            (c['timelineStartMs'] as int) < splitMs &&
+            (c['timelineEndMs'] as int) > splitMs) {
+          target = c;
+          break;
+        }
+      }
+      target ??= () {
+        for (final c in nextClips) {
+          if ((c['timelineStartMs'] as int) < splitMs &&
+              (c['timelineEndMs'] as int) > splitMs) {
+            return c;
+          }
+        }
+        return null;
+      }();
+    }
+
+    if (target == null) {
+      error = 'Place the playhead inside a clip to split.';
+      notifyListeners();
+      return;
+    }
+
+    final targetStart = target['timelineStartMs'] as int;
+    final targetEnd = target['timelineEndMs'] as int;
+    if (splitMs <= targetStart || splitMs >= targetEnd) {
+      error = 'Place the playhead inside the clip to split.';
+      notifyListeners();
+      return;
+    }
+
+    final groupId = target['groupId'] as String?;
+    if (groupId != null) {
+      final groupIdx = nextGroups.indexWhere((g) => g['id'] == groupId);
+      final leftIds = <String>[];
+      final rightIds = <String>[];
+      final rightGroupId = _newUuidV4();
+      final members = [for (final c in nextClips) if (c['groupId'] == groupId) c];
+
+      for (final m in members) {
+        final ms = m['timelineStartMs'] as int;
+        final me = m['timelineEndMs'] as int;
+        final ss = m['sourceStartMs'] as int;
+        if (splitMs > ms && splitMs < me) {
+          final offset = splitMs - ms;
+          final rightClip = clone(m);
+          final rightId = _newUuidV4();
+          rightClip['id'] = rightId;
+          rightClip['timelineStartMs'] = splitMs;
+          rightClip['sourceStartMs'] = ss + offset;
+          rightClip['groupId'] = rightGroupId;
+          m['timelineEndMs'] = splitMs;
+          m['sourceEndMs'] = ss + offset;
+          leftIds.add(m['id'] as String);
+          rightIds.add(rightId);
+          nextClips.add(rightClip);
+        } else if (me <= splitMs) {
+          leftIds.add(m['id'] as String);
+        } else {
+          m['groupId'] = rightGroupId;
+          rightIds.add(m['id'] as String);
+        }
+      }
+
+      if (groupIdx >= 0) {
+        final origGroup = nextGroups[groupIdx];
+        if (leftIds.isEmpty) {
+          nextGroups.removeAt(groupIdx);
+        } else {
+          origGroup['clipIds'] = leftIds;
+        }
+        if (rightIds.isNotEmpty) {
+          nextGroups.add({
+            'id': rightGroupId,
+            'name': '${origGroup['name']} (2)',
+            'clipIds': rightIds,
+            'color': origGroup['color'],
+            'createdAt': DateTime.now().millisecondsSinceEpoch / 1000.0,
+          });
+        }
+      }
+
+      final ok = _commitV2(
+        nextAssets: assets,
+        nextClips: nextClips,
+        nextGroups: nextGroups,
+      );
+      if (ok && rightIds.isNotEmpty) {
+        selectedClipIds
+          ..clear()
+          ..addAll(rightIds);
+        selectedGroupId = rightGroupId;
+        selected = 'group';
+        notifyListeners();
+      }
+      return;
+    }
+
+    final offset = splitMs - targetStart;
+    final srcStart = target['sourceStartMs'] as int;
+    final rightClip = clone(target);
+    final rightId = _newUuidV4();
+    rightClip['id'] = rightId;
+    rightClip['timelineStartMs'] = splitMs;
+    rightClip['sourceStartMs'] = srcStart + offset;
+    target['timelineEndMs'] = splitMs;
+    target['sourceEndMs'] = srcStart + offset;
+    nextClips.add(rightClip);
+
+    final ok = _commitV2(
+      nextAssets: assets,
+      nextClips: nextClips,
+      nextGroups: nextGroups,
+    );
+    if (ok) {
+      selectedClipIds
+        ..clear()
+        ..add(rightId);
+      selectedGroupId = null;
+      selected = 'clip';
+      notifyListeners();
+    }
+  }
+
+  /// Duplicates a clip (or entire linked group) immediately after its end.
+  void duplicateClip(String clipId) {
+    if (blocked) return;
+    final nextClips = clips;
+    final nextGroups = groups;
+    final idx = nextClips.indexWhere((c) => c['id'] == clipId);
+    if (idx < 0) return;
+    final target = nextClips[idx];
+    final groupId = target['groupId'] as String?;
+
+    if (groupId != null) {
+      final members = [for (final c in nextClips) if (c['groupId'] == groupId) c];
+      final origMin = members.map((c) => c['timelineStartMs'] as int).reduce(min);
+      final origMax = members.map((c) => c['timelineEndMs'] as int).reduce(max);
+      final totalSpan = origMax - origMin;
+      final memberTracks = {for (final m in members) m['track'] as String}.toList();
+      final startMs = _resolveSyncedStart(nextClips, memberTracks, origMax, totalSpan);
+      final newGroupId = _newUuidV4();
+      final newIds = <String>[];
+      for (final m in members) {
+        final copy = clone(m);
+        final newId = _newUuidV4();
+        final relStart = (m['timelineStartMs'] as int) - origMin;
+        final span = (m['timelineEndMs'] as int) - (m['timelineStartMs'] as int);
+        copy['id'] = newId;
+        copy['timelineStartMs'] = startMs + relStart;
+        copy['timelineEndMs'] = startMs + relStart + span;
+        copy['groupId'] = newGroupId;
+        newIds.add(newId);
+        nextClips.add(copy);
+      }
+      final origGroup = nextGroups.firstWhere(
+        (g) => g['id'] == groupId,
+        orElse: () => {'name': 'Group', 'color': null},
+      );
+      nextGroups.add({
+        'id': newGroupId,
+        'name': '${origGroup['name']} Copy',
+        'clipIds': newIds,
+        'color': origGroup['color'],
+        'createdAt': DateTime.now().millisecondsSinceEpoch / 1000.0,
+      });
+      final ok = _commitV2(
+        nextAssets: assets,
+        nextClips: nextClips,
+        nextGroups: nextGroups,
+      );
+      if (ok) {
+        selectedClipIds
+          ..clear()
+          ..addAll(newIds);
+        selectedGroupId = newGroupId;
+        selected = 'group';
+        notifyListeners();
+      }
+      return;
+    }
+
+    final span =
+        (target['timelineEndMs'] as int) - (target['timelineStartMs'] as int);
+    final track = target['track'] as String;
+    final startMs = resolveNonOverlappingStart(
+      nextClips,
+      track,
+      target['timelineEndMs'] as int,
+      span,
+    );
+    final copy = clone(target);
+    final newId = _newUuidV4();
+    copy['id'] = newId;
+    copy['timelineStartMs'] = startMs;
+    copy['timelineEndMs'] = startMs + span;
+    copy['groupId'] = null;
+    nextClips.add(copy);
+    final ok = _commitV2(
+      nextAssets: assets,
+      nextClips: nextClips,
+      nextGroups: nextGroups,
+    );
+    if (ok) {
+      selectedClipIds
+        ..clear()
+        ..add(newId);
+      selectedGroupId = null;
+      selected = 'clip';
+      notifyListeners();
+    }
+  }
+
+  /// Swaps a clip with its immediate neighbor on the same track (`-1` earlier, `+1` later).
+  void reorderClip(String clipId, int direction) {
+    if (blocked || direction == 0) return;
+    final nextClips = clips;
+    final targetIdx = nextClips.indexWhere((c) => c['id'] == clipId);
+    if (targetIdx < 0) return;
+    final track = nextClips[targetIdx]['track'] as String;
+    final sameTrack = [
+      for (final c in nextClips)
+        if (c['track'] == track) c,
+    ]..sort(
+        (a, b) => (a['timelineStartMs'] as int).compareTo(
+          b['timelineStartMs'] as int,
+        ),
+      );
+    final pos = sameTrack.indexWhere((c) => c['id'] == clipId);
+    final neighborPos = direction < 0 ? pos - 1 : pos + 1;
+    if (pos < 0 || neighborPos < 0 || neighborPos >= sameTrack.length) return;
+
+    final first = direction < 0 ? sameTrack[neighborPos] : sameTrack[pos];
+    final second = direction < 0 ? sameTrack[pos] : sameTrack[neighborPos];
+    final baseStart = first['timelineStartMs'] as int;
+    final firstDur = (first['timelineEndMs'] as int) - baseStart;
+    final secondDur =
+        (second['timelineEndMs'] as int) - (second['timelineStartMs'] as int);
+    final gap = max(
+      0,
+      (second['timelineStartMs'] as int) - (first['timelineEndMs'] as int),
+    );
+    second['timelineStartMs'] = baseStart;
+    second['timelineEndMs'] = baseStart + secondDur;
+    first['timelineStartMs'] = baseStart + secondDur + gap;
+    first['timelineEndMs'] = baseStart + secondDur + gap + firstDur;
+
+    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
+  }
+
+  static bool isClipHidden(Json clip) {
+    final override = clip['layerOverride'];
+    return override is Map && override['visible'] == false;
+  }
+
+  Json _defaultLayerStyleForClip(Json clip) {
+    final track = clip['track'] as String? ?? 'main';
+    final fill = (clip['fitMode'] as String? ?? 'fit') == 'fill';
+    final width = ((layout['width'] as num?) ?? 1920).toDouble();
+    final height = ((layout['height'] as num?) ?? 1080).toDouble();
+    if (track == 'screen' && layout['screen'] is Map) {
+      final style = clone(Map<String, dynamic>.from(layout['screen'] as Map));
+      style['fill'] = fill;
+      style['visible'] = true;
+      return style;
+    }
+    if (track == 'camera' && layout['camera'] is Map) {
+      final style = clone(Map<String, dynamic>.from(layout['camera'] as Map));
+      style['fill'] = fill;
+      style['visible'] = true;
+      return style;
+    }
+    if (track == 'overlay' && layout['screen'] is Map) {
+      final screen = Map<String, dynamic>.from(layout['screen'] as Map);
+      if (screen['visible'] == true) {
+        final style = clone(screen);
+        style['fill'] = fill;
+        style['visible'] = true;
+        return style;
+      }
+    }
+    return {
+      'x': 0.0,
+      'y': 0.0,
+      'width': width,
+      'height': height,
+      'radius': 0.0,
+      'border': 0.0,
+      'borderColor': 'FFFFFF',
+      'matte': (layout['color'] as String?) ?? '0D1721',
+      'padding': 0.0,
+      'fill': fill,
+      'mirror': false,
+      'visible': true,
+      'locked': true,
+      'shape': 'rounded',
+    };
+  }
+
+  void setClipVisibility(String clipId, bool visible) {
+    if (blocked) return;
+    final nextClips = clips;
+    final idx = nextClips.indexWhere((c) => c['id'] == clipId);
+    if (idx < 0) return;
+    final clip = nextClips[idx];
+    if ((clip['track'] as String?) == 'audio') return;
+    final current = clip['layerOverride'] is Map
+        ? clone(Map<String, dynamic>.from(clip['layerOverride'] as Map))
+        : _defaultLayerStyleForClip(clip);
+    current['visible'] = visible;
+    clip['layerOverride'] = current;
+    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
+  }
+
+  /// Toggles visibility for all selected non-audio clips in a single undo step.
+  void toggleSelectedClipsVisibility() {
+    if (blocked || selectedClipIds.isEmpty) return;
+    final nextClips = clips;
+    final targets = [
+      for (final c in nextClips)
+        if (selectedClipIds.contains(c['id']) &&
+            (c['track'] as String?) != 'audio')
+          c,
+    ];
+    if (targets.isEmpty) return;
+    final shouldShow = targets.every(isClipHidden);
+    for (final clip in targets) {
+      final current = clip['layerOverride'] is Map
+          ? clone(Map<String, dynamic>.from(clip['layerOverride'] as Map))
+          : _defaultLayerStyleForClip(clip);
+      current['visible'] = shouldShow;
+      clip['layerOverride'] = current;
+    }
+    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
+  }
+
+  void updateClipProps(String clipId, void Function(Json clip) mutate) {
+    if (blocked) return;
+    final nextClips = clips;
+    final idx = nextClips.indexWhere((c) => c['id'] == clipId);
+    if (idx < 0) return;
+    mutate(nextClips[idx]);
+    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
+  }
+
+  /// Non-destructively removes a clip (or whole group) from the timeline while
+  /// preserving its source asset inside `assets[]`.
+  void removeClip(String clipId, {bool deleteWholeGroup = true}) {
+    if (blocked) return;
+    final nextClips = clips;
+    final nextGroups = groups;
+    final targetIdx = nextClips.indexWhere((c) => c['id'] == clipId);
+    if (targetIdx < 0) return;
+    final groupId = nextClips[targetIdx]['groupId'] as String?;
+    final removeIds = <String>{clipId};
+    if (deleteWholeGroup && groupId != null) {
+      for (final c in nextClips) {
+        if (c['groupId'] == groupId) removeIds.add(c['id'] as String);
+      }
+    }
+    nextClips.removeWhere((c) => removeIds.contains(c['id']));
+    nextGroups.removeWhere((g) {
+      final remaining = [
+        for (final cid in (g['clipIds'] as List? ?? const []))
+          if (cid is String && !removeIds.contains(cid)) cid,
+      ];
+      if (remaining.isEmpty) return true;
+      g['clipIds'] = remaining;
+      return false;
+    });
+    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: nextGroups);
+  }
+
+  void removeSelectedClips() {
+    if (blocked || selectedClipIds.isEmpty) return;
+    final removeIds = {...selectedClipIds};
+    final nextClips = clips;
+    final nextGroups = groups;
+    final before = nextClips.length;
+    nextClips.removeWhere((c) => removeIds.contains(c['id']));
+    if (nextClips.length == before) return;
+    nextGroups.removeWhere((g) {
+      final remaining = [
+        for (final cid in (g['clipIds'] as List? ?? const []))
+          if (cid is String && !removeIds.contains(cid)) cid,
+      ];
+      if (remaining.isEmpty) return true;
+      g['clipIds'] = remaining;
+      return false;
+    });
+    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: nextGroups);
+  }
+
+  /// Groups 2+ selected (or explicit) clips into a new `ClipGroup` in 1 undo step.
+  /// When [resolvedTrackLayouts] maps a track name to a chosen `LayerStyle`,
+  /// applies that frame style to every non-flattened member clip on that track
+  /// while preserving each clip's own visibility flag.
+  String? groupSelectedClips({
+    List<String>? clipIds,
+    String? name,
+    String? color,
+    Map<String, Json>? resolvedTrackLayouts,
+  }) {
+    if (blocked) return null;
+    final nextClips = clips;
+    final nextGroups = groups;
+    final validClipSet = {for (final c in nextClips) c['id'] as String};
+    final targetIds = {
+      for (final cid in (clipIds ?? selectedClipIds))
+        if (validClipSet.contains(cid)) cid,
+    }.toList();
+    if (targetIds.length < 2) {
+      error = 'Select at least 2 clips to group.';
+      notifyListeners();
+      return null;
+    }
+
+    final targetSet = targetIds.toSet();
+    // Detach target clips from any prior groups and prune empty groups.
+    nextGroups.removeWhere((g) {
+      final remaining = [
+        for (final cid in (g['clipIds'] as List? ?? const []))
+          if (cid is String && !targetSet.contains(cid)) cid,
+      ];
+      if (remaining.isEmpty) return true;
+      g['clipIds'] = remaining;
+      return false;
+    });
+
+    final newGroupId = _newUuidV4();
+    for (final c in nextClips) {
+      if (targetSet.contains(c['id'])) {
+        c['groupId'] = newGroupId;
+        final track = c['track'] as String? ?? '';
+        final chosen = resolvedTrackLayouts?[track];
+        if (chosen != null && !isFlattenedClip(c)) {
+          final copy = clone(chosen);
+          copy['visible'] = !isClipHidden(c);
+          c['layerOverride'] = copy;
+          c['fitMode'] = copy['fill'] == true ? 'fill' : 'fit';
+        }
+      }
+    }
+    final trimmedName = name?.trim();
+    nextGroups.add({
+      'id': newGroupId,
+      'name': (trimmedName != null && trimmedName.isNotEmpty)
+          ? trimmedName
+          : 'Group ${nextGroups.length + 1}',
+      'clipIds': targetIds,
+      'color': color,
+      'createdAt': DateTime.now().millisecondsSinceEpoch / 1000.0,
+    });
+
+    final ok = _commitV2(
+      nextAssets: assets,
+      nextClips: nextClips,
+      nextGroups: nextGroups,
+    );
+    if (!ok) return null;
+    selectedClipIds
+      ..clear()
+      ..addAll(targetSet);
+    selectedGroupId = newGroupId;
+    selected = 'group';
+    notifyListeners();
+    return newGroupId;
+  }
+
+  void ungroupClips(String groupId) {
+    if (blocked) return;
+    final nextClips = clips;
+    final nextGroups = groups;
+    final before = nextGroups.length;
+    nextGroups.removeWhere((g) => g['id'] == groupId);
+    if (nextGroups.length == before) return;
+    for (final c in nextClips) {
+      if (c['groupId'] == groupId) c['groupId'] = null;
+    }
+    final ok = _commitV2(
+      nextAssets: assets,
+      nextClips: nextClips,
+      nextGroups: nextGroups,
+    );
+    if (ok && selectedGroupId == groupId) {
+      selectedGroupId = null;
+      selected = selectedClipIds.isNotEmpty ? 'clip' : 'layout';
+      notifyListeners();
+    }
+  }
+
+  void renameGroup(String groupId, String name) {
+    if (blocked) return;
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final nextGroups = groups;
+    final idx = nextGroups.indexWhere((g) => g['id'] == groupId);
+    if (idx < 0) return;
+    nextGroups[idx]['name'] = trimmed;
+    _commitV2(nextAssets: assets, nextClips: clips, nextGroups: nextGroups);
+  }
+
+  void updateGroupColor(String groupId, String? color) {
+    if (blocked) return;
+    final nextGroups = groups;
+    final idx = nextGroups.indexWhere((g) => g['id'] == groupId);
+    if (idx < 0) return;
+    nextGroups[idx]['color'] = (color != null && color.trim().isEmpty)
+        ? null
+        : color?.trim();
+    _commitV2(nextAssets: assets, nextClips: clips, nextGroups: nextGroups);
+  }
+
+  void renameAsset(String assetId, String newLabel) {
+    if (blocked) return;
+    final trimmed = newLabel.trim();
+    if (trimmed.isEmpty) return;
+    final nextAssets = assets;
+    final idx = nextAssets.indexWhere(
+      (a) => (a['id'] as String?)?.toLowerCase() == assetId.toLowerCase(),
+    );
+    if (idx < 0) return;
+    nextAssets[idx]['label'] = trimmed;
+    _commitV2(nextAssets: nextAssets, nextClips: clips, nextGroups: groups);
+  }
+
+  Future<Json?> createAiPlaceholderAsset(
+    AiPlaceholderDraft draft, {
+    bool autoPlace = false,
+  }) async {
+    if (blocked) return null;
+    try {
+      final raw = await api.createAiPlaceholder(
+        id,
+        draft.label,
+        draft.durationMs,
+        draft.width,
+        draft.height,
+        draft.prompt,
+        draft.scriptBeatRef,
+        draft.transcriptRef,
+      );
+      final asset = jsonDecode(raw) as Json;
+      _ensureAssetRegisteredLocally(asset);
+      error = null;
+      if (autoPlace) {
+        addClipFromAsset(asset, startMs: position);
+      } else {
+        notifyListeners();
+      }
+      return asset;
+    } catch (e) {
+      if (!_closed) {
+        error = e.toString();
+        notifyListeners();
+      }
+      return null;
+    }
+  }
+
+  Future<Json?> importMediaAsset({bool autoPlace = false}) async {
+    if (blocked) return null;
+    try {
+      final raw = await api.importAsset(id);
+      if (raw == null || _closed) return null;
+      final asset = jsonDecode(raw) as Json;
+      _ensureAssetRegisteredLocally(asset);
+      error = null;
+      if (autoPlace) {
+        addClipFromAsset(asset, startMs: position);
+      } else {
+        notifyListeners();
+      }
+      return asset;
+    } catch (e) {
+      if (!_closed) {
+        error = e.toString();
+        notifyListeners();
+      }
+      return null;
+    }
+  }
+
+  Future<void> deleteAsset(String assetId) async {
+    final used = clipUsedCount(clips, assetId);
+    if (used > 0) {
+      final msg =
+          'Asset is used by $used timeline ${used == 1 ? "clip" : "clips"}. Remove those clips first.';
+      error = msg;
+      notifyListeners();
+      throw StateError(msg);
+    }
+    await api.deleteAsset(id, assetId);
+    final key = assetId.toLowerCase();
+    final nextAssets = [
+      for (final a in assets)
+        if ((a['id'] as String?)?.toLowerCase() != key) a,
+    ];
+    project['assets'] = [for (final a in nextAssets) clone(a)];
+    final nextEdit = clone(history.value);
+    nextEdit['assets'] = nextAssets;
+    nextEdit['clips'] = clips;
+    nextEdit['groups'] = groups;
+    history.value = nextEdit;
+
+    bool referencesAsset(Json snap) => clipUsedCount(clipsOf(snap), assetId) > 0;
+    history.undoStack.removeWhere(referencesAsset);
+    history.redoStack.removeWhere(referencesAsset);
+    for (final stack in [history.undoStack, history.redoStack]) {
+      for (final snap in stack) {
+        if (!snap.containsKey('assets')) continue;
+        snap['assets'] = [
+          for (final a in assetsOf(snap))
+            if ((a['id'] as String?)?.toLowerCase() != key) a,
+        ];
+      }
+    }
+    error = null;
+    notifyListeners();
+  }
+
+  Future<void> revealAsset(String assetId) async {
+    try {
+      await api.revealAsset(id, assetId);
+    } catch (e) {
+      if (!_closed) {
+        error = e.toString();
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<Json?> registerRecordedAsset(
+    StudioCaptureResult result, {
+    String? label,
+    bool autoPlace = true,
+  }) async {
+    final resolvedLabel = (label != null && label.trim().isNotEmpty)
+        ? label.trim()
+        : switch (result.captureMode) {
+            CaptureMode.screenCamera => 'Screen + Cam Take',
+            CaptureMode.screenOnly => 'Screen Take',
+            CaptureMode.cameraOnly => 'Camera Take',
+          };
+    try {
+      final raw = await api.finalizeRecordedAsset(
+        id,
+        result.assetId,
+        resolvedLabel,
+        result.captureModeWire,
+      );
+      final asset = jsonDecode(raw) as Json;
+      _ensureAssetRegisteredLocally(asset);
+      error = null;
+      if (autoPlace) {
+        addClipFromAsset(asset, startMs: position);
+      } else {
+        notifyListeners();
+      }
+      return asset;
+    } catch (e) {
+      if (!_closed) {
+        error = e.toString();
+        notifyListeners();
+      }
+      return null;
+    }
   }
 
   void cut(String action) {
@@ -539,4 +2118,32 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     _refresh?.cancel();
     super.dispose();
   }
+}
+
+/// One distinct frame positioning candidate among conflicting clips on the same track.
+class GroupFrameOption {
+  GroupFrameOption({
+    required this.sourceClipId,
+    required this.clipLabels,
+    required this.style,
+  });
+
+  final String sourceClipId;
+  final List<String> clipLabels;
+  final Json style;
+}
+
+/// Describes a same-track frame positioning conflict detected while creating a group.
+class GroupFrameConflict {
+  const GroupFrameConflict({
+    required this.track,
+    required this.canvasWidth,
+    required this.canvasHeight,
+    required this.options,
+  });
+
+  final String track;
+  final double canvasWidth;
+  final double canvasHeight;
+  final List<GroupFrameOption> options;
 }

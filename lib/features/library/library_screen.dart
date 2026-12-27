@@ -16,6 +16,263 @@ import '../studio/studio_screen.dart';
 import 'settings.dart';
 import 'workspace.dart';
 
+/// Quick-start option selected inside the "New Project" container dialog.
+enum NewProjectQuickStart { empty, recordScreenCamera, aiPlaceholder }
+
+/// Result returned from [showNewProjectDialog].
+class NewProjectChoice {
+  const NewProjectChoice({required this.name, required this.quickStart});
+  final String name;
+  final NewProjectQuickStart quickStart;
+}
+
+/// Shows the multi-clip "New Project" container creation dialog.
+///
+/// When [supportsMultiClip] is `false`, container creation is disabled and
+/// [unavailableReason] is displayed honestly inside the dialog.
+Future<NewProjectChoice?> showNewProjectDialog(
+  BuildContext context, {
+  String initialName = 'Untitled Project',
+  bool supportsMultiClip = true,
+  String? unavailableReason,
+}) {
+  return showDialog<NewProjectChoice>(
+    context: context,
+    builder: (_) => _NewProjectDialog(
+      initialName: initialName,
+      supportsMultiClip: supportsMultiClip,
+      unavailableReason: unavailableReason,
+    ),
+  );
+}
+
+class _NewProjectDialog extends StatefulWidget {
+  const _NewProjectDialog({
+    required this.initialName,
+    required this.supportsMultiClip,
+    this.unavailableReason,
+  });
+
+  final String initialName;
+  final bool supportsMultiClip;
+  final String? unavailableReason;
+
+  @override
+  State<_NewProjectDialog> createState() => _NewProjectDialogState();
+}
+
+class _NewProjectDialogState extends State<_NewProjectDialog> {
+  late final TextEditingController _nameController = TextEditingController(
+    text: widget.initialName,
+  );
+  NewProjectQuickStart _selected = NewProjectQuickStart.empty;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!widget.supportsMultiClip) return;
+    final trimmed = _nameController.text.trim();
+    if (trimmed.isEmpty) return;
+    Navigator.pop(
+      context,
+      NewProjectChoice(name: trimmed, quickStart: _selected),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final disabledReason =
+        widget.unavailableReason ??
+        'Multi-clip projects are currently supported on macOS.';
+
+    Widget optionCard({
+      required NewProjectQuickStart value,
+      required IconData icon,
+      required String title,
+      required String description,
+    }) {
+      final selected = _selected == value;
+      final enabled = widget.supportsMultiClip;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Material(
+          color: selected && enabled ? accentSoft : elevated,
+          borderRadius: radius,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: enabled ? () => setState(() => _selected = value) : null,
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                border: Border.all(
+                  color: selected && enabled ? accent : line,
+                  width: selected && enabled ? 1.4 : 1,
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Icon(
+                      selected
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_off_rounded,
+                      size: 18,
+                      color: !enabled
+                          ? muted.withValues(alpha: 0.45)
+                          : (selected ? accent : muted),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Icon(
+                    icon,
+                    size: 19,
+                    color: !enabled
+                        ? muted.withValues(alpha: 0.45)
+                        : (selected ? accent : textPrimary),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: enabled
+                                ? textPrimary
+                                : muted.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          description,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: enabled
+                                ? muted
+                                : muted.withValues(alpha: 0.5),
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return AlertDialog(
+      title: const Text('New Project'),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Project name',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: muted,
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _nameController,
+                autofocus: true,
+                enabled: widget.supportsMultiClip,
+                decoration: const InputDecoration(
+                  hintText: 'Untitled Project',
+                ),
+                onSubmitted: (_) => _submit(),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Quick start',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: muted,
+                ),
+              ),
+              const SizedBox(height: 8),
+              optionCard(
+                value: NewProjectQuickStart.empty,
+                icon: Icons.folder_open_rounded,
+                title: 'Empty Project',
+                description:
+                    'Open a blank multi-clip project container and add recordings, imports, or AI slots later.',
+              ),
+              optionCard(
+                value: NewProjectQuickStart.recordScreenCamera,
+                icon: Icons.screen_share_rounded,
+                title: 'Start with Screen + Camera Recording',
+                description:
+                    'Record directly into this project’s media pool and open it in the editor.',
+              ),
+              optionCard(
+                value: NewProjectQuickStart.aiPlaceholder,
+                icon: Icons.auto_awesome_outlined,
+                title: 'Start with AI Placeholder',
+                description:
+                    'Create a 5-second AI visual slot inside the project so you can plan or generate media via MCP.',
+              ),
+              if (!widget.supportsMultiClip) ...[
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: warn.withValues(alpha: 0.12),
+                    borderRadius: radius,
+                    border: Border.all(color: warn.withValues(alpha: 0.35)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline, size: 16, color: warn),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          disabledReason,
+                          style: const TextStyle(fontSize: 12, color: warn),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: widget.supportsMultiClip ? _submit : null,
+          child: const Text('Create Project'),
+        ),
+      ],
+    );
+  }
+}
+
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
   @override
@@ -133,6 +390,66 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (id != null && mounted) await edit(id);
   }
 
+  void newProject() {
+    final caps =
+        ref.read(platformCapabilitiesProvider).asData?.value ??
+        ref.read(platformBundleProvider).capabilities;
+    run(() => newProjectFlow(caps));
+  }
+
+  Future<void> newProjectFlow(PlatformCapabilities caps) async {
+    final choice = await showNewProjectDialog(
+      context,
+      supportsMultiClip: caps.supportsMultiClipProjects,
+      unavailableReason: caps.reasonUnavailable('multiClipProjects'),
+    );
+    if (choice == null || !mounted || !caps.supportsMultiClipProjects) return;
+
+    final api = workspace.api;
+    final createdRaw = await api.createEmptyProject(choice.name, null, null);
+    final projectId = extractCreatedProjectId(createdRaw);
+    if (projectId.isEmpty || !mounted) return;
+
+    switch (choice.quickStart) {
+      case NewProjectQuickStart.empty:
+        await edit(projectId);
+      case NewProjectQuickStart.recordScreenCamera:
+        final captured = await Navigator.push<Object?>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => StudioScreen(
+              targetProjectId: projectId,
+              targetProjectName: choice.name,
+              initialCaptureMode: CaptureMode.screenCamera,
+              returnAssetOnFinish: true,
+            ),
+          ),
+        );
+        if (!mounted) return;
+        if (captured is StudioCaptureResult && captured.assetId.isNotEmpty) {
+          await api.finalizeRecordedAsset(
+            captured.projectId,
+            captured.assetId,
+            'Screen + Camera Recording',
+            captured.captureModeWire,
+          );
+          if (mounted) await edit(projectId);
+        }
+      case NewProjectQuickStart.aiPlaceholder:
+        await api.createAiPlaceholder(
+          projectId,
+          'AI Intro Clip',
+          5000,
+          1920,
+          1080,
+          null,
+          null,
+          null,
+        );
+        if (mounted) await edit(projectId);
+    }
+  }
+
   Future<void> action(Json item, LibraryAction action) async {
     final title = item['name'] as String;
     String name = title;
@@ -169,6 +486,32 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         await workspace.api.manage(item['id'], action, name);
       });
     }
+  }
+
+  Widget _newProjectButton({String label = 'New Project'}) {
+    final caps =
+        ref.watch(platformCapabilitiesProvider).asData?.value ??
+        ref.read(platformBundleProvider).capabilities;
+    final supported = caps.supportsMultiClipProjects;
+    final tooltip = supported
+        ? 'Create a multi-clip project container'
+        : (caps.reasonUnavailable('multiClipProjects') ??
+              'Multi-clip projects are currently supported on macOS.');
+    return Tooltip(
+      message: tooltip,
+      child: OutlinedButton.icon(
+        onPressed: busy || workspace.loading ? null : newProject,
+        icon: Icon(
+          Icons.create_new_folder_outlined,
+          size: 18,
+          color: supported ? textPrimary : muted,
+        ),
+        label: Text(
+          label,
+          style: TextStyle(color: supported ? textPrimary : muted),
+        ),
+      ),
+    );
   }
 
   Widget _primaryRecordButton({String label = 'New Recording'}) {
@@ -280,6 +623,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       );
     }
 
+    final isV2 = (item['version'] as num?)?.toInt() == 2;
+    final assetCount = (item['assetCount'] as num?)?.toInt() ?? 0;
+    final clipCount = (item['clipCount'] as num?)?.toInt() ?? 0;
+    final showCountPill = isV2 && (assetCount > 1 || clipCount > 1);
+    final countLabel = assetCount > 1 && clipCount > 0
+        ? '$assetCount assets · $clipCount clips'
+        : assetCount > 1
+        ? '$assetCount assets'
+        : '$clipCount clips';
+
     final thumbnail = ClipRRect(
       borderRadius: const BorderRadius.all(Radius.circular(12)),
       child: Stack(
@@ -296,6 +649,38 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               color: elevated,
               child: Center(
                 child: Icon(Icons.warning_amber_rounded, color: warn, size: 32),
+              ),
+            ),
+          if (showCountPill)
+            Positioned(
+              top: 8,
+              right: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: appBackground.withValues(alpha: 0.85),
+                  borderRadius: pillRadius,
+                  border: Border.all(color: accent.withValues(alpha: 0.45)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.layers_outlined,
+                      size: 11,
+                      color: accent,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      countLabel,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           Positioned(
@@ -487,7 +872,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
               if (!isTrash && query.isEmpty) ...[
                 const SizedBox(height: 24),
-                _primaryRecordButton(label: 'Start Recording'),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    _primaryRecordButton(label: 'Start Recording'),
+                    _newProjectButton(label: 'New Project'),
+                  ],
+                ),
               ],
             ],
           ),
@@ -671,15 +1064,60 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ],
           ),
           actions: [
-            IconButton(
-              tooltip: 'Import video',
-              onPressed: busy
-                  ? null
-                  : () => run(() async {
-                      final id = await model.api.importMovie();
-                      if (id != null && mounted) await edit(id);
-                    }),
-              icon: const Icon(Icons.file_upload_outlined),
+            PopupMenuButton<String>(
+              tooltip: 'More actions',
+              enabled: !busy,
+              icon: const Icon(Icons.add_box_outlined),
+              onSelected: (choice) {
+                if (choice == 'project') {
+                  newProject();
+                } else if (choice == 'import') {
+                  run(() async {
+                    final id = await model.api.importMovie();
+                    if (id != null && mounted) await edit(id);
+                  });
+                }
+              },
+              itemBuilder: (_) {
+                final caps =
+                    ref.read(platformCapabilitiesProvider).asData?.value ??
+                    ref.read(platformBundleProvider).capabilities;
+                return [
+                  PopupMenuItem(
+                    value: 'project',
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.create_new_folder_outlined,
+                          size: 18,
+                          color: caps.supportsMultiClipProjects
+                              ? textPrimary
+                              : muted,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          'New Project',
+                          style: TextStyle(
+                            color: caps.supportsMultiClipProjects
+                                ? textPrimary
+                                : muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'import',
+                    child: Row(
+                      children: [
+                        Icon(Icons.file_upload_outlined, size: 18),
+                        SizedBox(width: 10),
+                        Text('Import video'),
+                      ],
+                    ),
+                  ),
+                ];
+              },
             ),
             const SizedBox(width: 4),
           ],
@@ -926,7 +1364,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             ),
                             label: const Text('Import'),
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: 8),
+                          _newProjectButton(),
+                          const SizedBox(width: 10),
                           _primaryRecordButton(),
                         ],
                       ),

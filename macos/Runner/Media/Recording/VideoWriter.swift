@@ -5,11 +5,13 @@ final class VideoWriter {
   private let video: AVAssetWriterInput?
   private let audio: AVAssetWriterInput
   private let adaptor: AVAssetWriterInputPixelBufferAdaptor?
-  private let camera: AVAssetWriterInput
-  private let cameraAdaptor: AVAssetWriterInputPixelBufferAdaptor
+  private let camera: AVAssetWriterInput?
+  private let cameraAdaptor: AVAssetWriterInputPixelBufferAdaptor?
   private let cameraOnly: Bool
+  private let screenOnly: Bool
   private var offsets: [String: Double] = [:]
   private let projectID: String?
+  private let targetAssetID: String?
   private let storage: ProjectStorageService
   let start: CMTime
   private(set) var lastVideo = CMTime.invalid
@@ -17,26 +19,52 @@ final class VideoWriter {
   private(set) var dropped = 0
   private(set) var written = 0
 
-  init(start: CMTime, directory: URL, screenSize: CGSize = CGSize(width: 1920,height: 1080),
-       cameraSize: CGSize = CGSize(width: 1280,height: 720), projectID: String? = nil,
-       storage: ProjectStorageService = .shared, cameraOnly: Bool = false) throws {
+  init(
+    start: CMTime,
+    directory: URL,
+    screenSize: CGSize = CGSize(width: 1920, height: 1080),
+    cameraSize: CGSize = CGSize(width: 1280, height: 720),
+    projectID: String? = nil,
+    targetAssetID: String? = nil,
+    storage: ProjectStorageService = .shared,
+    cameraOnly: Bool = false,
+    screenOnly: Bool = false
+  ) throws {
+    precondition(!(cameraOnly && screenOnly), "Cannot be both cameraOnly and screenOnly.")
     self.start = start
     self.projectID = projectID
+    self.targetAssetID = targetAssetID
     self.storage = storage
     self.cameraOnly = cameraOnly
-    let url = directory.appendingPathComponent(projectID == nil ? UUID().uuidString + ".mov" : "sources.mov")
+    self.screenOnly = screenOnly
+    let filename: String
+    if let targetAssetID {
+      filename = "\(targetAssetID).mov"
+    } else if projectID != nil {
+      filename = "sources.mov"
+    } else {
+      filename = UUID().uuidString + ".mov"
+    }
+    let url = directory.appendingPathComponent(filename)
     writer = try AVAssetWriter(outputURL: url, fileType: .mov)
     writer.movieFragmentInterval = CMTime(seconds: 5, preferredTimescale: 600)
     func input(_ size: CGSize) -> AVAssetWriterInput {
-      let width = max(2, Int(size.width)/2*2)
-      let height = max(2, Int(size.height)/2*2)
+      let width = max(2, Int(size.width) / 2 * 2)
+      let height = max(2, Int(size.height) / 2 * 2)
       return AVAssetWriterInput(mediaType: .video, outputSettings: [
-        AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
-        AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+        AVVideoCodecKey: AVVideoCodecType.h264,
+        AVVideoWidthKey: width,
+        AVVideoHeightKey: height,
+        AVVideoColorPropertiesKey: [
+          AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
           AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
-          AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
-        AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: min(60000000,max(5000000,width*height*8)),
-          AVVideoExpectedSourceFrameRateKey: 30, AVVideoMaxKeyFrameIntervalKey: 60]
+          AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+        ],
+        AVVideoCompressionPropertiesKey: [
+          AVVideoAverageBitRateKey: min(60_000_000, max(5_000_000, width * height * 8)),
+          AVVideoExpectedSourceFrameRateKey: 30,
+          AVVideoMaxKeyFrameIntervalKey: 60,
+        ],
       ])
     }
     if cameraOnly {
@@ -47,11 +75,19 @@ final class VideoWriter {
       video = screenInput
       adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: screenInput, sourcePixelBufferAttributes: nil)
     }
-    camera = input(cameraSize)
-    cameraAdaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: camera, sourcePixelBufferAttributes: nil)
+    if screenOnly {
+      camera = nil
+      cameraAdaptor = nil
+    } else {
+      let cameraInput = input(cameraSize)
+      camera = cameraInput
+      cameraAdaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: cameraInput, sourcePixelBufferAttributes: nil)
+    }
     audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-      AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
-      AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 192000
+      AVFormatIDKey: kAudioFormatMPEG4AAC,
+      AVSampleRateKey: 48000,
+      AVNumberOfChannelsKey: 2,
+      AVEncoderBitRateKey: 192000,
     ])
     for input in [video, camera, audio].compactMap({ $0 }) {
       input.expectsMediaDataInRealTime = true
@@ -69,17 +105,33 @@ final class VideoWriter {
     writer.error ?? MediaFailure("Recording failed. Check available disk space.")
   }
 
-  func append(_ frame: CVPixelBuffer?, webcam: CVPixelBuffer, at time: CMTime, screenTime: CMTime? = nil, cameraTime: CMTime? = nil) throws {
+  func append(
+    _ frame: CVPixelBuffer?,
+    webcam: CVPixelBuffer?,
+    at time: CMTime,
+    screenTime: CMTime? = nil,
+    cameraTime: CMTime? = nil
+  ) throws {
     guard writer.status == .writing else { throw failure }
     guard time >= start, !lastVideo.isValid || time > lastVideo else { return }
     if cameraOnly {
+      guard let camera, let cameraAdaptor, let webcam else { throw MediaFailure("Missing camera frame.") }
       guard camera.isReadyForMoreMediaData else { dropped += 1; return }
       guard cameraAdaptor.append(webcam, withPresentationTime: time) else { throw failure }
       if !lastVideo.isValid {
         offsets["camera"] = ((cameraTime ?? time) - start).seconds
       }
-    } else {
+    } else if screenOnly {
       guard let video, let adaptor, let frame else { throw MediaFailure("Missing screen frame.") }
+      guard video.isReadyForMoreMediaData else { dropped += 1; return }
+      guard adaptor.append(frame, withPresentationTime: time) else { throw failure }
+      if !lastVideo.isValid {
+        offsets["screen"] = ((screenTime ?? time) - start).seconds
+      }
+    } else {
+      guard let video, let adaptor, let frame, let camera, let cameraAdaptor, let webcam else {
+        throw MediaFailure("Missing screen or camera frame.")
+      }
       guard video.isReadyForMoreMediaData, camera.isReadyForMoreMediaData else { dropped += 1; return }
       guard adaptor.append(frame, withPresentationTime: time),
             cameraAdaptor.append(webcam, withPresentationTime: time) else { throw failure }
@@ -102,30 +154,51 @@ final class VideoWriter {
     timing.presentationTimeStamp = time
     timing.decodeTimeStamp = .invalid
     var copy: CMSampleBuffer?
-    guard CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: sample,
-      sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleBufferOut: &copy) == noErr,
-      let copy, audio.append(copy) else { throw failure }
-    if !lastAudio.isValid { offsets["audio"] = (time-start).seconds }
+    guard CMSampleBufferCreateCopyWithNewTiming(
+      allocator: nil,
+      sampleBuffer: sample,
+      sampleTimingEntryCount: 1,
+      sampleTimingArray: &timing,
+      sampleBufferOut: &copy
+    ) == noErr,
+    let copy,
+    audio.append(copy) else { throw failure }
+    if !lastAudio.isValid { offsets["audio"] = (time - start).seconds }
     lastAudio = time
   }
 
   func finish() async throws -> RecordingResult {
     guard writer.status == .writing else { throw failure }
     video?.markAsFinished()
-    camera.markAsFinished()
+    camera?.markAsFinished()
     audio.markAsFinished()
     await writer.finishWriting()
     guard writer.status == .completed else { throw failure }
     let asset = AVURLAsset(url: writer.outputURL)
     let duration = try await asset.load(.duration)
+    let expectedVideoCount = (cameraOnly || screenOnly) ? 1 : 2
     guard duration.isNumeric, duration.seconds > 0, try await asset.load(.isPlayable),
-          try await asset.loadTracks(withMediaType: .video).count == (cameraOnly ? 1 : 2),
+          try await asset.loadTracks(withMediaType: .video).count == expectedVideoCount,
           try await !asset.loadTracks(withMediaType: .audio).isEmpty else {
-      throw MediaFailure(cameraOnly
-        ? "The movie needs camera and microphone audio. Check devices and record longer."
-        : "The movie needs both video and microphone audio. Check devices and record longer.")
+      if cameraOnly {
+        throw MediaFailure("The movie needs camera and microphone audio. Check devices and record longer.")
+      } else if screenOnly {
+        throw MediaFailure("The movie needs screen and microphone audio. Check devices and record longer.")
+      } else {
+        throw MediaFailure("The movie needs both video and microphone audio. Check devices and record longer.")
+      }
     }
-    if let projectID { _ = try await storage.finalize(projectID, offsets: offsets) }
-    return RecordingResult(path: writer.outputURL.path, durationMs: Int64(duration.seconds * 1000))
+    // Standalone recording creates & finalizes Media/sources.mov.
+    // In-project recording writes directly to Media/Assets/<assetId>.mov and is
+    // registered via ProjectBridge.finalizeRecordedAsset.
+    if let projectID, targetAssetID == nil {
+      _ = try await storage.finalize(projectID, offsets: offsets)
+    }
+    return RecordingResult(
+      path: writer.outputURL.path,
+      durationMs: Int64(duration.seconds * 1000),
+      projectId: targetAssetID != nil ? projectID : nil,
+      assetId: targetAssetID
+    )
   }
 }

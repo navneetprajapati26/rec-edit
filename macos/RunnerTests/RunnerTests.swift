@@ -2,6 +2,7 @@ import AVKit
 import FlutterMacOS
 import CoreImage
 import Testing
+import XCTest
 @testable import FrameCast
 
 struct RunnerTests {
@@ -389,7 +390,7 @@ struct RunnerTests {
     var project = MovieProject(name: "Sample")
     project.version = 0
     let migrated = try MovieProject.decode(JSONEncoder().encode(project))
-    #expect(migrated.version == 1)
+    #expect(migrated.version == 2)
     #expect(migrated.recordingMode == nil && !migrated.isCameraOnly && migrated.script == nil)
     // Legacy v1 JSON without recordingMode/script fields decodes cleanly.
     var dict = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(migrated)) as? [String: Any])
@@ -1105,6 +1106,452 @@ struct RunnerTests {
     #expect(try Data(contentsOf: movieURL) == originalSourceBytes)
   }
 
+  @Test func multiAssetCompositionOverlapGapPlaceholderAndAudioMix() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let (created, folder) = try await storage.createEmptyProject(name: "Multi-Asset Timeline")
+
+    // Two heterogeneous assets: 640x360@24fps green with audio, 320x180@30fps blue muted.
+    let greenURL = base.appendingPathComponent("green_24.mp4")
+    let blueURL = base.appendingPathComponent("blue_30.mp4")
+    try await writeSolidMP4(
+      to: greenURL,
+      color: CIColor(red: 0, green: 1, blue: 0),
+      durationSeconds: 0.75,
+      fps: 24,
+      size: CGSize(width: 640, height: 360),
+      includeAudio: true
+    )
+    try await writeSolidMP4(
+      to: blueURL,
+      color: CIColor(red: 0, green: 0, blue: 1),
+      durationSeconds: 0.6,
+      fps: 30,
+      size: CGSize(width: 320, height: 180),
+      includeAudio: true
+    )
+
+    let greenAsset = try await storage.importAsset(created.id, from: greenURL, origin: "imported", label: "Green 24fps")
+    let blueAsset = try await storage.importAsset(created.id, from: blueURL, origin: "ai_generated", label: "Blue Overlay")
+    let placeholderAsset = try await storage.createAiPlaceholder(
+      created.id,
+      label: "Hero Diagram Slot",
+      durationMs: 400,
+      width: 1920,
+      height: 1080,
+      prompt: "Architecture overview"
+    )
+
+    // Verify MediaCache.assetThumbnail returns nil for placeholder and JPEG path for real asset.
+    let cache = MediaCache(storage: storage)
+    let placeholderThumb = try await cache.assetThumbnail(projectId: created.id, assetId: placeholderAsset.id, timeMs: 0)
+    #expect(placeholderThumb == nil)
+    let greenThumb = try #require(try await cache.assetThumbnail(projectId: created.id, assetId: greenAsset.id, timeMs: 0))
+    #expect(FileManager.default.fileExists(atPath: greenThumb))
+
+    var project = try await storage.load(created.id).0
+    project.edit.layout.color = "0D1721"
+    project.edit.layout.screen = LayerStyle(x: 0, y: 0, width: 1920, height: 1080, radius: 0, fill: true, visible: true)
+    project.edit.layout.camera = LayerStyle(x: 1400, y: 700, width: 400, height: 300, radius: 0, fill: true, visible: true)
+    project.edit.volume = 1.0
+    project.edit.muted = false
+
+    // Timeline layout:
+    //   [0, 500]    screen: greenAsset (unmuted, vol 0.7)
+    //   [250, 500]  overlay: blueAsset (muted, vol 0.0, layerOverride bottom-left corner)
+    //   [500, 800]  GAP (dark navy canvas background)
+    //   [800, 1200] overlay: placeholderAsset (AI Clip Slot card)
+    project.clips = [
+      TimelineClip(
+        id: UUID().uuidString,
+        assetId: greenAsset.id,
+        track: "screen",
+        sourceStartMs: 0,
+        sourceEndMs: 500,
+        timelineStartMs: 0,
+        timelineEndMs: 500,
+        label: "Green Base",
+        groupId: nil,
+        muted: false,
+        volume: 0.7,
+        fitMode: "fill",
+        layerOverride: nil,
+        zIndex: 0,
+        placeholder: false
+      ),
+      TimelineClip(
+        id: UUID().uuidString,
+        assetId: blueAsset.id,
+        track: "overlay",
+        sourceStartMs: 0,
+        sourceEndMs: 250,
+        timelineStartMs: 250,
+        timelineEndMs: 500,
+        label: "Blue Pip",
+        groupId: nil,
+        muted: true,
+        volume: 0.0,
+        fitMode: "fill",
+        layerOverride: LayerStyle(x: 0, y: 0, width: 480, height: 270, radius: 0, fill: true, visible: true),
+        zIndex: 5,
+        placeholder: false
+      ),
+      TimelineClip(
+        id: UUID().uuidString,
+        assetId: placeholderAsset.id,
+        track: "overlay",
+        sourceStartMs: 0,
+        sourceEndMs: 400,
+        timelineStartMs: 800,
+        timelineEndMs: 1200,
+        label: "Hero Diagram Slot",
+        groupId: nil,
+        muted: true,
+        volume: 0.0,
+        fitMode: "fit",
+        layerOverride: nil,
+        zIndex: 1,
+        placeholder: true
+      ),
+    ]
+    try await storage.saveProject(project, id: project.id)
+    let saved = try ProjectStorageService.read(folder)
+
+    let timeline = try await EditComposition.make(saved, folder, projectFolder: folder)
+    #expect(timeline.isMultiAsset && !timeline.isEmpty)
+    #expect(abs(timeline.duration.seconds - 1.2) < 0.05)
+    #expect(timeline.sources.count == 2) // 2 packed tracks for concurrent screen + overlay
+    #expect(timeline.audioTracks.count == 1) // Only greenAsset unmuted; blueAsset muted
+    let audioMix = try #require(timeline.mix(saved.edit))
+    #expect(audioMix.inputParameters.count == 1)
+
+    let videoComp = timeline.video(saved.edit.layout, height: 720, fps: 30)
+    let generator = AVAssetImageGenerator(asset: timeline.asset)
+    generator.videoComposition = videoComp
+    generator.requestedTimeToleranceBefore = .zero
+    generator.requestedTimeToleranceAfter = .zero
+
+    func rgbAt(_ image: CGImage, x: Int, y: Int) -> (r: UInt8, g: UInt8, b: UInt8) {
+      var sample = [UInt8](repeating: 0, count: 4)
+      CIContext().render(
+        CIImage(cgImage: image),
+        toBitmap: &sample,
+        rowBytes: 4,
+        bounds: CGRect(x: x, y: y, width: 1, height: 1),
+        format: .RGBA8,
+        colorSpace: VideoLayout.space
+      )
+      return (sample[0], sample[1], sample[2])
+    }
+
+    // t=100ms: solid green screen base
+    let greenImg = try await generator.image(at: CMTime(value: 100, timescale: 1000)).image
+    let gCenter = rgbAt(greenImg, x: greenImg.width / 2, y: greenImg.height / 2)
+    #expect(gCenter.g > 180 && gCenter.r < 80 && gCenter.b < 80)
+
+    // t=350ms: green base + blue overlay at top-left (CIImage bottom-left y = height - 100)
+    let overlapImg = try await generator.image(at: CMTime(value: 350, timescale: 1000)).image
+    let topLeft = rgbAt(overlapImg, x: 100, y: overlapImg.height - 80)
+    let rightSide = rgbAt(overlapImg, x: overlapImg.width - 100, y: overlapImg.height / 2)
+    #expect(topLeft.b > 180 && topLeft.r < 80)
+    #expect(rightSide.g > 180 && rightSide.r < 80)
+
+    // t=650ms: timeline gap -> canvas #0D1721
+    let gapImg = try await generator.image(at: CMTime(value: 650, timescale: 1000)).image
+    let gapPx = rgbAt(gapImg, x: gapImg.width / 2, y: gapImg.height / 2)
+    #expect(gapPx.r < 40 && gapPx.g < 45 && gapPx.b < 60)
+
+    // t=950ms: AI placeholder card (slate card lighter than navy canvas)
+    let slotImg = try await generator.image(at: CMTime(value: 950, timescale: 1000)).image
+    #expect(slotImg.width == 1280 && slotImg.height == 720)
+
+    // Export multi-asset composition to MP4 and verify playable + AAC audio.
+    let mp4URL = base.appendingPathComponent("multi_asset.mp4")
+    try await MovieExport().write(
+      timeline,
+      edit: saved.edit,
+      options: ExportOptions(height: 720, fps: 30, hevc: false, mbps: 4),
+      to: mp4URL
+    )
+    let exported = AVURLAsset(url: mp4URL)
+    #expect(try await exported.load(.isPlayable))
+    #expect(abs(try await exported.load(.duration).seconds - timeline.duration.seconds) < 0.15)
+    #expect(try await !exported.loadTracks(withMediaType: .audio).isEmpty)
+  }
+
+  @Test @MainActor func emptyV2ProjectOpensAndRejectsEmptyExport() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let (created, folder) = try await storage.createEmptyProject(name: "Empty V2")
+
+    let timeline = try await EditComposition.make(created, folder, projectFolder: folder)
+    #expect(timeline.isEmpty && timeline.hasNoVideoTracks)
+
+    let registry = TestRegistry()
+    let session = EditorSession(created, url: folder, timeline: timeline, registry: registry, storage: storage, projectFolder: folder)
+    defer { session.close() }
+    for _ in 0..<25 {
+      if registry.updates > 0 { break }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(registry.updates > 0)
+    session.command(.playPause, 0)
+    session.command(.seek, 0)
+    let status = try #require(try JSONSerialization.jsonObject(with: Data(session.status().utf8)) as? [String: Any])
+    #expect(status["isEmpty"] as? Bool == true)
+    #expect(status["rendered"] as? Bool == true)
+
+    // FrameSampler composite works on empty v2 project.
+    let sampler = FrameSampler()
+    let payloadJson = try created.edit.jsonString()
+    let sampled = try await sampler.sample(created, url: folder, editJson: payloadJson,
+      source: "composite", times: [0], width: 320, height: 180, png: true, quality: 1, measure: false)
+    #expect(sampled.count == 1 && sampled[0].image.data.starts(with: [137, 80, 78, 71]))
+
+    // MovieExport rejects empty timeline with clear message.
+    let mp4URL = base.appendingPathComponent("empty.mp4")
+    do {
+      try await MovieExport().write(timeline, edit: created.edit,
+        options: ExportOptions(height: 720, fps: 30, hevc: false, mbps: 4), to: mp4URL)
+      Issue.record("Expected empty timeline export to fail")
+    } catch let failure as MediaFailure {
+      #expect(failure.errorDescription == "Add at least one clip to the timeline before exporting.")
+    }
+  }
+
+  @Test func commitAsAssetOnEmptyProjectAndReplacePlaceholder() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let (created, folder) = try await storage.createEmptyProject(name: "Upload Asset Test")
+
+    let placeholder = try await storage.createAiPlaceholder(
+      created.id, label: "AI Intro", durationMs: 1000, width: 1280, height: 720, prompt: "Intro"
+    )
+    let clipId = UUID().uuidString
+    var withPlaceholder = try await storage.load(created.id).0
+    withPlaceholder.clips = [
+      TimelineClip(
+        id: clipId,
+        assetId: placeholder.id,
+        track: "main",
+        sourceStartMs: 0,
+        sourceEndMs: 1000,
+        timelineStartMs: 0,
+        timelineEndMs: 1000,
+        label: "AI Intro",
+        groupId: nil,
+        muted: true,
+        volume: 0,
+        fitMode: "fit",
+        layerOverride: nil,
+        zIndex: 0,
+        placeholder: true
+      )
+    ]
+    try await storage.saveProject(withPlaceholder, id: created.id)
+
+    // Placeholder-only timeline exports cleanly without video tracks.
+    let slotTimeline = try await EditComposition.make(withPlaceholder, folder, projectFolder: folder)
+    #expect(!slotTimeline.isEmpty && slotTimeline.hasNoVideoTracks)
+    let slotMP4 = base.appendingPathComponent("placeholder_only.mp4")
+    try await MovieExport().write(slotTimeline, edit: withPlaceholder.edit,
+      options: ExportOptions(height: 720, fps: 30, hevc: false, mbps: 4), to: slotMP4)
+    #expect(try await AVURLAsset(url: slotMP4).load(.isPlayable))
+
+    // Upload a real 0.5s green MP4 and replace the placeholder clip.
+    let greenURL = base.appendingPathComponent("generated.mp4")
+    try await writeSolidMP4(to: greenURL, color: CIColor(red: 0, green: 1, blue: 0), durationSeconds: 0.5, includeAudio: false)
+    let data = try Data(contentsOf: greenURL)
+    let uploads = VisualUploadService(storage: storage)
+    let uploadId = try await uploads.begin(
+      projectId: created.id,
+      mimeType: "video/mp4",
+      expectedBytes: Int64(data.count),
+      label: "Generated Intro"
+    )
+    let chunkSize = min(VisualUploadService.maxChunkBytes, max(1, data.count / 2))
+    var offset = 0
+    while offset < data.count {
+      let end = min(data.count, offset + chunkSize)
+      _ = try await uploads.append(uploadId: uploadId, offset: Int64(offset), data: data.subdata(in: offset..<end))
+      offset = end
+    }
+    let result = try await uploads.commitAsAsset(
+      uploadId: uploadId,
+      origin: "ai_generated",
+      prompt: "Green generated intro",
+      scriptBeatRef: "beat-1",
+      transcriptRef: nil,
+      replaceClipId: clipId,
+      expectedProjectId: created.id
+    )
+    #expect(result.asset.kind == "ai_video")
+    #expect(result.asset.relativeMediaPath == "Media/Assets/\(result.asset.id).mp4")
+    #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(result.asset.relativeMediaPath!).path))
+    let replaced = try #require(result.replacedClip)
+    #expect(!replaced.placeholder)
+    #expect(replaced.assetId == result.asset.id)
+    #expect(replaced.timelineEndMs <= result.asset.mediaDurationMs)
+
+    let persisted = try ProjectStorageService.read(folder)
+    #expect(persisted.clips.first?.placeholder == false)
+    #expect(persisted.clips.first?.assetId == result.asset.id)
+  }
+
+  @Test func screenOnlyInProjectVideoWriter() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let (created, folder) = try await storage.createEmptyProject(name: "In-Project Screen Record")
+    let assetsDir = folder.appendingPathComponent("Media/Assets")
+    let assetId = UUID().uuidString
+
+    var raw: CVPixelBuffer?
+    CVPixelBufferCreate(nil, 320, 180, kCVPixelFormatType_32BGRA, nil, &raw)
+    let screenBuffer = try #require(raw)
+    CIContext().render(
+      CIImage(color: CIColor(red: 1, green: 0, blue: 0)).cropped(to: CGRect(x: 0, y: 0, width: 320, height: 180)),
+      to: screenBuffer
+    )
+
+    let start = FrameSynchronizer.now
+    let writer = try VideoWriter(
+      start: start,
+      directory: assetsDir,
+      screenSize: CGSize(width: 320, height: 180),
+      projectID: created.id,
+      targetAssetID: assetId,
+      storage: storage,
+      screenOnly: true
+    )
+    for i in 0..<24 {
+      let time = start + CMTime(value: Int64(i), timescale: 30)
+      try writer.append(screenBuffer, webcam: nil, at: time)
+      try writer.append(silence(at: time), at: time)
+      try await Task.sleep(for: .milliseconds(33))
+    }
+    let result = try await writer.finish()
+    #expect(result.projectId == created.id)
+    #expect(result.assetId == assetId)
+    #expect(result.path == assetsDir.appendingPathComponent("\(assetId).mov").path)
+    let recordedAsset = AVURLAsset(url: URL(fileURLWithPath: result.path))
+    #expect(try await recordedAsset.loadTracks(withMediaType: .video).count == 1)
+    #expect(try await recordedAsset.loadTracks(withMediaType: .audio).count == 1)
+    #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("Media/sources.mov").path))
+  }
+
+  @Test @MainActor func editorRejectsFlattenedV2LayoutEdit() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+    let mp4URL = base.appendingPathComponent("flat.mp4")
+    try await writeSolidMP4(to: mp4URL, color: CIColor(red: 0, green: 0, blue: 1), durationSeconds: 0.6, includeAudio: true)
+
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let flat = try await storage.add(mp4URL)
+    #expect(flat.flattened)
+    let (loaded, sourceURL) = try await storage.load(flat.id)
+    let timeline = try await EditComposition.make(loaded, sourceURL)
+    let registry = TestRegistry()
+    let session = EditorSession(loaded, url: sourceURL, timeline: timeline, registry: registry, storage: storage)
+    defer { session.close() }
+
+    var changedEdit = loaded.edit
+    changedEdit.layout.color = "FF0000"
+    let payload = EditPayload(
+      edit: changedEdit,
+      assets: loaded.assets,
+      clips: loaded.clips,
+      groups: loaded.groups
+    )
+    do {
+      try await session.apply(payload, number: 1)
+      Issue.record("Expected flattened v2 project to reject layout change")
+    } catch let error as MediaFailure {
+      #expect(error.localizedDescription.contains("flattened"))
+    }
+    #expect(session.project.edit.layout.color == loaded.edit.layout.color)
+  }
+
+  @Test @MainActor func editorUpdatesLiveAudioMixOnVolumeAndMute() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+    let mp4URL = base.appendingPathComponent("audio.mp4")
+    try await writeSolidMP4(to: mp4URL, color: CIColor(red: 0, green: 1, blue: 0), durationSeconds: 0.6, includeAudio: true)
+
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let added = try await storage.add(mp4URL)
+    let (loaded, sourceURL) = try await storage.load(added.id)
+    let timeline = try await EditComposition.make(loaded, sourceURL)
+    let registry = TestRegistry()
+    let session = EditorSession(loaded, url: sourceURL, timeline: timeline, registry: registry, storage: storage)
+    defer { session.close() }
+
+    func currentVolume() -> Float? {
+      guard let params = session.player.currentItem?.audioMix?.inputParameters.first else { return nil }
+      var startVol: Float = -1
+      var endVol: Float = -1
+      var range = CMTimeRange.zero
+      guard params.getVolumeRamp(for: .zero, startVolume: &startVol, endVolume: &endVol, timeRange: &range) else {
+        return nil
+      }
+      return startVol
+    }
+
+    let initial = try #require(currentVolume())
+    #expect(abs(initial - 1.0) < 0.001)
+
+    var quieter = loaded.edit
+    quieter.volume = 0.25
+    try await session.apply(quieter, number: 1)
+    let lowered = try #require(currentVolume())
+    #expect(abs(lowered - 0.25) < 0.001)
+
+    var muted = quieter
+    muted.muted = true
+    try await session.apply(muted, number: 2)
+    let silenced = try #require(currentVolume())
+    #expect(abs(silenced - 0.0) < 0.001)
+  }
+
+  @Test @MainActor func flushPrecedesDiskReadOnAssetMutation() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let (created, folder) = try await storage.createEmptyProject(name: "Flush Safety")
+    let timeline = try await EditComposition.make(created, folder, projectFolder: folder)
+    let registry = TestRegistry()
+    let session = EditorSession(created, url: folder, timeline: timeline, registry: registry, storage: storage, projectFolder: folder)
+    defer { session.close() }
+
+    // Apply an edit without waiting for the 450ms debounce timer.
+    var edited = created.edit
+    edited.volume = 0.4
+    try await session.apply(edited, number: 1)
+
+    // Flush immediately before mutating project.json on disk (matching ProjectBridge).
+    try await session.flush()
+    try await session.flush() // Idempotent no-op when stored == revision.
+    _ = try await storage.createAiPlaceholder(
+      created.id,
+      label: "B-Roll Slot",
+      durationMs: 2000,
+      width: 1920,
+      height: 1080,
+      prompt: "Code scrolling"
+    )
+    let (reloaded, _) = try await storage.load(created.id)
+    try await session.syncProject(reloaded)
+
+    #expect(abs(session.project.edit.volume - 0.4) < 0.001)
+    #expect(session.project.assets.count == 1)
+    #expect(session.project.assets.first?.label == "B-Roll Slot")
+  }
+
   @MainActor private func verifyPlayer(_ url: URL) async throws {
     let factory = PlayerFactory()
     factory.url = url
@@ -1129,4 +1576,463 @@ private final class TestRegistry: NSObject, FlutterTextureRegistry {
   func register(_ texture: FlutterTexture) -> Int64 { 42 }
   func textureFrameAvailable(_ textureId: Int64) { updates += 1 }
   func unregisterTexture(_ textureId: Int64) { removed = true }
+}
+
+final class SchemaV2Tests: XCTestCase {
+  private let projID = "10000000-0000-4000-8000-000000000001"
+  private let assetID1 = "20000000-0000-4000-8000-000000000001"
+  private let assetID2 = "20000000-0000-4000-8000-000000000002"
+  private let clipID1 = "30000000-0000-4000-8000-000000000001"
+  private let clipID2 = "30000000-0000-4000-8000-000000000002"
+  private let clipID3 = "30000000-0000-4000-8000-000000000003"
+  private let groupID1 = "40000000-0000-4000-8000-000000000001"
+  private let visualID1 = "50000000-0000-4000-8000-000000000001"
+
+  private func makeAsset(
+    id: String? = nil,
+    kind: String = "imported_video",
+    label: String = "Sample Asset",
+    relativeMediaPath: String? = nil,
+    mediaDurationMs: Int64 = 5000,
+    fps: Double = 30.0,
+    origin: String = "imported",
+    metadata: AssetMetadata? = nil
+  ) -> ProjectAsset {
+    let resolvedID = id ?? assetID1
+    let resolvedPath: String? = kind == "ai_placeholder"
+      ? relativeMediaPath
+      : (relativeMediaPath ?? "Media/Assets/\(resolvedID).mp4")
+    return ProjectAsset(
+      id: resolvedID,
+      kind: kind,
+      label: label,
+      relativeMediaPath: resolvedPath,
+      mediaDurationMs: mediaDurationMs,
+      width: 1920,
+      height: 1080,
+      fps: fps,
+      audioRate: 48000,
+      channels: 1,
+      tracks: [:],
+      createdAt: 1_700_000_000,
+      origin: origin,
+      metadata: metadata
+    )
+  }
+
+  private func makeClip(
+    id: String? = nil,
+    assetId: String? = nil,
+    track: String = "screen",
+    sourceStartMs: Int64 = 0,
+    sourceEndMs: Int64 = 3000,
+    timelineStartMs: Int64 = 0,
+    timelineEndMs: Int64 = 3000,
+    groupId: String? = nil,
+    volume: Double = 1.0,
+    layerOverride: LayerStyle? = nil,
+    placeholder: Bool = false
+  ) -> TimelineClip {
+    TimelineClip(
+      id: id ?? clipID1,
+      assetId: assetId ?? assetID1,
+      track: track,
+      sourceStartMs: sourceStartMs,
+      sourceEndMs: sourceEndMs,
+      timelineStartMs: timelineStartMs,
+      timelineEndMs: timelineEndMs,
+      label: nil,
+      groupId: groupId,
+      muted: false,
+      volume: volume,
+      fitMode: "fit",
+      layerOverride: layerOverride,
+      zIndex: 0,
+      placeholder: placeholder
+    )
+  }
+
+  func testV0AndV1MigrationToV2() throws {
+    let layout = CanvasLayout()
+    let visual = VisualClip(
+      id: visualID1,
+      label: "Diagram",
+      relativeMediaPath: "Media/Visuals/\(visualID1).mp4",
+      mediaDurationMs: 4000,
+      sourceStartMs: 0,
+      sourceEndMs: 4000,
+      timelineStartMs: 1000,
+      timelineEndMs: 5000,
+      muted: true,
+      volume: 0.0,
+      fitMode: "fill",
+      origin: "ai_generated",
+      prompt: "Draw flow",
+      transcriptRef: "seg-2"
+    )
+    let v1 = MovieProject(
+      version: 1,
+      id: projID,
+      name: "Tutorial",
+      created: 1_700_000_000,
+      modified: 1_700_000_100,
+      duration: 10_000,
+      editedDuration: 10_000,
+      media: "Media/sources.mov",
+      flattened: false,
+      status: "ready",
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      audioRate: 48000,
+      channels: 1,
+      trackOffsets: ["screen": 0, "camera": 0.02, "audio": 0],
+      trackIDs: ["screen": 1, "camera": 2, "audio": 3],
+      initialLayout: layout,
+      edit: EditState(layout: layout, ranges: [[0, 3000], [4000, 8000]], volume: 0.75, muted: false, visualClips: [visual])
+    )
+    let migrated = try MovieProject.decode(JSONEncoder().encode(v1))
+    XCTAssertEqual(migrated.version, 2)
+    XCTAssertEqual(migrated.assets.count, 2)
+    XCTAssertEqual(migrated.assets[0].kind, "screen_camera")
+    XCTAssertEqual(migrated.assets[1].kind, "ai_video")
+    XCTAssertEqual(migrated.assets[1].metadata?.prompt, "Draw flow")
+    XCTAssertEqual(migrated.groups.count, 2)
+    XCTAssertEqual(migrated.editedDuration, 7000)
+    // Visual [1000, 5000] splits across [0, 3000] -> [1000, 3000] and [4000, 8000] -> [4000, 5000].
+    let overlays = migrated.clips.filter { $0.track == "overlay" }
+    XCTAssertEqual(overlays.count, 2)
+    XCTAssertEqual(overlays[0].timelineStartMs, 1000)
+    XCTAssertEqual(overlays[0].timelineEndMs, 3000)
+    XCTAssertEqual(overlays[0].sourceStartMs, 0)
+    XCTAssertEqual(overlays[0].sourceEndMs, 2000)
+    XCTAssertEqual(overlays[1].timelineStartMs, 3000)
+    XCTAssertEqual(overlays[1].timelineEndMs, 4000)
+    XCTAssertEqual(overlays[1].sourceStartMs, 3000)
+    XCTAssertEqual(overlays[1].sourceEndMs, 4000)
+
+    // v0 also migrates cleanly to v2.
+    var v0Obj = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(v1)) as? [String: Any])
+    v0Obj["version"] = 0
+    v0Obj.removeValue(forKey: "thumbnail")
+    let v0Migrated = try MovieProject.decode(JSONSerialization.data(withJSONObject: v0Obj))
+    XCTAssertEqual(v0Migrated.version, 2)
+    XCTAssertEqual(v0Migrated.thumbnail, "thumbnail.jpg")
+    XCTAssertEqual(v0Migrated.editedDuration, 7000)
+
+    // Flattened legacy v1 -> main clip without group.
+    var flat = v1
+    flat.flattened = true
+    flat.edit.visualClips = nil
+    flat.edit.ranges = [[0, 5000]]
+    let flatMigrated = try MovieProject.decode(JSONEncoder().encode(flat))
+    XCTAssertEqual(flatMigrated.assets.first?.kind, "flattened_legacy")
+    XCTAssertEqual(flatMigrated.clips.count, 1)
+    XCTAssertEqual(flatMigrated.clips[0].track, "main")
+    XCTAssertNil(flatMigrated.clips[0].groupId)
+    XCTAssertTrue(flatMigrated.groups.isEmpty)
+  }
+
+  func testValidateV2ParityRules() throws {
+    var project = MovieProject(version: 2, id: projID, name: "V2", media: "", status: "ready")
+    let placeholder = makeAsset(id: assetID2, kind: "ai_placeholder", origin: "placeholder")
+    let real = makeAsset(id: assetID1)
+    project.assets = [real, placeholder]
+    project.clips = [
+      makeClip(id: clipID1, assetId: assetID1, track: "screen", timelineStartMs: 0, timelineEndMs: 3000),
+      makeClip(id: clipID2, assetId: assetID1, track: "screen", sourceStartMs: 0, sourceEndMs: 2000, timelineStartMs: 3000, timelineEndMs: 5000),
+      makeClip(id: clipID3, assetId: assetID2, track: "overlay", sourceStartMs: 0, sourceEndMs: 2000, timelineStartMs: 1000, timelineEndMs: 3000, placeholder: true),
+    ]
+    XCTAssertNoThrow(try project.validateV2())
+
+    // Same-track overlap rejected.
+    var bad = project
+    bad.clips[1].timelineStartMs = 2500
+    XCTAssertThrowsError(try bad.validateV2())
+
+    // Duplicate asset ID rejected (case-insensitive).
+    bad = project
+    bad.assets.append(makeAsset(id: assetID1.uppercased()))
+    XCTAssertThrowsError(try bad.validateV2())
+
+    // Dangling assetId rejected.
+    bad = project
+    bad.clips[0].assetId = UUID().uuidString
+    XCTAssertThrowsError(try bad.validateV2())
+
+    // Placeholder with path rejected; non-placeholder without path rejected.
+    bad = project
+    bad.assets[1].relativeMediaPath = "Media/Assets/x.mp4"
+    XCTAssertThrowsError(try bad.validateV2())
+    bad = project
+    bad.assets[0].relativeMediaPath = nil
+    XCTAssertThrowsError(try bad.validateV2())
+
+    // Path traversal rejected.
+    for path in ["Media/../secret.mp4", "Media\\a.mp4", "/abs/a.mp4", "Media/a.avi"] {
+      bad = project
+      bad.assets[0].relativeMediaPath = path
+      XCTAssertThrowsError(try bad.validateV2(), "Expected rejection for \(path)")
+    }
+
+    // Group consistency enforced.
+    bad = project
+    bad.groups = [ClipGroup(id: groupID1, name: "G", clipIds: [clipID1], createdAt: 1)]
+    XCTAssertThrowsError(try bad.validateV2())
+    bad.clips[0].groupId = groupID1
+    XCTAssertNoThrow(try bad.validateV2())
+
+    // Invalid layerOverride rejected.
+    bad = project
+    bad.clips[0].layerOverride = LayerStyle(x: 0, y: 0, width: 0, height: 100)
+    XCTAssertThrowsError(try bad.validateV2())
+
+    // UTF-8 byte caps enforced.
+    bad = project
+    bad.assets[0].label = String(repeating: "😀", count: 126)
+    XCTAssertThrowsError(try bad.validateV2())
+    bad = project
+    bad.assets[0].metadata = AssetMetadata(prompt: String(repeating: "p", count: SchemaV2.maxPromptBytes + 1))
+    XCTAssertThrowsError(try bad.validateV2())
+
+    // NaN/Inf rejected.
+    bad = project
+    bad.assets[0].fps = .nan
+    XCTAssertThrowsError(try bad.validateV2())
+    bad = project
+    bad.clips[0].volume = .infinity
+    XCTAssertThrowsError(try bad.validateV2())
+
+    // >200 assets rejected.
+    bad = project
+    bad.clips = []
+    var manyAssets: [ProjectAsset] = []
+    for i in 0...SchemaV2.maxAssets {
+      let id = String(format: "20000000-0000-4000-8000-%012d", i)
+      manyAssets.append(makeAsset(id: id))
+    }
+    bad.assets = manyAssets
+    XCTAssertThrowsError(try bad.validateV2())
+
+    // >500 clips rejected.
+    bad = project
+    bad.assets = [makeAsset(id: assetID1, mediaDurationMs: 100_000)]
+    var manyClips: [TimelineClip] = []
+    for i in 0...SchemaV2.maxClips {
+      let id = String(format: "30000000-0000-4000-8000-%012d", i)
+      let start = Int64(i) * 100
+      manyClips.append(makeClip(
+        id: id,
+        assetId: assetID1,
+        sourceStartMs: 0,
+        sourceEndMs: 100,
+        timelineStartMs: start,
+        timelineEndMs: start + 100
+      ))
+    }
+    bad.clips = manyClips
+    XCTAssertThrowsError(try bad.validateV2())
+  }
+
+  func testMigrationBackupCreatedOnceAndPreviousKept() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let folder = base.appendingPathComponent(projID)
+    try FileManager.default.createDirectory(at: folder.appendingPathComponent("Backups"), withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: folder.appendingPathComponent("Media"), withIntermediateDirectories: true)
+
+    let v1 = MovieProject(
+      version: 1,
+      id: projID,
+      name: "Original V1",
+      duration: 5000,
+      editedDuration: 5000,
+      media: "Media/sources.mov",
+      status: "ready",
+      edit: EditState(ranges: [[0, 5000]])
+    )
+    let rawV1 = try JSONEncoder().encode(v1)
+    try rawV1.write(to: folder.appendingPathComponent("project.json"), options: .atomic)
+
+    var v2 = try MovieProject.decode(rawV1)
+    v2.name = "First V2 Save"
+    try ProjectStorageService.write(v2, to: folder)
+
+    let v1BackupURL = folder.appendingPathComponent("Backups/v1-before-v2.json")
+    let prevBackupURL = folder.appendingPathComponent("Backups/previous.json")
+    XCTAssertEqual(try Data(contentsOf: v1BackupURL), rawV1)
+    XCTAssertEqual(try Data(contentsOf: prevBackupURL), rawV1)
+
+    // Subsequent v2 write updates previous.json but preserves v1-before-v2.json intact.
+    v2.name = "Second V2 Save"
+    try ProjectStorageService.write(v2, to: folder)
+    XCTAssertEqual(try Data(contentsOf: v1BackupURL), rawV1)
+    let prevDecoded = try MovieProject.decode(Data(contentsOf: prevBackupURL))
+    XCTAssertEqual(prevDecoded.name, "First V2 Save")
+  }
+
+  func testEmptyProjectPlaceholderAndDeleteAssetSafety() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let (created, folder) = try await storage.createEmptyProject(name: "Multi-Clip")
+    XCTAssertEqual(created.version, 2)
+    XCTAssertTrue(created.isEmptyV2Project)
+
+    let (loaded, loadedURL) = try await storage.load(created.id)
+    XCTAssertEqual(loaded.id, created.id)
+    XCTAssertEqual(loadedURL, folder)
+
+    let placeholder = try await storage.createAiPlaceholder(
+      created.id,
+      label: "Intro B-Roll",
+      durationMs: 4000,
+      width: 1920,
+      height: 1080,
+      prompt: "Modern studio intro"
+    )
+    XCTAssertEqual(placeholder.kind, "ai_placeholder")
+    XCTAssertNil(placeholder.relativeMediaPath)
+
+    // Referenced asset cannot be deleted.
+    var withClip = try ProjectStorageService.read(folder)
+    withClip.clips.append(makeClip(id: clipID1, assetId: placeholder.id, track: "overlay", placeholder: true))
+    try await storage.saveProject(withClip, id: created.id)
+    do {
+      try await storage.deleteAsset(created.id, assetId: placeholder.id)
+      XCTFail("Expected referenced asset deletion to fail")
+    } catch is MediaFailure {}
+
+    // Create dummy managed file under Media/Assets/, plus protected files under Media/sources.mov and Media/Visuals/.
+    let fm = FileManager.default
+    let assetsDir = folder.appendingPathComponent("Media/Assets")
+    let visualsDir = folder.appendingPathComponent("Media/Visuals")
+    try fm.createDirectory(at: assetsDir, withIntermediateDirectories: true)
+    try fm.createDirectory(at: visualsDir, withIntermediateDirectories: true)
+    let managedAssetID = UUID().uuidString
+    let protectedSourceID = UUID().uuidString
+    let protectedVisualID = UUID().uuidString
+    let managedURL = assetsDir.appendingPathComponent("\(managedAssetID).mp4")
+    let sourcesURL = folder.appendingPathComponent("Media/sources.mov")
+    let visualURL = visualsDir.appendingPathComponent("\(protectedVisualID).mp4")
+    try Data("managed".utf8).write(to: managedURL)
+    try Data("source".utf8).write(to: sourcesURL)
+    try Data("visual".utf8).write(to: visualURL)
+
+    var p = try ProjectStorageService.read(folder)
+    p.assets.append(makeAsset(id: managedAssetID, relativeMediaPath: "Media/Assets/\(managedAssetID).mp4"))
+    p.assets.append(makeAsset(id: protectedSourceID, kind: "screen_camera", relativeMediaPath: "Media/sources.mov", origin: "recorded"))
+    p.assets.append(makeAsset(id: protectedVisualID, relativeMediaPath: "Media/Visuals/\(protectedVisualID).mp4"))
+    try await storage.saveProject(p, id: created.id)
+
+    try await storage.deleteAsset(created.id, assetId: managedAssetID)
+    XCTAssertFalse(fm.fileExists(atPath: managedURL.path))
+
+    try await storage.deleteAsset(created.id, assetId: protectedSourceID)
+    XCTAssertTrue(fm.fileExists(atPath: sourcesURL.path))
+
+    try await storage.deleteAsset(created.id, assetId: protectedVisualID)
+    XCTAssertTrue(fm.fileExists(atPath: visualURL.path))
+  }
+
+  func testEditPayloadDecoding() throws {
+    let asset = makeAsset(id: assetID1)
+    let clip = makeClip(id: clipID1, assetId: assetID1, track: "screen")
+    let payload: [String: Any] = [
+      "layout": try JSONSerialization.jsonObject(with: JSONEncoder().encode(CanvasLayout())),
+      "ranges": [[0, 3000]],
+      "volume": 0.9,
+      "muted": false,
+      "assets": [try JSONSerialization.jsonObject(with: JSONEncoder().encode(asset))],
+      "clips": [try JSONSerialization.jsonObject(with: JSONEncoder().encode(clip))],
+      "groups": [],
+    ]
+    let json = String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+    let decoded = try EditPayload.decode(json)
+    XCTAssertEqual(decoded.edit.volume, 0.9)
+    XCTAssertEqual(decoded.assets?.count, 1)
+    XCTAssertEqual(decoded.clips?.count, 1)
+    XCTAssertEqual(decoded.groups?.count, 0)
+
+    // Plain v1 editJson without v2 keys leaves optional arrays nil.
+    let v1Json = try EditState(ranges: [[0, 1000]]).jsonString()
+    let v1Decoded = try EditPayload.decode(v1Json)
+    XCTAssertNil(v1Decoded.assets)
+    XCTAssertNil(v1Decoded.clips)
+    XCTAssertNil(v1Decoded.groups)
+  }
+
+  func testSavePreservesSingleAssetV2Edits() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let (created, folder) = try await storage.create(layout: .init())
+    let sourceURL = folder.appendingPathComponent(created.media)
+    try Data("fake-mov".utf8).write(to: sourceURL)
+
+    let sourceAsset = makeAsset(
+      id: assetID1,
+      kind: "screen_camera",
+      label: "Primary Recording",
+      relativeMediaPath: created.media,
+      mediaDurationMs: 5000,
+      origin: "recorded"
+    )
+    let customClip = TimelineClip(
+      id: clipID1,
+      assetId: assetID1,
+      track: "screen",
+      sourceStartMs: 250,
+      sourceEndMs: 1750,
+      timelineStartMs: 0,
+      timelineEndMs: 1500,
+      label: "Custom Intro",
+      groupId: groupID1,
+      muted: true,
+      volume: 0.5,
+      fitMode: "fit",
+      layerOverride: nil,
+      zIndex: 0,
+      placeholder: false
+    )
+    let group = ClipGroup(id: groupID1, name: "Intro Group", clipIds: [clipID1], createdAt: 1_700_000_000)
+    var v2 = created
+    v2.version = 2
+    v2.status = "ready"
+    v2.duration = 5000
+    v2.editedDuration = 1500
+    v2.edit.ranges = [[0, 5000]]
+    v2.assets = [sourceAsset]
+    v2.clips = [customClip]
+    v2.groups = [group]
+    try await storage.saveProject(v2, id: v2.id)
+
+    var nextEdit = v2.edit
+    nextEdit.layout.color = "112233"
+    nextEdit.ranges = [[0, 2000]]
+    try await storage.save(v2.id, edit: nextEdit)
+
+    let saved = try ProjectStorageService.read(folder)
+    XCTAssertEqual(saved.version, 2)
+    XCTAssertEqual(saved.edit.layout.color, "112233")
+    XCTAssertEqual(saved.clips.count, 1)
+    XCTAssertEqual(saved.clips[0].label, "Custom Intro")
+    XCTAssertTrue(saved.clips[0].muted)
+    XCTAssertEqual(saved.clips[0].sourceStartMs, 250)
+    XCTAssertEqual(saved.clips[0].sourceEndMs, 1750)
+    XCTAssertEqual(saved.groups.count, 1)
+    XCTAssertEqual(saved.groups[0].name, "Intro Group")
+
+    // Deleting all clips while retaining the asset must NOT resurrect clips on save(_:edit:).
+    var emptyTimeline = saved
+    emptyTimeline.clips = []
+    emptyTimeline.groups = []
+    try await storage.saveProject(emptyTimeline, id: v2.id)
+    nextEdit.layout.color = "445566"
+    try await storage.save(v2.id, edit: nextEdit)
+    let afterEmptySave = try ProjectStorageService.read(folder)
+    XCTAssertEqual(afterEmptySave.assets.count, 1)
+    XCTAssertTrue(afterEmptySave.clips.isEmpty)
+    XCTAssertEqual(afterEmptySave.edit.layout.color, "445566")
+  }
 }

@@ -290,11 +290,63 @@ const visuals = <String>{
   'propose_visual_plan',
   'get_sync_preview',
 };
+const projectV2Reads = <String>{
+  'list_project_assets',
+  'get_clip_details',
+  'list_timeline_clips',
+  'list_clip_groups',
+};
+const projectV2Assets = <String>{
+  'create_ai_placeholder',
+  'commit_asset_upload',
+};
+const projectV2Edits = <String>{
+  'add_clip_to_timeline',
+  'move_clip',
+  'update_clip',
+  'split_clip',
+  'remove_clip',
+  'replace_clip_asset',
+  'group_clips',
+  'ungroup_clips',
+  'update_group',
+};
+const projectV2 = <String>{
+  ...projectV2Reads,
+  ...projectV2Assets,
+  ...projectV2Edits,
+};
 final visualMimeType = choice(['video/mp4', 'video/quicktime', 'video/x-m4v']);
 final visualOrigin = choice(['ai_generated', 'imported']);
 final visualFitMode = choice(['fit', 'fill']);
+final clipTrack = choice(['main', 'screen', 'camera', 'overlay', 'audio']);
 const visualLabel = {'type': 'string', 'minLength': 1, 'maxLength': 120};
 const visualPrompt = {'type': 'string', 'minLength': 0, 'maxLength': 2000};
+const v2Label = {'type': 'string', 'minLength': 1, 'maxLength': 200};
+const v2Prompt = {'type': 'string', 'minLength': 0, 'maxLength': 8000};
+const v2Ref = {'type': 'string', 'minLength': 1, 'maxLength': 512};
+const v2Color = {'type': 'string', 'minLength': 0, 'maxLength': 9};
+final clipLayerOverride = fields(
+  {
+    'x': number(0, 16384),
+    'y': number(0, 16384),
+    'width': number(1, 16384),
+    'height': number(1, 16384),
+    'fill': flag,
+    'radius': number(0, 16384),
+    'shape': choice(['rounded', 'rectangle', 'circle']),
+    'visible': flag,
+    'mirror': flag,
+    'locked': flag,
+    'matte': string,
+    'border': number(0, 16384),
+    'borderColor': string,
+    'padding': number(0, 16384),
+    'opacity': number(0, 1),
+    'crop': array(number(0, 0.99), 4, 4),
+  },
+  ['x', 'y', 'width', 'height'],
+);
 const visualChunkData = {'type': 'string', 'minLength': 1, 'maxLength': 87384};
 const visualInlineData = {'type': 'string', 'minLength': 1, 'maxLength': 65536};
 final visualPlacementProps = <String, dynamic>{
@@ -327,6 +379,7 @@ final extraTools = <String>{
   ...projectActions,
   ...narration,
   ...visuals,
+  ...projectV2,
   ...commands.keys.where(
     (n) => !['trim_video', 'remove_ranges', 'remove_silence'].contains(n),
   ),
@@ -529,6 +582,119 @@ Spec extendedSchema(String n) {
       'clipId': string,
       'maximumWidth': intField(64, 1280),
       'paddingMs': intField(0, 5000),
+    });
+  }
+  if (n == 'get_clip_details') need('clipId', string);
+  if (n == 'list_timeline_clips') args['track'] = clipTrack;
+  if (n == 'create_ai_placeholder') {
+    need('label', v2Label);
+    need('durationMs', positive);
+    args.addAll({
+      'width': intField(64, 8192),
+      'height': intField(64, 8192),
+      'prompt': v2Prompt,
+      'scriptBeatRef': v2Ref,
+      'transcriptRef': v2Ref,
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'commit_asset_upload') {
+    need('uploadId', string);
+    args.addAll({
+      'origin': visualOrigin,
+      'prompt': v2Prompt,
+      'scriptBeatRef': v2Ref,
+      'transcriptRef': v2Ref,
+      'replaceClipId': string,
+    });
+  }
+  if (n == 'add_clip_to_timeline') {
+    need('assetId', string);
+    args.addAll({
+      'track': clipTrack,
+      'timelineStartMs': time,
+      'sourceStartMs': time,
+      'sourceEndMs': positive,
+      'timelineEndMs': positive,
+      'label': v2Label,
+      'fitMode': visualFitMode,
+      'muted': flag,
+      'volume': number(0, 1),
+      'zIndex': intField(-100, 1000),
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'move_clip') {
+    need('clipId', string);
+    need('timelineStartMs', time);
+    args.addAll({
+      'track': clipTrack,
+      'moveGroup': flag,
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'update_clip') {
+    need('clipId', string);
+    args.addAll({
+      'label': v2Label,
+      'fitMode': visualFitMode,
+      'muted': flag,
+      'volume': number(0, 1),
+      'zIndex': intField(-100, 1000),
+      'sourceStartMs': time,
+      'sourceEndMs': positive,
+      'timelineStartMs': time,
+      'timelineEndMs': positive,
+      'layerOverride': clipLayerOverride,
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'split_clip') {
+    need('clipId', string);
+    need('timestampMs', time);
+    args.addAll({
+      'splitGroup': flag,
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'remove_clip') {
+    need('clipId', string);
+    args.addAll({
+      'deleteGroup': flag,
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'replace_clip_asset') {
+    need('clipId', string);
+    need('assetId', string);
+    args.addAll({'previewOnly': flag, 'revision': time});
+  }
+  if (n == 'group_clips') {
+    need('clipIds', array(string, 100, 2));
+    args.addAll({
+      'name': v2Label,
+      'color': v2Color,
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'ungroup_clips') {
+    need('groupId', string);
+    args.addAll({'previewOnly': flag, 'revision': time});
+  }
+  if (n == 'update_group') {
+    need('groupId', string);
+    args.addAll({
+      'name': v2Label,
+      'color': v2Color,
+      'previewOnly': flag,
+      'revision': time,
     });
   }
   if (n == 'set_export_configuration') args.addAll(exportArgs);

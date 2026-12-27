@@ -6,6 +6,114 @@ extension Encodable {
   }
 }
 
+enum SchemaV2 {
+  static let imageExtensions = Set(["png", "jpg", "jpeg", "webp"])
+  static let videoExtensions = Set(["mp4", "mov", "m4v"])
+  static let allowedExtensions = videoExtensions.union(imageExtensions)
+  static let validAssetKinds = Set([
+    "screen_camera",
+    "screen_only",
+    "camera_only",
+    "ai_video",
+    "ai_placeholder",
+    "imported_video",
+    "image",
+    "flattened_legacy",
+  ])
+  static let validAssetOrigins = Set([
+    "recorded",
+    "ai_generated",
+    "imported",
+    "placeholder",
+  ])
+  static let validAssetTrackRoles = Set(["screen", "camera", "audio", "video"])
+  static let validClipTracks = Set(["main", "screen", "camera", "overlay", "audio"])
+  static let validFitModes = Set(["fit", "fill"])
+
+  static let maxAssets = 200
+  static let maxClips = 500
+  static let maxLabelBytes = 500
+  static let maxPromptBytes = 8000
+  static let maxRefBytes = 512
+
+  /// Exact cross-language deterministic UUID matching Dart's `deterministicUuid(seed)`.
+  static func deterministicUuid(_ seed: String) -> String {
+    func fnv1a32(_ input: String) -> UInt32 {
+      var hash: UInt32 = 0x811c9dc5
+      for byte in input.utf8 {
+        hash ^= UInt32(byte)
+        hash = hash &* 0x01000193
+      }
+      return hash
+    }
+
+    let lanes = [
+      fnv1a32(seed),
+      fnv1a32("1:\(seed)"),
+      fnv1a32("2:\(seed)"),
+      fnv1a32("3:\(seed)"),
+    ]
+    var bytes: [UInt8] = []
+    bytes.reserveCapacity(16)
+    for lane in lanes {
+      bytes.append(UInt8((lane >> 24) & 0xFF))
+      bytes.append(UInt8((lane >> 16) & 0xFF))
+      bytes.append(UInt8((lane >> 8) & 0xFF))
+      bytes.append(UInt8(lane & 0xFF))
+    }
+    bytes[6] = (bytes[6] & 0x0F) | 0x50
+    bytes[8] = (bytes[8] & 0x3F) | 0x80
+
+    func hex(_ slice: ArraySlice<UInt8>) -> String {
+      slice.map { String(format: "%02x", $0) }.joined()
+    }
+    return "\(hex(bytes[0..<4]))-\(hex(bytes[4..<6]))-\(hex(bytes[6..<8]))-\(hex(bytes[8..<10]))-\(hex(bytes[10..<16]))"
+  }
+
+  static func isValidRelativeMediaPath(_ path: String) -> Bool {
+    guard !path.isEmpty,
+          !path.hasPrefix("/"),
+          !path.contains(".."),
+          !path.contains("\\"),
+          path.hasPrefix("Media/") else {
+      return false
+    }
+    let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count >= 2, parts[0] == "Media", parts.allSatisfy({ !$0.isEmpty }) else {
+      return false
+    }
+    let filename = String(parts.last!)
+    guard let dotIndex = filename.lastIndex(of: "."), dotIndex != filename.startIndex else {
+      return false
+    }
+    let ext = filename[filename.index(after: dotIndex)...].lowercased()
+    return allowedExtensions.contains(ext)
+  }
+
+  static func isValidHexColor(_ value: String) -> Bool {
+    let raw = value.hasPrefix("#") ? String(value.dropFirst()) : value
+    guard raw.count == 6 || raw.count == 8 else { return false }
+    return raw.unicodeScalars.allSatisfy { scalar in
+      (0x30...0x39).contains(scalar.value)
+        || (0x41...0x46).contains(scalar.value)
+        || (0x61...0x66).contains(scalar.value)
+    }
+  }
+
+  static func clampUTF8(_ value: String, maxBytes: Int) -> String {
+    if value.utf8.count <= maxBytes { return value }
+    var result = ""
+    var count = 0
+    for char in value {
+      let bytes = String(char).utf8.count
+      if count + bytes > maxBytes { break }
+      result.append(char)
+      count += bytes
+    }
+    return result.isEmpty ? "Recording" : result
+  }
+}
+
 struct LayerStyle: Codable, Equatable {
   var x, y, width, height: Double
   var radius = 32.0
@@ -71,6 +179,186 @@ struct ProjectScript: Codable, Equatable {
   func validate() throws {
     guard version >= 1, updatedAt.isFinite, text.utf8.count <= Self.maxBytes else {
       throw MediaFailure("Invalid or oversized script.")
+    }
+  }
+}
+
+struct AssetTrackInfo: Codable, Equatable {
+  var trackID: Int32
+  var offsetSec: Double
+}
+
+struct AssetMetadata: Codable, Equatable {
+  var prompt: String?
+  var scriptBeatRef: String?
+  var transcriptRef: String?
+  var captureMode: String?
+  var initialLayout: CanvasLayout?
+
+  func validate() throws {
+    if let prompt, prompt.utf8.count > SchemaV2.maxPromptBytes {
+      throw MediaFailure("Asset prompt exceeds maximum length (\(SchemaV2.maxPromptBytes) bytes).")
+    }
+    if let scriptBeatRef, scriptBeatRef.utf8.count > SchemaV2.maxRefBytes {
+      throw MediaFailure("Asset scriptBeatRef exceeds maximum length (\(SchemaV2.maxRefBytes) bytes).")
+    }
+    if let transcriptRef, transcriptRef.utf8.count > SchemaV2.maxRefBytes {
+      throw MediaFailure("Asset transcriptRef exceeds maximum length (\(SchemaV2.maxRefBytes) bytes).")
+    }
+    if let captureMode, !["screen_camera", "screen_only", "camera_only"].contains(captureMode) {
+      throw MediaFailure("Invalid asset captureMode.")
+    }
+    try initialLayout?.validate()
+  }
+}
+
+struct ProjectAsset: Codable, Equatable {
+  var id: String
+  var kind: String
+  var label: String
+  var relativeMediaPath: String?
+  var mediaDurationMs: Int64
+  var width: Int
+  var height: Int
+  var fps: Double
+  var audioRate: Double
+  var channels: Int
+  var tracks: [String: AssetTrackInfo]
+  var createdAt: Double
+  var origin: String
+  var metadata: AssetMetadata?
+
+  func validate() throws {
+    guard UUID(uuidString: id) != nil else {
+      throw MediaFailure("Invalid asset identifier.")
+    }
+    guard SchemaV2.validAssetKinds.contains(kind) else {
+      throw MediaFailure("Invalid asset kind: \(kind).")
+    }
+    guard SchemaV2.validAssetOrigins.contains(origin) else {
+      throw MediaFailure("Invalid asset origin: \(origin).")
+    }
+    guard !label.isEmpty, label.utf8.count <= SchemaV2.maxLabelBytes else {
+      throw MediaFailure("Asset label must be non-empty and at most \(SchemaV2.maxLabelBytes) UTF-8 bytes.")
+    }
+    if kind == "ai_placeholder" {
+      guard relativeMediaPath == nil else {
+        throw MediaFailure("Placeholder asset must not have a relativeMediaPath.")
+      }
+    } else {
+      guard let path = relativeMediaPath, SchemaV2.isValidRelativeMediaPath(path) else {
+        throw MediaFailure("Invalid or missing asset relativeMediaPath.")
+      }
+    }
+    guard mediaDurationMs > 0 else {
+      throw MediaFailure("Asset mediaDurationMs must be positive.")
+    }
+    guard width >= 0, height >= 0, channels >= 0 else {
+      throw MediaFailure("Asset dimensions and channels must be non-negative.")
+    }
+    guard fps.isFinite, fps >= 0 else {
+      throw MediaFailure("Asset fps must be finite and non-negative.")
+    }
+    guard audioRate.isFinite, audioRate >= 0 else {
+      throw MediaFailure("Asset audioRate must be finite and non-negative.")
+    }
+    guard createdAt.isFinite else {
+      throw MediaFailure("Asset createdAt must be finite.")
+    }
+    for (role, info) in tracks {
+      guard SchemaV2.validAssetTrackRoles.contains(role) else {
+        throw MediaFailure("Invalid asset track role: \(role).")
+      }
+      guard info.offsetSec.isFinite else {
+        throw MediaFailure("Asset track offsetSec must be finite.")
+      }
+    }
+    try metadata?.validate()
+  }
+}
+
+struct TimelineClip: Codable, Equatable {
+  var id: String
+  var assetId: String
+  var track: String
+  var sourceStartMs: Int64
+  var sourceEndMs: Int64
+  var timelineStartMs: Int64
+  var timelineEndMs: Int64
+  var label: String?
+  var groupId: String?
+  var muted: Bool
+  var volume: Double
+  var fitMode: String
+  var layerOverride: LayerStyle?
+  var zIndex: Int
+  var placeholder: Bool
+
+  func validate(asset: ProjectAsset) throws {
+    guard UUID(uuidString: id) != nil else {
+      throw MediaFailure("Invalid clip identifier.")
+    }
+    guard SchemaV2.validClipTracks.contains(track) else {
+      throw MediaFailure("Invalid clip track: \(track).")
+    }
+    guard sourceStartMs >= 0, sourceEndMs > sourceStartMs, sourceEndMs <= asset.mediaDurationMs else {
+      throw MediaFailure("Invalid clip source range.")
+    }
+    guard timelineStartMs >= 0, timelineEndMs > timelineStartMs else {
+      throw MediaFailure("Invalid clip timeline range.")
+    }
+    guard (timelineEndMs - timelineStartMs) <= (sourceEndMs - sourceStartMs) else {
+      throw MediaFailure("Clip timeline duration exceeds its source duration.")
+    }
+    if let label, label.utf8.count > SchemaV2.maxLabelBytes {
+      throw MediaFailure("Clip label exceeds maximum length (\(SchemaV2.maxLabelBytes) bytes).")
+    }
+    if let groupId, UUID(uuidString: groupId) == nil {
+      throw MediaFailure("Invalid clip groupId.")
+    }
+    guard volume.isFinite, (0...1).contains(volume) else {
+      throw MediaFailure("Clip volume must be finite and between 0 and 1.")
+    }
+    guard SchemaV2.validFitModes.contains(fitMode) else {
+      throw MediaFailure("Invalid clip fitMode: \(fitMode).")
+    }
+    if let layerOverride, !layerOverride.valid {
+      throw MediaFailure("Invalid clip layerOverride.")
+    }
+  }
+}
+
+struct ClipGroup: Codable, Equatable {
+  var id: String
+  var name: String
+  var clipIds: [String]
+  var color: String?
+  var createdAt: Double
+
+  func validate() throws {
+    guard UUID(uuidString: id) != nil else {
+      throw MediaFailure("Invalid group identifier.")
+    }
+    guard !name.isEmpty, name.utf8.count <= SchemaV2.maxLabelBytes else {
+      throw MediaFailure("Group name must be non-empty and at most \(SchemaV2.maxLabelBytes) UTF-8 bytes.")
+    }
+    guard !clipIds.isEmpty else {
+      throw MediaFailure("Group must contain at least one clip.")
+    }
+    guard createdAt.isFinite else {
+      throw MediaFailure("Group createdAt must be finite.")
+    }
+    if let color, !SchemaV2.isValidHexColor(color) {
+      throw MediaFailure("Invalid group color hex.")
+    }
+    var seen = Set<String>()
+    for clipId in clipIds {
+      guard UUID(uuidString: clipId) != nil else {
+        throw MediaFailure("Invalid clip identifier in group.")
+      }
+      guard seen.insert(clipId.lowercased()).inserted else {
+        throw MediaFailure("Duplicate clip identifier in group.")
+      }
     }
   }
 }
@@ -155,9 +443,14 @@ struct EditState: Codable, Equatable {
   var markers: [EditMarker]?
   var visualClips: [VisualClip]?
 
-  func validate(_ duration: Int64) throws {
+  func validate(_ duration: Int64, allowEmptyRanges: Bool = false) throws {
     try layout.validate()
-    guard (0...1).contains(volume), !ranges.isEmpty else { throw MediaFailure("Invalid volume or empty timeline.") }
+    guard volume.isFinite, (0...1).contains(volume) else {
+      throw MediaFailure("Invalid volume.")
+    }
+    guard allowEmptyRanges || !ranges.isEmpty else {
+      throw MediaFailure("Invalid volume or empty timeline.")
+    }
     var end: Int64 = 0
     for pair in ranges {
       guard pair.count == 2, pair[0] >= end, pair[0] < pair[1], pair[1] <= duration else {
@@ -190,8 +483,44 @@ struct EditState: Codable, Equatable {
   var duration: Int64 { ranges.reduce(0) { $0 + ($1[1] - $1[0]) } }
 }
 
+/// Decodes an `editJson` payload from Flutter `EditHistory` that carries `EditState`
+/// fields alongside optional top-level v2 `assets`, `clips`, and `groups`.
+struct EditPayload {
+  let edit: EditState
+  let assets: [ProjectAsset]?
+  let clips: [TimelineClip]?
+  let groups: [ClipGroup]?
+
+  static func decode(_ json: String) throws -> Self {
+    let data = Data(json.utf8)
+    let edit = try JSONDecoder().decode(EditState.self, from: data)
+    let raw = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    let decoder = JSONDecoder()
+
+    var assets: [ProjectAsset]?
+    if let rawAssets = raw?["assets"] {
+      let assetData = try JSONSerialization.data(withJSONObject: rawAssets)
+      assets = try decoder.decode([ProjectAsset].self, from: assetData)
+    }
+
+    var clips: [TimelineClip]?
+    if let rawClips = raw?["clips"] {
+      let clipData = try JSONSerialization.data(withJSONObject: rawClips)
+      clips = try decoder.decode([TimelineClip].self, from: clipData)
+    }
+
+    var groups: [ClipGroup]?
+    if let rawGroups = raw?["groups"] {
+      let groupData = try JSONSerialization.data(withJSONObject: rawGroups)
+      groups = try decoder.decode([ClipGroup].self, from: groupData)
+    }
+
+    return Self(edit: edit, assets: assets, clips: clips, groups: groups)
+  }
+}
+
 struct MovieProject: Codable {
-  var version = 1
+  var version = 2
   var id = UUID().uuidString
   var name: String
   var created = Date().timeIntervalSince1970
@@ -217,31 +546,436 @@ struct MovieProject: Codable {
   var thumbnail = "thumbnail.jpg"
   var recordingMode: String?
   var script: ProjectScript?
+  var assets: [ProjectAsset] = []
+  var clips: [TimelineClip] = []
+  var groups: [ClipGroup] = []
 
   var isCameraOnly: Bool { recordingMode == "camera_only" }
+  var isScreenOnly: Bool { recordingMode == "screen_only" }
+  var isEmptyV2Project: Bool { version == 2 && media.isEmpty && assets.isEmpty && clips.isEmpty }
+  var computedTimelineDurationMs: Int64 { clips.map(\.timelineEndMs).max() ?? 0 }
+
+  enum CodingKeys: String, CodingKey {
+    case version, id, name, created, modified, duration, editedDuration, media, flattened, status
+    case width, height, fps, audioRate, channels, firstSampleOffsets, trackOffsets, trackIDs
+    case initialLayout, edit, lastExport, exportedAt, legacy, thumbnail, recordingMode, script
+    case assets, clips, groups
+  }
+
+  init(
+    version: Int = 2,
+    id: String = UUID().uuidString,
+    name: String,
+    created: Double = Date().timeIntervalSince1970,
+    modified: Double = Date().timeIntervalSince1970,
+    duration: Int64 = 0,
+    editedDuration: Int64 = 0,
+    media: String = "Media/sources.mov",
+    flattened: Bool = false,
+    status: String = "recording",
+    width: Int = 0,
+    height: Int = 0,
+    fps: Double = 30.0,
+    audioRate: Double = 0.0,
+    channels: Int = 0,
+    firstSampleOffsets: [String: Double]? = nil,
+    trackOffsets: [String: Double] = [:],
+    trackIDs: [String: Int32] = [:],
+    initialLayout: CanvasLayout? = nil,
+    edit: EditState = EditState(),
+    lastExport: String? = nil,
+    exportedAt: Double? = nil,
+    legacy: String? = nil,
+    thumbnail: String = "thumbnail.jpg",
+    recordingMode: String? = nil,
+    script: ProjectScript? = nil,
+    assets: [ProjectAsset] = [],
+    clips: [TimelineClip] = [],
+    groups: [ClipGroup] = []
+  ) {
+    self.version = version
+    self.id = id
+    self.name = name
+    self.created = created
+    self.modified = modified
+    self.duration = duration
+    self.editedDuration = editedDuration
+    self.media = media
+    self.flattened = flattened
+    self.status = status
+    self.width = width
+    self.height = height
+    self.fps = fps
+    self.audioRate = audioRate
+    self.channels = channels
+    self.firstSampleOffsets = firstSampleOffsets
+    self.trackOffsets = trackOffsets
+    self.trackIDs = trackIDs
+    self.initialLayout = initialLayout
+    self.edit = edit
+    self.lastExport = lastExport
+    self.exportedAt = exportedAt
+    self.legacy = legacy
+    self.thumbnail = thumbnail
+    self.recordingMode = recordingMode
+    self.script = script
+    self.assets = assets
+    self.clips = clips
+    self.groups = groups
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 2
+    id = try c.decode(String.self, forKey: .id)
+    name = try c.decode(String.self, forKey: .name)
+    created = try c.decode(Double.self, forKey: .created)
+    modified = try c.decode(Double.self, forKey: .modified)
+    duration = try c.decode(Int64.self, forKey: .duration)
+    editedDuration = try c.decodeIfPresent(Int64.self, forKey: .editedDuration) ?? duration
+    media = try c.decode(String.self, forKey: .media)
+    flattened = try c.decodeIfPresent(Bool.self, forKey: .flattened) ?? false
+    status = try c.decode(String.self, forKey: .status)
+    width = try c.decodeIfPresent(Int.self, forKey: .width) ?? 0
+    height = try c.decodeIfPresent(Int.self, forKey: .height) ?? 0
+    fps = try c.decodeIfPresent(Double.self, forKey: .fps) ?? 30.0
+    audioRate = try c.decodeIfPresent(Double.self, forKey: .audioRate) ?? 0.0
+    channels = try c.decodeIfPresent(Int.self, forKey: .channels) ?? 0
+    firstSampleOffsets = try c.decodeIfPresent([String: Double].self, forKey: .firstSampleOffsets)
+    trackOffsets = try c.decodeIfPresent([String: Double].self, forKey: .trackOffsets) ?? [:]
+    trackIDs = try c.decodeIfPresent([String: Int32].self, forKey: .trackIDs) ?? [:]
+    initialLayout = try c.decodeIfPresent(CanvasLayout.self, forKey: .initialLayout)
+    edit = try c.decodeIfPresent(EditState.self, forKey: .edit) ?? EditState()
+    lastExport = try c.decodeIfPresent(String.self, forKey: .lastExport)
+    exportedAt = try c.decodeIfPresent(Double.self, forKey: .exportedAt)
+    legacy = try c.decodeIfPresent(String.self, forKey: .legacy)
+    thumbnail = try c.decodeIfPresent(String.self, forKey: .thumbnail) ?? "thumbnail.jpg"
+    recordingMode = try c.decodeIfPresent(String.self, forKey: .recordingMode)
+    script = try c.decodeIfPresent(ProjectScript.self, forKey: .script)
+    assets = try c.decodeIfPresent([ProjectAsset].self, forKey: .assets) ?? []
+    clips = try c.decodeIfPresent([TimelineClip].self, forKey: .clips) ?? []
+    groups = try c.decodeIfPresent([ClipGroup].self, forKey: .groups) ?? []
+  }
+
+  func validateV2() throws {
+    guard assets.count <= SchemaV2.maxAssets else {
+      throw MediaFailure("Too many assets (maximum \(SchemaV2.maxAssets)).")
+    }
+    guard clips.count <= SchemaV2.maxClips else {
+      throw MediaFailure("Too many timeline clips (maximum \(SchemaV2.maxClips)).")
+    }
+
+    var assetByID: [String: ProjectAsset] = [:]
+    for asset in assets {
+      try asset.validate()
+      let key = asset.id.lowercased()
+      guard assetByID[key] == nil else {
+        throw MediaFailure("Duplicate asset identifier: \(asset.id).")
+      }
+      assetByID[key] = asset
+    }
+
+    var clipByID: [String: TimelineClip] = [:]
+    var clipsByTrack: [String: [TimelineClip]] = [:]
+    for clip in clips {
+      guard let asset = assetByID[clip.assetId.lowercased()] else {
+        throw MediaFailure("Clip references missing asset: \(clip.assetId).")
+      }
+      try clip.validate(asset: asset)
+      let key = clip.id.lowercased()
+      guard clipByID[key] == nil else {
+        throw MediaFailure("Duplicate clip identifier: \(clip.id).")
+      }
+      clipByID[key] = clip
+      clipsByTrack[clip.track, default: []].append(clip)
+    }
+
+    for (track, trackClips) in clipsByTrack {
+      let ordered = trackClips.sorted {
+        if $0.timelineStartMs != $1.timelineStartMs {
+          return $0.timelineStartMs < $1.timelineStartMs
+        }
+        return $0.timelineEndMs < $1.timelineEndMs
+      }
+      for index in 1..<ordered.count {
+        if ordered[index - 1].timelineEndMs > ordered[index].timelineStartMs {
+          throw MediaFailure("Overlapping clips on track '\(track)' are not allowed.")
+        }
+      }
+    }
+
+    var groupByID: [String: ClipGroup] = [:]
+    for group in groups {
+      try group.validate()
+      let key = group.id.lowercased()
+      guard groupByID[key] == nil else {
+        throw MediaFailure("Duplicate group identifier: \(group.id).")
+      }
+      groupByID[key] = group
+      for clipID in group.clipIds {
+        guard let clip = clipByID[clipID.lowercased()] else {
+          throw MediaFailure("Group '\(group.name)' references missing clip: \(clipID).")
+        }
+        guard clip.groupId?.lowercased() == key else {
+          throw MediaFailure("Clip '\(clipID)' does not share groupId with group '\(group.id)'.")
+        }
+      }
+    }
+
+    for clip in clips {
+      if let groupId = clip.groupId {
+        let key = groupId.lowercased()
+        guard let group = groupByID[key] else {
+          throw MediaFailure("Clip '\(clip.id)' references missing group: \(groupId).")
+        }
+        guard group.clipIds.contains(where: { $0.lowercased() == clip.id.lowercased() }) else {
+          throw MediaFailure("Group '\(groupId)' does not list member clip '\(clip.id)'.")
+        }
+      }
+    }
+  }
+
+  mutating func migrateToV2() {
+    var migratedAssets: [ProjectAsset] = []
+    var migratedClips: [TimelineClip] = []
+    var migratedGroups: [ClipGroup] = []
+
+    if !media.isEmpty && duration > 0 {
+      let primaryKind: String
+      if flattened {
+        primaryKind = "flattened_legacy"
+      } else if isCameraOnly {
+        primaryKind = "camera_only"
+      } else if isScreenOnly {
+        primaryKind = "screen_only"
+      } else {
+        primaryKind = "screen_camera"
+      }
+
+      var trackMap: [String: AssetTrackInfo] = [:]
+      for (role, trackID) in trackIDs where SchemaV2.validAssetTrackRoles.contains(role) {
+        let offset = trackOffsets[role] ?? 0.0
+        trackMap[role] = AssetTrackInfo(trackID: trackID, offsetSec: offset.isFinite ? offset : 0.0)
+      }
+
+      let primaryAssetId = SchemaV2.deterministicUuid("\(id):primary:\(media)")
+      let safeLabel = SchemaV2.clampUTF8(name.isEmpty ? "Recording" : name, maxBytes: SchemaV2.maxLabelBytes)
+      let safeFps = (fps.isFinite && fps > 0) ? fps : 30.0
+      let safeAudioRate = (audioRate.isFinite && audioRate >= 0) ? audioRate : 0.0
+      let safeCreated = created.isFinite ? created : 0.0
+
+      let primaryMetadata = (recordingMode != nil || initialLayout != nil)
+        ? AssetMetadata(captureMode: recordingMode, initialLayout: initialLayout)
+        : nil
+
+      migratedAssets.append(ProjectAsset(
+        id: primaryAssetId,
+        kind: primaryKind,
+        label: safeLabel,
+        relativeMediaPath: media,
+        mediaDurationMs: duration,
+        width: max(0, width),
+        height: max(0, height),
+        fps: safeFps,
+        audioRate: safeAudioRate,
+        channels: max(0, channels),
+        tracks: trackMap,
+        createdAt: safeCreated,
+        origin: "recorded",
+        metadata: primaryMetadata
+      ))
+
+      let hasAudio = channels > 0 || trackIDs["audio"] != nil
+      let baseTracks: [String]
+      if flattened {
+        baseTracks = ["main"]
+      } else if isCameraOnly {
+        baseTracks = ["camera"] + (hasAudio ? ["audio"] : [])
+      } else if isScreenOnly {
+        baseTracks = ["screen"] + (hasAudio ? ["audio"] : [])
+      } else {
+        baseTracks = ["screen", "camera"] + (hasAudio ? ["audio"] : [])
+      }
+
+      var cursor: Int64 = 0
+      for (rangeIndex, pair) in edit.ranges.enumerated() where pair.count == 2 && pair[1] > pair[0] {
+        let s = pair[0]
+        let e = pair[1]
+        let length = e - s
+        let groupId = baseTracks.count > 1
+          ? SchemaV2.deterministicUuid("\(id):group:\(rangeIndex):\(s)-\(e)")
+          : nil
+        var groupClipIds: [String] = []
+        for trackRole in baseTracks {
+          let clipId = SchemaV2.deterministicUuid("\(id):clip:\(rangeIndex):\(trackRole):\(s)-\(e)")
+          groupClipIds.append(clipId)
+          let usesProjectAudio = trackRole == "audio" || trackRole == "main"
+          let fitMode: String
+          switch trackRole {
+          case "camera": fitMode = edit.layout.camera.fill ? "fill" : "fit"
+          case "screen", "main": fitMode = edit.layout.screen.fill ? "fill" : "fit"
+          default: fitMode = "fit"
+          }
+          migratedClips.append(TimelineClip(
+            id: clipId,
+            assetId: primaryAssetId,
+            track: trackRole,
+            sourceStartMs: s,
+            sourceEndMs: e,
+            timelineStartMs: cursor,
+            timelineEndMs: cursor + length,
+            label: nil,
+            groupId: groupId,
+            muted: usesProjectAudio ? edit.muted : true,
+            volume: usesProjectAudio ? edit.volume : 0.0,
+            fitMode: fitMode,
+            layerOverride: nil,
+            zIndex: trackRole == "camera" ? 1 : 0,
+            placeholder: false
+          ))
+        }
+        if let groupId {
+          migratedGroups.append(ClipGroup(
+            id: groupId,
+            name: "Segment \(rangeIndex + 1)",
+            clipIds: groupClipIds,
+            color: nil,
+            createdAt: safeCreated
+          ))
+        }
+        cursor += length
+      }
+    }
+
+    if let visualClips = edit.visualClips, !visualClips.isEmpty {
+      let orderedVisuals = visualClips.sorted {
+        if $0.timelineStartMs != $1.timelineStartMs {
+          return $0.timelineStartMs < $1.timelineStartMs
+        }
+        return $0.timelineEndMs < $1.timelineEndMs
+      }
+      var existingAssetIds = Set(migratedAssets.map { $0.id.lowercased() })
+      let safeCreated = created.isFinite ? created : 0.0
+      for vc in orderedVisuals {
+        let assetId = existingAssetIds.contains(vc.id.lowercased())
+          ? SchemaV2.deterministicUuid("\(id):visual-asset:\(vc.id)")
+          : vc.id
+        existingAssetIds.insert(assetId.lowercased())
+        let kind = vc.origin == "ai_generated" ? "ai_video" : "imported_video"
+        let metadata = (vc.prompt != nil || vc.transcriptRef != nil)
+          ? AssetMetadata(prompt: vc.prompt, transcriptRef: vc.transcriptRef)
+          : nil
+        migratedAssets.append(ProjectAsset(
+          id: assetId,
+          kind: kind,
+          label: SchemaV2.clampUTF8(vc.label.isEmpty ? "Visual Clip" : vc.label, maxBytes: SchemaV2.maxLabelBytes),
+          relativeMediaPath: vc.relativeMediaPath,
+          mediaDurationMs: vc.mediaDurationMs,
+          width: 0,
+          height: 0,
+          fps: 30.0,
+          audioRate: 0.0,
+          channels: 0,
+          tracks: [:],
+          createdAt: safeCreated,
+          origin: vc.origin,
+          metadata: metadata
+        ))
+
+        var rangeCursor: Int64 = 0
+        for (rangeIndex, pair) in edit.ranges.enumerated() where pair.count == 2 && pair[1] > pair[0] {
+          let rangeStart = pair[0]
+          let rangeEnd = pair[1]
+          let segStart = max(vc.timelineStartMs, rangeStart)
+          let segEnd = min(vc.timelineEndMs, rangeEnd)
+          if segEnd > segStart {
+            let offsetInClip = segStart - vc.timelineStartMs
+            let srcStart = vc.sourceStartMs + offsetInClip
+            let srcEnd = srcStart + (segEnd - segStart)
+            let tlStart = rangeCursor + (segStart - rangeStart)
+            let tlEnd = rangeCursor + (segEnd - rangeStart)
+            let overlayId = SchemaV2.deterministicUuid("\(id):overlay:\(vc.id):\(rangeIndex):\(segStart)-\(segEnd)")
+            migratedClips.append(TimelineClip(
+              id: overlayId,
+              assetId: assetId,
+              track: "overlay",
+              sourceStartMs: srcStart,
+              sourceEndMs: srcEnd,
+              timelineStartMs: tlStart,
+              timelineEndMs: tlEnd,
+              label: vc.label.isEmpty ? nil : SchemaV2.clampUTF8(vc.label, maxBytes: SchemaV2.maxLabelBytes),
+              groupId: nil,
+              muted: vc.muted,
+              volume: vc.volume,
+              fitMode: vc.fitMode,
+              layerOverride: nil,
+              zIndex: 10,
+              placeholder: false
+            ))
+          }
+          rangeCursor += (rangeEnd - rangeStart)
+        }
+      }
+    }
+
+    version = 2
+    assets = migratedAssets
+    clips = migratedClips
+    groups = migratedGroups
+    if !clips.isEmpty {
+      editedDuration = computedTimelineDurationMs
+    } else if media.isEmpty {
+      editedDuration = 0
+    }
+  }
 
   static func decode(_ data: Data) throws -> Self {
     let header = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-    guard let version = header?["version"] as? Int, version == 1 || version == 0 else {
+    guard let rawVersion = header?["version"] as? Int, (0...2).contains(rawVersion) else {
       throw MediaFailure("Unsupported project schema. Update FrameCast before opening this project.")
     }
     var json = header!
-    if version == 0 {
+    if rawVersion == 0 {
       json["version"] = 1
       json["thumbnail"] = "thumbnail.jpg"
       json["editedDuration"] = json["duration"]
     }
     var project = try JSONDecoder().decode(Self.self, from: JSONSerialization.data(withJSONObject: json))
-    guard UUID(uuidString: project.id) != nil, project.media.hasPrefix("Media/"),
-          project.media.split(separator: "/").count == 2, !project.media.contains(".."),
-          project.thumbnail == "thumbnail.jpg", project.duration >= 0,
-          project.recordingMode == nil || project.recordingMode == "screen_camera" || project.recordingMode == "camera_only" else {
+    let validMedia: Bool
+    if project.media.isEmpty {
+      validMedia = rawVersion == 2
+    } else {
+      validMedia = project.media.hasPrefix("Media/")
+        && project.media.split(separator: "/").count == 2
+        && !project.media.contains("..")
+        && !project.media.contains("\\")
+    }
+    guard UUID(uuidString: project.id) != nil,
+          validMedia,
+          project.thumbnail == "thumbnail.jpg",
+          project.duration >= 0,
+          project.recordingMode == nil
+            || project.recordingMode == "screen_camera"
+            || project.recordingMode == "screen_only"
+            || project.recordingMode == "camera_only" else {
       throw MediaFailure("Invalid project metadata.")
     }
     try project.script?.validate()
     if project.status == "ready" {
-      try project.edit.validate(project.duration)
-      project.editedDuration = project.edit.duration
+      let allowEmpty = rawVersion == 2 && (project.media.isEmpty || !project.clips.isEmpty)
+      try project.edit.validate(project.duration, allowEmptyRanges: allowEmpty)
+      if rawVersion < 2 {
+        project.migrateToV2()
+      }
+      try project.validateV2()
+      project.editedDuration = !project.clips.isEmpty
+        ? project.computedTimelineDurationMs
+        : (project.media.isEmpty ? 0 : project.edit.duration)
+    } else if rawVersion < 2 {
+      project.migrateToV2()
+      try project.validateV2()
+    } else {
+      try project.validateV2()
     }
     return project
   }
@@ -253,7 +987,7 @@ struct MovieProject: Codable {
     let length = try await asset.load(.duration)
     guard length.isNumeric, length.seconds >= 0.04, length.seconds < 1e8,
           try await asset.load(.isPlayable), let first = video.first,
-          flattened || (isCameraOnly ? !audio.isEmpty : (video.count >= 2 && !audio.isEmpty)) else {
+          flattened || (isCameraOnly || isScreenOnly ? !audio.isEmpty : (video.count >= 2 && !audio.isEmpty)) else {
       throw MediaFailure("Movie is incomplete or unreadable. Reveal its folder to inspect the original files.")
     }
     let dimensions = try await first.load(.naturalSize).applying(first.load(.preferredTransform))
@@ -271,7 +1005,7 @@ struct MovieProject: Codable {
       edit.layout.camera.visible = false
     }
     let tracks: [(String, AVAssetTrack?)]
-    if flattened {
+    if flattened || isScreenOnly {
       tracks = [("screen", first), ("audio", audio.first)]
     } else if isCameraOnly {
       tracks = [("camera", first), ("audio", audio.first)]
@@ -289,5 +1023,8 @@ struct MovieProject: Codable {
       channels = Int(asbd.mChannelsPerFrame)
     }
     status = "ready"
+    if assets.isEmpty && clips.isEmpty {
+      migrateToV2()
+    }
   }
 }

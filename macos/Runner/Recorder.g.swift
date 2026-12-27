@@ -219,7 +219,8 @@ enum SourceKind: Int, CaseIterable {
 
 enum CaptureMode: Int, CaseIterable {
   case screenCamera = 0
-  case cameraOnly = 1
+  case screenOnly = 1
+  case cameraOnly = 2
 }
 
 enum PlayerCommand: Int, CaseIterable {
@@ -577,6 +578,8 @@ struct RecordingConfiguration: Hashable, CustomStringConvertible {
   var captureHeight: Int64? = nil
   var captureMode: CaptureMode? = nil
   var scriptText: String? = nil
+  var projectId: String? = nil
+  var targetAssetId: String? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -589,6 +592,8 @@ struct RecordingConfiguration: Hashable, CustomStringConvertible {
     let captureHeight: Int64? = nilOrValue(pigeonVar_list[5])
     let captureMode: CaptureMode? = nilOrValue(pigeonVar_list[6])
     let scriptText: String? = nilOrValue(pigeonVar_list[7])
+    let projectId: String? = nilOrValue(pigeonVar_list[8])
+    let targetAssetId: String? = nilOrValue(pigeonVar_list[9])
 
     return RecordingConfiguration(
       cameraId: cameraId,
@@ -598,7 +603,9 @@ struct RecordingConfiguration: Hashable, CustomStringConvertible {
       layoutJson: layoutJson,
       captureHeight: captureHeight,
       captureMode: captureMode,
-      scriptText: scriptText
+      scriptText: scriptText,
+      projectId: projectId,
+      targetAssetId: targetAssetId
     )
   }
   func toList() -> [Any?] {
@@ -611,13 +618,15 @@ struct RecordingConfiguration: Hashable, CustomStringConvertible {
       captureHeight,
       captureMode,
       scriptText,
+      projectId,
+      targetAssetId,
     ]
   }
   static func == (lhs: RecordingConfiguration, rhs: RecordingConfiguration) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return RecorderPigeonInternal.deepEquals(lhs.cameraId, rhs.cameraId) && RecorderPigeonInternal.deepEquals(lhs.microphoneId, rhs.microphoneId) && RecorderPigeonInternal.deepEquals(lhs.kind, rhs.kind) && RecorderPigeonInternal.deepEquals(lhs.sourceId, rhs.sourceId) && RecorderPigeonInternal.deepEquals(lhs.layoutJson, rhs.layoutJson) && RecorderPigeonInternal.deepEquals(lhs.captureHeight, rhs.captureHeight) && RecorderPigeonInternal.deepEquals(lhs.captureMode, rhs.captureMode) && RecorderPigeonInternal.deepEquals(lhs.scriptText, rhs.scriptText)
+    return RecorderPigeonInternal.deepEquals(lhs.cameraId, rhs.cameraId) && RecorderPigeonInternal.deepEquals(lhs.microphoneId, rhs.microphoneId) && RecorderPigeonInternal.deepEquals(lhs.kind, rhs.kind) && RecorderPigeonInternal.deepEquals(lhs.sourceId, rhs.sourceId) && RecorderPigeonInternal.deepEquals(lhs.layoutJson, rhs.layoutJson) && RecorderPigeonInternal.deepEquals(lhs.captureHeight, rhs.captureHeight) && RecorderPigeonInternal.deepEquals(lhs.captureMode, rhs.captureMode) && RecorderPigeonInternal.deepEquals(lhs.scriptText, rhs.scriptText) && RecorderPigeonInternal.deepEquals(lhs.projectId, rhs.projectId) && RecorderPigeonInternal.deepEquals(lhs.targetAssetId, rhs.targetAssetId)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -630,10 +639,12 @@ struct RecordingConfiguration: Hashable, CustomStringConvertible {
     RecorderPigeonInternal.deepHash(value: captureHeight, hasher: &hasher)
     RecorderPigeonInternal.deepHash(value: captureMode, hasher: &hasher)
     RecorderPigeonInternal.deepHash(value: scriptText, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: projectId, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: targetAssetId, hasher: &hasher)
   }
 
   public var description: String {
-    return "RecordingConfiguration(cameraId: \(String(describing: cameraId)), microphoneId: \(String(describing: microphoneId)), kind: \(String(describing: kind)), sourceId: \(String(describing: sourceId)), layoutJson: \(String(describing: layoutJson)), captureHeight: \(String(describing: captureHeight)), captureMode: \(String(describing: captureMode)), scriptText: \(String(describing: scriptText)))"
+    return "RecordingConfiguration(cameraId: \(String(describing: cameraId)), microphoneId: \(String(describing: microphoneId)), kind: \(String(describing: kind)), sourceId: \(String(describing: sourceId)), layoutJson: \(String(describing: layoutJson)), captureHeight: \(String(describing: captureHeight)), captureMode: \(String(describing: captureMode)), scriptText: \(String(describing: scriptText)), projectId: \(String(describing: projectId)), targetAssetId: \(String(describing: targetAssetId)))"
   }
 }
 
@@ -641,39 +652,49 @@ struct RecordingConfiguration: Hashable, CustomStringConvertible {
 struct RecordingResult: Hashable, CustomStringConvertible {
   var path: String
   var durationMs: Int64
+  var projectId: String? = nil
+  var assetId: String? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
   static func fromList(_ pigeonVar_list: [Any?]) -> RecordingResult? {
     let path = pigeonVar_list[0] as! String
     let durationMs = pigeonVar_list[1] as! Int64
+    let projectId: String? = nilOrValue(pigeonVar_list[2])
+    let assetId: String? = nilOrValue(pigeonVar_list[3])
 
     return RecordingResult(
       path: path,
-      durationMs: durationMs
+      durationMs: durationMs,
+      projectId: projectId,
+      assetId: assetId
     )
   }
   func toList() -> [Any?] {
     return [
       path,
       durationMs,
+      projectId,
+      assetId,
     ]
   }
   static func == (lhs: RecordingResult, rhs: RecordingResult) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return RecorderPigeonInternal.deepEquals(lhs.path, rhs.path) && RecorderPigeonInternal.deepEquals(lhs.durationMs, rhs.durationMs)
+    return RecorderPigeonInternal.deepEquals(lhs.path, rhs.path) && RecorderPigeonInternal.deepEquals(lhs.durationMs, rhs.durationMs) && RecorderPigeonInternal.deepEquals(lhs.projectId, rhs.projectId) && RecorderPigeonInternal.deepEquals(lhs.assetId, rhs.assetId)
   }
 
   func hash(into hasher: inout Hasher) {
     hasher.combine("RecordingResult")
     RecorderPigeonInternal.deepHash(value: path, hasher: &hasher)
     RecorderPigeonInternal.deepHash(value: durationMs, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: projectId, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: assetId, hasher: &hasher)
   }
 
   public var description: String {
-    return "RecordingResult(path: \(String(describing: path)), durationMs: \(String(describing: durationMs)))"
+    return "RecordingResult(path: \(String(describing: path)), durationMs: \(String(describing: durationMs)), projectId: \(String(describing: projectId)), assetId: \(String(describing: assetId)))"
   }
 }
 
@@ -2005,6 +2026,19 @@ protocol ProjectApi {
   func waveform(id: String) async throws -> [Double]
   func exportMovie(options: ExportOptions, name: String) async throws -> String?
   func cancelExport() async throws
+  func createEmptyProject(name: String, layoutJson: String?, scriptText: String?) async throws -> String
+  func createAiPlaceholder(projectId: String, label: String, durationMs: Int64, width: Int64, height: Int64, prompt: String?, scriptBeatRef: String?, transcriptRef: String?) async throws -> String
+  func importAsset(projectId: String) async throws -> String?
+  func commitAssetUpload(uploadId: String, origin: String, prompt: String?, scriptBeatRef: String?, transcriptRef: String?, replaceClipId: String?) async throws -> String
+  func revealAsset(projectId: String, assetId: String) async throws
+  func deleteAsset(projectId: String, assetId: String) async throws
+  func finalizeRecordedAsset(projectId: String, assetId: String, label: String, captureMode: String) async throws -> String
+  func getAssetThumbnail(projectId: String, assetId: String, timeMs: Int64) async throws -> String?
+  func getAssetWaveform(projectId: String, assetId: String) async throws -> [Double]
+  func openAssetPreview(projectId: String, assetId: String) async throws -> String
+  func assetPreviewCommand(action: String, value: Double) async throws
+  func assetPreviewStatus() async throws -> String
+  func closeAssetPreview() async throws
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -2618,6 +2652,247 @@ class ProjectApiSetup {
       }
     } else {
       cancelExportChannel.setMessageHandler(nil)
+    }
+    let createEmptyProjectChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.createEmptyProject\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      createEmptyProjectChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let nameArg = args[0] as! String
+        let layoutJsonArg: String? = nilOrValue(args[1])
+        let scriptTextArg: String? = nilOrValue(args[2])
+        Task { @MainActor in
+          do {
+            let result = try await api.createEmptyProject(name: nameArg, layoutJson: layoutJsonArg, scriptText: scriptTextArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      createEmptyProjectChannel.setMessageHandler(nil)
+    }
+    let createAiPlaceholderChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.createAiPlaceholder\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      createAiPlaceholderChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let labelArg = args[1] as! String
+        let durationMsArg = args[2] as! Int64
+        let widthArg = args[3] as! Int64
+        let heightArg = args[4] as! Int64
+        let promptArg: String? = nilOrValue(args[5])
+        let scriptBeatRefArg: String? = nilOrValue(args[6])
+        let transcriptRefArg: String? = nilOrValue(args[7])
+        Task { @MainActor in
+          do {
+            let result = try await api.createAiPlaceholder(projectId: projectIdArg, label: labelArg, durationMs: durationMsArg, width: widthArg, height: heightArg, prompt: promptArg, scriptBeatRef: scriptBeatRefArg, transcriptRef: transcriptRefArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      createAiPlaceholderChannel.setMessageHandler(nil)
+    }
+    let importAssetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.importAsset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      importAssetChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.importAsset(projectId: projectIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      importAssetChannel.setMessageHandler(nil)
+    }
+    let commitAssetUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.commitAssetUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      commitAssetUploadChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let uploadIdArg = args[0] as! String
+        let originArg = args[1] as! String
+        let promptArg: String? = nilOrValue(args[2])
+        let scriptBeatRefArg: String? = nilOrValue(args[3])
+        let transcriptRefArg: String? = nilOrValue(args[4])
+        let replaceClipIdArg: String? = nilOrValue(args[5])
+        Task { @MainActor in
+          do {
+            let result = try await api.commitAssetUpload(uploadId: uploadIdArg, origin: originArg, prompt: promptArg, scriptBeatRef: scriptBeatRefArg, transcriptRef: transcriptRefArg, replaceClipId: replaceClipIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      commitAssetUploadChannel.setMessageHandler(nil)
+    }
+    let revealAssetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.revealAsset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      revealAssetChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let assetIdArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            try await api.revealAsset(projectId: projectIdArg, assetId: assetIdArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      revealAssetChannel.setMessageHandler(nil)
+    }
+    let deleteAssetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.deleteAsset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      deleteAssetChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let assetIdArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            try await api.deleteAsset(projectId: projectIdArg, assetId: assetIdArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      deleteAssetChannel.setMessageHandler(nil)
+    }
+    let finalizeRecordedAssetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.finalizeRecordedAsset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      finalizeRecordedAssetChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let assetIdArg = args[1] as! String
+        let labelArg = args[2] as! String
+        let captureModeArg = args[3] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.finalizeRecordedAsset(projectId: projectIdArg, assetId: assetIdArg, label: labelArg, captureMode: captureModeArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      finalizeRecordedAssetChannel.setMessageHandler(nil)
+    }
+    let getAssetThumbnailChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.getAssetThumbnail\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      getAssetThumbnailChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let assetIdArg = args[1] as! String
+        let timeMsArg = args[2] as! Int64
+        Task { @MainActor in
+          do {
+            let result = try await api.getAssetThumbnail(projectId: projectIdArg, assetId: assetIdArg, timeMs: timeMsArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      getAssetThumbnailChannel.setMessageHandler(nil)
+    }
+    let getAssetWaveformChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.getAssetWaveform\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      getAssetWaveformChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let assetIdArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.getAssetWaveform(projectId: projectIdArg, assetId: assetIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      getAssetWaveformChannel.setMessageHandler(nil)
+    }
+    let openAssetPreviewChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.openAssetPreview\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      openAssetPreviewChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let assetIdArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.openAssetPreview(projectId: projectIdArg, assetId: assetIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      openAssetPreviewChannel.setMessageHandler(nil)
+    }
+    let assetPreviewCommandChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.assetPreviewCommand\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      assetPreviewCommandChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let actionArg = args[0] as! String
+        let valueArg = args[1] as! Double
+        Task { @MainActor in
+          do {
+            try await api.assetPreviewCommand(action: actionArg, value: valueArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      assetPreviewCommandChannel.setMessageHandler(nil)
+    }
+    let assetPreviewStatusChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.assetPreviewStatus\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      assetPreviewStatusChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.assetPreviewStatus()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      assetPreviewStatusChannel.setMessageHandler(nil)
+    }
+    let closeAssetPreviewChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.closeAssetPreview\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      closeAssetPreviewChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            try await api.closeAssetPreview()
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      closeAssetPreviewChannel.setMessageHandler(nil)
     }
   }
 }

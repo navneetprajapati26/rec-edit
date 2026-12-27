@@ -6,10 +6,11 @@ final class EditorSession {
   private let storage: ProjectStorageService
   let texture: PreviewTexture
   let url: URL
+  let folder: URL
   let player = AVPlayer()
   private var output: AVPlayerItemVideoOutput?
   private var timer: Timer?
-  private var debounce: Task<Void,Never>?
+  private var debounce: Task<Void, Never>?
   private(set) var project: MovieProject
   private(set) var timeline: EditComposition
   private(set) var revision: Int64 = 0
@@ -17,34 +18,96 @@ final class EditorSession {
   private var saveError: String?
   private var speed: Float = 1
   private var lastFrame: CMTime = .invalid
+  private var usesV2Save = false
+  private var preferClips = false
+  private var virtualTime: CMTime = .zero
+  private var virtualPlaying = false
+  private var virtualLastTick: Date?
+  private let staticRenderer = MultiAssetFrameRenderer()
   var export: MovieExport?
 
-  init(_ project: MovieProject, url: URL, timeline: EditComposition, registry: FlutterTextureRegistry, storage: ProjectStorageService = .shared) {
+  init(
+    _ project: MovieProject,
+    url: URL,
+    timeline: EditComposition,
+    registry: FlutterTextureRegistry,
+    storage: ProjectStorageService = .shared,
+    projectFolder: URL? = nil
+  ) {
     self.storage = storage
     self.project = project
     self.timeline = timeline
     self.url = url
+    self.folder = projectFolder ?? (project.media.isEmpty
+      ? url
+      : url.deletingLastPathComponent().deletingLastPathComponent())
+    self.usesV2Save = project.media.isEmpty || EditComposition.usesMultiAssetTimeline(project)
     texture = PreviewTexture(registry)
     install(at: .zero)
-    timer = Timer.scheduledTimer(withTimeInterval: 1/30, repeats: true) { [weak self] _ in
+    timer = Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.display() }
     }
   }
 
-  private var quality=720
-  func setQuality(_ value:Int) throws {
-    guard [360,540,720,1080].contains(value) else { throw MediaFailure("Unsupported quality.") }
-    quality=value
-    install(at:player.currentTime())
+  private var quality = 720
+  func setQuality(_ value: Int) throws {
+    guard [360, 540, 720, 1080].contains(value) else { throw MediaFailure("Unsupported quality.") }
+    quality = value
+    install(at: currentPosition())
   }
-  private func install(at time: CMTime) {
-    let playing = player.rate != 0
+
+  private func currentPosition() -> CMTime {
+    if timeline.hasNoVideoTracks {
+      return virtualTime
+    }
+    let t = player.currentTime()
+    return t.isNumeric ? t : .zero
+  }
+
+  private func renderStaticFrame(at time: CMTime) {
     let activeEdit = previewEdit ?? project.edit
+    let size = activeEdit.layout.size(shortSide: quality)
+    let layers = timeline.activeMultiLayers(at: time)
+    do {
+      let buffer = try staticRenderer.makePixelBuffer(size: size)
+      try staticRenderer.draw(
+        activeEdit.layout,
+        layers: layers.map { ($0, nil) },
+        into: buffer
+      )
+      lastFrame = time
+      texture.publish(buffer)
+    } catch {
+      saveError = error.localizedDescription
+    }
+  }
+
+  private func install(at time: CMTime) {
+    let activeEdit = previewEdit ?? project.edit
+    if timeline.hasNoVideoTracks {
+      player.pause()
+      player.replaceCurrentItem(with: nil)
+      output = nil
+      let clamped = max(.zero, min(timeline.duration, time))
+      virtualTime = clamped
+      virtualPlaying = false
+      virtualLastTick = nil
+      renderStaticFrame(at: clamped)
+      return
+    }
+    let playing = player.rate != 0
+    virtualPlaying = false
+    virtualLastTick = nil
     let item = AVPlayerItem(asset: timeline.asset)
-    item.videoComposition = timeline.video(activeEdit.layout,height: quality, fps: max(1, Int(project.fps.rounded())))
+    item.videoComposition = timeline.video(
+      activeEdit.layout,
+      height: quality,
+      fps: max(1, Int(max(1, project.fps).rounded()))
+    )
     item.audioMix = timeline.mix(activeEdit)
-    let video = AVPlayerItemVideoOutput(pixelBufferAttributes:
-      [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+    let video = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+    ])
     item.add(video)
     output = video
     player.replaceCurrentItem(with: item)
@@ -54,35 +117,74 @@ final class EditorSession {
   }
 
   private func display() {
+    if timeline.hasNoVideoTracks {
+      if virtualPlaying && timeline.duration > .zero {
+        let now = Date()
+        let dt = virtualLastTick.map { now.timeIntervalSince($0) } ?? (1.0 / 30.0)
+        virtualLastTick = now
+        let next = virtualTime + CMTime(seconds: dt * Double(speed), preferredTimescale: 1000)
+        if next >= timeline.duration {
+          virtualTime = timeline.duration
+          virtualPlaying = false
+          virtualLastTick = nil
+        } else {
+          virtualTime = max(.zero, next)
+        }
+        renderStaticFrame(at: virtualTime)
+      }
+      return
+    }
     let time = player.currentTime()
-    guard time.isNumeric, let output, output.hasNewPixelBuffer(forItemTime: time),
-          let buffer = output.copyPixelBuffer(forItemTime: time,itemTimeForDisplay: nil) else { return }
+    guard time.isNumeric,
+          let output,
+          output.hasNewPixelBuffer(forItemTime: time),
+          let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { return }
     lastFrame = time
     texture.publish(buffer)
   }
 
   private func seek(_ time: CMTime) {
-    let limit = max(.zero,timeline.duration - CMTime(value: 1,timescale: 1000))
-    player.seek(to: max(.zero,min(limit,time)),toleranceBefore: .zero,toleranceAfter: .zero)
+    if timeline.hasNoVideoTracks {
+      let clamped = max(.zero, min(timeline.duration, time))
+      virtualTime = clamped
+      renderStaticFrame(at: clamped)
+      return
+    }
+    let limit = max(.zero, timeline.duration - CMTime(value: 1, timescale: 1000))
+    player.seek(to: max(.zero, min(limit, time)), toleranceBefore: .zero, toleranceAfter: .zero)
   }
 
   private var original: EditComposition?
   private var previewEdit: EditState?
   var previewing: Bool { original != nil }
+
   func preview(_ candidate: EditState?) async throws {
+    try await preview(payload: candidate.map { EditPayload(edit: $0, assets: nil, clips: nil, groups: nil) })
+  }
+
+  func preview(payload candidate: EditPayload?) async throws {
     guard export == nil else { throw MediaFailure("Export in progress.") }
     player.pause()
+    virtualPlaying = false
     if let candidate {
       let version = revision
       var draft = project
-      draft.edit.ranges = candidate.ranges
-      draft.edit.layout = candidate.layout
-      draft.edit.visualClips = candidate.visualClips
-      let temporary = try await EditComposition.make(draft,url)
+      draft.edit.ranges = candidate.edit.ranges
+      draft.edit.layout = candidate.edit.layout
+      draft.edit.visualClips = candidate.edit.visualClips
+      if let assets = candidate.assets { draft.assets = assets }
+      if let clips = candidate.clips { draft.clips = clips }
+      if let groups = candidate.groups { draft.groups = groups }
+      let temporary = try await EditComposition.make(
+        draft,
+        url,
+        projectFolder: folder,
+        preferClips: candidate.clips != nil || preferClips
+      )
       guard revision == version, export == nil else { throw MediaFailure("Stale preview.") }
       if original == nil { original = timeline }
       timeline = temporary
-      previewEdit = candidate
+      previewEdit = candidate.edit
     } else if let original {
       timeline = original
       self.original = nil
@@ -92,29 +194,84 @@ final class EditorSession {
   }
 
   func apply(_ edit: EditState, number: Int64) async throws {
+    try await apply(EditPayload(edit: edit, assets: nil, clips: nil, groups: nil), number: number)
+  }
+
+  func apply(_ payload: EditPayload, number: Int64) async throws {
     guard !previewing, export == nil else { throw MediaFailure("Close preview or export first.") }
     guard number > revision else { return }
-    try edit.validate(project.duration)
-    if project.flattened && edit.layout != project.edit.layout { throw MediaFailure("This movie is flattened.") }
+
+    let edit = payload.edit
+    let hasV2Fields = payload.assets != nil || payload.clips != nil || payload.groups != nil
     var next = project
+    if let assets = payload.assets { next.assets = assets }
+    if let clips = payload.clips { next.clips = clips }
+    if let groups = payload.groups { next.groups = groups }
+    if hasV2Fields {
+      next.version = 2
+      try next.validateV2()
+    }
+
+    let allowEmptyRanges = next.version == 2 && (next.media.isEmpty || !next.clips.isEmpty)
+    try edit.validate(next.duration, allowEmptyRanges: allowEmptyRanges)
+    if next.flattened && edit.layout != next.edit.layout {
+      throw MediaFailure("This movie is flattened.")
+    }
+
+    let assetsChanged = payload.assets != nil && payload.assets != project.assets
+    let clipsChanged = payload.clips != nil && payload.clips != project.clips
+    let groupsChanged = payload.groups != nil && payload.groups != project.groups
+    let rangesChanged = project.edit.ranges != edit.ranges
+    let visualClipsChanged = project.edit.visualClips != edit.visualClips
+    let layoutChanged = project.edit.layout != edit.layout
+    let audioMixChanged = project.edit.volume != edit.volume || project.edit.muted != edit.muted || groupsChanged
+    let nextPreferClips = preferClips || clipsChanged || (hasV2Fields && !next.clips.isEmpty)
+
     next.edit = edit
-    next.editedDuration = edit.duration
-    if project.edit.ranges != edit.ranges || project.edit.visualClips != edit.visualClips {
-      let updated = try await EditComposition.make(next,url)
+    if !next.clips.isEmpty {
+      next.editedDuration = next.computedTimelineDurationMs
+    } else if next.media.isEmpty {
+      next.editedDuration = 0
+    } else {
+      next.editedDuration = edit.duration
+    }
+
+    let shouldRebuild = rangesChanged || visualClipsChanged || clipsChanged || assetsChanged
+    if shouldRebuild {
+      let updated = try await EditComposition.make(
+        next,
+        url,
+        projectFolder: folder,
+        preferClips: nextPreferClips
+      )
       guard number > revision else { return }
       timeline = updated
       project = next
-      install(at: player.currentTime())
+      preferClips = nextPreferClips
+      usesV2Save = usesV2Save || hasV2Fields || next.media.isEmpty || updated.isMultiAsset
+      install(at: currentPosition())
     } else {
-      if project.edit.layout != edit.layout {
-        player.currentItem?.videoComposition = timeline.video(edit.layout,height: quality, fps: max(1, Int(project.fps.rounded())))
-        if player.rate == 0 { seek(player.currentTime()) }
+      project = next
+      if layoutChanged {
+        if timeline.hasNoVideoTracks {
+          renderStaticFrame(at: virtualTime)
+        } else {
+          player.currentItem?.videoComposition = timeline.video(
+            edit.layout,
+            height: quality,
+            fps: max(1, Int(max(1, project.fps).rounded()))
+          )
+          if player.rate == 0 { seek(player.currentTime()) }
+        }
       }
-      if project.edit.volume != edit.volume || project.edit.muted != edit.muted {
+      if !timeline.hasNoVideoTracks && audioMixChanged {
         player.currentItem?.audioMix = timeline.mix(edit)
       }
-      project = next
+      if hasV2Fields {
+        usesV2Save = true
+      }
     }
+
     revision = number
     saveError = nil
     debounce?.cancel()
@@ -122,8 +279,31 @@ final class EditorSession {
       do {
         try await Task.sleep(for: .milliseconds(450))
         try await self?.flush()
-      } catch is CancellationError {} catch { self?.saveError = error.localizedDescription }
+      } catch is CancellationError {} catch {
+        self?.saveError = error.localizedDescription
+      }
     }
+  }
+
+  /// Syncs an externally mutated project (e.g. after asset upload, import, recording,
+  /// placeholder creation, or deletion) and rebuilds the live composition cleanly.
+  func syncProject(_ updated: MovieProject) async throws {
+    guard export == nil else { return }
+    let position = currentPosition()
+    let nextPreferClips = preferClips || updated.media.isEmpty || EditComposition.usesMultiAssetTimeline(updated)
+    let rebuilt = try await EditComposition.make(
+      updated,
+      url,
+      projectFolder: folder,
+      preferClips: nextPreferClips
+    )
+    project = updated
+    timeline = rebuilt
+    preferClips = nextPreferClips
+    usesV2Save = true
+    original = nil
+    previewEdit = nil
+    install(at: position)
   }
 
   func updateScript(_ script: ProjectScript?) {
@@ -135,8 +315,12 @@ final class EditorSession {
     guard stored < revision else { return }
     let saving = revision
     do {
-      try await storage.save(project.id, edit: project.edit)
-      stored = max(stored,saving)
+      if usesV2Save || project.media.isEmpty || EditComposition.usesMultiAssetTimeline(project) {
+        try await storage.saveProject(project, id: project.id)
+      } else {
+        try await storage.save(project.id, edit: project.edit)
+      }
+      stored = max(stored, saving)
       saveError = nil
     } catch {
       saveError = error.localizedDescription
@@ -144,13 +328,41 @@ final class EditorSession {
     }
   }
 
-  func command(_ action: EditorAction,_ value: Double) {
+  func command(_ action: EditorAction, _ value: Double) {
+    if timeline.hasNoVideoTracks {
+      switch action {
+      case .playPause:
+        if virtualPlaying {
+          virtualPlaying = false
+          virtualLastTick = nil
+        } else if timeline.duration > .zero {
+          if virtualTime >= timeline.duration {
+            virtualTime = .zero
+          }
+          virtualPlaying = true
+          virtualLastTick = Date()
+        }
+      case .seek:
+        virtualPlaying = false
+        virtualLastTick = nil
+        seek(CMTime(seconds: max(0, value / 1000.0), preferredTimescale: 1000))
+      case .rate:
+        speed = Float(max(0.1, value))
+      case .mute:
+        player.isMuted = value > 0
+      default:
+        break
+      }
+      return
+    }
     switch action {
     case .playPause:
       if player.rate == 0 {
-        if player.currentTime() >= timeline.duration - CMTime(value: 1,timescale: 60) { seek(.zero) }
+        if player.currentTime() >= timeline.duration - CMTime(value: 1, timescale: 60) { seek(.zero) }
         player.rate = speed
-      } else { player.pause() }
+      } else {
+        player.pause()
+      }
     case .seek:
       player.pause()
       let rate = project.fps > 0 ? project.fps : 30
@@ -159,23 +371,267 @@ final class EditorSession {
     case .rate:
       speed = Float(value)
       if player.rate != 0 { player.rate = speed }
-    case .mute: player.isMuted = value > 0
-    default: break
+    case .mute:
+      player.isMuted = value > 0
+    default:
+      break
     }
   }
 
   func status() throws -> String {
-    let seconds = player.currentTime().seconds
-    let data: [String:Any] = ["position": seconds.isFinite ? Int(seconds*1000) : 0,
-      "playing": player.rate != 0, "saved": stored, "progress": export?.progress ?? 0,
-      "saveError": saveError ?? "", "error": player.currentItem?.error?.localizedDescription ?? "",
-      "rendered": lastFrame.isValid]
-    return String(decoding: try JSONSerialization.data(withJSONObject: data),as: UTF8.self)
+    let seconds = currentPosition().seconds
+    let playing = timeline.hasNoVideoTracks ? virtualPlaying : (player.rate != 0)
+    let errorMsg = timeline.hasNoVideoTracks ? "" : (player.currentItem?.error?.localizedDescription ?? "")
+    let data: [String: Any] = [
+      "position": seconds.isFinite ? Int(seconds * 1000) : 0,
+      "playing": playing,
+      "saved": stored,
+      "progress": export?.progress ?? 0,
+      "saveError": saveError ?? "",
+      "error": errorMsg,
+      "rendered": lastFrame.isValid,
+      "isEmpty": timeline.isEmpty,
+    ]
+    return String(decoding: try JSONSerialization.data(withJSONObject: data), as: UTF8.self)
   }
 
   func close() {
     debounce?.cancel()
     timer?.invalidate()
+    virtualPlaying = false
+    player.pause()
+    player.replaceCurrentItem(with: nil)
+    output = nil
+    texture.unregister()
+  }
+}
+
+/// Native AVPlayer + FlutterTexture player for smooth video & audio preview of a single project asset.
+@MainActor
+final class AssetPreviewSession {
+  let texture: PreviewTexture
+  let player = AVPlayer()
+  private var output: AVPlayerItemVideoOutput?
+  private var timer: Timer?
+  private var duration: CMTime = .zero
+  private var endObserver: NSObjectProtocol?
+  private var ended = false
+  private var lastError: String = ""
+
+  private init(
+    item: AVPlayerItem,
+    output: AVPlayerItemVideoOutput,
+    duration: CMTime,
+    registry: FlutterTextureRegistry
+  ) {
+    self.texture = PreviewTexture(registry)
+    self.output = output
+    self.duration = duration
+    item.add(output)
+    player.replaceCurrentItem(with: item)
+    player.automaticallyWaitsToMinimizeStalling = false
+    endObserver = NotificationCenter.default.addObserver(
+      forName: .AVPlayerItemDidPlayToEndTime,
+      object: item,
+      queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        self?.ended = true
+        self?.player.pause()
+      }
+    }
+    timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.display() }
+    }
+    display()
+  }
+
+  static func open(
+    fileURL: URL,
+    registry: FlutterTextureRegistry
+  ) async throws -> (session: AssetPreviewSession, metadataJson: String) {
+    let source = await EditAssetCache.shared.asset(for: fileURL)
+    let videoTracks = try await source.loadTracks(withMediaType: .video)
+    let audioTracks = try await source.loadTracks(withMediaType: .audio)
+    let rawDuration = try await source.load(.duration)
+    let hasVideo = !videoTracks.isEmpty
+    let hasAudio = !audioTracks.isEmpty
+    guard hasVideo || hasAudio else {
+      throw MediaFailure("This asset has no playable video or audio tracks.")
+    }
+
+    let composition = AVMutableComposition()
+    var renderSize = CGSize(width: 1280, height: 720)
+    var frameDuration = CMTime(value: 1, timescale: 30)
+    var primaryCompVideo: AVMutableCompositionTrack?
+    var orientedTransform: CGAffineTransform = .identity
+
+    if let video = videoTracks.first {
+      let timeRange = try await video.load(.timeRange)
+      let natSize = try await video.load(.naturalSize)
+      let prefTransform = try await video.load(.preferredTransform)
+      let nominalRate = try await video.load(.nominalFrameRate)
+      if nominalRate.isFinite && nominalRate > 1 {
+        frameDuration = CMTime(seconds: 1.0 / Double(min(60, nominalRate)), preferredTimescale: 60000)
+      }
+      let rect = CGRect(origin: .zero, size: natSize).applying(prefTransform)
+      let w = max(2, Int((abs(rect.width) / 2).rounded()) * 2)
+      let h = max(2, Int((abs(rect.height) / 2).rounded()) * 2)
+      renderSize = CGSize(width: w, height: h)
+      // Shift transformed origin cleanly back to (0, 0).
+      orientedTransform = prefTransform.concatenating(
+        CGAffineTransform(translationX: -rect.origin.x, y: -rect.origin.y)
+      )
+      if let compVideo = composition.addMutableTrack(
+        withMediaType: .video,
+        preferredTrackID: kCMPersistentTrackID_Invalid
+      ) {
+        let insertDur = timeRange.duration.isValid && timeRange.duration > .zero
+          ? timeRange.duration
+          : rawDuration
+        try compVideo.insertTimeRange(
+          CMTimeRange(start: timeRange.start, duration: insertDur),
+          of: video,
+          at: .zero
+        )
+        primaryCompVideo = compVideo
+      }
+    }
+
+    if let audio = audioTracks.first,
+       let compAudio = composition.addMutableTrack(
+         withMediaType: .audio,
+         preferredTrackID: kCMPersistentTrackID_Invalid
+       ) {
+      let timeRange = try await audio.load(.timeRange)
+      let insertDur = timeRange.duration.isValid && timeRange.duration > .zero
+        ? timeRange.duration
+        : rawDuration
+      try? compAudio.insertTimeRange(
+        CMTimeRange(start: timeRange.start, duration: insertDur),
+        of: audio,
+        at: .zero
+      )
+    }
+
+    let finalDuration = composition.duration.isValid && composition.duration > .zero
+      ? composition.duration
+      : rawDuration
+    let item = AVPlayerItem(asset: composition)
+
+    if let compVideo = primaryCompVideo, finalDuration > .zero {
+      let videoComp = AVMutableVideoComposition()
+      videoComp.renderSize = renderSize
+      videoComp.frameDuration = frameDuration
+      let instruction = AVMutableVideoCompositionInstruction()
+      instruction.timeRange = CMTimeRange(start: .zero, duration: finalDuration)
+      let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: compVideo)
+      layer.setTransform(orientedTransform, at: .zero)
+      instruction.layerInstructions = [layer]
+      videoComp.instructions = [instruction]
+      item.videoComposition = videoComp
+    }
+
+    let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+    ])
+    let session = AssetPreviewSession(
+      item: item,
+      output: output,
+      duration: finalDuration,
+      registry: registry
+    )
+    // Start playback cleanly right on open so frames render immediately.
+    session.player.play()
+
+    let durationMs = finalDuration.seconds.isFinite ? max(0, Int((finalDuration.seconds * 1000).rounded())) : 0
+    let meta: [String: Any] = [
+      "textureId": session.texture.id,
+      "durationMs": durationMs,
+      "width": Int(renderSize.width),
+      "height": Int(renderSize.height),
+      "hasVideo": hasVideo,
+      "hasAudio": hasAudio,
+      "positionMs": 0,
+      "playing": true,
+      "muted": false,
+      "volume": 1.0,
+    ]
+    let json = String(decoding: try JSONSerialization.data(withJSONObject: meta), as: UTF8.self)
+    return (session, json)
+  }
+
+  private func display() {
+    guard let output else { return }
+    let time = player.currentTime()
+    guard time.isNumeric else { return }
+    if output.hasNewPixelBuffer(forItemTime: time),
+       let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) {
+      texture.publish(buffer)
+    }
+  }
+
+  func command(_ action: String, value: Double) {
+    switch action {
+    case "playPause":
+      if player.rate == 0 {
+        if ended || (duration > .zero && player.currentTime() >= duration - CMTime(value: 1, timescale: 30)) {
+          ended = false
+          player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+        player.play()
+      } else {
+        player.pause()
+      }
+    case "play":
+      if ended || (duration > .zero && player.currentTime() >= duration - CMTime(value: 1, timescale: 30)) {
+        ended = false
+        player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+      }
+      player.play()
+    case "pause":
+      player.pause()
+    case "seek":
+      ended = false
+      let targetMs = max(0, value)
+      let limit = max(.zero, duration - CMTime(value: 1, timescale: 1000))
+      let target = max(.zero, min(limit, CMTime(seconds: targetMs / 1000.0, preferredTimescale: 60000)))
+      player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        MainActor.assumeIsolated { self?.display() }
+      }
+    case "volume":
+      player.volume = Float(min(1, max(0, value)))
+      if value > 0 && player.isMuted { player.isMuted = false }
+    case "mute":
+      player.isMuted = value > 0
+    default:
+      break
+    }
+  }
+
+  func status() throws -> String {
+    let seconds = player.currentTime().seconds
+    let durSeconds = duration.seconds
+    let err = player.currentItem?.error?.localizedDescription ?? lastError
+    let data: [String: Any] = [
+      "positionMs": seconds.isFinite ? max(0, Int((seconds * 1000).rounded())) : 0,
+      "durationMs": durSeconds.isFinite ? max(0, Int((durSeconds * 1000).rounded())) : 0,
+      "playing": player.rate != 0,
+      "muted": player.isMuted,
+      "volume": Double(player.volume),
+      "ended": ended,
+      "error": err,
+    ]
+    return String(decoding: try JSONSerialization.data(withJSONObject: data), as: UTF8.self)
+  }
+
+  func close() {
+    timer?.invalidate()
+    timer = nil
+    if let endObserver {
+      NotificationCenter.default.removeObserver(endObserver)
+      self.endObserver = nil
+    }
     player.pause()
     player.replaceCurrentItem(with: nil)
     output = nil

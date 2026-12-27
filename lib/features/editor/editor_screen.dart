@@ -1,9 +1,3 @@
-import 'panels.dart';
-import '../library/settings.dart';
-import '../mcp/integration.dart';
-import '../mcp/settings.dart';
-import '../silence/panel.dart';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,11 +6,19 @@ import '../../core/platform/media_widgets.dart';
 import '../../core/platform/platform_selection.dart';
 import '../../core/platform/responsive.dart';
 import '../../generated/recorder.g.dart';
+import '../library/settings.dart';
 import '../library/workspace.dart';
+import '../mcp/clip_prompt.dart';
+import '../mcp/integration.dart';
+import '../mcp/settings.dart';
+import '../silence/panel.dart';
+import '../studio/studio_screen.dart';
+import 'assets_panel.dart';
 import 'edit_model.dart';
 import 'editor_controller.dart';
 import 'export_dialog.dart';
 import 'layout_controls.dart';
+import 'panels.dart';
 import 'timeline_view.dart';
 
 class EditorScreen extends ConsumerStatefulWidget {
@@ -29,7 +31,7 @@ class EditorScreen extends ConsumerStatefulWidget {
 class _EditorScreenState extends ConsumerState<EditorScreen> {
   late final workspace = ref.read(workspaceProvider);
   late final e = EditorController(workspace.api, widget.data['project']);
-  int get texture => widget.data['texture'];
+  int get texture => (widget.data['texture'] as num?)?.toInt() ?? -1;
   bool full = false, leaving = false;
   late final integration = ref.read(integrationProvider);
   @override
@@ -147,22 +149,254 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     e.command(EditorAction.fullscreen);
   }
 
+  Widget _previewSurface() {
+    if (texture < 0 || e.isEmptyContainer) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: const Color(0xff0d1721),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: line),
+        ),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.movie_creation_outlined,
+                  size: 36,
+                  color: muted,
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Empty Multi-Clip Project',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Record a screen or camera take, import media, or add an AI Clip Slot from Assets.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: muted),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return platformPreviewSurface(
+      textureId: texture,
+      surfaceKind: 'editor',
+      layout: e.layout,
+    );
+  }
+
+  Future<void> _openCopyAiPrompt({
+    ClipPromptSelectionType? forceType,
+    Json? asset,
+  }) async {
+    final ClipPromptSelectionType selectionType;
+    final List<Json> selectedClips;
+    final List<Json> promptAssets;
+    String? groupId;
+    String? groupName;
+
+    if (forceType == ClipPromptSelectionType.asset && asset != null) {
+      selectionType = ClipPromptSelectionType.asset;
+      selectedClips = const [];
+      promptAssets = [asset];
+    } else if (e.selectedGroup != null &&
+        (e.selected == 'group' || e.selectedClipIds.length > 1)) {
+      final group = e.selectedGroup!;
+      selectionType = ClipPromptSelectionType.group;
+      groupId = group['id'] as String?;
+      groupName = group['name'] as String?;
+      final ids = {
+        for (final cid in (group['clipIds'] as List? ?? const []))
+          if (cid is String) cid,
+      };
+      selectedClips = [
+        for (final c in e.clips)
+          if (ids.contains(c['id'])) c,
+      ];
+      promptAssets = e.assets;
+    } else if (e.selectedClips.isNotEmpty) {
+      selectionType = ClipPromptSelectionType.clip;
+      selectedClips = e.selectedClips;
+      promptAssets = e.assets;
+    } else if (e.assets.isNotEmpty) {
+      selectionType = ClipPromptSelectionType.asset;
+      selectedClips = const [];
+      promptAssets = e.assets;
+    } else {
+      selectionType = ClipPromptSelectionType.clip;
+      selectedClips = e.clips;
+      promptAssets = e.assets;
+    }
+
+    final scriptText = e.projectScript['text'] as String?;
+    final transcriptSegments = e.cachedTranscript?['segments'];
+    String? transcriptExcerpt;
+    if (transcriptSegments is List && transcriptSegments.isNotEmpty) {
+      transcriptExcerpt = transcriptSegments
+          .take(12)
+          .map((s) => s is Map ? (s['text'] ?? '').toString() : '')
+          .where((s) => s.isNotEmpty)
+          .join(' ');
+    }
+
+    final width = (e.layout['width'] as num?)?.round() ?? 1920;
+    final height = (e.layout['height'] as num?)?.round() ?? 1080;
+    final fps = (e.project['fps'] as num?)?.toDouble() ?? 30.0;
+
+    await showCopyClipPromptDialog(
+      context: context,
+      title: switch (selectionType) {
+        ClipPromptSelectionType.group =>
+          'Copy AI Prompt · ${groupName ?? "Group"}',
+        ClipPromptSelectionType.asset =>
+          'Copy AI Prompt · ${promptAssets.length == 1 ? (promptAssets.first['label'] ?? "Asset") : "Assets"}',
+        ClipPromptSelectionType.clip => 'Copy AI Prompt',
+      },
+      mcpRunning: integration.running,
+      fetchToken: () => workspace.api.mcpCredential(false),
+      copiedMessage: 'AI prompt copied to clipboard.',
+      promptBuilder: ({bool includeConnectionConfig = false, String? bearerToken}) =>
+          buildClipPrompt(
+            projectName: e.project['name'] as String? ?? 'Project',
+            projectId: e.id,
+            editRevision: e.revision,
+            canvasWidth: width,
+            canvasHeight: height,
+            fps: fps,
+            totalTimelineDurationMs: e.duration,
+            mcpEndpoint: integration.endpoint,
+            mcpRunning: integration.running,
+            selectionType: selectionType,
+            groupId: groupId,
+            groupName: groupName,
+            selectedClips: selectedClips,
+            assets: promptAssets,
+            allClips: e.clips,
+            scriptText: scriptText,
+            transcriptExcerpt: transcriptExcerpt,
+            schemaVersion: (e.project['version'] as int?) ?? 2,
+            includeConnectionConfig: includeConnectionConfig,
+            bearerToken: bearerToken,
+          ),
+    );
+  }
+
+  Future<void> _recordInProject(CaptureMode mode) async {
+    if (e.blocked) return;
+    e.externalBusy = true;
+    try {
+      if (e.playing) await e.command(EditorAction.playPause);
+      await e.flush();
+      if (!mounted) return;
+      final result = await Navigator.of(context).push<StudioCaptureResult>(
+        MaterialPageRoute(
+          builder: (_) => StudioScreen(
+            targetProjectId: e.id,
+            targetProjectName: e.project['name'] as String?,
+            initialCaptureMode: mode,
+            returnAssetOnFinish: true,
+          ),
+        ),
+      );
+      if (result != null && mounted) {
+        await e.registerRecordedAsset(result, autoPlace: true);
+      }
+    } catch (error) {
+      if (mounted) message(context, error);
+    } finally {
+      e.externalBusy = false;
+      e.refresh();
+    }
+  }
+
+  Future<void> _createAiSlot() async {
+    if (e.blocked) return;
+    final defaultWidth = (e.layout['width'] as num?)?.round() ?? 1920;
+    final defaultHeight = (e.layout['height'] as num?)?.round() ?? 1080;
+    final draft = await showCreateAiPlaceholderDialog(
+      context,
+      defaultWidth: defaultWidth,
+      defaultHeight: defaultHeight,
+    );
+    if (draft == null || !mounted) return;
+    final asset = await e.createAiPlaceholderAsset(draft, autoPlace: false);
+    if (asset != null && mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text('Added AI Clip Slot “${draft.label}” to Assets.'),
+          action: SnackBarAction(
+            label: 'Place',
+            onPressed: () => e.addClipFromAsset(asset, startMs: e.position),
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget _buildAssetsPanel() {
+    final caps = ref.read(platformBundleProvider).capabilities;
+    return AssetsPanel(
+      projectId: e.id,
+      api: e.api,
+      assets: e.assets,
+      clips: e.clips,
+      supportsMultiClip: caps.supportsMultiClipProjects,
+      supportsRevealInFileManager: caps.supportsRevealInFileManager,
+      fileManagerLabel: caps.fileManagerLabel,
+      onAddAtPlayhead: (asset) => e.addClipFromAsset(asset, startMs: e.position),
+      onAppendToEnd: (asset) => e.addClipFromAsset(asset, append: true),
+      onRenameAsset: e.renameAsset,
+      onDeleteAsset: e.deleteAsset,
+      onCopyAiPrompt: (asset) => _openCopyAiPrompt(
+        forceType: ClipPromptSelectionType.asset,
+        asset: asset,
+      ),
+      onCreateAiSlot: _createAiSlot,
+      onRecordScreen: _recordInProject,
+      onRecordCamera: () => _recordInProject(CaptureMode.cameraOnly),
+      onImportMedia: () async {
+        await e.importMediaAsset();
+      },
+      onRevealAsset: e.revealAsset,
+    );
+  }
+
   bool get _screenLayerDisabled =>
       isCameraOnlyProject(e.project) && visualClipsOf(e.edit).isEmpty;
 
+  String get _effectiveSelectedLayer {
+    if (e.selected == 'screen' || e.selected == 'camera') return e.selected;
+    if (e.selected == 'clip' && e.selectedClip != null) {
+      final track = e.selectedClip!['track'] as String?;
+      if (track == 'screen' || track == 'camera') return track!;
+    }
+    return e.selected;
+  }
+
   void arrow(int dx, int dy) {
-    if (!e.layerSelected) {
+    final layer = _effectiveSelectedLayer;
+    if (layer != 'screen' && layer != 'camera') {
       if (dx != 0) e.step(dx);
       return;
     }
-    if (e.selected == 'screen' && _screenLayerDisabled) return;
+    if (layer == 'screen' && _screenLayerDisabled) return;
     if (HardwareKeyboard.instance.isShiftPressed) {
       dx *= 10;
       dy *= 10;
     }
     e.changeLayout(
-      (layout) =>
-          moveLayer(layout[e.selected], layout, dx.toDouble(), dy.toDouble()),
+      (layout) => moveLayer(layout[layer], layout, dx.toDouble(), dy.toDouble()),
     );
   }
 
@@ -183,7 +417,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       } else if (key == LogicalKeyboardKey.keyZ) {
         e.undo(keyboard.isShiftPressed);
       } else if (key == LogicalKeyboardKey.keyB) {
-        e.cut('split');
+        if (e.isMultiClipProject && e.clips.isNotEmpty) {
+          e.splitClipAtPlayhead();
+        } else {
+          e.cut('split');
+        }
       } else {
         return KeyEventResult.ignored;
       }
@@ -206,7 +444,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       e.mark(false);
     } else if (key == LogicalKeyboardKey.delete ||
         key == LogicalKeyboardKey.backspace) {
-      e.cut('delete');
+      if (e.selectedClipIds.isNotEmpty) {
+        e.removeSelectedClips();
+      } else {
+        e.cut('delete');
+      }
     } else if (key == LogicalKeyboardKey.arrowLeft) {
       arrow(-1, 0);
     } else if (key == LogicalKeyboardKey.arrowRight) {
@@ -237,7 +479,21 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           children: [
             PanelBar('Properties', maximize: () => toggle('right')),
-            if (e.project['flattened'])
+            if (e.selected == 'group' && e.selectedGroup != null)
+              GroupInspector(
+                editor: e,
+                group: e.selectedGroup!,
+                onBack: () => e.clearClipSelection(),
+                onCopyAiPrompt: () => _openCopyAiPrompt(),
+              )
+            else if (e.selected == 'clip' && e.selectedClip != null)
+              ClipInspector(
+                editor: e,
+                clip: e.selectedClip!,
+                onBack: () => e.clearClipSelection(),
+                onCopyAiPrompt: () => _openCopyAiPrompt(),
+              )
+            else if (e.project['flattened'])
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
                 child: Text(
@@ -256,7 +512,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
               )
             else
               LayoutControls(
-                layout: e.layout,
+                layout: e.effectivePreviewLayout,
                 change: e.changeLayout,
                 history: e.history,
                 selected: e.selected,
@@ -480,8 +736,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                             child: Monitor(
                               v,
                               LayerCanvas(
-                                layout: e.layout,
-                                selected: full ? 'layout' : e.selected,
+                                layout: e.effectivePreviewLayout,
+                                selected: full
+                                    ? 'layout'
+                                    : _effectiveSelectedLayer,
                                 editable: !flat && !full && !e.blocked,
                                 screenEditable: !_screenLayerDisabled,
                                 snap: v.snap,
@@ -496,11 +754,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                   e.refresh();
                                 },
                                 change: e.changeLayout,
-                                child: platformPreviewSurface(
-                                  textureId: texture,
-                                  surfaceKind: 'editor',
-                                  layout: e.layout,
-                                ),
+                                child: _previewSurface(),
                               ),
                               e.refresh,
                               full: full,
@@ -589,7 +843,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                         flex: 3,
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
-                          child: TimelineView(e),
+                          child: TimelineView(
+                            e,
+                            onCopyAiPrompt: _openCopyAiPrompt,
+                          ),
                         ),
                       ),
                     // Elevated modern bottom editing dock
@@ -610,6 +867,14 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                             for (final item
                                 in <(String, IconData, VoidCallback)>[
                                   (
+                                    'Assets',
+                                    Icons.video_library_outlined,
+                                    () => showMobileSheet(
+                                      'Assets',
+                                      (_) => _buildAssetsPanel(),
+                                    ),
+                                  ),
+                                  (
                                     'Layout',
                                     Icons.dashboard_rounded,
                                     () {
@@ -619,7 +884,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                         (_) => SingleChildScrollView(
                                           padding: const EdgeInsets.all(14),
                                           child: LayoutControls(
-                                            layout: e.layout,
+                                            layout: e.effectivePreviewLayout,
                                             change: e.changeLayout,
                                             history: e.history,
                                             selected: e.selected,
@@ -642,7 +907,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                           (_) => SingleChildScrollView(
                                             padding: const EdgeInsets.all(14),
                                             child: LayoutControls(
-                                              layout: e.layout,
+                                              layout: e.effectivePreviewLayout,
                                               change: e.changeLayout,
                                               history: e.history,
                                               selected: e.selected,
@@ -665,7 +930,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                           (_) => SingleChildScrollView(
                                             padding: const EdgeInsets.all(14),
                                             child: LayoutControls(
-                                              layout: e.layout,
+                                              layout: e.effectivePreviewLayout,
                                               change: e.changeLayout,
                                               history: e.history,
                                               selected: e.selected,
@@ -793,8 +1058,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 if (!full)
                   Container(
                     color: panel,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: size.width < 1040 ? 10 : 14,
                       vertical: 8,
                     ),
                     child: Row(
@@ -821,7 +1086,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           color: recordRed,
                         ),
                         SizedBox(
-                          width: 100,
+                          width: size.width < 1040 ? 92 : 100,
                           child: choices<String>(
                             v.workspace,
                             {
@@ -863,6 +1128,14 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                         ),
                         Flexible(
                           child: TextButton(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 32),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 6,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
                             onPressed: rename,
                             child: Text(
                               e.project['name'],
@@ -871,14 +1144,29 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           ),
                         ),
                         TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 32),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 6,
+                            ),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
                           onPressed: save,
                           child: Text(
                             e.saveLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(color: muted),
                           ),
                         ),
                         const Spacer(),
                         const McpTopBarControls(),
+                        tool(
+                          'Copy AI Prompt',
+                          Icons.auto_awesome_outlined,
+                          _openCopyAiPrompt,
+                        ),
                         if (size.width < 1380)
                           tool('Remove Silence', Icons.graphic_eq, () {
                             v.properties = true;
@@ -926,7 +1214,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           persist();
                           e.refresh();
                         }),
-                        const SizedBox(width: 10),
+                        SizedBox(width: size.width < 1040 ? 6 : 10),
                         FilledButton.icon(
                           onPressed: e.blocked ? null : export,
                           icon: const Icon(Icons.ios_share, size: 16),
@@ -988,7 +1276,13 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                             width: v.maximized == 'left' ? size.width : v.left,
                             child: GestureDetector(
                               onDoubleTap: () => toggle('left'),
-                              child: SourceBrowser(e, workspace, leaveFor),
+                              child: SourceBrowser(
+                                e,
+                                workspace,
+                                leaveFor,
+                                assetsPanel: _buildAssetsPanel(),
+                                initialTab: e.isMultiClipProject ? 0 : 1,
+                              ),
                             ),
                           ),
                           if (v.maximized != 'left')
@@ -1055,8 +1349,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                     builder: (_, _, _) => Monitor(
                                       v,
                                       LayerCanvas(
-                                        layout: e.layout,
-                                        selected: full ? 'layout' : e.selected,
+                                        layout: e.effectivePreviewLayout,
+                                        selected: full
+                                            ? 'layout'
+                                            : _effectiveSelectedLayer,
                                         editable: !flat && !full && !e.blocked,
                                         screenEditable: !_screenLayerDisabled,
                                         snap: v.snap,
@@ -1071,11 +1367,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                           e.refresh();
                                         },
                                         change: e.changeLayout,
-                                        child: platformPreviewSurface(
-                                          textureId: texture,
-                                          surfaceKind: 'editor',
-                                          layout: e.layout,
-                                        ),
+                                        child: _previewSurface(),
                                       ),
                                       e.refresh,
                                       full: full,
@@ -1194,11 +1486,19 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                     vertical: true,
                   ),
                   if (v.maximized == 'timeline')
-                    Expanded(child: TimelineView(e))
+                    Expanded(
+                      child: TimelineView(
+                        e,
+                        onCopyAiPrompt: _openCopyAiPrompt,
+                      ),
+                    )
                   else
                     SizedBox(
                       height: v.height.clamp(168, size.height * .52),
-                      child: TimelineView(e),
+                      child: TimelineView(
+                        e,
+                        onCopyAiPrompt: _openCopyAiPrompt,
+                      ),
                     ),
                 ],
                 if (!full)
