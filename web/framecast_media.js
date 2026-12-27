@@ -1,9 +1,9 @@
-// FrameCast Web Media Engine
+// RECedit Web Media Engine
 // Provides browser-native capture, independent MediaRecorder streams, background-safe recording,
 // live composited preview, synchronized multi-source editor playback, Web Audio analysis &
 // silence detection, arbitrary-timestamp frame extraction, and WebCodecs MP4 (or WebM) export.
 globalThis.framecast = (() => {
-  const storage = () => globalThis.FrameCastStorage;
+  const storage = () => globalThis.RECeditStorage;
   const DEFAULT_FPS = 30;
 
   // Capture & recording state (completely independent of Flutter UI frames / visibility).
@@ -1494,9 +1494,9 @@ globalThis.framecast = (() => {
     const fps = opt.fps || 30;
     const bitrate = Math.max(1_000_000, (opt.mbps || 12) * 1_000_000);
     const includeAudio = !opt.omitAudio && editorProject.channels > 0;
-    const safeName = (filename || editorProject.name || 'FrameCast').replace(/[/\\:]/g, '-');
+    const safeName = (filename || editorProject.name || 'RECedit').replace(/[/\\:]/g, '-');
 
-    const canWebCodecsMp4 = !!(globalThis.VideoEncoder && globalThis.FrameCastMp4Muxer);
+    const canWebCodecsMp4 = !!(globalThis.VideoEncoder && globalThis.RECeditMp4Muxer);
     let h264Supported = false;
     let aacSupported = false;
     if (canWebCodecsMp4) {
@@ -1564,7 +1564,7 @@ globalThis.framecast = (() => {
   }
 
   async function exportWithWebCodecs({ outW, outH, fps, bitrate, ranges, totalMs, layout, includeAudio }) {
-    const muxer = globalThis.FrameCastMp4Muxer.createMuxer({
+    const muxer = globalThis.RECeditMp4Muxer.createMuxer({
       width: outW, height: outH, fps, sampleRate: 48000, channels: 2, hasAudio: includeAudio,
     });
     const canvas = document.createElement('canvas');

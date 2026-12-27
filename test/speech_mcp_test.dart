@@ -4,13 +4,13 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sr_tool/features/editor/edit_model.dart';
-import 'package:sr_tool/features/editor/editor_screen.dart';
-import 'package:sr_tool/features/editor/speech.dart';
-import 'package:sr_tool/features/library/workspace.dart';
-import 'package:sr_tool/features/mcp/integration.dart';
-import 'package:sr_tool/features/mcp/tools.dart';
-import 'package:sr_tool/generated/recorder.g.dart';
+import 'package:recedit/features/editor/edit_model.dart';
+import 'package:recedit/features/editor/editor_screen.dart';
+import 'package:recedit/features/editor/speech.dart';
+import 'package:recedit/features/library/workspace.dart';
+import 'package:recedit/features/mcp/integration.dart';
+import 'package:recedit/features/mcp/tools.dart';
+import 'package:recedit/generated/recorder.g.dart';
 
 class _FakeSpeechApi extends ProjectApi {
   final List<String> updatedScripts = [];
@@ -24,7 +24,7 @@ class _FakeSpeechApi extends ProjectApi {
       SpeechSegment(
         start: 200,
         end: 1800,
-        text: 'Welcome to FrameCast tutorial',
+        text: 'Welcome to RECedit tutorial',
         confidence: 0.95,
         energyPeak: -12.4,
       ),
@@ -224,7 +224,7 @@ void main() {
           'editedStartMs': 500,
           'editedEndMs': 2500,
           'inEditedTimeline': true,
-          'text': 'Welcome to the FrameCast tutorial.',
+          'text': 'Welcome to the RECedit tutorial.',
           'confidence': 0.96,
           'energyPeak': -9.5,
         },
@@ -240,7 +240,7 @@ void main() {
         },
       ];
       const script = '''
-Welcome to the FrameCast tutorial today!
+Welcome to the RECedit tutorial today!
 Here is an unused talking point about bananas.
 Export your video as MP4.
 ''';
@@ -248,7 +248,7 @@ Export your video as MP4.
       final aligned = alignScriptToSegments(script, mapped);
       expect(mapped[0].containsKey('scriptBeatIndex'), false);
       expect(aligned[0]['scriptBeatIndex'], 0);
-      expect(aligned[0]['scriptText'], 'Welcome to the FrameCast tutorial today!');
+      expect(aligned[0]['scriptText'], 'Welcome to the RECedit tutorial today!');
       expect((aligned[0]['matchScore'] as double), greaterThan(0.7));
       expect(aligned[1]['scriptBeatIndex'], 2);
       expect(aligned[1]['scriptText'], 'Export your video as MP4.');
@@ -261,7 +261,7 @@ Export your video as MP4.
       expect(beats[0]['pauseBeforeMs'], 500);
       expect(beats[0]['pauseAfterMs'], 800);
       expect(beats[0]['energyPeak'], -9.5);
-      expect(beats[0]['scriptLine'], 'Welcome to the FrameCast tutorial today!');
+      expect(beats[0]['scriptLine'], 'Welcome to the RECedit tutorial today!');
       expect(beats[0]['webcamSampleHint'], {
         'tool': 'get_video_frame',
         'source': 'webcam',
@@ -350,7 +350,7 @@ Export your video as MP4.
                 'duration': 8000,
                 'channels': 1,
                 'script': {
-                  'text': 'Welcome to FrameCast.\nNow export the video.',
+                  'text': 'Welcome to RECedit.\nNow export the video.',
                   'updatedAt': 1700000000.0,
                   'version': 1,
                 },
@@ -387,7 +387,7 @@ Export your video as MP4.
       expect(initialScript['revision'], 0);
       expect(
         initialScript['script']['text'],
-        'Welcome to FrameCast.\nNow export the video.',
+        'Welcome to RECedit.\nNow export the video.',
       );
 
       // set_project_script defaults to previewOnly: true (requires only right 2).
@@ -397,7 +397,7 @@ Export your video as MP4.
       expect(preview['preview'], true);
       expect(
         preview['previousText'],
-        'Welcome to FrameCast.\nNow export the video.',
+        'Welcome to RECedit.\nNow export the video.',
       );
       expect(preview['proposedText'], 'Updated script line one.\nLine two.');
       expect(api.updatedScripts, isEmpty);
@@ -432,19 +432,19 @@ Export your video as MP4.
 
       // Apply flow succeeds with valid revision and preserves one-step undo.
       final applied = await call('set_project_script', {
-        'text': 'Welcome to FrameCast tutorial.\nNow let us export the video.',
+        'text': 'Welcome to RECedit tutorial.\nNow let us export the video.',
         'previewOnly': false,
         'revision': 0,
       });
       expect(applied['preview'], false);
       expect(
         applied['proposedText'],
-        'Welcome to FrameCast tutorial.\nNow let us export the video.',
+        'Welcome to RECedit tutorial.\nNow let us export the video.',
       );
       expect(api.updatedScripts.length, 1);
       expect(
         m.editor!.project['script']['text'],
-        'Welcome to FrameCast tutorial.\nNow let us export the video.',
+        'Welcome to RECedit tutorial.\nNow let us export the video.',
       );
       expect(m.editor!.canUndoScript, true);
 
@@ -504,7 +504,7 @@ Export your video as MP4.
       final narrationRes = await call('get_narration_segments');
       final beats = List<Json>.from(narrationRes['beats']);
       expect(beats.length, 2);
-      expect(beats[0]['scriptLine'], 'Welcome to FrameCast tutorial.');
+      expect(beats[0]['scriptLine'], 'Welcome to RECedit tutorial.');
       expect(beats[0]['energyPeak'], -12.4);
       expect(beats[0]['webcamSampleHint']['tool'], 'get_video_frame');
       expect(beats[0]['webcamSampleHint']['source'], 'webcam');
@@ -538,7 +538,7 @@ Export your video as MP4.
       await m.editor!.undoProjectScript();
       expect(
         m.editor!.project['script']['text'],
-        'Welcome to FrameCast.\nNow export the video.',
+        'Welcome to RECedit.\nNow export the video.',
       );
 
       await tester.pumpWidget(const SizedBox());

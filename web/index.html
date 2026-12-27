@@ -6,19 +6,21 @@
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="description" content="FrameCast — Local screen recording, webcam recording, non-destructive video editing and MP4 export in the browser.">
+  <meta name="description" content="RECedit — Local screen recording, webcam recording, non-destructive video editing and MP4 export in the browser.">
   <meta name="theme-color" content="#181818">
 
   <!-- iOS / PWA meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="FrameCast">
+  <meta name="apple-mobile-web-app-title" content="RECedit">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>FrameCast</title>
+  <link rel="icon" type="image/png" media="(prefers-color-scheme: dark)" href="favicon-dark.png"/>
+
+  <title>RECedit</title>
   <link rel="manifest" href="manifest.json">
   <style>
     html, body {
@@ -33,10 +35,10 @@
 <body>
   <script>
     window.addEventListener('webglcontextlost', function (e) {
-      console.warn('[FrameCast] WebGL context lost:', e);
+      console.warn('[RECedit] WebGL context lost:', e);
     }, true);
     window.addEventListener('webglcontextrestored', function (e) {
-      console.info('[FrameCast] WebGL context restored:', e);
+      console.info('[RECedit] WebGL context restored:', e);
     }, true);
   </script>
   <script src="framecast_storage.js"></script>

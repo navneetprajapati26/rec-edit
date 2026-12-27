@@ -143,9 +143,9 @@ void attachWebRecorderListener(
   RecorderFlutterApi? listener,
 ) {}
 
-FrameCastPlatformBundle createPlatformBundle() {
+RECeditPlatformBundle createPlatformBundle() {
   final capsService = NativePlatformCapabilitiesService();
-  return FrameCastPlatformBundle(
+  return RECeditPlatformBundle(
     capabilitiesService: capsService,
     capabilities: capsService.current(),
     recorderApi: RecorderHostApi(),

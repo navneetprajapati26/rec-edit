@@ -93,11 +93,11 @@ class PairedSession {
 }
 
 /// Loopback-only authenticated MCP bridge.
-/// - WebSocket endpoint `/ws` accepts outgoing paired connections from FrameCast Web / Android.
+/// - WebSocket endpoint `/ws` accepts outgoing paired connections from RECedit Web / Android.
 /// - HTTP MCP endpoint `/mcp` serves JSON-RPC 2.0 MCP requests authorized by Bearer token.
 /// - `handleJsonRpc()` can also be driven directly from stdin/stdout (`--stdio`).
-class FrameCastBridgeServer {
-  FrameCastBridgeServer({
+class RECeditBridgeServer {
+  RECeditBridgeServer({
     Set<String>? allowedOrigins,
     String? bearerToken,
     String? pairingCode,
@@ -257,7 +257,7 @@ class FrameCastBridgeServer {
               sessionId: sid,
               socket: ws,
               platform: platform,
-              label: msg['label']?.toString() ?? 'FrameCast $platform',
+              label: msg['label']?.toString() ?? 'RECedit $platform',
             );
             sessions[sid] = paired!;
             ws.add(
@@ -328,7 +328,7 @@ class FrameCastBridgeServer {
         'result': {
           'protocolVersion': '2025-11-25',
           'capabilities': {'tools': {}},
-          'serverInfo': {'name': 'FrameCast MCP Bridge', 'version': '1.0.0'},
+          'serverInfo': {'name': 'RECedit MCP Bridge', 'version': '1.0.0'},
         },
       };
     }
@@ -348,7 +348,7 @@ class FrameCastBridgeServer {
               {
                 'name': 'bridge_status',
                 'description':
-                    'Returns connected FrameCast sessions paired with this bridge.',
+                    'Returns connected RECedit sessions paired with this bridge.',
                 'inputSchema': {'type': 'object', 'properties': {}},
               },
             ],
@@ -370,7 +370,7 @@ class FrameCastBridgeServer {
               for (final name in names)
                 {
                   'name': name,
-                  'description': 'FrameCast tool forwarded to ${session.label}.',
+                  'description': 'RECedit tool forwarded to ${session.label}.',
                   'inputSchema': {'type': 'object'},
                 },
             ],
@@ -422,7 +422,7 @@ class FrameCastBridgeServer {
               {
                 'type': 'text',
                 'text':
-                    'No FrameCast browser or Android session is paired. Open FrameCast Settings → MCP Integration and pair with code $_pairingCode.',
+                    'No RECedit browser or Android session is paired. Open RECedit Settings → MCP Integration and pair with code $_pairingCode.',
               },
             ],
           },

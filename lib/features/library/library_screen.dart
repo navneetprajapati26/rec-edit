@@ -1053,16 +1053,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       return Scaffold(
         appBar: AppBar(
           titleSpacing: 16,
-          title: Row(
-            children: const [
-              BrandMark(size: 30),
-              SizedBox(width: 10),
-              Text(
-                'FrameCast',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
+          title: const BrandMark(size: 30),
           actions: [
             PopupMenuButton<String>(
               tooltip: 'More actions',
@@ -1242,24 +1233,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     children: [
                       const Padding(
                         padding: EdgeInsets.only(left: 8, bottom: 24),
-                        child: Row(
-                          children: [
-                            BrandMark(size: 32),
-                            SizedBox(width: 12),
-                            Flexible(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  'FrameCast',
-                                  style: TextStyle(
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -0.3,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: BrandMark(size: 32),
                         ),
                       ),
                       for (var i = 0; i < sections.length; i++) ...[

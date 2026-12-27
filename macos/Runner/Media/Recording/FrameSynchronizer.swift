@@ -15,7 +15,7 @@ final class FrameSynchronizer: @unchecked Sendable {
     var dropped = 0
   }
   private let inputs = OSAllocatedUnfairLock(uncheckedState: Inputs())
-  private let queue = DispatchQueue(label: "FrameCast.render", qos: .userInitiated)
+  private let queue = DispatchQueue(label: "RECedit.render", qos: .userInitiated)
   private var compositor: VideoCompositor
   private var screenOnlyRenderer = LayerRenderer()
   private var screenOnlyPool: CVPixelBufferPool?

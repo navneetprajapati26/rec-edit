@@ -6,7 +6,7 @@ final class CameraCaptureManager: NSObject, AVCaptureVideoDataOutputSampleBuffer
   private let session = AVCaptureSession()
   private let camera = AVCaptureVideoDataOutput()
   private let microphone = AVCaptureAudioDataOutput()
-  private let queue = DispatchQueue(label: "FrameCast.devices", qos: .userInitiated)
+  private let queue = DispatchQueue(label: "RECedit.devices", qos: .userInitiated)
   private let frames: FrameSynchronizer
   private var observers: [NSObjectProtocol] = []
 

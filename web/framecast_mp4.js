@@ -1,7 +1,7 @@
 // Lightweight pure-JS ISO BMFF (MP4) muxer for WebCodecs EncodedVideoChunk (H.264/avcC)
 // and EncodedAudioChunk (AAC/esds). Generates genuine, spec-compliant MP4 files locally
 // without FFmpeg, remote services, or WebM-renamed-to-MP4 hacks.
-globalThis.FrameCastMp4Muxer = (() => {
+globalThis.RECeditMp4Muxer = (() => {
   function u32(v) {
     return new Uint8Array([(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]);
   }
@@ -224,7 +224,7 @@ globalThis.FrameCastMp4Muxer = (() => {
           const vMdia = box(
             'mdia',
             fullBox('mdhd', 0, 0, u32(0), u32(0), u32(videoTimescale), u32(videoDurTicks), u16(0x55c4), u16(0)),
-            fullBox('hdlr', 0, 0, u32(0), str('vide'), new Uint8Array(12), str('FrameCast Video\0')),
+            fullBox('hdlr', 0, 0, u32(0), str('vide'), new Uint8Array(12), str('RECedit Video\0')),
             vMinf,
           );
           const vTrak = box(
@@ -270,7 +270,7 @@ globalThis.FrameCastMp4Muxer = (() => {
             const aMdia = box(
               'mdia',
               fullBox('mdhd', 0, 0, u32(0), u32(0), u32(audioTimescale), u32(audioDurTicks), u16(0x55c4), u16(0)),
-              fullBox('hdlr', 0, 0, u32(0), str('soun'), new Uint8Array(12), str('FrameCast Audio\0')),
+              fullBox('hdlr', 0, 0, u32(0), str('soun'), new Uint8Array(12), str('RECedit Audio\0')),
               aMinf,
             );
             tracks.push(box(

@@ -5,14 +5,14 @@ A tutorial consists of the recorded sources and the decisions needed to present 
 ProjectStorageService.swift is a Swift actor. Its isolated operations serialize changes to the location index and project documents. The index maps UUIDs to directories. Scanning project.json rebuilds the index. The library sends only summary fields to Flutter.
 
 ```text
-Application Support/FrameCast/
+Application Support/RECedit/
   Projects/<uuid>/
     project.json
     Media/sources.mov
     Backups/previous.json
     Cache/
     thumbnail.jpg
-  Projects/.FrameCastTrash/
+  Projects/.RECeditTrash/
   Backgrounds/
   Recordings/              earlier flattened movies
 ```

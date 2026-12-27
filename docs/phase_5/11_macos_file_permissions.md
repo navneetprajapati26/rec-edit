@@ -4,11 +4,11 @@ DebugProfile.entitlements and Release.entitlements enable sandboxing, user-selec
 
 The default root comes from FileManager's applicationSupportDirectory. The path depends on the signed app identity. Settings shows the actual folder. Choose folder opens NSOpenPanel and stores a security-scoped bookmark for the directory. The service resolves registered bookmarks, starts access and refreshes stale data when possible. The registered roots remain accessible for the application lifetime. Replacing a registration releases its earlier scope.
 
-Changing storage affects newly created projects. Restoring the default leaves previous projects in place. Each root has its own .FrameCastTrash so a move to Trash can stay on the volume. A project in an unavailable library becomes accessible again when that folder can be resolved.
+Changing storage affects newly created projects. Restoring the default leaves previous projects in place. Each root has its own .RECeditTrash so a move to Trash can stay on the volume. A project in an unavailable library becomes accessible again when that folder can be resolved.
 
 ## Import and export
 
-Import copies the selected source into the project and ends temporary access. An imported image is copied into application-managed Backgrounds. NSSavePanel grants the selected export destination. FrameCast rejects destinations inside known managed project folders and protects registered imported MP4 source paths.
+Import copies the selected source into the project and ends temporary access. An imported image is copied into application-managed Backgrounds. NSSavePanel grants the selected export destination. RECedit rejects destinations inside known managed project folders and protects registered imported MP4 source paths.
 
 ## Troubleshooting
 

@@ -15,7 +15,7 @@ const String _truncatedSuffix = ' [...truncated]';
 
 /// Warning emitted when the local MCP server is stopped.
 const String mcpOffWarning =
-    'WARNING: FrameCast MCP server is currently OFF. Turn it on in FrameCast before sending tool calls.';
+    'WARNING: RECedit MCP server is currently OFF. Turn it on in RECedit before sending tool calls.';
 
 /// Warning emitted whenever a prompt includes a Bearer token.
 const String clipboardClearWarning =
@@ -377,7 +377,7 @@ _computeNeighbors({
 }
 
 /// Builds a sanitized, structured AI prompt for editing or replacing selected
-/// FrameCast clips, groups, or assets through the local MCP server.
+/// RECedit clips, groups, or assets through the local MCP server.
 ///
 /// Security invariants:
 /// - Raw host filesystem paths are stripped/rejected.
@@ -458,7 +458,7 @@ String buildClipPrompt({
   final boundedTranscript = _boundExcerpt(transcriptExcerpt);
 
   final buffer = StringBuffer();
-  buffer.writeln('FrameCast Multi-Clip AI Edit Prompt');
+  buffer.writeln('RECedit Multi-Clip AI Edit Prompt');
   buffer.writeln('===================================');
   buffer.writeln();
 
@@ -552,7 +552,7 @@ String buildClipPrompt({
   // Phase 10 MCP workflow instructions.
   buffer.writeln('## MCP Instructions');
   buffer.writeln(
-    'Follow this safe, revision-guarded workflow against the local FrameCast MCP server:',
+    'Follow this safe, revision-guarded workflow against the local RECedit MCP server:',
   );
   buffer.writeln(
     '1. Inspect current project state before making changes: call '
@@ -593,7 +593,7 @@ String buildClipPrompt({
   if (shouldIncludeToken) {
     final config = pretty.convert({
       'servers': {
-        'framecast': {
+        'recedit': {
           'type': 'http',
           'url': mcpEndpoint,
           'headers': {'Authorization': 'Bearer $trimmedToken'},

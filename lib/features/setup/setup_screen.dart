@@ -43,7 +43,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         ? 'Tap Request on Screen recording to pick a screen, window, or tab in your browser.'
         : caps.isAndroid
         ? 'Tap Request to grant Camera, Microphone, and Screen capture consent. A notification stays visible while recording.'
-        : 'Enable FrameCast in System Settings → Privacy & Security → Screen Recording. Reopen if needed.';
+        : 'Enable RECedit in System Settings → Privacy & Security → Screen Recording. Reopen if needed.';
 
     Widget permissionTile(
       String label,

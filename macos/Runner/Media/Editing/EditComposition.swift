@@ -523,7 +523,7 @@ final class FrameInstruction: NSObject, AVVideoCompositionInstructionProtocol, @
 }
 
 final class EditorCompositor: NSObject, AVVideoCompositing {
-  private let queue = DispatchQueue(label: "FrameCast.edit.render", qos: .userInitiated)
+  private let queue = DispatchQueue(label: "RECedit.edit.render", qos: .userInitiated)
   private let renderer = LayerRenderer()
   private let multiRenderer = MultiAssetFrameRenderer()
   var sourcePixelBufferAttributes: [String: any Sendable]? {

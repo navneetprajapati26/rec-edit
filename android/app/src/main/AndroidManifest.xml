@@ -17,7 +17,7 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application
-        android:label="FrameCast"
+        android:label="RECedit"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

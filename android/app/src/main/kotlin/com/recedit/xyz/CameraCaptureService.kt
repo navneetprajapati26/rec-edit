@@ -1,4 +1,4 @@
-package com.example.sr_tool
+package com.recedit.xyz
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -101,7 +101,7 @@ class CameraCaptureService(private val context: Context) {
         val surface = Surface(surfaceTexture)
         previewSurface = surface
 
-        val ht = HandlerThread("FrameCast-Camera2").apply { start() }
+        val ht = HandlerThread("RECedit-Camera2").apply { start() }
         thread = ht
         handler = Handler(ht.looper)
 
@@ -219,7 +219,7 @@ class CameraCaptureService(private val context: Context) {
                 }
                 try { mx.release() } catch (_: Exception) {}
             }
-        }, "FrameCast-CameraEncode").apply { start() }
+        }, "RECedit-CameraEncode").apply { start() }
     }
 
     fun getStartOffsetMs(): Long = startOffsetMs

@@ -1,4 +1,4 @@
-package com.example.sr_tool
+package com.recedit.xyz
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -223,6 +223,27 @@ class ProjectBridge(
     override suspend fun projects(): List<String> = withContext(Dispatchers.IO) { storage.listProjects() }
     override suspend fun manage(id: String, action: LibraryAction, name: String): String =
         withContext(Dispatchers.IO) { storage.manage(id, action, name) }
+    override suspend fun updateProjectMetadata(
+        id: String, name: String?, description: String?, tags: List<String>?,
+    ): String = throw FlutterError("unsupported", "Project metadata updates require macOS.", null)
+
+    private fun unsupportedThumbnail(): Nothing =
+        throw FlutterError("unsupported", "Custom project thumbnails require macOS.", null)
+
+    override suspend fun beginThumbnailUpload(
+        projectId: String, mimeType: String, expectedBytes: Long,
+    ): String = unsupportedThumbnail()
+
+    override suspend fun appendThumbnailChunk(
+        uploadId: String, offset: Long, chunk: ByteArray,
+    ): Long = unsupportedThumbnail()
+
+    override suspend fun commitThumbnailUpload(uploadId: String): String = unsupportedThumbnail()
+    override suspend fun abortThumbnailUpload(uploadId: String) = Unit
+    override suspend fun clearProjectThumbnail(projectId: String): Unit = unsupportedThumbnail()
+    override suspend fun getProjectThumbnailPath(projectId: String): String? = null
+    override suspend fun exportProjectThumbnail(projectId: String, suggestedName: String): String? = null
+
     override suspend fun importMovie(): String? = null
     override suspend fun importVisualClip(projectId: String): String? = null
     override suspend fun beginVisualUpload(

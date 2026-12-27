@@ -26,11 +26,11 @@ Future<void> main(List<String> args) async {
     }
   }
 
-  final bridge = FrameCastBridgeServer(allowedOrigins: allowedOrigins);
+  final bridge = RECeditBridgeServer(allowedOrigins: allowedOrigins);
   await bridge.start(port: port);
 
   final log = stderr;
-  log.writeln('FrameCast MCP Bridge running (loopback only)');
+  log.writeln('RECedit MCP Bridge running (loopback only)');
   log.writeln('  WebSocket pairing URL : ws://127.0.0.1:${bridge.port}/ws');
   log.writeln('  One-time pairing code : ${bridge.pairingCode} (expires in 5m)');
   log.writeln('  HTTP MCP endpoint     : http://127.0.0.1:${bridge.port}/mcp');

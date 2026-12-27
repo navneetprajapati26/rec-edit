@@ -1,4 +1,4 @@
-package com.example.sr_tool
+package com.recedit.xyz
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -22,7 +22,7 @@ import kotlin.math.min
 /**
  * Exports a composited H.264 MP4 from independent screen/camera recordings using
  * MediaMetadataRetriever + Canvas layout rendering + MediaCodec + MediaMuxer.
- * Saves the finalized output to Android MediaStore (Movies/FrameCast).
+ * Saves the finalized output to Android MediaStore (Movies/RECedit).
  */
 class VideoExportService(private val storage: ProjectStorageService) {
     private val cancelled = AtomicBoolean(false)

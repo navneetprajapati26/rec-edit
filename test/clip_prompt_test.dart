@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sr_tool/features/mcp/clip_prompt.dart';
+import 'package:recedit/features/mcp/clip_prompt.dart';
 
 Map<String, dynamic> _sampleAsset({
   String id = 'asset-1',
@@ -374,7 +374,7 @@ void main() {
         expect(prompt, contains('## MCP Connection Config'));
         expect(prompt, contains(clipboardClearWarning));
         expect(prompt, contains('Bearer $secret'));
-        expect(prompt, contains('"framecast"'));
+        expect(prompt, contains('"recedit"'));
         expect(prompt, contains('"url": "http://127.0.0.1:8787/mcp"'));
         expect(prompt, contains('"Authorization": "Bearer $secret"'));
       },

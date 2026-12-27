@@ -1,4 +1,4 @@
-package com.example.sr_tool
+package com.recedit.xyz
 
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics

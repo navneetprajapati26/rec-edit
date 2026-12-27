@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sr_tool/features/editor/assets_panel.dart';
-import 'package:sr_tool/features/editor/edit_model.dart';
-import 'package:sr_tool/features/library/library_screen.dart';
-import 'package:sr_tool/features/library/workspace.dart';
-import 'package:sr_tool/features/setup/setup_controller.dart';
-import 'package:sr_tool/features/studio/recording_controller.dart';
-import 'package:sr_tool/generated/recorder.g.dart';
+import 'package:recedit/features/editor/assets_panel.dart';
+import 'package:recedit/features/editor/edit_model.dart';
+import 'package:recedit/features/library/library_screen.dart';
+import 'package:recedit/features/library/workspace.dart';
+import 'package:recedit/features/setup/setup_controller.dart';
+import 'package:recedit/features/studio/recording_controller.dart';
+import 'package:recedit/generated/recorder.g.dart';
 
 class _FakeProjectApi extends Fake implements ProjectApi {
   final List<(String, String, int)> thumbnailCalls = [];

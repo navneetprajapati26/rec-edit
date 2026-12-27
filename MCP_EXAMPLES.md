@@ -1,6 +1,6 @@
-# Editing tutorials through FrameCast
+# Editing tutorials through RECedit
 
-Enable MCP in FrameCast and connect an image-capable client using [the local setup guide](docs/phase_6/README.md). Start with active-project access. Grant library access only for workflows that need other projects. You can paste these prompts individually.
+Enable MCP in RECedit and connect an image-capable client using [the local setup guide](docs/phase_6/README.md). Start with active-project access. Grant library access only for workflows that need other projects. You can paste these prompts individually.
 
 1. **Browse** — Open the latest ready recording. Request screen frames every 30 seconds in groups of at most 24. Label them with the actual timestamps.
 2. **Check one frame** — Show me the current composite at 155000 edited milliseconds. Tell me which source timestamp that maps to.
@@ -43,7 +43,7 @@ Review the returned image and durations. Pass the projectId and proposalId to `a
 
 ## Scripted camera-only recording + AI visual sync
 
-Use this workflow with a **camera-only** recording and an external video/animation generation MCP server (outside FrameCast). See [the multi-MCP workflow guide](docs/phase_9/multi_mcp_workflow.md) for the full sequence diagram and chunking rules.
+Use this workflow with a **camera-only** recording and an external video/animation generation MCP server (outside RECedit). See [the multi-MCP workflow guide](docs/phase_9/multi_mcp_workflow.md) for the full sequence diagram and chunking rules.
 
 1. **Read script & inspect speech** — Call `get_project_script`, then `analyze_speech` and poll `get_operation_status` until completed.
 2. **Build narration beats** — Call `get_narration_segments` (with `includeScriptAlignment: true`, `includeEnergy: true`) to get source/edited millisecond beats, pauses, and `webcamSampleHint` objects.

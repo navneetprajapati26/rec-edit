@@ -26,7 +26,7 @@ Future<void> main() async {
     }
     final response = await request.close();
     if (response.statusCode >= 300) {
-      throw HttpException('FrameCast HTTP ${response.statusCode}');
+      throw HttpException('RECedit HTTP ${response.statusCode}');
     }
     session = response.headers.value('mcp-session-id') ?? session;
     return response.transform(utf8.decoder).join();
@@ -47,7 +47,7 @@ Future<void> main() async {
     if (session != null) await forward(null);
   } catch (_) {
     stderr.writeln(
-      'FrameCast connection failed. Check server, token and port.',
+      'RECedit connection failed. Check server, token and port.',
     );
     exitCode = 1;
   } finally {

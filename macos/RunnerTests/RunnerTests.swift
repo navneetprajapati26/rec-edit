@@ -3,7 +3,7 @@ import FlutterMacOS
 import CoreImage
 import Testing
 import XCTest
-@testable import FrameCast
+@testable import RECedit
 
 struct RunnerTests {
   @Test func speechGroupingAndEnergy() {

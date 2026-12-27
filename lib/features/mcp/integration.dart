@@ -119,7 +119,7 @@ class Integration extends ChangeNotifier implements McpLifecycle {
   String buildConnectionPrompt(String token) {
     final config = const JsonEncoder.withIndent('  ').convert({
       'servers': {
-        'framecast': {
+        'recedit': {
           'type': 'http',
           'url': endpoint,
           'headers': {'Authorization': 'Bearer $token'},
@@ -130,7 +130,7 @@ class Integration extends ChangeNotifier implements McpLifecycle {
     final projectLine = active == null
         ? 'No project is currently open in the editor yet.'
         : 'Active project: "${active.project['name']}" (projectId: "${active.id}", mode: "${active.project['recordingMode'] ?? 'screen_camera'}").';
-    return '''Connect to my local FrameCast MCP server on macOS.
+    return '''Connect to my local RECedit MCP server on macOS.
 
 Endpoint: $endpoint
 Bearer Token: $token

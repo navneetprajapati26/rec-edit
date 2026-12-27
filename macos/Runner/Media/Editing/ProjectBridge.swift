@@ -230,7 +230,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   func editorCommand(action: EditorAction,value: Double) async throws {
     switch action {
     case .minimize:
-      guard let window else { throw MediaFailure("FrameCast window unavailable.") }
+      guard let window else { throw MediaFailure("RECedit window unavailable.") }
       if window.styleMask.contains(.fullScreen) {
         NotificationCenter.default.addObserver(self, selector: #selector(minimizeAfterExit),
           name: NSWindow.didExitFullScreenNotification, object: window)

@@ -29,7 +29,7 @@ Json _structuredToolError(
         lower.contains('approval denied')) {
       code = 'permission_denied';
       suggestion =
-          'Enable the required permission in FrameCast MCP Settings or approve the prompt.';
+          'Enable the required permission in RECedit MCP Settings or approve the prompt.';
     } else if (lower.contains('stale revision') || lower.contains('revision')) {
       code = 'stale_revision';
       retryable = true;
@@ -47,7 +47,7 @@ Json _structuredToolError(
         lower.contains('unavailable')) {
       code = 'unauthorized_or_unavailable';
       suggestion =
-          'Open the project in FrameCast and confirm it is authorized for MCP.';
+          'Open the project in RECedit and confirm it is authorized for MCP.';
     } else {
       code = 'invalid_argument';
       suggestion = 'Check parameter values, ranges, and units in the tool schema.';
@@ -96,7 +96,7 @@ Json _structuredToolError(
 final class _Protocol extends MCPServer with ToolsSupport, ResourcesSupport {
   _Protocol(super.channel, String client, Invoke invoke)
     : super.fromStreamChannel(
-        implementation: Implementation(name: 'FrameCast', version: '1.0.0'),
+        implementation: Implementation(name: 'RECedit', version: '1.0.0'),
       ) {
     for (final name in [
       'get_application_status',

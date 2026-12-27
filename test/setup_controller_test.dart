@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sr_tool/features/setup/setup_controller.dart';
-import 'package:sr_tool/generated/recorder.g.dart';
+import 'package:recedit/features/setup/setup_controller.dart';
+import 'package:recedit/generated/recorder.g.dart';
 
 class FakeDiscovery extends RecorderHostApi {
   final permissions = RecorderPermissions(

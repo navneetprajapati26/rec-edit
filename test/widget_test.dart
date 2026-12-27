@@ -3,11 +3,11 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sr_tool/features/library/workspace.dart';
-import 'package:sr_tool/features/editor/editor_screen.dart';
-import 'package:sr_tool/features/editor/edit_model.dart';
-import 'package:sr_tool/generated/recorder.g.dart';
-import 'package:sr_tool/main.dart';
+import 'package:recedit/features/library/workspace.dart';
+import 'package:recedit/features/editor/editor_screen.dart';
+import 'package:recedit/features/editor/edit_model.dart';
+import 'package:recedit/generated/recorder.g.dart';
+import 'package:recedit/main.dart';
 
 class TestProjects extends ProjectApi {
   @override
@@ -83,12 +83,13 @@ void main() {
         overrides: [
           workspaceProvider.overrideWith((_) => Workspace(TestProjects())),
         ],
-        child: const FrameCastApp(),
+        child: const RECeditApp(),
       ),
     );
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('FrameCast'), findsOneWidget);
+    expect(find.bySemanticsLabel('RECedit'), findsOneWidget);
+    expect(find.text('RECedit'), findsNothing);
     expect(find.text('All Recordings'), findsWidgets);
     await tester.tap(find.text('New Recording'));
     await tester.pump();

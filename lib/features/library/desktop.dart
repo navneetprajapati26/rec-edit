@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-// FrameCast modern dark creator studio palette (Screen Studio / Loom / Linear inspired)
+// RECedit modern dark creator studio palette (Screen Studio / Loom / Linear inspired)
 const appBackground = Color(0xff191919),
     panel = Color(0xff212123),
     secondary = Color(0xff232323),
@@ -285,25 +285,22 @@ ThemeData desktopTheme() {
   );
 }
 
-/// Signature FrameCast gradient brand mark.
+/// RECedit logo for the surrounding theme.
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 32});
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      color: accent,
-      borderRadius: BorderRadius.circular(size * 0.3),
-    ),
-    child: Icon(
-      Icons.filter_center_focus_rounded,
-      color: Colors.white,
-      size: size * 0.58,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Image.asset(
+      dark ? 'assets/logo/recedit_dark.png' : 'assets/logo/recedit_light.png',
+      width: size * 1.98625,
+      height: size,
+      fit: BoxFit.contain,
+      semanticLabel: 'RECedit',
+    );
+  }
 }
 
 /// Modern rounded container card used across settings, studio, and editor.

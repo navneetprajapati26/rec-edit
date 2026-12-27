@@ -1,4 +1,4 @@
-package com.example.sr_tool
+package com.recedit.xyz
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -19,9 +19,9 @@ class RecordingForegroundService : Service() {
     companion object {
         const val CHANNEL_ID = "framecast_recording"
         const val NOTIFICATION_ID = 4102
-        const val ACTION_START = "com.example.sr_tool.START_RECORDING"
-        const val ACTION_STOP = "com.example.sr_tool.STOP_RECORDING"
-        const val ACTION_UPDATE = "com.example.sr_tool.UPDATE_DURATION"
+        const val ACTION_START = "com.recedit.xyz.START_RECORDING"
+        const val ACTION_STOP = "com.recedit.xyz.STOP_RECORDING"
+        const val ACTION_UPDATE = "com.recedit.xyz.UPDATE_DURATION"
         const val EXTRA_DURATION_MS = "durationMs"
         const val EXTRA_HAS_PROJECTION = "hasProjection"
         const val EXTRA_HAS_CAMERA = "hasCamera"
@@ -86,9 +86,9 @@ class RecordingForegroundService : Service() {
                 Notification.Builder(context)
             }
             return builder
-                .setContentTitle("FrameCast is recording")
+                .setContentTitle("RECedit is recording")
                 .setContentText("Elapsed · $formatted")
-                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setSmallIcon(R.drawable.ic_recording)
                 .setOngoing(true)
                 .setContentIntent(openPending)
                 .addAction(
@@ -107,7 +107,7 @@ class RecordingForegroundService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "FrameCast Recording",
+                "RECedit Recording",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
                 description = "Active screen, camera and microphone recording indicator"

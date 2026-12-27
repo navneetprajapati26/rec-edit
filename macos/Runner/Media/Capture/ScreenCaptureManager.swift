@@ -36,7 +36,7 @@ final class ScreenCaptureManager: NSObject, SCStreamOutput, SCStreamDelegate {
     settings.minimumFrameInterval = CMTime(value: 1, timescale: 30)
     settings.queueDepth = 5
     let capture = SCStream(filter: filter, configuration: settings, delegate: self)
-    try capture.addStreamOutput(self, type: .screen, sampleHandlerQueue: DispatchQueue(label: "FrameCast.screen"))
+    try capture.addStreamOutput(self, type: .screen, sampleHandlerQueue: DispatchQueue(label: "RECedit.screen"))
     stream = capture
     try await capture.startCapture()
     // A closed window may leave an idle stream. Include minimized windows in the check.

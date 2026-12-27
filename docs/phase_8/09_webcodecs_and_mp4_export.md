@@ -8,7 +8,7 @@ flowchart LR
   SEEK --> COMP["Canvas Composition (Layout, Masks, Borders)"]
   COMP --> VENC["WebCodecs VideoEncoder (H.264 avc1)"]
   SRC --> AENC["WebCodecs AudioEncoder (AAC mp4a.40.2)"]
-  VENC --> MUX["FrameCastMp4Muxer (ISO BMFF ftyp/moov/mdat)"]
+  VENC --> MUX["RECeditMp4Muxer (ISO BMFF ftyp/moov/mdat)"]
   AENC --> MUX
   MUX --> SAVE["showSaveFilePicker() / Browser Download (.mp4)"]
 ```

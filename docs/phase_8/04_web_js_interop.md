@@ -1,6 +1,6 @@
 # 04 — Web JS Interop
 
-FrameCast Web uses **modern `dart:js_interop`** (no deprecated `dart:html` or legacy `dart:js`).
+RECedit Web uses **modern `dart:js_interop`** (no deprecated `dart:html` or legacy `dart:js`).
 
 ## Files
 - [web_backend.dart](file:///Users/navneetprajapati/experiment/me/sr_tool/lib/core/platform/web_backend.dart) — `@JS('framecast.*')` external bindings returning `JSPromise<JSString>`, `JSNumber`, `JSString`.

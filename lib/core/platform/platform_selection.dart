@@ -11,7 +11,7 @@ export 'native_backend.dart'
     show attachWebRecorderListener;
 export 'services.dart';
 
-final platformBundleProvider = Provider<FrameCastPlatformBundle>(
+final platformBundleProvider = Provider<RECeditPlatformBundle>(
   (ref) => createPlatformBundle(),
 );
 

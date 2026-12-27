@@ -771,7 +771,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
         title: const Text('Remove from project?'),
         content: Text(
           isManagedCopy
-              ? '“$label” will be removed from this project’s media pool. Any original files stored outside FrameCast are left untouched.'
+              ? '“$label” will be removed from this project’s media pool. Any original files stored outside RECedit are left untouched.'
               : '“$label” will be removed from this project. Original recordings are preserved non-destructively.',
         ),
         actions: [

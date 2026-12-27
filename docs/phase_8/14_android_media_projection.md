@@ -1,6 +1,6 @@
 # 14 — Android MediaProjection
 
-Implemented in [ScreenCaptureService.kt](file:///Users/navneetprajapati/experiment/me/sr_tool/android/app/src/main/kotlin/com/example/sr_tool/ScreenCaptureService.kt) and [PermissionManager.kt](file:///Users/navneetprajapati/experiment/me/sr_tool/android/app/src/main/kotlin/com/example/sr_tool/PermissionManager.kt).
+Implemented in [ScreenCaptureService.kt](file:///Users/navneetprajapati/experiment/me/sr_tool/android/app/src/main/kotlin/com/recedit/xyz/ScreenCaptureService.kt) and [PermissionManager.kt](file:///Users/navneetprajapati/experiment/me/sr_tool/android/app/src/main/kotlin/com/recedit/xyz/PermissionManager.kt).
 
 - Uses Android's official `MediaProjectionManager.createScreenCaptureIntent()` consent flow in `MainActivity`.
 - Single-use consent tokens are cleared immediately after consumption on Android 14+ (API 34+).

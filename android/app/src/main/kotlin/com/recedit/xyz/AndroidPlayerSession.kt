@@ -1,4 +1,4 @@
-package com.example.sr_tool
+package com.recedit.xyz
 
 import android.graphics.SurfaceTexture
 import android.media.MediaMetadataRetriever

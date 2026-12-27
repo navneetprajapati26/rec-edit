@@ -1,9 +1,9 @@
 # Multi-MCP Workflow: Camera-Only Recording + AI Visual Sync
 
-FrameCast stays strictly local and includes **no embedded AI generation**. To turn a scripted camera-only recording into a polished tutorial with synchronized B-roll or diagrams, an external AI agent orchestrates two separate MCP servers:
+RECedit stays strictly local and includes **no embedded AI generation**. To turn a scripted camera-only recording into a polished tutorial with synchronized B-roll or diagrams, an external AI agent orchestrates two separate MCP servers:
 
-1. **FrameCast MCP** — reads the project script, runs local on-device speech analysis, extracts narration beats and bounded `source: "webcam"` frames, accepts chunked MP4/MOV/M4V uploads, proposes/applies visual track placements with single-step undo, samples composite sync previews, and exports MP4.
-2. **External Video / Animation Generation MCP server** — runs outside FrameCast (your choice of local or remote tool) to generate MP4 clips from narration beats, script context, and optional camera cue frames.
+1. **RECedit MCP** — reads the project script, runs local on-device speech analysis, extracts narration beats and bounded `source: "webcam"` frames, accepts chunked MP4/MOV/M4V uploads, proposes/applies visual track placements with single-step undo, samples composite sync previews, and exports MP4.
+2. **External Video / Animation Generation MCP server** — runs outside RECedit (your choice of local or remote tool) to generate MP4 clips from narration beats, script context, and optional camera cue frames.
 
 ---
 
@@ -12,7 +12,7 @@ FrameCast stays strictly local and includes **no embedded AI generation**. To tu
 ```mermaid
 sequenceDiagram
     participant Agent as External AI Agent
-    participant FC as FrameCast MCP (Loopback)
+    participant FC as RECedit MCP (Loopback)
     participant Gen as External Visual Generator MCP
 
     Agent->>FC: get_project_script(projectId)
@@ -32,7 +32,7 @@ sequenceDiagram
     FC-->>Agent: bounded JPEG/PNG webcam frame (ImageContent)
 
     Agent->>Gen: generate_clip(prompt, durationMs, style/camera cues)
-    Gen-->>Agent: MP4 bytes (kept outside FrameCast)
+    Gen-->>Agent: MP4 bytes (kept outside RECedit)
 
     Agent->>FC: begin_visual_upload(projectId, "video/mp4", expectedBytes, label)
     FC-->>Agent: uploadId, maxChunkBytes: 65536
@@ -61,7 +61,7 @@ sequenceDiagram
 
 ## Chunk Size Guidance
 
-FrameCast's loopback MCP HTTP endpoint enforces a **128 KB request body cap**. Base64 encoding expands raw bytes by ~33%, so size uploads as follows:
+RECedit's loopback MCP HTTP endpoint enforces a **128 KB request body cap**. Base64 encoding expands raw bytes by ~33%, so size uploads as follows:
 
 | Tool | Max raw bytes | Max base64 length | When to use |
 | --- | --- | --- | --- |
@@ -86,18 +86,18 @@ Accepted MIME types: `video/mp4`, `video/quicktime`, `video/x-m4v`.
 
 ## Security Rules
 
-- **Loopback only**: FrameCast MCP binds exclusively to `127.0.0.1` and stays **off by default**.
+- **Loopback only**: RECedit MCP binds exclusively to `127.0.0.1` and stays **off by default**.
 - **Authenticated & Origin-checked**: Every request requires the Keychain-backed Bearer token and passes `Origin` validation.
 - **Project-scoped uploads & clips**: `uploadId` and staged `clipId` values are bound to the owning `projectId`. Cross-project references are strictly rejected.
 - **No host filesystem paths**: Upload tools accept only bounded base64 payloads. Responses expose only `relativeMediaPath` (e.g., `Media/Visuals/<uuid>.mp4`), never absolute host paths or credentials.
-- **No shell commands or deletion**: FrameCast MCP never executes external processes, calls remote APIs, or deletes original recordings or imported clips.
+- **No shell commands or deletion**: RECedit MCP never executes external processes, calls remote APIs, or deletes original recordings or imported clips.
 - **Revision guards & previews**: All mutations default to `previewOnly: true` and reject stale `revision` values.
 
 ---
 
 ## Permission Checklist
 
-Configure permissions in FrameCast's MCP panel before running the workflow:
+Configure permissions in RECedit's MCP panel before running the workflow:
 
 | Right | Default | Needed for |
 | --- | --- | --- |

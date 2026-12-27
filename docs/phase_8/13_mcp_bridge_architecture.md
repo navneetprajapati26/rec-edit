@@ -4,7 +4,7 @@
 sequenceDiagram
   participant AI as External AI Client
   participant BR as Dart MCP Bridge (127.0.0.1:8788)
-  participant WEB as FrameCast Web / Android
+  participant WEB as RECedit Web / Android
   WEB->>BR: WebSocket /ws { type: "pair", code: "XXXXXXXX" }
   BR-->>WEB: { type: "paired", sessionId: "web-..." }
   AI->>BR: POST /mcp (Bearer token) or stdio tools/call

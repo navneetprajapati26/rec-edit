@@ -1109,7 +1109,7 @@ struct MovieProject: Codable {
   static func decode(_ data: Data) throws -> Self {
     let header = try JSONSerialization.jsonObject(with: data) as? [String: Any]
     guard let rawVersion = header?["version"] as? Int, (0...2).contains(rawVersion) else {
-      throw MediaFailure("Unsupported project schema. Update FrameCast before opening this project.")
+      throw MediaFailure("Unsupported project schema. Update RECedit before opening this project.")
     }
     var json = header!
     if rawVersion == 0 {
