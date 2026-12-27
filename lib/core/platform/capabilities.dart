@@ -31,6 +31,7 @@ class PlatformCapabilities {
     required this.supportsIndexedDb,
     required this.supportsMediaStore,
     required this.supportsLocalNotifications,
+    required this.supportsMultiClipProjects,
     required this.storageLabel,
     required this.fileManagerLabel,
     required this.disabledReasons,
@@ -65,6 +66,7 @@ class PlatformCapabilities {
   final bool supportsIndexedDb;
   final bool supportsMediaStore;
   final bool supportsLocalNotifications;
+  final bool supportsMultiClipProjects;
   final String storageLabel;
   final String fileManagerLabel;
   final Map<String, String> disabledReasons;
@@ -107,6 +109,7 @@ class PlatformCapabilities {
     'supportsIndexedDb': supportsIndexedDb,
     'supportsMediaStore': supportsMediaStore,
     'supportsLocalNotifications': supportsLocalNotifications,
+    'supportsMultiClipProjects': supportsMultiClipProjects,
     'storageLabel': storageLabel,
     'fileManagerLabel': fileManagerLabel,
     'disabledReasons': disabledReasons,

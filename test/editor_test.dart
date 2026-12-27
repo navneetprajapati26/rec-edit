@@ -1,5 +1,9 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sr_tool/features/editor/edit_model.dart';
+import 'package:sr_tool/features/editor/layout_controls.dart';
+import 'package:sr_tool/features/library/workspace.dart';
 
 void main() {
   test('Absolute frame steps avoid drift and retain a one-frame cut', () {
@@ -81,4 +85,43 @@ void main() {
     expect(layout['camera']['x'], 3292);
     expect(layout['camera']['radius'], 64);
   });
+
+  testWidgets(
+    'LayoutControls tolerates missing optional layer flags like mirror',
+    (tester) async {
+      final layout = builtins()[tutorial]!;
+      final camera = layout['camera'] as Json;
+      camera.remove('mirror');
+      camera.remove('fill');
+      camera.remove('shape');
+      camera.remove('locked');
+      camera.remove('visible');
+      camera.remove('radius');
+      camera.remove('border');
+      camera.remove('padding');
+      camera.remove('borderColor');
+      camera.remove('matte');
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: desktopTheme(),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: LayoutControls(
+                  layout: layout,
+                  change: (_) {},
+                  selected: 'camera',
+                  select: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Mirror horizontally'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

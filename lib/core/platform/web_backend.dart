@@ -124,6 +124,8 @@ class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {
         disabled['embeddedMcpServer'] =
             'Browsers cannot bind TCP servers. Pair with the local Dart MCP bridge.';
       }
+      disabled['multiClipProjects'] =
+          'Multi-clip projects are currently supported on macOS.';
       _current = PlatformCapabilities(
         platform: PlatformKind.web,
         displayName: 'Web Browser',
@@ -163,6 +165,7 @@ class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {
         supportsIndexedDb: map['supportsIndexedDb'] == true,
         supportsMediaStore: false,
         supportsLocalNotifications: false,
+        supportsMultiClipProjects: false,
         storageLabel: map['supportsOpfs'] == true
             ? 'Browser OPFS + IndexedDB'
             : 'Browser IndexedDB',
@@ -207,11 +210,14 @@ class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {
         supportsIndexedDb: true,
         supportsMediaStore: false,
         supportsLocalNotifications: false,
+        supportsMultiClipProjects: false,
         storageLabel: 'Browser Storage',
         fileManagerLabel: 'Download project JSON',
         disabledReasons: {
           'embeddedMcpServer':
               'Browsers cannot bind TCP servers. Pair with the local Dart MCP bridge.',
+          'multiClipProjects':
+              'Multi-clip projects are currently supported on macOS.',
         },
       );
 }
@@ -499,6 +505,105 @@ class WebProjectApi implements ProjectApi {
 
   @override
   Future<void> abortVisualUpload(String uploadId) async {}
+
+  @override
+  Future<String> createEmptyProject(
+    String name,
+    String? layoutJson,
+    String? scriptText,
+  ) async {
+    throw UnsupportedError(
+      'Multi-clip projects are currently supported on macOS.',
+    );
+  }
+
+  @override
+  Future<String> createAiPlaceholder(
+    String projectId,
+    String label,
+    int durationMs,
+    int width,
+    int height,
+    String? prompt,
+    String? scriptBeatRef,
+    String? transcriptRef,
+  ) async {
+    throw UnsupportedError(
+      'Multi-clip projects are currently supported on macOS.',
+    );
+  }
+
+  @override
+  Future<String?> importAsset(String projectId) async => null;
+
+  @override
+  Future<String> commitAssetUpload(
+    String uploadId,
+    String origin,
+    String? prompt,
+    String? scriptBeatRef,
+    String? transcriptRef,
+    String? replaceClipId,
+  ) async {
+    throw UnsupportedError(
+      'Multi-clip projects are currently supported on macOS.',
+    );
+  }
+
+  @override
+  Future<void> revealAsset(String projectId, String assetId) async {
+    throw UnsupportedError(
+      'Multi-clip projects are currently supported on macOS.',
+    );
+  }
+
+  @override
+  Future<void> deleteAsset(String projectId, String assetId) async {
+    throw UnsupportedError(
+      'Multi-clip projects are currently supported on macOS.',
+    );
+  }
+
+  @override
+  Future<String> finalizeRecordedAsset(
+    String projectId,
+    String assetId,
+    String label,
+    String captureMode,
+  ) async {
+    throw UnsupportedError(
+      'Multi-clip projects are currently supported on macOS.',
+    );
+  }
+
+  @override
+  Future<String?> getAssetThumbnail(
+    String projectId,
+    String assetId,
+    int timeMs,
+  ) async => null;
+
+  @override
+  Future<List<double>> getAssetWaveform(
+    String projectId,
+    String assetId,
+  ) async => const [];
+
+  @override
+  Future<String> openAssetPreview(String projectId, String assetId) async =>
+      throw StateError(
+        'Native asset video preview is currently supported on macOS.',
+      );
+
+  @override
+  Future<void> assetPreviewCommand(String action, double value) async {}
+
+  @override
+  Future<String> assetPreviewStatus() async =>
+      '{"positionMs":0,"durationMs":0,"playing":false,"muted":false,"volume":1,"ended":false,"error":""}';
+
+  @override
+  Future<void> closeAssetPreview() async {}
 
   @override
   Future<String?> chooseBackground() async =>

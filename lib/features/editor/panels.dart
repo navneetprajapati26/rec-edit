@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../library/workspace.dart';
+import 'color_picker.dart';
 import 'editor_controller.dart';
 import 'edit_model.dart';
 import 'commands.dart';
@@ -96,25 +97,86 @@ class Monitor extends StatelessWidget {
 }
 
 class SourceBrowser extends StatefulWidget {
-  const SourceBrowser(this.e, this.w, this.open, {super.key});
+  const SourceBrowser(
+    this.e,
+    this.w,
+    this.open, {
+    super.key,
+    this.assetsPanel,
+    this.initialTab = 0,
+  });
   final EditorController e;
   final Workspace w;
   final ValueChanged<String> open;
+  final Widget? assetsPanel;
+  final int initialTab;
   @override
   State<SourceBrowser> createState() => _SourceBrowserState();
 }
 
 class _SourceBrowserState extends State<SourceBrowser> {
   String query = '';
+  late int _tab = widget.assetsPanel != null ? widget.initialTab : 1;
+
+  @override
+  void didUpdateWidget(covariant SourceBrowser oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.assetsPanel == null && _tab == 0) {
+      _tab = 1;
+    }
+  }
+
+  Widget _tabButton(int index, IconData icon, String label) {
+    final active = _tab == index;
+    return Expanded(
+      child: Material(
+        color: active ? elevated : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => setState(() => _tab = index),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: 14,
+                  color: active ? accent : muted,
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: active ? textPrimary : muted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final e = widget.e, w = widget.w;
+    final hasAssetsTab = widget.assetsPanel != null;
+    final showAssets = hasAssetsTab && _tab == 0;
     return Material(
       color: panel,
       child: Column(
         children: [
           PanelBar(
-            'Project',
+            showAssets ? 'Assets' : 'Project',
             actions: [
               tool('Collapse sources', Icons.chevron_left, () {
                 e.view.browser = false;
@@ -122,109 +184,135 @@ class _SourceBrowserState extends State<SourceBrowser> {
               }),
             ],
           ),
+          if (hasAssetsTab)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: appBackground,
+                  borderRadius: radius,
+                  border: Border.all(color: line),
+                ),
+                child: Row(
+                  children: [
+                    _tabButton(0, Icons.video_library_outlined, 'Assets'),
+                    _tabButton(1, Icons.layers_outlined, 'Project'),
+                  ],
+                ),
+              ),
+            ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(8),
-              children: [
-                AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: Thumbnail(e.api, e.id, key: ValueKey(e.id)),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  e.project['name'],
-                  style: panelTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  '${e.project["width"] ?? "—"} × ${e.project["height"] ?? "—"}   ·   ${e.project["fps"]} fps',
-                  style: const TextStyle(color: muted, fontSize: 11),
-                ),
-                const SizedBox(height: 10),
-                for (final name in [
-                  'screen',
-                  if (!e.project['flattened']) 'camera',
-                  if (e.project['channels'] > 0) 'audio',
-                ])
-                  ListTile(
-                    leading: Icon(
-                      name == 'screen'
-                          ? Icons.desktop_mac
-                          : name == 'audio'
-                          ? Icons.graphic_eq
-                          : Icons.videocam_outlined,
-                      size: 16,
-                    ),
-                    title: Text(
-                      name == 'camera'
-                          ? 'Webcam'
-                          : name == 'audio'
-                          ? 'Microphone'
-                          : 'Display',
-                    ),
-                    selected: e.view.track == name,
-                    onTap: () {
-                      e.view.track = name;
-                      e.showSilence = name == 'audio';
-                      e.select(
-                        name == 'audio' || e.project['flattened']
-                            ? 'layout'
-                            : name,
-                      );
-                    },
-                  ),
-                if (!e.project['flattened'])
-                  ExpansionTile(
-                    title: const Text('Layout presets'),
+            child: showAssets
+                ? widget.assetsPanel!
+                : ListView(
+                    padding: const EdgeInsets.all(8),
                     children: [
-                      for (final name in w.presets.keys)
-                        Draggable<String>(
-                          data: name,
-                          feedback: Material(
-                            child: Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: Text(name),
-                            ),
+                      AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: Thumbnail(e.api, e.id, key: ValueKey(e.id)),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        e.project['name'],
+                        style: panelTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        '${e.project["width"] ?? "—"} × ${e.project["height"] ?? "—"}   ·   ${e.project["fps"]} fps',
+                        style: const TextStyle(color: muted, fontSize: 11),
+                      ),
+                      const SizedBox(height: 10),
+                      for (final name in [
+                        'screen',
+                        if (!e.project['flattened']) 'camera',
+                        if (e.project['channels'] > 0) 'audio',
+                      ])
+                        ListTile(
+                          leading: Icon(
+                            name == 'screen'
+                                ? Icons.desktop_mac
+                                : name == 'audio'
+                                ? Icons.graphic_eq
+                                : Icons.videocam_outlined,
+                            size: 16,
                           ),
-                          child: ListTile(
-                            title: Text(name),
-                            onTap: () => e.change(
-                              (s) => s['layout'] = clone(w.presets[name]!),
-                            ),
+                          title: Text(
+                            name == 'camera'
+                                ? 'Webcam'
+                                : name == 'audio'
+                                ? 'Microphone'
+                                : 'Display',
                           ),
+                          selected: e.view.track == name,
+                          onTap: () {
+                            e.view.track = name;
+                            e.showSilence = name == 'audio';
+                            e.select(
+                              name == 'audio' || e.project['flattened']
+                                  ? 'layout'
+                                  : name,
+                            );
+                          },
+                        ),
+                      if (!e.project['flattened'])
+                        ExpansionTile(
+                          title: const Text('Layout presets'),
+                          children: [
+                            for (final name in w.presets.keys)
+                              Draggable<String>(
+                                data: name,
+                                feedback: Material(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Text(name),
+                                  ),
+                                ),
+                                child: ListTile(
+                                  title: Text(name),
+                                  onTap: () => e.change(
+                                    (s) =>
+                                        s['layout'] = clone(w.presets[name]!),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      const Divider(),
+                      const SizedBox(height: 8),
+                      TextField(
+                        onChanged: (v) => setState(() => query = v),
+                        decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.search, size: 16),
+                          hintText: 'Find projects',
+                        ),
+                      ),
+                      for (final p in w.projects.where(
+                        (p) =>
+                            p['trash'] == false &&
+                            p['status'] == 'ready' &&
+                            p['name'].toString().toLowerCase().contains(
+                              query.toLowerCase(),
+                            ),
+                      ))
+                        ListTile(
+                          title: Text(
+                            p['name'],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            timestamp(p['duration']),
+                            style: timeStyle,
+                          ),
+                          selected: p['id'] == e.id,
+                          onTap: p['id'] == e.id
+                              ? null
+                              : () => widget.open(p['id']),
                         ),
                     ],
                   ),
-                const Divider(),
-                const SizedBox(height: 8),
-                TextField(
-                  onChanged: (v) => setState(() => query = v),
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search, size: 16),
-                    hintText: 'Find projects',
-                  ),
-                ),
-                for (final p in w.projects.where(
-                  (p) =>
-                      p['trash'] == false &&
-                      p['status'] == 'ready' &&
-                      p['name'].toString().toLowerCase().contains(
-                        query.toLowerCase(),
-                      ),
-                ))
-                  ListTile(
-                    title: Text(
-                      p['name'],
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(timestamp(p['duration']), style: timeStyle),
-                    selected: p['id'] == e.id,
-                    onTap: p['id'] == e.id ? null : () => widget.open(p['id']),
-                  ),
-              ],
-            ),
           ),
         ],
       ),
@@ -360,3 +448,1458 @@ void applyMarker(EditorController e, String id) => e.change(
     {},
   ),
 );
+
+Color? parseGroupColor(String? hex) {
+  if (hex == null || hex.isEmpty) return null;
+  final clean = hex.replaceFirst('#', '');
+  if (clean.length == 6) {
+    final v = int.tryParse('FF$clean', radix: 16);
+    return v == null ? null : Color(v);
+  }
+  if (clean.length == 8) {
+    final v = int.tryParse(clean, radix: 16);
+    return v == null ? null : Color(v);
+  }
+  return null;
+}
+
+const _groupColorPresets = <ColorPreset>[
+  ColorPreset('Default', null),
+  ColorPreset('Indigo', '6366F1'),
+  ColorPreset('Teal', '14B8A6'),
+  ColorPreset('Amber', 'F59E0B'),
+  ColorPreset('Rose', 'F43F5E'),
+  ColorPreset('Sky', '38BDF8'),
+];
+
+String _formatClipRange(int startMs, int endMs) {
+  String fmt(int ms) {
+    final total = (ms / 1000).round();
+    final m = total ~/ 60;
+    final s = (total % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  return '${fmt(startMs)}–${fmt(endMs)}';
+}
+
+/// Groups 2+ clips, prompting the user to pick a winner if any same-track clips
+/// have conflicting frame positions/sizes.
+Future<String?> groupClipsWithConflictCheck(
+  BuildContext context,
+  EditorController editor, {
+  List<String>? clipIds,
+  String? name,
+  String? color,
+}) async {
+  final targetIds = clipIds ?? editor.selectedClipIds.toList();
+  final conflicts = editor.detectGroupFrameConflicts(targetIds);
+  if (conflicts.isEmpty) {
+    return editor.groupSelectedClips(
+      clipIds: targetIds,
+      name: name,
+      color: color,
+    );
+  }
+  final resolved = await showGroupFrameConflictDialog(context, conflicts);
+  if (resolved == null) return null; // User cancelled grouping.
+  return editor.groupSelectedClips(
+    clipIds: targetIds,
+    name: name,
+    color: color,
+    resolvedTrackLayouts: resolved,
+  );
+}
+
+/// Opens a conflict resolver dialog showing visual mini-canvas previews for each
+/// conflicting frame position. Returns a track -> chosen LayerStyle map (empty map
+/// means "keep each clip's own position"), or `null` if cancelled.
+Future<Map<String, Json>?> showGroupFrameConflictDialog(
+  BuildContext context,
+  List<GroupFrameConflict> conflicts,
+) {
+  return showDialog<Map<String, Json>>(
+    context: context,
+    builder: (_) => _GroupFrameConflictDialog(conflicts: conflicts),
+  );
+}
+
+class _GroupFrameConflictDialog extends StatefulWidget {
+  const _GroupFrameConflictDialog({required this.conflicts});
+
+  final List<GroupFrameConflict> conflicts;
+
+  @override
+  State<_GroupFrameConflictDialog> createState() =>
+      _GroupFrameConflictDialogState();
+}
+
+class _GroupFrameConflictDialogState extends State<_GroupFrameConflictDialog> {
+  // Value is option index, or -1 for "Keep each clip's own position".
+  late final Map<String, int> _choices = {
+    for (final c in widget.conflicts) c.track: 0,
+  };
+
+  String _trackTitle(String track) => switch (track) {
+    'screen' => 'Screen',
+    'camera' => 'Camera',
+    'overlay' => 'Overlay',
+    'main' => 'Main',
+    _ => track,
+  };
+
+  String _fmtFrame(Json s) {
+    final x = ((s['x'] as num?) ?? 0).round();
+    final y = ((s['y'] as num?) ?? 0).round();
+    final w = ((s['width'] as num?) ?? 0).round();
+    final h = ((s['height'] as num?) ?? 0).round();
+    final mode = s['fill'] == true ? 'Fill' : 'Fit';
+    return 'X: $x, Y: $y · $w×$h · $mode';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: panel,
+      title: const Row(
+        children: [
+          Icon(Icons.compare_arrows_rounded, size: 18, color: warn),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Resolve Frame Position Conflict',
+              style: TextStyle(fontSize: 16),
+            ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Some clips you are grouping have different frame positions or sizes. '
+                'Choose which layout you want to keep for the group:',
+                style: TextStyle(fontSize: 12, color: muted, height: 1.35),
+              ),
+              const SizedBox(height: 12),
+              for (final conflict in widget.conflicts) ...[
+                Text(
+                  '${_trackTitle(conflict.track)} track',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                for (var i = 0; i < conflict.options.length; i++)
+                  _optionCard(
+                    selected: _choices[conflict.track] == i,
+                    onTap: () => setState(() => _choices[conflict.track] = i),
+                    canvasW: conflict.canvasWidth,
+                    canvasH: conflict.canvasHeight,
+                    style: conflict.options[i].style,
+                    title: conflict.options[i].clipLabels.join(', '),
+                    subtitle: _fmtFrame(conflict.options[i].style),
+                  ),
+                _optionCard(
+                  selected: _choices[conflict.track] == -1,
+                  onTap: () => setState(() => _choices[conflict.track] = -1),
+                  title: "Keep each clip's own position",
+                  subtitle: 'Do not overwrite existing per-clip framing',
+                ),
+                const SizedBox(height: 10),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton.icon(
+          onPressed: () {
+            final resolved = <String, Json>{};
+            for (final conflict in widget.conflicts) {
+              final idx = _choices[conflict.track] ?? 0;
+              if (idx >= 0 && idx < conflict.options.length) {
+                resolved[conflict.track] = clone(conflict.options[idx].style);
+              }
+            }
+            Navigator.of(context).pop(resolved);
+          },
+          icon: const Icon(Icons.link_rounded, size: 16),
+          label: const Text('Apply & Group'),
+        ),
+      ],
+    );
+  }
+
+  Widget _optionCard({
+    required bool selected,
+    required VoidCallback onTap,
+    required String title,
+    required String subtitle,
+    double? canvasW,
+    double? canvasH,
+    Json? style,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(
+        color: selected ? accent.withValues(alpha: 0.14) : appBackground,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: selected ? accent : line,
+          width: selected ? 1.5 : 1,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            children: [
+              Icon(
+                selected
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: 16,
+                color: selected ? accent : muted,
+              ),
+              const SizedBox(width: 8),
+              if (canvasW != null && canvasH != null && style != null) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: SizedBox(
+                    width: 56,
+                    height: 32,
+                    child: CustomPaint(
+                      painter: _MiniFramePainter(
+                        canvasW: canvasW,
+                        canvasH: canvasH,
+                        style: style,
+                        highlight: selected ? accent : Colors.white70,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: muted,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniFramePainter extends CustomPainter {
+  const _MiniFramePainter({
+    required this.canvasW,
+    required this.canvasH,
+    required this.style,
+    required this.highlight,
+  });
+
+  final double canvasW;
+  final double canvasH;
+  final Json style;
+  final Color highlight;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = const Color(0xFF0D1721),
+    );
+    if (canvasW <= 0 || canvasH <= 0) return;
+    final sx = size.width / canvasW;
+    final sy = size.height / canvasH;
+    final rect = Rect.fromLTWH(
+      (((style['x'] as num?) ?? 0) * sx).clamp(0.0, size.width),
+      (((style['y'] as num?) ?? 0) * sy).clamp(0.0, size.height),
+      (((style['width'] as num?) ?? 0) * sx).clamp(2.0, size.width),
+      (((style['height'] as num?) ?? 0) * sy).clamp(2.0, size.height),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()..color = highlight.withValues(alpha: 0.35),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..color = highlight
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_MiniFramePainter old) =>
+      old.style != style ||
+      old.highlight != highlight ||
+      old.canvasW != canvasW ||
+      old.canvasH != canvasH;
+}
+
+/// Interactive picker so users can group 2+ clips without modifier-key multi-select.
+Future<void> showGroupClipsDialog(
+  BuildContext context,
+  EditorController editor, {
+  Iterable<String>? initialClipIds,
+}) async {
+  final allClips = [...editor.clips]
+    ..sort((a, b) {
+      final t = ((a['timelineStartMs'] as num?) ?? 0).compareTo(
+        (b['timelineStartMs'] as num?) ?? 0,
+      );
+      if (t != 0) return t;
+      return '${a['track'] ?? ''}'.compareTo('${b['track'] ?? ''}');
+    });
+  if (allClips.length < 2) return;
+
+  final result = await showDialog<({List<String> clipIds, String name})>(
+    context: context,
+    builder: (dialogContext) => _GroupClipsDialog(
+      editor: editor,
+      allClips: allClips,
+      initialClipIds: initialClipIds ?? editor.selectedClipIds,
+    ),
+  );
+  if (result != null && result.clipIds.length >= 2 && context.mounted) {
+    await groupClipsWithConflictCheck(
+      context,
+      editor,
+      clipIds: result.clipIds,
+      name: result.name,
+    );
+  }
+}
+
+class _GroupClipsDialog extends StatefulWidget {
+  const _GroupClipsDialog({
+    required this.editor,
+    required this.allClips,
+    required this.initialClipIds,
+  });
+
+  final EditorController editor;
+  final List<Json> allClips;
+  final Iterable<String> initialClipIds;
+
+  @override
+  State<_GroupClipsDialog> createState() => _GroupClipsDialogState();
+}
+
+class _GroupClipsDialogState extends State<_GroupClipsDialog> {
+  late final TextEditingController _nameCtrl;
+  late final Set<String> _selectedIds;
+  late final Map<String, Json> _groupById;
+
+  @override
+  void initState() {
+    super.initState();
+    final validIds = {for (final c in widget.allClips) c['id'] as String};
+    _selectedIds = {
+      for (final id in widget.initialClipIds)
+        if (validIds.contains(id)) id,
+    };
+    _nameCtrl = TextEditingController(
+      text: 'Group ${widget.editor.groups.length + 1}',
+    );
+    _groupById = {
+      for (final g in widget.editor.groups) g['id'] as String: g,
+    };
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canConfirm = _selectedIds.length >= 2;
+    return AlertDialog(
+      backgroundColor: panel,
+      title: const Row(
+        children: [
+          Icon(Icons.link_rounded, size: 18, color: accent),
+          SizedBox(width: 8),
+          Text('Group Clips', style: TextStyle(fontSize: 16)),
+        ],
+      ),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Group name',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              canConfirm
+                  ? 'Selected ${_selectedIds.length} clips to move, delete, and prompt together:'
+                  : 'Select at least 2 clips to group together:',
+              style: const TextStyle(fontSize: 12, color: muted),
+            ),
+            const SizedBox(height: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 280),
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: widget.allClips.length,
+                itemBuilder: (context, index) {
+                  final clip = widget.allClips[index];
+                  final cid = clip['id'] as String;
+                  final checked = _selectedIds.contains(cid);
+                  final track = '${clip['track'] ?? 'main'}';
+                  final label =
+                      (clip['label'] as String?)?.trim().isNotEmpty == true
+                          ? (clip['label'] as String).trim()
+                          : track;
+                  final startMs =
+                      ((clip['timelineStartMs'] as num?) ?? 0).round();
+                  final endMs = ((clip['timelineEndMs'] as num?) ?? 0).round();
+                  final gid = clip['groupId'] as String?;
+                  final existingGroup = gid != null ? _groupById[gid] : null;
+                  return CheckboxListTile(
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    value: checked,
+                    onChanged: (value) {
+                      setState(() {
+                        if (value == true) {
+                          _selectedIds.add(cid);
+                        } else {
+                          _selectedIds.remove(cid);
+                        }
+                      });
+                    },
+                    title: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    subtitle: Text(
+                      '$track · ${_formatClipRange(startMs, endMs)}'
+                      '${existingGroup != null ? " · in ${existingGroup['name']}" : ""}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, color: muted),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton.icon(
+          onPressed: canConfirm
+              ? () => Navigator.of(context).pop((
+                  clipIds: _selectedIds.toList(),
+                  name: _nameCtrl.text.trim(),
+                ))
+              : null,
+          icon: const Icon(Icons.link_rounded, size: 16),
+          label: Text(
+            canConfirm ? 'Group ${_selectedIds.length} clips' : 'Group',
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class ClipInspector extends StatelessWidget {
+  const ClipInspector({
+    super.key,
+    required this.editor,
+    required this.clip,
+    required this.onCopyAiPrompt,
+    this.onBack,
+  });
+
+  final EditorController editor;
+  final Json clip;
+  final VoidCallback onCopyAiPrompt;
+  final VoidCallback? onBack;
+
+  Widget _kv(String key, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: Row(
+      children: [
+        Text(key, style: const TextStyle(fontSize: 11, color: muted)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 11,
+              color: textPrimary,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final clipId = clip['id'] as String;
+    final assetId = clip['assetId'] as String? ?? '';
+    final asset = editor.assetById(assetId);
+    final kind = asset?['kind'] as String? ?? 'imported_video';
+    final origin = asset?['origin'] as String? ?? 'imported';
+    final isPlaceholder = clip['placeholder'] == true || kind == 'ai_placeholder';
+    final isLegacyFlat = kind == 'flattened_legacy';
+    final track = clip['track'] as String? ?? 'main';
+    final label = (clip['label'] as String?) ??
+        (asset?['label'] as String?) ??
+        'Clip';
+    final fitMode = (clip['fitMode'] as String?) ?? 'fit';
+    final isMuted = clip['muted'] == true;
+    final volume = ((clip['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0);
+    final zIndex = (clip['zIndex'] as int?) ?? 0;
+    final tlStart = (clip['timelineStartMs'] as int?) ?? 0;
+    final tlEnd = (clip['timelineEndMs'] as int?) ?? 0;
+    final srcStart = (clip['sourceStartMs'] as int?) ?? 0;
+    final srcEnd = (clip['sourceEndMs'] as int?) ?? 0;
+    final mediaDuration = (asset?['mediaDurationMs'] as int?) ?? (srcEnd - srcStart);
+    final groupId = clip['groupId'] as String?;
+    final group = groupId != null ? editor.groupById(groupId) : null;
+    final meta = asset?['metadata'] is Map ? asset!['metadata'] as Map : null;
+    final prompt = meta?['prompt'] as String?;
+    final scriptBeatRef = meta?['scriptBeatRef'] as String?;
+    final transcriptRef = meta?['transcriptRef'] as String?;
+
+    final badgeColor = isPlaceholder
+        ? warn
+        : kind == 'ai_video'
+        ? accentSecondary
+        : track == 'camera'
+        ? const Color(0xff8b5cf6)
+        : track == 'audio'
+        ? success
+        : accent;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      child: Material(
+        color: secondary,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: badgeColor.withValues(alpha: 0.45)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    isPlaceholder
+                        ? Icons.auto_awesome_outlined
+                        : track == 'audio'
+                        ? Icons.graphic_eq_rounded
+                        : track == 'camera'
+                        ? Icons.videocam_rounded
+                        : Icons.movie_outlined,
+                    size: 16,
+                    color: badgeColor,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: textPrimary,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Rename clip',
+                    iconSize: 15,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 24,
+                      height: 24,
+                    ),
+                    onPressed: () async {
+                      final next = await askName(context, 'Rename clip', label);
+                      if (next == null) return;
+                      editor.updateClipProps(clipId, (c) => c['label'] = next);
+                    },
+                    icon: const Icon(Icons.edit_outlined, color: muted),
+                  ),
+                  if (onBack != null)
+                    IconButton(
+                      tooltip: 'Back to layout',
+                      iconSize: 16,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 24,
+                        height: 24,
+                      ),
+                      onPressed: onBack,
+                      icon: const Icon(Icons.close_rounded, color: muted),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 5,
+                runSpacing: 4,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: badgeColor.withValues(alpha: 0.16),
+                      borderRadius: pillRadius,
+                      border: Border.all(
+                        color: badgeColor.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Text(
+                      isPlaceholder ? 'AI Slot' : kind.replaceAll('_', ' '),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: badgeColor,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: elevated,
+                      borderRadius: pillRadius,
+                      border: Border.all(color: line),
+                    ),
+                    child: Text(
+                      '$track  ·  $origin',
+                      style: const TextStyle(fontSize: 10, color: muted),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: appBackground,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: line),
+                ),
+                child: Column(
+                  children: [
+                    _kv(
+                      'Timeline',
+                      '${timestamp(tlStart, precise: true)} – ${timestamp(tlEnd, precise: true)}',
+                    ),
+                    _kv(
+                      'Source',
+                      '${timestamp(srcStart, precise: true)} – ${timestamp(srcEnd, precise: true)}',
+                    ),
+                    _kv('Media', timestamp(mediaDuration, precise: true)),
+                  ],
+                ),
+              ),
+              if (isLegacyFlat) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: elevated,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: line),
+                  ),
+                  child: const Text(
+                    'Flattened legacy asset — independent layer geometry controls are disabled.',
+                    style: TextStyle(fontSize: 11, color: muted),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              const Text('Scaling', style: TextStyle(fontSize: 11, color: muted)),
+              const SizedBox(height: 5),
+              Opacity(
+                opacity: isLegacyFlat || track == 'audio' ? 0.45 : 1,
+                child: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: appBackground,
+                    borderRadius: radius,
+                    border: Border.all(color: line),
+                  ),
+                  child: Row(
+                    children: [
+                      for (final mode in ['fit', 'fill'])
+                        Expanded(
+                          child: Material(
+                            color: fitMode == mode
+                                ? elevated
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: isLegacyFlat || track == 'audio'
+                                  ? null
+                                  : () => editor.updateClipProps(
+                                      clipId,
+                                      (c) => c['fitMode'] = mode,
+                                    ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                child: Text(
+                                  mode == 'fit' ? 'Fit' : 'Fill',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: fitMode == mode
+                                        ? textPrimary
+                                        : muted,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Text(
+                    'Layer order (Z)',
+                    style: TextStyle(fontSize: 11, color: muted),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: 'Send backward',
+                    iconSize: 16,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: isLegacyFlat || track == 'audio'
+                        ? null
+                        : () => editor.updateClipProps(
+                            clipId,
+                            (c) => c['zIndex'] = zIndex - 1,
+                          ),
+                    icon: const Icon(Icons.remove_rounded),
+                  ),
+                  Text(
+                    '$zIndex',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Bring forward',
+                    iconSize: 16,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: isLegacyFlat || track == 'audio'
+                        ? null
+                        : () => editor.updateClipProps(
+                            clipId,
+                            (c) => c['zIndex'] = zIndex + 1,
+                          ),
+                    icon: const Icon(Icons.add_rounded),
+                  ),
+                ],
+              ),
+              if (track != 'audio') ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    const Text(
+                      'Frame position',
+                      style: TextStyle(fontSize: 11, color: muted),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: clip['layerOverride'] != null
+                            ? accent.withValues(alpha: 0.16)
+                            : elevated,
+                        borderRadius: pillRadius,
+                      ),
+                      child: Text(
+                        clip['layerOverride'] != null
+                            ? 'Custom'
+                            : 'Layout default',
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                          color: clip['layerOverride'] != null ? accent : muted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Builder(
+                  builder: (_) {
+                    final style = editor.effectiveClipLayerStyle(clip);
+                    final fx = ((style['x'] as num?) ?? 0).round();
+                    final fy = ((style['y'] as num?) ?? 0).round();
+                    final fw = ((style['width'] as num?) ?? 0).round();
+                    final fh = ((style['height'] as num?) ?? 0).round();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'X: $fx, Y: $fy  ·  $fw × $fh',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: textPrimary,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            if (!isLegacyFlat &&
+                                (track == 'screen' || track == 'camera'))
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                  minimumSize: const Size(0, 26),
+                                ),
+                                onPressed: () => editor.select(track),
+                                icon: const Icon(
+                                  Icons.open_with_rounded,
+                                  size: 13,
+                                ),
+                                label: const Text(
+                                  'Edit on canvas',
+                                  style: TextStyle(fontSize: 10),
+                                ),
+                              ),
+                            if (!isLegacyFlat)
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                  minimumSize: const Size(0, 26),
+                                ),
+                                onPressed: () =>
+                                    editor.applyClipFrameToTrack(clipId),
+                                icon: const Icon(
+                                  Icons.copy_all_rounded,
+                                  size: 13,
+                                ),
+                                label: const Text(
+                                  'Apply to track',
+                                  style: TextStyle(fontSize: 10),
+                                ),
+                              ),
+                            if (clip['layerOverride'] != null && !isLegacyFlat)
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                  minimumSize: const Size(0, 26),
+                                ),
+                                onPressed: () =>
+                                    editor.resetClipLayerOverride(clipId),
+                                child: const Text(
+                                  'Reset',
+                                  style: TextStyle(fontSize: 10, color: muted),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Text(
+                      'Visibility',
+                      style: TextStyle(fontSize: 11, color: muted),
+                    ),
+                    const Spacer(),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 28),
+                      ),
+                      onPressed: () => editor.setClipVisibility(
+                        clipId,
+                        EditorController.isClipHidden(clip),
+                      ),
+                      icon: Icon(
+                        EditorController.isClipHidden(clip)
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        size: 15,
+                        color: EditorController.isClipHidden(clip)
+                            ? warn
+                            : textPrimary,
+                      ),
+                      label: Text(
+                        EditorController.isClipHidden(clip) ? 'Show' : 'Hide',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: EditorController.isClipHidden(clip)
+                              ? warn
+                              : textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Text(
+                    'Clip audio',
+                    style: TextStyle(fontSize: 11, color: muted),
+                  ),
+                  const Spacer(),
+                  Text(
+                    isMuted ? 'Muted' : '${(volume * 100).round()}%',
+                    style: const TextStyle(fontSize: 11, color: textPrimary),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  tool(
+                    isMuted ? 'Unmute clip' : 'Mute clip',
+                    isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                    () => editor.updateClipProps(
+                      clipId,
+                      (c) => c['muted'] = !isMuted,
+                    ),
+                  ),
+                  Expanded(
+                    child: Slider(
+                      value: volume,
+                      onChangeStart: (_) => editor.history.begin(),
+                      onChangeEnd: (_) => editor.history.end(),
+                      onChanged: (val) => editor.updateClipProps(
+                        clipId,
+                        (c) {
+                          c['volume'] = val;
+                          if (val > 0 && c['muted'] == true) c['muted'] = false;
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (group != null) ...[
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: appBackground,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: (parseGroupColor(group['color'] as String?) ??
+                              accent)
+                          .withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.link_rounded,
+                        size: 14,
+                        color: parseGroupColor(group['color'] as String?) ??
+                            accent,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${group['name']}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        onPressed: () => editor.selectGroup(group['id'] as String),
+                        child: const Text(
+                          'Select',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        onPressed: () =>
+                            editor.ungroupClips(group['id'] as String),
+                        child: const Text(
+                          'Ungroup',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else if (editor.selectedClipIds.length >= 2) ...[
+                const SizedBox(height: 6),
+                OutlinedButton.icon(
+                  onPressed: () => groupClipsWithConflictCheck(context, editor),
+                  icon: const Icon(Icons.link_rounded, size: 15),
+                  label: Text(
+                    'Group ${editor.selectedClipIds.length} Selected Clips',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ),
+              ] else if (editor.clips.length >= 2) ...[
+                const SizedBox(height: 6),
+                OutlinedButton.icon(
+                  onPressed: () => showGroupClipsDialog(
+                    context,
+                    editor,
+                    initialClipIds: [clipId],
+                  ),
+                  icon: const Icon(Icons.link_rounded, size: 15),
+                  label: const Text(
+                    'Group with…',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                ),
+              ],
+              if (group != null && editor.clips.length >= 2) ...[
+                const SizedBox(height: 4),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                  onPressed: () => showGroupClipsDialog(
+                    context,
+                    editor,
+                    initialClipIds: editor.selectedClipIds.isNotEmpty
+                        ? editor.selectedClipIds
+                        : [clipId],
+                  ),
+                  icon: const Icon(Icons.add_link_rounded, size: 14),
+                  label: const Text(
+                    'Group with another clip…',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                ),
+              ],
+              if ((prompt != null && prompt.isNotEmpty) ||
+                  (scriptBeatRef != null && scriptBeatRef.isNotEmpty) ||
+                  (transcriptRef != null && transcriptRef.isNotEmpty)) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: appBackground,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: warn.withValues(alpha: 0.35)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'AI Slot Metadata',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: warn,
+                        ),
+                      ),
+                      if (prompt != null && prompt.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          prompt,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: textPrimary,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                      if (scriptBeatRef != null && scriptBeatRef.isNotEmpty)
+                        _kv('Script beat', scriptBeatRef),
+                      if (transcriptRef != null && transcriptRef.isNotEmpty)
+                        _kv('Transcript ref', transcriptRef),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        editor.splitClipAtPlayhead(clipId: clipId),
+                    icon: const Icon(Icons.content_cut_rounded, size: 14),
+                    label: const Text('Split', style: TextStyle(fontSize: 11)),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => editor.duplicateClip(clipId),
+                    icon: const Icon(Icons.copy_rounded, size: 14),
+                    label: const Text(
+                      'Duplicate',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => editor.reorderClip(clipId, -1),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 14),
+                    label: const Text('Earlier', style: TextStyle(fontSize: 11)),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => editor.reorderClip(clipId, 1),
+                    icon: const Icon(Icons.arrow_forward_rounded, size: 14),
+                    label: const Text('Later', style: TextStyle(fontSize: 11)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                onPressed: onCopyAiPrompt,
+                icon: const Icon(Icons.auto_awesome_outlined, size: 15),
+                label: const Text('Copy AI Prompt'),
+              ),
+              const SizedBox(height: 6),
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: recordRed),
+                onPressed: () =>
+                    editor.removeClip(clipId, deleteWholeGroup: false),
+                icon: const Icon(Icons.delete_outline_rounded, size: 15),
+                label: const Text('Remove from timeline'),
+              ),
+              const Text(
+                'Source asset remains safe in the Assets pool.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 10, color: muted),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class GroupInspector extends StatelessWidget {
+  const GroupInspector({
+    super.key,
+    required this.editor,
+    required this.group,
+    required this.onCopyAiPrompt,
+    this.onBack,
+  });
+
+  final EditorController editor;
+  final Json group;
+  final VoidCallback onCopyAiPrompt;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final groupId = group['id'] as String;
+    final name = (group['name'] as String?) ?? 'Group';
+    final colorHex = group['color'] as String?;
+    final groupColor = parseGroupColor(colorHex) ?? accent;
+    final memberIds = [
+      for (final cid in (group['clipIds'] as List? ?? const []))
+        if (cid is String) cid,
+    ];
+    final members = [
+      for (final cid in memberIds)
+        if (editor.clipById(cid) != null) editor.clipById(cid)!,
+    ];
+
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      child: Material(
+        color: secondary,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: groupColor.withValues(alpha: 0.5)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.link_rounded, size: 16, color: groupColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: textPrimary,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Rename group',
+                    iconSize: 15,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 24,
+                      height: 24,
+                    ),
+                    onPressed: () async {
+                      final next = await askName(context, 'Rename group', name);
+                      if (next == null) return;
+                      editor.renameGroup(groupId, next);
+                    },
+                    icon: const Icon(Icons.edit_outlined, color: muted),
+                  ),
+                  if (onBack != null)
+                    IconButton(
+                      tooltip: 'Back to layout',
+                      iconSize: 16,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 24,
+                        height: 24,
+                      ),
+                      onPressed: onBack,
+                      icon: const Icon(Icons.close_rounded, color: muted),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ColorPalettePicker(
+                label: 'Group color',
+                value: colorHex,
+                presets: _groupColorPresets,
+                onChanged: (hex) => editor.updateGroupColor(
+                  groupId,
+                  hex == null ? null : '#$hex',
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Linked clips (${members.length})',
+                style: const TextStyle(fontSize: 11, color: muted),
+              ),
+              const SizedBox(height: 6),
+              for (final m in members)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Material(
+                    color: appBackground,
+                    borderRadius: BorderRadius.circular(8),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => editor.selectClip(m['id'] as String),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: groupColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${m['track']} · ${m['label'] ?? 'Clip'}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
+                            Text(
+                              timestamp(
+                                (m['timelineEndMs'] as int) -
+                                    (m['timelineStartMs'] as int),
+                              ),
+                              style: const TextStyle(
+                                fontSize: 10,
+                                color: muted,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  if (members.isNotEmpty) ...[
+                    OutlinedButton.icon(
+                      onPressed: () => editor.splitClipAtPlayhead(
+                        clipId: members.first['id'] as String,
+                      ),
+                      icon: const Icon(Icons.content_cut_rounded, size: 14),
+                      label: const Text(
+                        'Split group',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          editor.duplicateClip(members.first['id'] as String),
+                      icon: const Icon(Icons.copy_rounded, size: 14),
+                      label: const Text(
+                        'Duplicate',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  ],
+                  OutlinedButton.icon(
+                    onPressed: () => editor.ungroupClips(groupId),
+                    icon: const Icon(Icons.link_off_rounded, size: 14),
+                    label: const Text(
+                      'Ungroup',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                onPressed: onCopyAiPrompt,
+                icon: const Icon(Icons.auto_awesome_outlined, size: 15),
+                label: const Text('Copy AI Prompt'),
+              ),
+              if (members.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: recordRed),
+                  onPressed: () => editor.removeClip(
+                    members.first['id'] as String,
+                    deleteWholeGroup: true,
+                  ),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 15),
+                  label: const Text('Remove group from timeline'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

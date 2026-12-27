@@ -52,7 +52,7 @@ extension SilenceEditing on EditorController {
     if (blocked || operation?.state == 'running') {
       throw const FormatException('Editor busy');
     }
-    if (project['channels'] == 0) {
+    if (!hasAudioTrack) {
       throw const FormatException('No microphone audio');
     }
     final from = args['start'] ?? 0, to = args['end'] ?? duration;
@@ -63,10 +63,7 @@ extension SilenceEditing on EditorController {
     final op = operation = AnalysisOperation(revision, remote);
     final t = timeline;
     // A split by itself does not interrupt the sound. Keep real gaps separate.
-    final spans = SilenceRemovalService.merge(
-      t.slice(from, to),
-      project['duration'],
-    );
+    final spans = _resolveAudioSourceSpans(from, to, t);
     final request = AudioRequest(
       operation: op.id,
       projectId: id,
@@ -205,11 +202,45 @@ extension SilenceEditing on EditorController {
 }
 
 extension SpeechAnalysis on EditorController {
+  List<Span> _resolveAudioSourceSpans(int from, int to, Timeline t) {
+    if (isMultiClipProject &&
+        (((project['channels'] as num?)?.toInt() ?? 0) <= 0)) {
+      final audioClips = activeAudioClips;
+      if (audioClips.isEmpty) return const [];
+      final firstAssetId = (audioClips.first['assetId'] as String? ?? '')
+          .toLowerCase();
+      final rawSpans = <Span>[];
+      var maxSourceEnd = 0;
+      for (final c in audioClips) {
+        if ((c['assetId'] as String? ?? '').toLowerCase() != firstAssetId) {
+          continue;
+        }
+        final ts = c['timelineStartMs'] as int;
+        final te = c['timelineEndMs'] as int;
+        final ss = c['sourceStartMs'] as int;
+        final a = max(from, ts);
+        final b = min(to, te);
+        if (b > a) {
+          final sa = ss + (a - ts);
+          final sb = ss + (b - ts);
+          rawSpans.add([sa, sb]);
+          if (sb > maxSourceEnd) maxSourceEnd = sb;
+        }
+      }
+      if (rawSpans.isEmpty) return const [];
+      return SilenceRemovalService.merge(rawSpans, maxSourceEnd);
+    }
+    return SilenceRemovalService.merge(
+      t.slice(from, to),
+      (project['duration'] as int?) ?? duration,
+    );
+  }
+
   SpeechOperation analyzeSpeech(Json args, {bool remote = false}) {
     if (blocked || speechOperation?.state == 'running') {
       throw const FormatException('Editor busy');
     }
-    if (project['channels'] == 0) {
+    if (!hasAudioTrack) {
       throw const FormatException('No microphone audio');
     }
     final from = (args['start'] as int?) ?? 0;
@@ -219,17 +250,20 @@ extension SpeechAnalysis on EditorController {
     }
     final op = speechOperation = SpeechOperation(revision, remote);
     final t = timeline;
-    final spans = SilenceRemovalService.merge(
-      t.slice(from, to),
-      project['duration'],
-    );
+    final spans = _resolveAudioSourceSpans(from, to, t);
+    if (spans.isEmpty) {
+      speechOperation = null;
+      throw const FormatException('No unmuted audio spans in selected range');
+    }
     final request = SpeechRequest(
       operation: op.id,
       projectId: id,
       spans: [for (final r in spans) AudioSpan(start: r.first, end: r.last)],
       locale: args['locale'] as String?,
     );
-    final fullDuration = (project['duration'] as int?) ?? duration;
+    final fullDuration = isMultiClipProject
+        ? duration
+        : ((project['duration'] as int?) ?? duration);
     final coversFullProject =
         spans.length == 1 &&
         spans.first.first == 0 &&

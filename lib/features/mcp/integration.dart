@@ -54,6 +54,7 @@ const rights = [
   'Edit project script',
   'Analyze speech and transcripts',
   'Import & sync generated visual clips',
+  'Manage project assets, clips & groups',
 ];
 
 class Integration extends ChangeNotifier implements McpLifecycle {
@@ -76,7 +77,7 @@ class Integration extends ChangeNotifier implements McpLifecycle {
   );
   static const defaultAllowed = <int>{0, 1, 2, 3};
   static const defaultAsk = <int>{
-    5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21,
+    5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22,
   };
   final allowed = <int>{...defaultAllowed};
   final ask = <int>{...defaultAsk};
@@ -147,7 +148,8 @@ How to connect:
    - After initialize, include Mcp-Session-Id from the response header and Mcp-Protocol-Version: 2025-11-25.
 2. First call initialize, then send notifications/initialized, then call tools/call.
 3. Start by calling get_application_status and get_active_project (and get_project_script / get_timeline if a project is open).
-4. For narration & AI visual sync: use analyze_speech / get_narration_segments, upload MP4 clips in <= 48 KB raw base64 chunks via begin_visual_upload -> append_visual_chunk -> commit_visual_upload, place with propose_visual_plan, verify with get_sync_preview, and flush with save_project.''';
+4. For narration & AI visual sync: use analyze_speech / get_narration_segments, upload MP4 clips in <= 48 KB raw base64 chunks via begin_visual_upload -> append_visual_chunk -> commit_visual_upload, place with propose_visual_plan, verify with get_sync_preview, and flush with save_project.
+5. For Schema v2 multi-clip projects: inspect with list_project_assets, list_timeline_clips, get_clip_details, and list_clip_groups. Create placeholders with create_ai_placeholder, upload assets via begin_visual_upload -> append_visual_chunk -> commit_asset_upload (optionally passing replaceClipId), and edit with add_clip_to_timeline / move_clip / update_clip / split_clip / remove_clip / replace_clip_asset / group_clips / ungroup_clips / update_group (all previewOnly: true by default).''';
   }
   final Map<String, Map<String, Json>> stagedVisualClips = {};
   final Map<String, String> activeUploads = {};
@@ -306,19 +308,31 @@ How to connect:
     }
   }
 
-  Json details(EditorController e) => {
-    'projectId': e.id,
-    'name': e.project['name'],
-    'duration': e.project['duration'],
-    'editedDuration': Timeline(e.edit['ranges']).duration,
-    'width': e.project['width'],
-    'height': e.project['height'],
-    'fps': e.project['fps'],
-    'sources': (e.project['trackIDs'] as Map?)?.keys.toList() ?? [],
-    'audio': e.project['channels'] > 0,
-    'revision': e.revision,
-    'preview': e.previewEdit != null,
-  };
+  Json details(EditorController e) {
+    final isV2 = e.isMultiClipProject;
+    final editedDuration = e.duration;
+    return {
+      'projectId': e.id,
+      'name': e.project['name'],
+      'schemaVersion': isV2 ? 2 : (e.project['version'] ?? 1),
+      'duration': isV2 ? editedDuration : e.project['duration'],
+      'editedDuration': editedDuration,
+      'width': e.canvasWidth,
+      'height': e.canvasHeight,
+      'sourceWidth': e.project['width'],
+      'sourceHeight': e.project['height'],
+      'fps': e.project['fps'],
+      'sources': e.activeTrackNames,
+      'tracks': e.activeTrackNames,
+      'audio': e.hasAudioTrack,
+      'assetCount': e.assets.length,
+      'clipCount': e.clips.length,
+      'groupCount': e.groups.length,
+      'revision': e.revision,
+      'preview': e.previewEdit != null,
+      ...e.persistenceState,
+    };
+  }
   Future<Json> _execute(String name, Json a) async {
     final id = a['projectId'];
     if (name == 'list_projects') {
@@ -365,6 +379,36 @@ How to connect:
     }
     final t = Timeline(e.edit['ranges']);
     if (name == 'get_timeline') {
+      if (e.isMultiClipProject && e.clips.isNotEmpty) {
+        final allClips = e.clips;
+        final totalMs = timelineDurationOf(allClips);
+        final rawSpans = <Span>[
+          for (final c in allClips)
+            [c['timelineStartMs'] as int, c['timelineEndMs'] as int],
+        ];
+        final merged = SilenceRemovalService.merge(rawSpans, totalMs);
+        final gaps = <Span>[];
+        var cursor = 0;
+        final mapping = <Json>[];
+        for (final r in merged) {
+          if (cursor < r.first) gaps.add([cursor, r.first]);
+          mapping.add({'source': r, 'edited': r});
+          cursor = r.last;
+        }
+        if (cursor < totalMs) gaps.add([cursor, totalMs]);
+        return {
+          'projectId': e.id,
+          'schemaVersion': 2,
+          'revision': e.revision,
+          'timebase': 'milliseconds, exclusive end',
+          'timelineDurationMs': totalMs,
+          'clipCount': allClips.length,
+          'retained': merged,
+          'removed': const <Span>[],
+          'gaps': gaps,
+          'mapping': mapping,
+        };
+      }
       var cursor = 0, source = 0;
       final mapping = <Json>[], removed = <Span>[];
       for (final r in t.ranges) {
@@ -381,10 +425,14 @@ How to connect:
         removed.add([source, e.project['duration']]);
       }
       return {
+        'projectId': e.id,
+        'schemaVersion': e.isMultiClipProject ? 2 : (e.project['version'] ?? 1),
         'revision': e.revision,
         'timebase': 'milliseconds, exclusive end',
+        'timelineDurationMs': t.duration,
         'retained': t.ranges,
         'removed': removed,
+        'gaps': const <Span>[],
         'mapping': mapping,
       };
     }
@@ -468,7 +516,11 @@ How to connect:
     if (name != 'save_project') require(4);
     if (name == 'save_project') {
       await e.flush();
-      return details(e);
+      return {
+        ...details(e),
+        ...e.persistenceState,
+        'persisted': !e.isDirty,
+      };
     }
     final version = e.revision, generation = epoch;
     final exclude = List<int>.from(a['exclude'] ?? []);

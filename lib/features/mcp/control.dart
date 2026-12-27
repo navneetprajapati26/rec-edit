@@ -58,6 +58,8 @@ extension Control on Integration {
             editor != null &&
             permits(editor!.id) &&
             editor!.project['flattened'] == false,
+        'supportsMultiClipProjects':
+            capabilities?.supportsMultiClipProjects ?? true,
         'permissions': {
           for (final (i, r) in rights.indexed)
             r: allowed.contains(i)
@@ -216,11 +218,17 @@ extension Control on Integration {
     if (n == 'list_visual_clips') {
       return listVisualClips(e, version);
     }
+    if (projectV2Reads.contains(n)) {
+      return readProjectV2(e, n, a, version);
+    }
     if (e.externalBusy || e.transition || e.scrubbing || e.history.grouping) {
       invalid('Editor busy');
     }
     if (visuals.contains(n)) {
       return handleVisual(e, n, a, version, generation);
+    }
+    if (projectV2Assets.contains(n) || projectV2Edits.contains(n)) {
+      return handleProjectV2(e, n, a, version, generation);
     }
     if (n == 'set_project_script') {
       final bool preview = a['previewOnly'] ?? true;
@@ -292,22 +300,34 @@ extension Control on Integration {
       }
       if (n.startsWith('get_audio_')) {
         final peaks = e.peaks;
+        final v2Audio = e.activeAudioClips;
+        final firstAsset = v2Audio.isEmpty
+            ? null
+            : e.assetById(v2Audio.first['assetId'] as String? ?? '');
+        final channels = ((e.project['channels'] as num?)?.toInt() ?? 0) > 0
+            ? e.project['channels']
+            : ((firstAsset?['channels'] as num?)?.toInt() ?? 0);
+        final sampleRate = ((e.project['audioRate'] as num?)?.toDouble() ?? 0) > 0
+            ? e.project['audioRate']
+            : ((firstAsset?['audioRate'] as num?)?.toDouble() ?? 0);
+        final audioDuration = e.isMultiClipProject
+            ? e.duration
+            : ((e.project['duration'] as int?) ?? 0);
         return {
-          'channels': e.project['channels'],
-          'sampleRate': e.project['audioRate'],
+          'channels': channels,
+          'sampleRate': sampleRate,
           'volume': e.edit['volume'],
           'muted': e.edit['muted'],
-          'timebase': 'source ms',
-          'duration': e.project['duration'],
-          if (peaks.isNotEmpty) ...{
+          'timebase': e.isMultiClipProject ? 'edited ms' : 'source ms',
+          'duration': audioDuration,
+          'audioClipCount': v2Audio.length,
+          if (peaks.isNotEmpty && !e.isMultiClipProject && audioDuration > 0) ...{
             'peak': peaks.reduce(max),
             'meanPeak': peaks.reduce((a, b) => a + b) / peaks.length,
             'current':
                 peaks[min(
                   peaks.length - 1,
-                  t.sourceAt(e.position) *
-                      peaks.length ~/
-                      e.project['duration'],
+                  t.sourceAt(e.position) * peaks.length ~/ audioDuration,
                 )],
           },
           if (n == 'get_audio_waveform') 'peaks': peaks,
@@ -318,6 +338,8 @@ extension Control on Integration {
           n == 'get_all_layers') {
         return {
           'layout': e.layout,
+          'width': e.canvasWidth,
+          'height': e.canvasHeight,
           'flattened': e.project['flattened'],
           'maxDimension': 8192,
           'minDimension': 64,
@@ -332,13 +354,9 @@ extension Control on Integration {
         ...details(e),
         'markers': e.edit['markers'] ?? [],
         'playheadMs': e.position,
-        'remainingMs': e.duration - e.position,
+        'remainingMs': max(0, e.duration - e.position),
         'selection': [e.markIn, e.markOut],
-        'tracks': [
-          if (!e.project['flattened']) 'camera',
-          'screen',
-          if (e.project['channels'] > 0) 'audio',
-        ],
+        'tracks': e.activeTrackNames,
         'locked': e.view.locks.toList(),
         'undo': e.history.undoStack.length,
         'redo': e.history.redoStack.length,
@@ -443,9 +461,31 @@ extension Control on Integration {
       await authorize({14}, n);
       if (n == 'set_export_configuration') {
         final next = {...e.exportConfig, ...a}..remove('projectId');
-        if (!resolutions.containsKey(next['height']) ||
-            RegExp(r'[/\\:]').hasMatch(next['filename'])) {
-          invalid('Invalid resolution or filename');
+        final reqW = a['width'] as int?;
+        final reqH = a['height'] as int?;
+        if (reqW != null && reqH != null) {
+          final shortSide = min(reqW, reqH);
+          if (!resolutions.containsKey(shortSide) &&
+              (min(reqW, reqH) < 64 || max(reqW, reqH) > 8192)) {
+            invalid('Invalid export dimensions: ${reqW}x$reqH');
+          }
+          next['height'] = resolutions.containsKey(shortSide) ? shortSide : 1080;
+          next.remove('width');
+        } else if (reqH != null && !resolutions.containsKey(reqH)) {
+          final cw = e.canvasWidth;
+          final ch = e.canvasHeight;
+          // Accept portrait output height (e.g. 1920 for a 1080x1920 canvas).
+          if (ch > cw && reqH == max(cw, ch) && resolutions.containsKey(cw)) {
+            next['height'] = cw;
+          } else {
+            final tiers = resolutions.keys.join(', ');
+            invalid(
+              'Invalid resolution height ($reqH). Use a short-side tier ($tiers) or pass explicit width & height matching the canvas.',
+            );
+          }
+        }
+        if (RegExp(r'[/\\:]').hasMatch(next['filename'].toString())) {
+          invalid('Invalid filename: cannot contain /, \\, or :');
         }
         e.exportConfig = next;
         e.refresh();
@@ -468,7 +508,34 @@ extension Control on Integration {
       return {
         ...e.exportEstimate(e.exportConfig),
         'presets': {
-          'YouTube': {'height': 1080, 'fps': 30, 'mbps': 14, 'codec': 'H.264'},
+          'YouTube': {
+            'width': 1920,
+            'height': 1080,
+            'fps': 30,
+            'mbps': 14,
+            'codec': 'H.264',
+          },
+          'YouTube Shorts': {
+            'width': 1080,
+            'height': 1920,
+            'fps': 30,
+            'mbps': 12,
+            'codec': 'H.264',
+          },
+          'Instagram Reels': {
+            'width': 1080,
+            'height': 1920,
+            'fps': 30,
+            'mbps': 10,
+            'codec': 'H.264',
+          },
+          'Square (1:1)': {
+            'width': 1080,
+            'height': 1080,
+            'fps': 30,
+            'mbps': 10,
+            'codec': 'H.264',
+          },
         },
         'format': 'MP4',
         'codecs': ['H.264', 'HEVC'],
