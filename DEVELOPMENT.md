@@ -1,4 +1,4 @@
-# FrameCast development tracker
+# RECedit development tracker
 
 Each row is a separate proposed phase. Begin an implementation phase only on explicit request.
 
@@ -12,7 +12,7 @@ Each row is a separate proposed phase. Begin an implementation phase only on exp
 | 5 · Editing and export | Project library, independent layers, non-destructive cuts and MP4 export | Implemented · manual acceptance pending |
 | 6 · Local MCP and silence editing | Authenticated MCP tools, local analysis and reversible proposals | Implemented · Mac and client acceptance pending |
 | 7 · Desktop workspace and MCP control | Resizable editor, native frame sampling, visual analysis, batch edits and snapshots | Implemented in part · automated checks passed, manual acceptance pending |
-| 8 · Cross-platform FrameCast | Shared interfaces, responsive UI, Web engine (recording/editing/storage/WebCodecs MP4), MCP bridge, Android Kotlin engine | Implemented · automated checks & builds passed, manual hardware acceptance pending |
+| 8 · Cross-platform RECedit | Shared interfaces, responsive UI, Web engine (recording/editing/storage/WebCodecs MP4), MCP bridge, Android Kotlin engine | Implemented · automated checks & builds passed, manual hardware acceptance pending |
 | 9 · Scripted camera-only & AI visual track sync | Camera-only recording + teleprompter, on-device speech analysis, non-destructive visual overlay track, bounded MCP upload/sync, QA audit & fixes | Implemented · automated checks & builds passed, manual hardware/MCP acceptance pending |
 | 10 · Multi-clip projects, asset pool & AI prompt workflow | Schema v2 project container, lossless v0/v1→v2 migration, multi-clip dynamic timeline & groups, Assets panel, Copy AI Prompt → MCP Right `22` + 15 new tools | Implemented · automated checks, QA audit fixes & builds passed, manual Mac/MCP acceptance pending |
 | 11 · Asset folders, focused YouTube Project tab & MCP support | Backward-compatible Schema v2 `assetFolders` & `ProjectAsset.folderId`, YouTube metadata (`description`, `tags`, `customThumbnailPath`), Assets folder UI, focused Project tab with Download/Copy, 13 new MCP tools (205 total) | Implemented · automated checks, QA audit fixes & macOS Debug build passed, manual Mac/MCP acceptance pending |
@@ -48,12 +48,12 @@ The explicit foundation scope supersedes the original Phase 1 bridge proposal. R
 | Path | Responsibility |
 | --- | --- |
 | pubspec.yaml and pubspec.lock | Declare runtime and development dependencies and lock compatible resolved versions. |
-| lib/main.dart | Install ProviderScope and configure the FrameCast dark app theme. |
+| lib/main.dart | Install ProviderScope and configure the RECedit dark app theme. |
 | lib/features/studio/session_state.dart | Define the session enum, display labels and initial-state provider. |
 | lib/features/studio/studio_screen.dart | Watch the provider and display the session label. |
 | test/widget_test.dart | Exercise the idle launch state and the UI with an overridden provider. |
 | macos/Runner/MainFlutterWindow.swift | Install the Flutter view controller, size the window content to 1100 × 700 points and center it. |
-| macos/Runner/Configs/AppInfo.xcconfig | Set the macOS product name to FrameCast. |
+| macos/Runner/Configs/AppInfo.xcconfig | Set the macOS product name to RECedit. |
 | macos/Runner.xcodeproj/project.pbxproj and its shared Runner.xcscheme | Set the deployment target to 14.0 and align product references, test host and scheme with the app name. |
 | macos/Runner/Media/{Capture,Composition,Recording,Preview,Editing}/.gitkeep | Preserve the five directories for future Swift sources. Placeholders have no runtime behavior. |
 | DEVELOPMENT.md | Track phase scope, verification and the manual handoff. |
@@ -66,11 +66,11 @@ The minimum of macOS 14 accommodates the base ScreenCaptureKit stream API (12.3)
 
 ### Manual acceptance
 
-Use `~/fvm/versions/3.50.1/bin/flutter run -d macos`. Expect a centered, resizable FrameCast window with dark content and “Session · Idle”. Resize it and check that the title and status remain centered. An older shell-default SDK can cause language-version failures. A Mac below 14 cannot launch this build. If a future native class is missing at compile time, inspect Runner target membership.
+Use `~/fvm/versions/3.50.1/bin/flutter run -d macos`. Expect a centered, resizable RECedit window with dark content and “Session · Idle”. Resize it and check that the title and status remain centered. An older shell-default SDK can cause language-version failures. A Mac below 14 cannot launch this build. If a future native class is missing at compile time, inspect Runner target membership.
 
 ### Executed checks
 
-With Flutter 3.50.1, `flutter analyze` reported no issues, `flutter test` passed both widget tests, and `flutter build macos` produced the release FrameCast.app. The built bundle's LSMinimumSystemVersion is 14.0. Interactive window appearance and launch on a physical macOS 14 installation remain manual checks.
+With Flutter 3.50.1, `flutter analyze` reported no issues, `flutter test` passed both widget tests, and `flutter build macos` produced the release RECedit.app. The built bundle's LSMinimumSystemVersion is 14.0. Interactive window appearance and launch on a physical macOS 14 installation remain manual checks.
 
 ## Phase 2 · Typed recorder bridge
 
@@ -135,11 +135,11 @@ Info.plist descriptions explain the purpose of camera and microphone access in t
 
 Flutter calls the generated host client. RecorderBridge forwards the call to the permission service or discovery actor, then Pigeon returns typed results to Riverpod. Swift's actor serializes isolated inventory work away from the UI. The request method uses @MainActor for system prompt interaction. The bridge owns the services; snapshots hold identifiers and labels, and native discovery objects are local to enumeration. No capture streams or sessions are started.
 
-Camera and microphone choices use AVFoundation uniqueID. Displays prefer a Core Graphics display UUID and fall back to the current display ID. A window's WindowServer ID applies to that live window; reopening the same document may produce a new ID. The window dropdown includes on-screen, normal-layer application windows outside FrameCast. A screen enumeration error leaves camera and microphone results available.
+Camera and microphone choices use AVFoundation uniqueID. Displays prefer a Core Graphics display UUID and fall back to the current display ID. A window's WindowServer ID applies to that live window; reopening the same document may produce a new ID. The window dropdown includes on-screen, normal-layer application windows outside RECedit. A screen enumeration error leaves camera and microphone results available.
 
 ### Manual acceptance
 
-Run `fvm flutter run -d macos` and open **Media setup**. Check each permission before requesting it. Request each independently. Verify denial and restricted-device messaging, and enable denied access under System Settings → Privacy & Security when desired. After a screen grant, quit FrameCast completely and reopen if preflight or enumeration still fails. A hot reload does not restart the macOS process.
+Run `fvm flutter run -d macos` and open **Media setup**. Check each permission before requesting it. Request each independently. Verify denial and restricted-device messaging, and enable denied access under System Settings → Privacy & Security when desired. After a screen grant, quit RECedit completely and reopen if preflight or enumeration still fails. A hot reload does not restart the macOS process.
 
 Select sources, unplug a device or close the selected window, and press **Refresh devices**. Verify the missing selection clears, other valid selections survive, and empty categories have disabled dropdowns. Reconnect and refresh. Compare displays and windows against the visible desktop. Hardware tests and changes to privacy settings require manual execution.
 
@@ -191,12 +191,12 @@ The debug application launched directly. macOS privacy preflight did not report 
 
 ### Manual acceptance checklist
 
-1. Launch the current app directly with `open build/macos/Build/Products/Release/FrameCast.app`. Open Media setup. Grant each required permission and quit and reopen this same build if requested.
-2. Select a camera, microphone and display. Return using the back arrow. Start preview. Check the fitted screen, rounded corners, navy margins, camera crop and responsive microphone meter. Verify FrameCast is excluded.
+1. Launch the current app directly with `open build/macos/Build/Products/Release/RECedit.app`. Open Media setup. Grant each required permission and quit and reopen this same build if requested.
+2. Select a camera, microphone and display. Return using the back arrow. Start preview. Check the fitted screen, rounded corners, navy margins, camera crop and responsive microphone meter. Verify RECedit is excluded.
 3. Leave the screen static while moving in front of the camera. Stop preview, switch a device and preview again. Repeat with a window.
-4. Start recording, clap visibly and speak. Minimize FrameCast, work in Android Studio, return, clap again and stop. Wait for Saving recording to complete.
+4. Start recording, clap visibly and speak. Minimize RECedit, work in Android Studio, return, clap again and stop. Wait for Saving recording to complete.
 5. Listen for sync at both claps. Verify seeking, play/pause, replay, fullscreen, total duration and Reveal in Finder. Verify the MOV has 1080p H.264 video and AAC narration.
-6. Record another video without relaunching. Confirm both files remain in Application Support/FrameCast/Recordings inside the application container.
+6. Record another video without relaunching. Confirm both files remain in Application Support/RECedit/Recordings inside the application container.
 7. On disposable takes, close a selected window, disconnect an external device, deny access and retry, and quit while recording. Check cleanup and any recovered movie. Use a controlled low-space test volume for storage failure tests.
 8. Run a longer take and compare the debug FPS and drop counters with memory use, CPU/GPU load and audible sync.
 
@@ -214,11 +214,11 @@ The developer verified Phase 4 except for the 15-minute tutorial and Activity Mo
 
 ### Workflow and ownership
 
-FrameCast opens the searchable recording library. New Recording retains the existing device selection, permission checks, live composited preview and minimized recording workflow. Choose a preset and adjust the layout before recording. Stop finalizes the project and opens the editor. Adjust layers, background, audio and timeline, then close and resume later or render an MP4. Export leaves the sources and edit decisions available for another version.
+RECedit opens the searchable recording library. New Recording retains the existing device selection, permission checks, live composited preview and minimized recording workflow. Choose a preset and adjust the layout before recording. Stop finalizes the project and opens the editor. Adjust layers, background, audio and timeline, then close and resume later or render an MP4. Export leaves the sources and edit decisions available for another version.
 
 1. Flutter sends settings and commands from Riverpod through generated Pigeon methods. Project documents and layout snapshots cross as JSON strings. Swift validates documents. Pixels stay in native buffers exposed through Flutter textures.
 2. ScreenCaptureKit and AVFoundation feed the existing bounded scheduler. The live preview uses Core Image. AVAssetWriter now stores independent H.264 screen and camera tracks plus AAC microphone audio in one fragmented MOV with shared timing. This preserves pixels for later layout changes.
-3. The sandbox default is Application Support/FrameCast/Projects/<UUID>/. Use Reveal in Finder to locate it. Media/sources.mov holds the take. project.json stores track timing, layout and retained ranges. Backups/previous.json protects the previous document. Cache and thumbnail.jpg are derived. A custom folder applies to future projects and uses a security-scoped bookmark. Earlier FrameCast movies and imports are copied into managed storage, requiring additional disk space.
+3. The sandbox default is Application Support/RECedit/Projects/<UUID>/. Use Reveal in Finder to locate it. Media/sources.mov holds the take. project.json stores track timing, layout and retained ranges. Backups/previous.json protects the previous document. Cache and thumbnail.jpg are derived. A custom folder applies to future projects and uses a security-scoped bookmark. Earlier RECedit movies and imports are copied into managed storage, requiring additional disk space.
 4. The editor maps edited milliseconds to retained source intervals. AVMutableComposition inserts corresponding track intersections and preserves offsets. A custom AVVideoCompositing implementation applies shared Core Image transforms and masks. AVPlayer feeds the editor texture. Preview and MP4 export use the same composition and audio mix.
 5. Swift Codable supplies JSON encoding and decoding. An actor serializes storage changes. The main actor owns panels and player lifetime. Revision checks coalesce saves with a 450 ms delay and normal quit requests a flush. A serial compositor and background reader/writer keep rendering off the UI thread. Export writes a temporary file and validates it before replacement. AVAssetReader and AVAssetWriter provide codec and bitrate control.
 
@@ -256,11 +256,11 @@ Checked release entitlements for sandbox, user-selected file access and bookmark
 
 ### Manual acceptance on the Mac — all pending for Phase 5
 
-Launch the same build each time with `open build/macos/Build/Products/Release/FrameCast.app`. If macOS requests a restart after granting screen access, quit FrameCast completely and reopen that build.
+Launch the same build each time with `open build/macos/Build/Products/Release/RECedit.app`. If macOS requests a restart after granting screen access, quit RECedit completely and reopen that build.
 
 - [ ] Check previous recordings in the library. Open an old flattened movie and verify playback and cuts. Independent layer controls require separate source tracks.
 - [ ] Select a screen or window, camera, microphone and YouTube layout. Compare preview with the intended framing.
-- [ ] Record a 15-minute Android Studio tutorial with FrameCast minimized. Clap on camera near both ends.
+- [ ] Record a 15-minute Android Studio tutorial with RECedit minimized. Clap on camera near both ends.
 - [ ] Track memory in Activity Monitor during recording and after stopping. Investigate sustained growth across repeated takes.
 - [ ] Stop and confirm automatic editor opening. Check both claps for audio drift and verify webcam motion during static screen content.
 - [ ] Resize the webcam, move the screen, change color and corner radius. Save and reapply a custom preset.
@@ -273,7 +273,7 @@ Launch the same build each time with `open build/macos/Build/Products/Release/Fr
 
 ### Limits and debugging
 
-Undo history lasts for the session. Reopening restores the saved decisions. Shared background images live in FrameCast/Backgrounds and must accompany projects moved to another Mac. Presets are app preferences. Fragmentation improves interrupted recording recovery only when readable samples survive. Restore missing media before trying metadata recovery. Codec support and throughput depend on hardware. Source frame rate selection rounds to an integer. Recheck available space before imports and exports.
+Undo history lasts for the session. Reopening restores the saved decisions. Shared background images live in RECedit/Backgrounds and must accompany projects moved to another Mac. Presets are app preferences. Fragmentation improves interrupted recording recovery only when readable samples survive. Restore missing media before trying metadata recovery. Codec support and throughput depend on hardware. Source frame rate selection rounds to an integer. Recheck available space before imports and exports.
 
 Start with [architecture](docs/phase_5/12_final_architecture.md), then read lessons 01, 03, 02, 08, 07 and 10. Follow Project.swift → ProjectStorageService.swift → VideoWriter.swift → edit_model.dart → EditComposition.swift → EditorSession.swift → MovieExport.swift.
 
@@ -353,7 +353,7 @@ Keep earlier manual checks open, especially a 15-minute recording and Activity M
 Editor screenshots reconstruct the program monitor and timeline. Original composites from old projects without saved initial geometry use the tutorial preset. Independent layer transforms require separate tracks. Rotation, anchors, shadows and layer reordering are unsupported. Recording tools depend on the studio being open. Local start approvals and export destination selection are intentional. Analysis and export use status polling and cancellation. Full client progress notifications and an MCP documentation resource remain outstanding.
 
 
-## Phase 8 · Cross-platform FrameCast report
+## Phase 8 · Cross-platform RECedit report
 
 See [docs/phase_8/](docs/phase_8/01_cross_platform_architecture.md) (20 architecture and learning guides) and [TESTING.md](TESTING.md) (executed automated checks vs pending manual device tests).
 
@@ -375,7 +375,7 @@ See [docs/phase_8/](docs/phase_8/01_cross_platform_architecture.md) (20 architec
 - **Sub-Phase C · Non-Destructive Visual / AI Overlay Track**: Added `VisualClip` (`relativeMediaPath` strictly validated under `Media/Visuals/<uuid>.<ext>`), `importVisualClip`, `VisualUploadService` codec allowlist, segmented `AVMutableComposition` instruction scheduling with audio mix across `EditComposition.swift` and `MovieExport.swift`, clean camera-only gap handling, timeline drag/trim/undo (`timeline_view.dart`, `editor_controller.dart`, `edit_model.dart`), and `VisualClipInspector` (`layout_controls.dart`, `editor_screen.dart`).
 - **Sub-Phase D · Bounded MCP Visual Import, Sync & Multi-MCP Docs**: Added `VisualUploadService.swift` (<= 50 MB total, <= 64 KB chunks, max 4 concurrent sessions, 15 min TTL, atomic validation before commit), MCP right `21` (`Import & sync generated visual clips`, default-off in `ask`), 11 visual tools (`begin_visual_upload`, `append_visual_chunk`, `commit_visual_upload`, `abort_visual_upload`, `import_visual_clip`, `list_visual_clips`, `place_visual_clip`, `update_visual_clip`, `remove_visual_clip`, `propose_visual_plan`, `get_sync_preview`), regenerated `MCP_TOOLS.md`, updated `MCP_EXAMPLES.md`, and added [docs/phase_9/multi_mcp_workflow.md](docs/phase_9/multi_mcp_workflow.md).
 - **QA Audit & Fixes**: Fixed live-preview script loss (`C1` via `updatePreviewScript`), Android `recordingMode`/`script` JSON parity (`H1`), upload/staged cleanup on close/stop/error (`H2`), `EditComposition` adjacent slice clamping on non-integer FPS (`H3`), `timelineSpan <= sourceSpan` check (`H4`), Dart↔Swift `VisualClip` validation parity (`H5`), `TimelineView` `ValueKey`/z-order/`e.blocked` guard (`H6`), split/PiP gap framing (`M1`), `commitVisualUpload` project ownership check (`M2`), partial transcript range metadata (`M3`), `set_project_script` `maxLength: 40000` (`M4`), `SwitchListTile` `Material` ancestor in `lib/features/silence/panel.dart` (`M7`), `undoProjectScript` error safety (`M8`), cache schema version tag (`L1`), camera-only `VideoWriter` error text (`L3`), `StudioScreen._setCaptureMode` error/`mounted` guard (`L4`), timeline min-width clamp (`L5`), and `placed` flag in `list_visual_clips` (`L7`).
-- **Pending manual acceptance on Mac**: Live camera-only take + live teleprompter editing during preview, on-device `SFSpeechRecognizer` permission & transcription on real narration, external video-gen MCP → FrameCast chunked upload + `propose_visual_plan` + `get_sync_preview` + QuickTime MP4 inspection, and Web/Android hardware checks.
+- **Pending manual acceptance on Mac**: Live camera-only take + live teleprompter editing during preview, on-device `SFSpeechRecognizer` permission & transcription on real narration, external video-gen MCP → RECedit chunked upload + `propose_visual_plan` + `get_sync_preview` + QuickTime MP4 inspection, and Web/Android hardware checks.
 
 ## Phase 10 · Multi-Clip Projects, Asset Pool & AI Clip Prompt Workflow
 
@@ -404,8 +404,8 @@ See [docs/phase_10/README.md](docs/phase_10/README.md) and regenerated [MCP_TOOL
   - `fvm flutter analyze` → exit `0`, **No issues found!**
   - `fvm flutter test` → exit `0`, **117/117 passed!**
   - `xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug -destination 'platform=macOS,arch=arm64' -parallel-testing-enabled NO` → exit `0` (`** TEST SUCCEEDED **`), **28/28 passed** (`6/6` XCTest in `SchemaV2Tests` + `22/22` Swift Testing in `RunnerTests`).
-  - `fvm flutter build macos --debug` → exit `0` (`build/macos/Build/Products/Debug/FrameCast.app`).
-  - `fvm flutter build macos` → exit `0` (`build/macos/Build/Products/Release/FrameCast.app`, 54.3MB).
+  - `fvm flutter build macos --debug` → exit `0` (`build/macos/Build/Products/Debug/RECedit.app`).
+  - `fvm flutter build macos` → exit `0` (`build/macos/Build/Products/Release/RECedit.app`, 54.3MB).
 - **Pending manual acceptance on Mac**: Create an empty project container, record multiple takes into its asset pool, create an `ai_placeholder`, copy the AI prompt (verifying clipboard-clear warning for optional Bearer token), upload a real MP4 via MCP `begin_visual_upload` → `append_visual_chunk` → `commit_asset_upload` with `replaceClipId`, group/split/move clips with single-step undo, verify `Backups/v1-before-v2.json` on a legacy v1 project, and export & inspect the final MP4 in QuickTime Player.
 
 ### Phase 10 Follow-Up Editor & Asset Enhancements
@@ -421,7 +421,7 @@ See [docs/phase_10/README.md](docs/phase_10/README.md) and regenerated [MCP_TOOL
   - `fvm dart run pigeon --input pigeons/recorder.dart` → exit `0`.
   - `fvm flutter analyze` → exit `0` (**No issues found!**).
   - `fvm flutter test` → exit `0`, **132/132 passed** *(run immediately before the 1-line `projectFolder` → `folder` Swift typo fix in `EditComposition.swift`)*.
-  - `fvm flutter build macos --debug` → exit `0` (`build/macos/Build/Products/Debug/FrameCast.app`).
+  - `fvm flutter build macos --debug` → exit `0` (`build/macos/Build/Products/Debug/RECedit.app`).
   - *Not re-run after these follow-up enhancements*: `xcodebuild test` and release build (`fvm flutter build macos`).
 
 ### Phase 10 MCP & Editor Bug-Fix Pass
@@ -432,7 +432,7 @@ See [docs/phase_10/README.md](docs/phase_10/README.md) and regenerated [MCP_TOOL
 - **Canvas, presets, inspection & portrait export** (`lib/features/mcp/plans.dart`, `lib/features/editor/inspection.dart`, `lib/features/editor/edit_model.dart`, `lib/features/mcp/catalog.dart`, `lib/features/mcp/control.dart`): Allowed layout-only MCP commands independently of legacy timeline duration, added `Portrait Post (4:5)` and `Square Post (1:1)` presets, wired `assets`/`clips`/`groups` and effective clip duration into `Inspection` and `get_sync_preview`, and updated `set_export_configuration` to accept explicit `width` + `height` and portrait `height: 1920` with `YouTube Shorts`, `Instagram Reels`, and `Square (1:1)` presets.
 - **Revision tracking & new MCP tools** (`lib/features/mcp/plans.dart`, `lib/features/mcp/catalog.dart`, `lib/features/mcp/tools.dart`, `MCP_TOOLS.md`): Incremented `revision` (and synced `saved`/`lastSavedAt`) on `create_ai_placeholder`, `commit_asset_upload`, and `setProjectScript`. Added `validate_timeline` and `batch_create_placeholders` (Phase 10+ count: **17 tools**, regenerated `MCP_TOOLS.md`).
 - **Webcam `locked` toggle & flicker-free resize** (`lib/features/editor/editor_controller.dart`, `macos/Runner/Media/Editing/EditComposition.swift`, `EditorSession.swift`): Added `'locked'` (plus null-safe defaults) to `_layerStylesMatch` so unlocking aspect ratio updates the active camera clip's `layerOverride` instead of silently mutating only the default layout. Added `EditComposition.withUpdatedClipStyles` and `EditorSession.onlyClipStylesChanged` so interactive drag/resize updates `videoComposition` in place without rebuilding `AVPlayerItem`.
-- **macOS TCC note (Speech Recognition)**: `NSSpeechRecognitionUsageDescription` is present in `macos/Runner/Info.plist` and the built `FrameCast.app/Contents/Info.plist`. Launching via Android Studio (`Responsible Process: studio`) causes TCC to check the IDE's `Info.plist` and abort; launch `FrameCast.app` directly (e.g. `open build/macos/Build/Products/Debug/FrameCast.app`) to test on-device speech recognition.
+- **macOS TCC note (Speech Recognition)**: `NSSpeechRecognitionUsageDescription` is present in `macos/Runner/Info.plist` and the built `RECedit.app/Contents/Info.plist`. Launching via Android Studio (`Responsible Process: studio`) causes TCC to check the IDE's `Info.plist` and abort; launch `RECedit.app` directly (e.g. `open build/macos/Build/Products/Debug/RECedit.app`) to test on-device speech recognition.
 - **Verified**: `fvm dart run tool/document_mcp.dart` (exit `0`), `fvm dart analyze lib/ test/` (`No issues found!`), `fvm flutter test test/mcp_test.dart test/mcp_phase10_test.dart test/speech_mcp_test.dart test/visual_mcp_test.dart test/editor_test.dart` (all passed), and `fvm flutter build macos --debug --no-pub` (exit `0`).
 
 

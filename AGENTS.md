@@ -1,6 +1,6 @@
-# FrameCast development instructions
+# RECedit development instructions
 
-FrameCast is a local macOS application for recording YouTube tutorials. Its developer is experienced in Flutter and is learning Swift, Pigeon and native macOS multimedia. Teach through small, working increments.
+RECedit is a local macOS application for recording YouTube tutorials. Its developer is experienced in Flutter and is learning Swift, Pigeon and native macOS multimedia. Teach through small, working increments.
 
 ## Product and layout
 
@@ -52,6 +52,6 @@ Explain the following after each completed phase, marking items inapplicable whe
 
 - Keep platform-specific imports (`dart:io`, `dart:js_interop`) strictly behind conditional imports under `lib/core/platform/` and `lib/features/mcp/`. Never scatter `Platform.isMacOS` or `dart:io` across UI widgets.
 - Use `package:material_ui/material_ui.dart` for Material widgets in Flutter 3.50+.
-- Run `fvm dart run pigeon --input pigeons/recorder.dart` whenever `pigeons/recorder.dart` changes; it now generates Dart, Swift (`macos/Runner/Recorder.g.swift`), and Kotlin (`android/app/src/main/kotlin/com/example/sr_tool/Recorder.g.kt`).
+- Run `fvm dart run pigeon --input pigeons/recorder.dart` whenever `pigeons/recorder.dart` changes; it now generates Dart, Swift (`macos/Runner/Recorder.g.swift`), and Kotlin (`android/app/src/main/kotlin/com/recedit/xyz/Recorder.g.kt`).
 - Keep Web recording independent of Flutter UI frames and `requestAnimationFrame`. Never claim WebM is MP4; use WebCodecs + `web/framecast_mp4.js` for MP4 and label fallbacks as `.webm`.
 - Standalone local Dart MCP bridge lives at `tools/framecast_mcp_bridge/` and remains loopback-only with explicit pairing codes and Bearer token auth.

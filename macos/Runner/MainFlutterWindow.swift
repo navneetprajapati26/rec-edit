@@ -14,7 +14,7 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     let messenger = flutterViewController.engine.binaryMessenger
-    let registrar = flutterViewController.registrar(forPlugin: "FrameCastRecorder")
+    let registrar = flutterViewController.registrar(forPlugin: "RECeditRecorder")
     let bridge = RecorderBridge(messenger: messenger, registrar: registrar)
     (NSApp.delegate as? AppDelegate)?.recorder = bridge.recorder
     contentMinSize = NSSize(width: 940, height: 640)

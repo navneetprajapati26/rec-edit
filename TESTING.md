@@ -1,4 +1,4 @@
-# FrameCast Phase 8 — Comprehensive Testing & Acceptance Guide
+# RECedit Phase 8 — Comprehensive Testing & Acceptance Guide
 
 Clearly distinguishes **automated checks executed in this environment** from **manual hardware/browser checks pending on real devices**.
 
@@ -24,7 +24,7 @@ Clearly distinguishes **automated checks executed in this environment** from **m
 5. Click **Record**.
 6. Switch to another browser tab, open Android Studio / VS Code, and minimize Chrome.
 7. Continue speaking and writing code for 2–3 minutes.
-8. Return to FrameCast and click **Stop recording**.
+8. Return to RECedit and click **Stop recording**.
 9. Verify screen, camera, and microphone sources saved in OPFS/IndexedDB.
 10. Verify audio-video synchronization across the recording.
 11. Refresh the browser tab and confirm the project restores from persistent browser storage.
@@ -33,14 +33,14 @@ Clearly distinguishes **automated checks executed in this environment** from **m
 
 ### B. Android Recording Test
 1. Install the built APK on a physical Android 12–15 device.
-2. Launch FrameCast, verify the compact CapCut-inspired mobile Library screen renders cleanly.
+2. Launch RECedit, verify the compact CapCut-inspired mobile Library screen renders cleanly.
 3. Tap **Record → Sources** and grant Camera, Microphone, Notifications, and Screen Capture (`MediaProjection`) consent.
 4. Start preview and tap **Record**.
-5. Swipe Home and open another application; confirm the ongoing foreground notification (`FrameCast is recording`) updates elapsed duration and exposes **Stop**.
-6. Return to FrameCast and tap **Stop recording**.
-7. Verify `screen.mp4`, `camera.mp4`, and `microphone.m4a` exist under app-specific `FrameCast/Projects/<id>/Media/`.
+5. Swipe Home and open another application; confirm the ongoing foreground notification (`RECedit is recording`) updates elapsed duration and exposes **Stop**.
+6. Return to RECedit and tap **Stop recording**.
+7. Verify `screen.mp4`, `camera.mp4`, and `microphone.m4a` exist under app-specific `RECedit/Projects/<id>/Media/`.
 8. Edit layout and cuts in the mobile Editor using contextual bottom sheets.
-9. Export MP4 and confirm the video appears in Gallery under `Movies/FrameCast`.
+9. Export MP4 and confirm the video appears in Gallery under `Movies/RECedit`.
 
 ### C. Cross-Platform Portable Project Test
 1. Record a layered tutorial on macOS.
@@ -53,7 +53,7 @@ Clearly distinguishes **automated checks executed in this environment** from **m
    dart run tools/framecast_mcp_bridge/bin/framecast_mcp_bridge.dart
    ```
 2. Copy the printed one-time pairing code and Bearer token.
-3. Open FrameCast Web → **MCP Integration**, confirm `ws://127.0.0.1:8788/ws`, paste the pairing code, and click **Pair with bridge**.
+3. Open RECedit Web → **MCP Integration**, confirm `ws://127.0.0.1:8788/ws`, paste the pairing code, and click **Pair with bridge**.
 4. Connect a compatible MCP client to `http://127.0.0.1:8788/mcp` with `Authorization: Bearer <token>` (or run the bridge with `--stdio`).
 5. Call `tools/list`, `get_active_project`, `get_video_frame`, `get_timeline_screenshot`, `analyze_silence`, and layout edit tools.
 6. Confirm returned image blocks display in the client and UI reflects accepted edits immediately.

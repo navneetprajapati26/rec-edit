@@ -1467,7 +1467,7 @@ class RecorderHostApiSetup {
   /// Sets up an instance of `RecorderHostApi` to handle messages through the `binaryMessenger`.
   static func setUp(binaryMessenger: FlutterBinaryMessenger, api: RecorderHostApi?, messageChannelSuffix: String = "") {
     let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
-    let getSystemInformationChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.getSystemInformation\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let getSystemInformationChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.getSystemInformation\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       getSystemInformationChannel.setMessageHandler { _, reply in
         do {
@@ -1480,7 +1480,7 @@ class RecorderHostApiSetup {
     } else {
       getSystemInformationChannel.setMessageHandler(nil)
     }
-    let getNativeVersionChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.getNativeVersion\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let getNativeVersionChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.getNativeVersion\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       getNativeVersionChannel.setMessageHandler { _, reply in
         do {
@@ -1493,7 +1493,7 @@ class RecorderHostApiSetup {
     } else {
       getNativeVersionChannel.setMessageHandler(nil)
     }
-    let checkPermissionsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.checkPermissions\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let checkPermissionsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.checkPermissions\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       checkPermissionsChannel.setMessageHandler { _, reply in
         do {
@@ -1506,7 +1506,7 @@ class RecorderHostApiSetup {
     } else {
       checkPermissionsChannel.setMessageHandler(nil)
     }
-    let requestPermissionChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.requestPermission\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let requestPermissionChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.requestPermission\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       requestPermissionChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -1523,7 +1523,7 @@ class RecorderHostApiSetup {
     } else {
       requestPermissionChannel.setMessageHandler(nil)
     }
-    let getCamerasChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.getCameras\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let getCamerasChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.getCameras\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       getCamerasChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -1538,7 +1538,7 @@ class RecorderHostApiSetup {
     } else {
       getCamerasChannel.setMessageHandler(nil)
     }
-    let getMicrophonesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.getMicrophones\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let getMicrophonesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.getMicrophones\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       getMicrophonesChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -1553,7 +1553,7 @@ class RecorderHostApiSetup {
     } else {
       getMicrophonesChannel.setMessageHandler(nil)
     }
-    let getDisplaysChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.getDisplays\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let getDisplaysChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.getDisplays\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       getDisplaysChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -1568,7 +1568,7 @@ class RecorderHostApiSetup {
     } else {
       getDisplaysChannel.setMessageHandler(nil)
     }
-    let getWindowsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.getWindows\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let getWindowsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.getWindows\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       getWindowsChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -1583,7 +1583,7 @@ class RecorderHostApiSetup {
     } else {
       getWindowsChannel.setMessageHandler(nil)
     }
-    let refreshDevicesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.refreshDevices\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let refreshDevicesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.refreshDevices\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       refreshDevicesChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -1598,7 +1598,7 @@ class RecorderHostApiSetup {
     } else {
       refreshDevicesChannel.setMessageHandler(nil)
     }
-    let startPreviewChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.startPreview\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let startPreviewChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.startPreview\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       startPreviewChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -1615,7 +1615,7 @@ class RecorderHostApiSetup {
     } else {
       startPreviewChannel.setMessageHandler(nil)
     }
-    let stopPreviewChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.stopPreview\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let stopPreviewChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.stopPreview\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       stopPreviewChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -1630,7 +1630,7 @@ class RecorderHostApiSetup {
     } else {
       stopPreviewChannel.setMessageHandler(nil)
     }
-    let updatePreviewLayoutChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.updatePreviewLayout\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let updatePreviewLayoutChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.updatePreviewLayout\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       updatePreviewLayoutChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -1647,7 +1647,7 @@ class RecorderHostApiSetup {
     } else {
       updatePreviewLayoutChannel.setMessageHandler(nil)
     }
-    let updatePreviewScriptChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.updatePreviewScript\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let updatePreviewScriptChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.updatePreviewScript\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       updatePreviewScriptChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -1664,7 +1664,7 @@ class RecorderHostApiSetup {
     } else {
       updatePreviewScriptChannel.setMessageHandler(nil)
     }
-    let startRecordingChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.startRecording\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let startRecordingChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.startRecording\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       startRecordingChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -1679,7 +1679,7 @@ class RecorderHostApiSetup {
     } else {
       startRecordingChannel.setMessageHandler(nil)
     }
-    let stopRecordingChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.stopRecording\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let stopRecordingChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.stopRecording\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       stopRecordingChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -1694,7 +1694,7 @@ class RecorderHostApiSetup {
     } else {
       stopRecordingChannel.setMessageHandler(nil)
     }
-    let getRecordingStatusChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.getRecordingStatus\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let getRecordingStatusChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.getRecordingStatus\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       getRecordingStatusChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -1709,7 +1709,7 @@ class RecorderHostApiSetup {
     } else {
       getRecordingStatusChannel.setMessageHandler(nil)
     }
-    let getCurrentRecordingChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.getCurrentRecording\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let getCurrentRecordingChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.getCurrentRecording\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       getCurrentRecordingChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -1724,7 +1724,7 @@ class RecorderHostApiSetup {
     } else {
       getCurrentRecordingChannel.setMessageHandler(nil)
     }
-    let disposeRecorderChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.disposeRecorder\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let disposeRecorderChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.disposeRecorder\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       disposeRecorderChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -1739,7 +1739,7 @@ class RecorderHostApiSetup {
     } else {
       disposeRecorderChannel.setMessageHandler(nil)
     }
-    let controlPlayerChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.controlPlayer\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let controlPlayerChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.controlPlayer\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       controlPlayerChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -1756,7 +1756,7 @@ class RecorderHostApiSetup {
     } else {
       controlPlayerChannel.setMessageHandler(nil)
     }
-    let startTestTimerChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.startTestTimer\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let startTestTimerChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.startTestTimer\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       startTestTimerChannel.setMessageHandler { _, reply in
         do {
@@ -1769,7 +1769,7 @@ class RecorderHostApiSetup {
     } else {
       startTestTimerChannel.setMessageHandler(nil)
     }
-    let stopTestTimerChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.RecorderHostApi.stopTestTimer\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let stopTestTimerChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.RecorderHostApi.stopTestTimer\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       stopTestTimerChannel.setMessageHandler { _, reply in
         do {
@@ -1809,7 +1809,7 @@ class RecorderFlutterApi: RecorderFlutterApiProtocol {
   }
   @MainActor func onPreviewReady(textureId textureIdArg: Int64) async throws {
     return try await withCheckedThrowingContinuation { continuation in
-      let channelName: String = "dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onPreviewReady\(messageChannelSuffix)"
+      let channelName: String = "dev.flutter.pigeon.recedit.RecorderFlutterApi.onPreviewReady\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage([textureIdArg] as [Any?]) { response in
         guard let listResponse = response as? [Any?] else {
@@ -1829,7 +1829,7 @@ class RecorderFlutterApi: RecorderFlutterApiProtocol {
   }
   @MainActor func onRecordingStateChanged(state stateArg: RecorderState) async throws {
     return try await withCheckedThrowingContinuation { continuation in
-      let channelName: String = "dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onRecordingStateChanged\(messageChannelSuffix)"
+      let channelName: String = "dev.flutter.pigeon.recedit.RecorderFlutterApi.onRecordingStateChanged\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage([stateArg] as [Any?]) { response in
         guard let listResponse = response as? [Any?] else {
@@ -1849,7 +1849,7 @@ class RecorderFlutterApi: RecorderFlutterApiProtocol {
   }
   @MainActor func onRecordingDurationChanged(durationMs durationMsArg: Int64) async throws {
     return try await withCheckedThrowingContinuation { continuation in
-      let channelName: String = "dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onRecordingDurationChanged\(messageChannelSuffix)"
+      let channelName: String = "dev.flutter.pigeon.recedit.RecorderFlutterApi.onRecordingDurationChanged\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage([durationMsArg] as [Any?]) { response in
         guard let listResponse = response as? [Any?] else {
@@ -1869,7 +1869,7 @@ class RecorderFlutterApi: RecorderFlutterApiProtocol {
   }
   @MainActor func onMicrophoneLevelChanged(level levelArg: Double) async throws {
     return try await withCheckedThrowingContinuation { continuation in
-      let channelName: String = "dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onMicrophoneLevelChanged\(messageChannelSuffix)"
+      let channelName: String = "dev.flutter.pigeon.recedit.RecorderFlutterApi.onMicrophoneLevelChanged\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage([levelArg] as [Any?]) { response in
         guard let listResponse = response as? [Any?] else {
@@ -1889,7 +1889,7 @@ class RecorderFlutterApi: RecorderFlutterApiProtocol {
   }
   @MainActor func onRecordingCompleted(result resultArg: RecordingResult) async throws {
     return try await withCheckedThrowingContinuation { continuation in
-      let channelName: String = "dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onRecordingCompleted\(messageChannelSuffix)"
+      let channelName: String = "dev.flutter.pigeon.recedit.RecorderFlutterApi.onRecordingCompleted\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage([resultArg] as [Any?]) { response in
         guard let listResponse = response as? [Any?] else {
@@ -1909,7 +1909,7 @@ class RecorderFlutterApi: RecorderFlutterApiProtocol {
   }
   @MainActor func onRecordingError(error errorArg: RecordingError) async throws {
     return try await withCheckedThrowingContinuation { continuation in
-      let channelName: String = "dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onRecordingError\(messageChannelSuffix)"
+      let channelName: String = "dev.flutter.pigeon.recedit.RecorderFlutterApi.onRecordingError\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage([errorArg] as [Any?]) { response in
         guard let listResponse = response as? [Any?] else {
@@ -1929,7 +1929,7 @@ class RecorderFlutterApi: RecorderFlutterApiProtocol {
   }
   @MainActor func onDeviceDisconnected(device deviceArg: String) async throws {
     return try await withCheckedThrowingContinuation { continuation in
-      let channelName: String = "dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onDeviceDisconnected\(messageChannelSuffix)"
+      let channelName: String = "dev.flutter.pigeon.recedit.RecorderFlutterApi.onDeviceDisconnected\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage([deviceArg] as [Any?]) { response in
         guard let listResponse = response as? [Any?] else {
@@ -1949,7 +1949,7 @@ class RecorderFlutterApi: RecorderFlutterApiProtocol {
   }
   @MainActor func onTimerTick(tick tickArg: Int64) async throws {
     return try await withCheckedThrowingContinuation { continuation in
-      let channelName: String = "dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onTimerTick\(messageChannelSuffix)"
+      let channelName: String = "dev.flutter.pigeon.recedit.RecorderFlutterApi.onTimerTick\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage([tickArg] as [Any?]) { response in
         guard let listResponse = response as? [Any?] else {
@@ -1969,7 +1969,7 @@ class RecorderFlutterApi: RecorderFlutterApiProtocol {
   }
   @MainActor func onNativeError(message messageArg: String) async throws {
     return try await withCheckedThrowingContinuation { continuation in
-      let channelName: String = "dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onNativeError\(messageChannelSuffix)"
+      let channelName: String = "dev.flutter.pigeon.recedit.RecorderFlutterApi.onNativeError\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage([messageArg] as [Any?]) { response in
         guard let listResponse = response as? [Any?] else {
@@ -2055,7 +2055,7 @@ class ProjectApiSetup {
   /// Sets up an instance of `ProjectApi` to handle messages through the `binaryMessenger`.
   static func setUp(binaryMessenger: FlutterBinaryMessenger, api: ProjectApi?, messageChannelSuffix: String = "") {
     let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
-    let sampleFramesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.sampleFrames\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let sampleFramesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.sampleFrames\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       sampleFramesChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2080,7 +2080,7 @@ class ProjectApiSetup {
     } else {
       sampleFramesChannel.setMessageHandler(nil)
     }
-    let previewQualityChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.previewQuality\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let previewQualityChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.previewQuality\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       previewQualityChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2097,7 +2097,7 @@ class ProjectApiSetup {
     } else {
       previewQualityChannel.setMessageHandler(nil)
     }
-    let exportMetadataChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.exportMetadata\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let exportMetadataChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.exportMetadata\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       exportMetadataChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -2112,7 +2112,7 @@ class ProjectApiSetup {
     } else {
       exportMetadataChannel.setMessageHandler(nil)
     }
-    let mcpCredentialChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.mcpCredential\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let mcpCredentialChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.mcpCredential\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       mcpCredentialChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2129,7 +2129,7 @@ class ProjectApiSetup {
     } else {
       mcpCredentialChannel.setMessageHandler(nil)
     }
-    let analyzeAudioChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.analyzeAudio\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let analyzeAudioChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.analyzeAudio\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       analyzeAudioChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2146,7 +2146,7 @@ class ProjectApiSetup {
     } else {
       analyzeAudioChannel.setMessageHandler(nil)
     }
-    let analysisProgressChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.analysisProgress\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let analysisProgressChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.analysisProgress\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       analysisProgressChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2161,7 +2161,7 @@ class ProjectApiSetup {
     } else {
       analysisProgressChannel.setMessageHandler(nil)
     }
-    let cancelAnalysisChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.cancelAnalysis\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let cancelAnalysisChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.cancelAnalysis\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       cancelAnalysisChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2176,7 +2176,7 @@ class ProjectApiSetup {
     } else {
       cancelAnalysisChannel.setMessageHandler(nil)
     }
-    let analyzeSpeechChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.analyzeSpeech\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let analyzeSpeechChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.analyzeSpeech\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       analyzeSpeechChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2193,7 +2193,7 @@ class ProjectApiSetup {
     } else {
       analyzeSpeechChannel.setMessageHandler(nil)
     }
-    let speechProgressChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.speechProgress\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let speechProgressChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.speechProgress\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       speechProgressChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2208,7 +2208,7 @@ class ProjectApiSetup {
     } else {
       speechProgressChannel.setMessageHandler(nil)
     }
-    let cancelSpeechChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.cancelSpeech\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let cancelSpeechChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.cancelSpeech\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       cancelSpeechChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2223,7 +2223,7 @@ class ProjectApiSetup {
     } else {
       cancelSpeechChannel.setMessageHandler(nil)
     }
-    let speechAvailabilityChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.speechAvailability\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let speechAvailabilityChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.speechAvailability\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       speechAvailabilityChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -2238,7 +2238,7 @@ class ProjectApiSetup {
     } else {
       speechAvailabilityChannel.setMessageHandler(nil)
     }
-    let previewRangesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.previewRanges\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let previewRangesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.previewRanges\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       previewRangesChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2256,7 +2256,7 @@ class ProjectApiSetup {
     } else {
       previewRangesChannel.setMessageHandler(nil)
     }
-    let projectsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.projects\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let projectsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.projects\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       projectsChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -2271,7 +2271,7 @@ class ProjectApiSetup {
     } else {
       projectsChannel.setMessageHandler(nil)
     }
-    let manageChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.manage\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let manageChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.manage\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       manageChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2290,7 +2290,7 @@ class ProjectApiSetup {
     } else {
       manageChannel.setMessageHandler(nil)
     }
-    let importMovieChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.importMovie\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let importMovieChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.importMovie\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       importMovieChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -2305,7 +2305,7 @@ class ProjectApiSetup {
     } else {
       importMovieChannel.setMessageHandler(nil)
     }
-    let importVisualClipChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.importVisualClip\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let importVisualClipChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.importVisualClip\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       importVisualClipChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2322,7 +2322,7 @@ class ProjectApiSetup {
     } else {
       importVisualClipChannel.setMessageHandler(nil)
     }
-    let beginVisualUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.beginVisualUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let beginVisualUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.beginVisualUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       beginVisualUploadChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2342,7 +2342,7 @@ class ProjectApiSetup {
     } else {
       beginVisualUploadChannel.setMessageHandler(nil)
     }
-    let appendVisualChunkChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.appendVisualChunk\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let appendVisualChunkChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.appendVisualChunk\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       appendVisualChunkChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2361,7 +2361,7 @@ class ProjectApiSetup {
     } else {
       appendVisualChunkChannel.setMessageHandler(nil)
     }
-    let commitVisualUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.commitVisualUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let commitVisualUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.commitVisualUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       commitVisualUploadChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2381,7 +2381,7 @@ class ProjectApiSetup {
     } else {
       commitVisualUploadChannel.setMessageHandler(nil)
     }
-    let abortVisualUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.abortVisualUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let abortVisualUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.abortVisualUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       abortVisualUploadChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2398,7 +2398,7 @@ class ProjectApiSetup {
     } else {
       abortVisualUploadChannel.setMessageHandler(nil)
     }
-    let chooseBackgroundChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.chooseBackground\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let chooseBackgroundChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.chooseBackground\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       chooseBackgroundChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -2413,7 +2413,7 @@ class ProjectApiSetup {
     } else {
       chooseBackgroundChannel.setMessageHandler(nil)
     }
-    let backgroundPathChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.backgroundPath\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let backgroundPathChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.backgroundPath\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       backgroundPathChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2430,7 +2430,7 @@ class ProjectApiSetup {
     } else {
       backgroundPathChannel.setMessageHandler(nil)
     }
-    let storageChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.storage\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let storageChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.storage\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       storageChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2447,7 +2447,7 @@ class ProjectApiSetup {
     } else {
       storageChannel.setMessageHandler(nil)
     }
-    let preferencesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.preferences\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let preferencesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.preferences\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       preferencesChannel.setMessageHandler { _, reply in
         do {
@@ -2460,7 +2460,7 @@ class ProjectApiSetup {
     } else {
       preferencesChannel.setMessageHandler(nil)
     }
-    let setPreferencesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.setPreferences\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let setPreferencesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.setPreferences\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       setPreferencesChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2475,7 +2475,7 @@ class ProjectApiSetup {
     } else {
       setPreferencesChannel.setMessageHandler(nil)
     }
-    let openProjectChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.openProject\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let openProjectChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.openProject\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       openProjectChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2492,7 +2492,7 @@ class ProjectApiSetup {
     } else {
       openProjectChannel.setMessageHandler(nil)
     }
-    let updateEditChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.updateEdit\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let updateEditChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.updateEdit\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       updateEditChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2511,7 +2511,7 @@ class ProjectApiSetup {
     } else {
       updateEditChannel.setMessageHandler(nil)
     }
-    let updateScriptChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.updateScript\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let updateScriptChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.updateScript\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       updateScriptChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2529,7 +2529,7 @@ class ProjectApiSetup {
     } else {
       updateScriptChannel.setMessageHandler(nil)
     }
-    let saveProjectChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.saveProject\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let saveProjectChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.saveProject\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       saveProjectChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -2544,7 +2544,7 @@ class ProjectApiSetup {
     } else {
       saveProjectChannel.setMessageHandler(nil)
     }
-    let closeProjectChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.closeProject\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let closeProjectChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.closeProject\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       closeProjectChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -2559,7 +2559,7 @@ class ProjectApiSetup {
     } else {
       closeProjectChannel.setMessageHandler(nil)
     }
-    let editorCommandChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.editorCommand\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let editorCommandChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.editorCommand\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       editorCommandChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2577,7 +2577,7 @@ class ProjectApiSetup {
     } else {
       editorCommandChannel.setMessageHandler(nil)
     }
-    let editorStatusChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.editorStatus\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let editorStatusChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.editorStatus\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       editorStatusChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -2592,7 +2592,7 @@ class ProjectApiSetup {
     } else {
       editorStatusChannel.setMessageHandler(nil)
     }
-    let thumbnailChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.thumbnail\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let thumbnailChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.thumbnail\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       thumbnailChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2611,7 +2611,7 @@ class ProjectApiSetup {
     } else {
       thumbnailChannel.setMessageHandler(nil)
     }
-    let waveformChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.waveform\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let waveformChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.waveform\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       waveformChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2628,7 +2628,7 @@ class ProjectApiSetup {
     } else {
       waveformChannel.setMessageHandler(nil)
     }
-    let exportMovieChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.exportMovie\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let exportMovieChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.exportMovie\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       exportMovieChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2646,7 +2646,7 @@ class ProjectApiSetup {
     } else {
       exportMovieChannel.setMessageHandler(nil)
     }
-    let cancelExportChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.cancelExport\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let cancelExportChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.cancelExport\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       cancelExportChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -2661,7 +2661,7 @@ class ProjectApiSetup {
     } else {
       cancelExportChannel.setMessageHandler(nil)
     }
-    let createEmptyProjectChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.createEmptyProject\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let createEmptyProjectChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.createEmptyProject\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       createEmptyProjectChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2680,7 +2680,7 @@ class ProjectApiSetup {
     } else {
       createEmptyProjectChannel.setMessageHandler(nil)
     }
-    let createAiPlaceholderChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.createAiPlaceholder\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let createAiPlaceholderChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.createAiPlaceholder\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       createAiPlaceholderChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2704,7 +2704,7 @@ class ProjectApiSetup {
     } else {
       createAiPlaceholderChannel.setMessageHandler(nil)
     }
-    let importAssetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.importAsset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let importAssetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.importAsset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       importAssetChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2721,7 +2721,7 @@ class ProjectApiSetup {
     } else {
       importAssetChannel.setMessageHandler(nil)
     }
-    let commitAssetUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.commitAssetUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let commitAssetUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.commitAssetUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       commitAssetUploadChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2743,7 +2743,7 @@ class ProjectApiSetup {
     } else {
       commitAssetUploadChannel.setMessageHandler(nil)
     }
-    let revealAssetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.revealAsset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let revealAssetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.revealAsset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       revealAssetChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2761,7 +2761,7 @@ class ProjectApiSetup {
     } else {
       revealAssetChannel.setMessageHandler(nil)
     }
-    let deleteAssetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.deleteAsset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let deleteAssetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.deleteAsset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       deleteAssetChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2779,7 +2779,7 @@ class ProjectApiSetup {
     } else {
       deleteAssetChannel.setMessageHandler(nil)
     }
-    let finalizeRecordedAssetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.finalizeRecordedAsset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let finalizeRecordedAssetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.finalizeRecordedAsset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       finalizeRecordedAssetChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2799,7 +2799,7 @@ class ProjectApiSetup {
     } else {
       finalizeRecordedAssetChannel.setMessageHandler(nil)
     }
-    let getAssetThumbnailChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.getAssetThumbnail\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let getAssetThumbnailChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.getAssetThumbnail\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       getAssetThumbnailChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2818,7 +2818,7 @@ class ProjectApiSetup {
     } else {
       getAssetThumbnailChannel.setMessageHandler(nil)
     }
-    let getAssetWaveformChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.getAssetWaveform\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let getAssetWaveformChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.getAssetWaveform\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       getAssetWaveformChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2836,7 +2836,7 @@ class ProjectApiSetup {
     } else {
       getAssetWaveformChannel.setMessageHandler(nil)
     }
-    let openAssetPreviewChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.openAssetPreview\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let openAssetPreviewChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.openAssetPreview\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       openAssetPreviewChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2854,7 +2854,7 @@ class ProjectApiSetup {
     } else {
       openAssetPreviewChannel.setMessageHandler(nil)
     }
-    let assetPreviewCommandChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.assetPreviewCommand\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let assetPreviewCommandChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.assetPreviewCommand\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       assetPreviewCommandChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2872,7 +2872,7 @@ class ProjectApiSetup {
     } else {
       assetPreviewCommandChannel.setMessageHandler(nil)
     }
-    let assetPreviewStatusChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.assetPreviewStatus\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let assetPreviewStatusChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.assetPreviewStatus\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       assetPreviewStatusChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -2887,7 +2887,7 @@ class ProjectApiSetup {
     } else {
       assetPreviewStatusChannel.setMessageHandler(nil)
     }
-    let closeAssetPreviewChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.closeAssetPreview\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let closeAssetPreviewChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.closeAssetPreview\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       closeAssetPreviewChannel.setMessageHandler { _, reply in
         Task { @MainActor in
@@ -2902,7 +2902,7 @@ class ProjectApiSetup {
     } else {
       closeAssetPreviewChannel.setMessageHandler(nil)
     }
-    let updateProjectMetadataChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.updateProjectMetadata\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let updateProjectMetadataChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.updateProjectMetadata\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       updateProjectMetadataChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2922,7 +2922,7 @@ class ProjectApiSetup {
     } else {
       updateProjectMetadataChannel.setMessageHandler(nil)
     }
-    let beginThumbnailUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.beginThumbnailUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let beginThumbnailUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.beginThumbnailUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       beginThumbnailUploadChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2941,7 +2941,7 @@ class ProjectApiSetup {
     } else {
       beginThumbnailUploadChannel.setMessageHandler(nil)
     }
-    let appendThumbnailChunkChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.appendThumbnailChunk\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let appendThumbnailChunkChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.appendThumbnailChunk\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       appendThumbnailChunkChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2960,7 +2960,7 @@ class ProjectApiSetup {
     } else {
       appendThumbnailChunkChannel.setMessageHandler(nil)
     }
-    let commitThumbnailUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.commitThumbnailUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let commitThumbnailUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.commitThumbnailUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       commitThumbnailUploadChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2977,7 +2977,7 @@ class ProjectApiSetup {
     } else {
       commitThumbnailUploadChannel.setMessageHandler(nil)
     }
-    let abortThumbnailUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.abortThumbnailUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let abortThumbnailUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.abortThumbnailUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       abortThumbnailUploadChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -2994,7 +2994,7 @@ class ProjectApiSetup {
     } else {
       abortThumbnailUploadChannel.setMessageHandler(nil)
     }
-    let clearProjectThumbnailChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.clearProjectThumbnail\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let clearProjectThumbnailChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.clearProjectThumbnail\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       clearProjectThumbnailChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -3011,7 +3011,7 @@ class ProjectApiSetup {
     } else {
       clearProjectThumbnailChannel.setMessageHandler(nil)
     }
-    let getProjectThumbnailPathChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.getProjectThumbnailPath\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let getProjectThumbnailPathChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.getProjectThumbnailPath\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       getProjectThumbnailPathChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -3028,7 +3028,7 @@ class ProjectApiSetup {
     } else {
       getProjectThumbnailPathChannel.setMessageHandler(nil)
     }
-    let exportProjectThumbnailChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sr_tool.ProjectApi.exportProjectThumbnail\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let exportProjectThumbnailChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.exportProjectThumbnail\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       exportProjectThumbnailChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
@@ -3065,7 +3065,7 @@ class EditorLifecycle: EditorLifecycleProtocol {
   }
   @MainActor func flushEdits() async throws {
     return try await withCheckedThrowingContinuation { continuation in
-      let channelName: String = "dev.flutter.pigeon.sr_tool.EditorLifecycle.flushEdits\(messageChannelSuffix)"
+      let channelName: String = "dev.flutter.pigeon.recedit.EditorLifecycle.flushEdits\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage(nil) { response in
         guard let listResponse = response as? [Any?] else {
@@ -3101,7 +3101,7 @@ class McpLifecycle: McpLifecycleProtocol {
   }
   @MainActor func stopServer() async throws {
     return try await withCheckedThrowingContinuation { continuation in
-      let channelName: String = "dev.flutter.pigeon.sr_tool.McpLifecycle.stopServer\(messageChannelSuffix)"
+      let channelName: String = "dev.flutter.pigeon.recedit.McpLifecycle.stopServer\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage(nil) { response in
         guard let listResponse = response as? [Any?] else {

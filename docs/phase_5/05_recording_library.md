@@ -2,7 +2,7 @@
 
 The default screen is LibraryScreen in lib/features/library/library_screen.dart. workspace.dart owns a Riverpod Workspace. reload fetches preferences, folder information and project summaries. Search and ordering operate on those summaries. Recent limits the result to twelve. Double-click a recording or use its context menu.
 
-ProjectStorageService.list scans registered roots and their hidden .FrameCastTrash folders. Earlier FrameCast/Recordings MOVs get managed copies. The legacy marker prevents repeat migration. Import uses NSOpenPanel and copies a chosen MOV or MP4 into Media. Allow space for that copy. Rename changes metadata. Duplicate creates an independent UUID and copies media. Trash and restore move the project directory within its original library. Permanent deletion requires explicit confirmation in Trash.
+ProjectStorageService.list scans registered roots and their hidden .RECeditTrash folders. Earlier RECedit/Recordings MOVs get managed copies. The legacy marker prevents repeat migration. Import uses NSOpenPanel and copies a chosen MOV or MP4 into Media. Allow space for that copy. Rename changes metadata. Duplicate creates an independent UUID and copies media. Trash and restore move the project directory within its original library. Permanent deletion requires explicit confirmation in Trash.
 
 ## Caching
 

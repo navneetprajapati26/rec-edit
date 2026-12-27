@@ -3,7 +3,7 @@ part of 'integration.dart';
 extension Control on Integration {
   Future<void> confirm(String question, String details) async {
     final c = screen ?? libraryContext;
-    if (c == null || !c.mounted) invalid('No visible FrameCast window');
+    if (c == null || !c.mounted) invalid('No visible RECedit window');
     final approved = await showDialog<bool>(
       context: c,
       builder: (ctx) => AlertDialog(
@@ -46,7 +46,7 @@ extension Control on Integration {
   Future<Json> extended(String n, Json a) async {
     if (n == 'get_available_capabilities' || n == 'get_application_status') {
       return {
-        'application': 'FrameCast',
+        'application': 'RECedit',
         'version': 7,
         'tools': descriptions.keys.toList(),
         'timebase': 'edited milliseconds unless original selected',
@@ -101,7 +101,7 @@ extension Control on Integration {
       if (n == 'start_preview' || n == 'start_recording') {
         await confirm(
           'Allow ${n.replaceAll('_', ' ')}?',
-          'FrameCast will use the selected screen, camera and microphone.',
+          'RECedit will use the selected screen, camera and microphone.',
         );
       }
       if (recorder == null) invalid('Open New Recording first');

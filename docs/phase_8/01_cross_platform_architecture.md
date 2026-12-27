@@ -1,6 +1,6 @@
 # 01 — Cross-Platform Architecture
 
-FrameCast shares a single Flutter codebase across **macOS**, **Web**, and **Android**. Platform-specific code is strictly isolated behind Dart conditional imports (`dart.library.js_interop`).
+RECedit shares a single Flutter codebase across **macOS**, **Web**, and **Android**. Platform-specific code is strictly isolated behind Dart conditional imports (`dart.library.js_interop`).
 
 ```mermaid
 flowchart TD

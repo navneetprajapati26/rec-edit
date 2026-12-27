@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Responsive width classifications matching FrameCast Phase 8B breakpoints.
+/// Responsive width classifications matching RECedit Phase 8B breakpoints.
 enum ScreenClass {
   /// Below 600 logical pixels (phones, narrow split-screen).
   compact,

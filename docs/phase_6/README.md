@@ -1,4 +1,4 @@
-# FrameCast Phase 6
+# RECedit Phase 6
 
 ## Try the local editor first
 
@@ -11,7 +11,7 @@ Analysis works with MCP disabled. A microphone track in an existing recording is
 1. Open Settings → MCP Integration or click the hub icon in the editor. Start the server. The default endpoint is `http://127.0.0.1:8787/mcp`. If the port is occupied, stop, choose a free port and enable again.
 2. The open project is in scope. Authorize specific additional projects to discover them from the library. Entire-library access is optional. Trash stays excluded. Close the current editor before opening another recording.
 3. **Copy configuration** produces a VS Code configuration with a token prompt. **Copy secret token** places the private bearer credential on the system clipboard. Paste it only into a trusted client's secret prompt and clear the clipboard. Avoid shared clipboard history. Regenerate credentials if exposed, then reconnect clients with the new token.
-4. Read, analyze, propose and preview are enabled for authorized projects. Enable **Apply timeline changes** for MCP apply, undo, redo and save. FrameCast prompts locally before changing history. Automatic application is a separate opt-in. Server enablement, port, policy and the last 50 activity entries are session-only. The token persists in macOS Keychain.
+4. Read, analyze, propose and preview are enabled for authorized projects. Enable **Apply timeline changes** for MCP apply, undo, redo and save. RECedit prompts locally before changing history. Automatic application is a separate opt-in. Server enablement, port, policy and the last 50 activity entries are session-only. The token persists in macOS Keychain.
 
 ### Native HTTP client
 
@@ -20,41 +20,41 @@ For VS Code versions supporting HTTP header input substitution, use the followin
 ```json
 {
   "servers": {
-    "framecast": {
+    "recedit": {
       "type": "http",
       "url": "http://127.0.0.1:8787/mcp",
-      "headers": { "Authorization": "Bearer ${input:framecast-token}" }
+      "headers": { "Authorization": "Bearer ${input:recedit-token}" }
     }
   },
   "inputs": [
-    {"id":"framecast-token","type":"promptString","description":"FrameCast token","password":true}
+    {"id":"recedit-token","type":"promptString","description":"RECedit token","password":true}
   ]
 }
 ```
 
 ### Stdio client
 
-For a local process client such as VS Code with stdio input variables, adapt the absolute paths in this example. The bridge requires Dart and a running FrameCast server. It reads the token from the environment and forwards one newline-delimited JSON-RPC message at a time. Reserve stdout for protocol traffic. Keep tokens out of arguments, source files, logs and shell history.
+For a local process client such as VS Code with stdio input variables, adapt the absolute paths in this example. The bridge requires Dart and a running RECedit server. It reads the token from the environment and forwards one newline-delimited JSON-RPC message at a time. Reserve stdout for protocol traffic. Keep tokens out of arguments, source files, logs and shell history.
 
 ```json
 {
   "servers": {
-    "framecast": {
+    "recedit": {
       "type":"stdio",
       "command":"/absolute/path/to/dart",
       "args":["/absolute/path/to/sr_tool/tool/framecast_stdio.dart"],
-      "env":{"FRAMECAST_TOKEN":"${input:framecast-token}","FRAMECAST_PORT":"8787"}
+      "env":{"FRAMECAST_TOKEN":"${input:recedit-token}","FRAMECAST_PORT":"8787"}
     }
   },
-  "inputs":[{"id":"framecast-token","type":"promptString","description":"FrameCast token","password":true}]
+  "inputs":[{"id":"recedit-token","type":"promptString","description":"RECedit token","password":true}]
 }
 ```
 
-An assistant hosted elsewhere cannot reach this Mac's loopback interface directly. Use a trusted client running on this Mac with a compatible transport. FrameCast provides no tunnel, public listener or OAuth discovery service. The local client can share tool results, including names and timestamps, with its model according to its own policy. FrameCast provides no raw media tool.
+An assistant hosted elsewhere cannot reach this Mac's loopback interface directly. Use a trusted client running on this Mac with a compatible transport. RECedit provides no tunnel, public listener or OAuth discovery service. The local client can share tool results, including names and timestamps, with its model according to its own policy. RECedit provides no raw media tool.
 
 ## How a request runs
 
-MCP is a protocol for discovering and using tools. A client in the assistant host negotiates capabilities with FrameCast's server. JSON-RPC requests have a method, parameters and an ID. Responses use the same ID. Notifications have no ID and receive HTTP 202. Each input schema describes required arguments, types and limits. The registry checks actual arguments before dispatching an operation.
+MCP is a protocol for discovering and using tools. A client in the assistant host negotiates capabilities with RECedit's server. JSON-RPC requests have a method, parameters and an ID. Responses use the same ID. Notifications have no ID and receive HTTP 202. Each input schema describes required arguments, types and limits. The registry checks actual arguments before dispatching an operation.
 
 ```mermaid
 sequenceDiagram
@@ -80,7 +80,7 @@ sequenceDiagram
   E->>E: one history change and atomic save
 ```
 
-[Version 0.5.2 of dart_mcp](https://pub.dev/packages/dart_mcp/versions/0.5.2) exposes stream channels and stdio. FrameCast adapts each HTTP session to an SDK server with ToolsSupport. It uses the JSON response option of [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). POST requests carry JSON-RPC. Send Accept for application/json and text/event-stream. Retain Mcp-Session-Id and send the negotiated MCP-Protocol-Version. DELETE closes a session. A standalone SSE listener is optional and GET returns 405. Idle sessions expire after 30 minutes on the next request. There are at most 16 sessions and a 128 KiB request limit.
+[Version 0.5.2 of dart_mcp](https://pub.dev/packages/dart_mcp/versions/0.5.2) exposes stream channels and stdio. RECedit adapts each HTTP session to an SDK server with ToolsSupport. It uses the JSON response option of [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). POST requests carry JSON-RPC. Send Accept for application/json and text/event-stream. Retain Mcp-Session-Id and send the negotiated MCP-Protocol-Version. DELETE closes a session. A standalone SSE listener is optional and GET returns 405. Idle sessions expire after 30 minutes on the next request. There are at most 16 sessions and a 128 KiB request limit.
 
 The adapter checks the numeric loopback Host, an absent or exact same-origin Origin, and the bearer credential on each request. Client names are self-reported labels. Keychain stores 32 random bytes. The server does not rely on the client name for identity. The release sandbox allows an incoming listener. The server binds only IPv4 loopback.
 
@@ -98,7 +98,7 @@ Times are integer milliseconds with an inclusive start and exclusive end. Use pr
 | preview_edits, apply_edits | Supply projectId and proposalId. Pass restore true to exit preview. Optional exclude adds zero-based cut indices before application. Restore before changing exclusions |
 | undo_edit, redo_edit, save_project | Use the current editor's history and storage path |
 
-For example, ask the client to call suggest_silence_cuts with `{"projectId":"YOUR_ID","mode":"balanced","minimum":2000}`. Poll get_operation_status with the returned operationId. Read result.proposal, ask for preview and review in FrameCast. If no protected interval is removable, a proposal may be absent. No analysis operation commits an edit.
+For example, ask the client to call suggest_silence_cuts with `{"projectId":"YOUR_ID","mode":"balanced","minimum":2000}`. Poll get_operation_status with the returned operationId. Read result.proposal, ask for preview and review in RECedit. If no protected interval is removable, a proposal may be absent. No analysis operation commits an edit.
 
 ## Audio and edit decisions
 

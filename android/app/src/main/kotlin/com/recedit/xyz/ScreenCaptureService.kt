@@ -1,4 +1,4 @@
-package com.example.sr_tool
+package com.recedit.xyz
 
 import android.content.Context
 import android.content.Intent
@@ -100,7 +100,7 @@ class ScreenCaptureService(
 
         val mx = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         val vd = proj.createVirtualDisplay(
-            "FrameCastScreen",
+            "RECeditScreen",
             w,
             h,
             densityDpi,
@@ -183,7 +183,7 @@ class ScreenCaptureService(
                     outputFile.delete()
                 }
             }
-        }, "FrameCast-ScreenCapture").apply { start() }
+        }, "RECedit-ScreenCapture").apply { start() }
     }
 
     fun getStartOffsetMs(): Long = startOffsetMs

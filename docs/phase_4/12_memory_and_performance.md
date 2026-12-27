@@ -16,6 +16,6 @@ FrameSynchronizer uses @unchecked Sendable. This places the concurrency proof on
 
 ## Diagnose performance
 
-Run the debug build and inspect Console for the FrameCast process. Every five seconds the log reports camera, screen, composed and written FPS. Input overflow, pool pressure and skipped deadlines contribute to drops. The writer counter tracks input readiness drops. The timing difference is latest audio PTS minus video PTS in seconds. The file location is logged when writing starts.
+Run the debug build and inspect Console for the RECedit process. Every five seconds the log reports camera, screen, composed and written FPS. Input overflow, pool pressure and skipped deadlines contribute to drops. The writer counter tracks input readiness drops. The timing difference is latest audio PTS minus video PTS in seconds. The file location is logged when writing starts.
 
 Compare a static desktop, scrolling code, minimized recording and repeated preview cycles. A static screen may have a low input rate. A low composed rate under motion points to GPU load or pool pressure. Written FPS below composed FPS suggests encoder pressure. Use Instruments Allocations to look for continuing growth across sessions and Time Profiler to inspect queue load. Activity assertions limit App Nap during live work. Sleep and forced termination remain possible. Real hardware throughput and long-duration drift require measurement.

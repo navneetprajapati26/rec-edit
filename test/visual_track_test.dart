@@ -3,10 +3,10 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sr_tool/features/editor/edit_model.dart';
-import 'package:sr_tool/features/editor/editor_controller.dart';
-import 'package:sr_tool/features/editor/layout_controls.dart';
-import 'package:sr_tool/generated/recorder.g.dart';
+import 'package:recedit/features/editor/edit_model.dart';
+import 'package:recedit/features/editor/editor_controller.dart';
+import 'package:recedit/features/editor/layout_controls.dart';
+import 'package:recedit/generated/recorder.g.dart';
 
 const _uuid1 = '550e8400-e29b-41d4-a716-446655440001';
 const _uuid2 = '550E8400-E29B-41D4-A716-446655440002';

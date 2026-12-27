@@ -141,8 +141,8 @@ abstract class McpTransportService {
 }
 
 /// Aggregate platform backend descriptor returned by centralized platform selection.
-class FrameCastPlatformBundle {
-  const FrameCastPlatformBundle({
+class RECeditPlatformBundle {
+  const RECeditPlatformBundle({
     required this.capabilitiesService,
     required this.capabilities,
     required this.recorderApi,

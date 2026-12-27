@@ -1230,8 +1230,6 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                         ),
                         const SizedBox(width: 4),
                         const BrandMark(size: 24),
-                        if (size.width >= 1260)
-                          const Text('  FrameCast  ', style: panelTitle),
                         tool(
                           'New Recording',
                           Icons.fiber_manual_record,

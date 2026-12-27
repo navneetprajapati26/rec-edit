@@ -373,7 +373,7 @@ class SettingsScreen extends ConsumerWidget {
                 .recorderApi
                 .getNativeVersion(),
             builder: (_, snapshot) => Text(
-              'FrameCast ${snapshot.data ?? ''}  ·  ${caps.displayName}',
+              'RECedit ${snapshot.data ?? ''}  ·  ${caps.displayName}',
               style: const TextStyle(color: muted, fontSize: 12),
             ),
           ),

@@ -4,9 +4,9 @@ import 'package:pigeon/pigeon.dart';
   PigeonOptions(
     dartOut: 'lib/generated/recorder.g.dart',
     swiftOut: 'macos/Runner/Recorder.g.swift',
-    kotlinOut: 'android/app/src/main/kotlin/com/example/sr_tool/Recorder.g.kt',
-    kotlinOptions: KotlinOptions(package: 'com.example.sr_tool'),
-    dartPackageName: 'sr_tool',
+    kotlinOut: 'android/app/src/main/kotlin/com/recedit/xyz/Recorder.g.kt',
+    kotlinOptions: KotlinOptions(package: 'com.recedit.xyz'),
+    dartPackageName: 'recedit',
   ),
 )
 class SystemInformation {

@@ -1,4 +1,4 @@
-package com.example.sr_tool
+package com.recedit.xyz
 
 import android.content.ContentValues
 import android.content.Context
@@ -13,7 +13,7 @@ import java.io.FileInputStream
 import java.util.UUID
 
 /**
- * Manages app-specific FrameCast project directories, atomic metadata writes with backup,
+ * Manages app-specific RECedit project directories, atomic metadata writes with backup,
  * library CRUD, preferences, and MediaStore gallery export.
  */
 class ProjectStorageService(private val context: Context) {
@@ -180,7 +180,7 @@ class ProjectStorageService(private val context: Context) {
             put(MediaStore.Video.Media.DISPLAY_NAME, cleanName)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/FrameCast")
+                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/RECedit")
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             }
         }

@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'tools.dart';
 
-/// Native WebSocket client for pairing FrameCast macOS/Android with a local MCP bridge.
+/// Native WebSocket client for pairing RECedit macOS/Android with a local MCP bridge.
 class McpBridgeClient {
   McpBridgeClient(this.invoke, {this.onChanged});
   final Invoke invoke;

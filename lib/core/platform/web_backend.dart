@@ -273,7 +273,7 @@ class WebRecorderHostApi implements RecorderHostApi {
   @override
   Future<SystemInformation> getSystemInformation() async => SystemInformation(
     macOSVersion: 'Web Browser',
-    deviceName: 'FrameCast Web',
+    deviceName: 'RECedit Web',
     processorArchitecture: 'wasm/js',
     availableDisplayCount: 1,
   );
@@ -875,9 +875,9 @@ void attachWebRecorderListener(
   }
 }
 
-FrameCastPlatformBundle createPlatformBundle() {
+RECeditPlatformBundle createPlatformBundle() {
   final capsService = WebPlatformCapabilitiesService();
-  return FrameCastPlatformBundle(
+  return RECeditPlatformBundle(
     capabilitiesService: capsService,
     capabilities: capsService.current(),
     recorderApi: WebRecorderHostApi(),

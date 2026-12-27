@@ -1,6 +1,6 @@
 # 8. A playable working movie
 
-Media/Recording/VideoWriter.swift owns AVAssetWriter, two real-time inputs and a pixel buffer adaptor. Its initializer creates a timestamped MOV under Application Support/FrameCast/Recordings in the sandbox. The UUID suffix separates recordings started during the same second. Use Reveal in Finder to see the actual path.
+Media/Recording/VideoWriter.swift owns AVAssetWriter, two real-time inputs and a pixel buffer adaptor. Its initializer creates a timestamped MOV under Application Support/RECedit/Recordings in the sandbox. The UUID suffix separates recordings started during the same second. Use Reveal in Finder to see the actual path.
 
 The video settings request H.264 at 14 Mbps, 1920 × 1080, 30 FPS and Rec.709 tags. AVFoundation selects the available encoder. The audio settings request 48 kHz stereo AAC at 192 kbps. The macOS 14-compatible adaptor accepts the compositor's existing buffers.
 

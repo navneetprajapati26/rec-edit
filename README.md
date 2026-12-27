@@ -1,10 +1,10 @@
-# FrameCast
+# RECedit
 
 A local macOS tutorial recorder and non-destructive video editor. Flutter and Riverpod drive the desktop workspace. Swift handles screen, camera, microphone, composition and export. Original movies stay in the local recording library.
 
 ## Run on macOS
 
-Use the project Flutter SDK through FVM. Run `fvm flutter pub get` and `fvm flutter run -d macos`. Grant camera, microphone and screen recording access to FrameCast. Fully quit and reopen FrameCast if macOS requests a restart.
+Use the project Flutter SDK through FVM. Run `fvm flutter pub get` and `fvm flutter run -d macos`. Grant camera, microphone and screen recording access to RECedit. Fully quit and reopen RECedit if macOS requests a restart.
 
 Start in the recording library. Choose New Recording to set up devices or open a layered recording to adjust the canvas and cut linked tracks. Choose Export to save an MP4.
 

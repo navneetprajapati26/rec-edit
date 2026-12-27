@@ -1526,7 +1526,7 @@ class RecorderHostApi {
 
 
   Future<SystemInformation> getSystemInformation() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.getSystemInformation$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.getSystemInformation$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1544,7 +1544,7 @@ class RecorderHostApi {
   }
 
   Future<String> getNativeVersion() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.getNativeVersion$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.getNativeVersion$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1562,7 +1562,7 @@ class RecorderHostApi {
   }
 
   Future<RecorderPermissions> checkPermissions() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.checkPermissions$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.checkPermissions$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1580,7 +1580,7 @@ class RecorderHostApi {
   }
 
   Future<PermissionStatus> requestPermission(PermissionKind kind) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.requestPermission$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.requestPermission$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1598,7 +1598,7 @@ class RecorderHostApi {
   }
 
   Future<List<CameraDevice>> getCameras() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.getCameras$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.getCameras$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1616,7 +1616,7 @@ class RecorderHostApi {
   }
 
   Future<List<MicrophoneDevice>> getMicrophones() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.getMicrophones$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.getMicrophones$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1634,7 +1634,7 @@ class RecorderHostApi {
   }
 
   Future<List<DisplayDevice>> getDisplays() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.getDisplays$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.getDisplays$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1652,7 +1652,7 @@ class RecorderHostApi {
   }
 
   Future<List<WindowDevice>> getWindows() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.getWindows$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.getWindows$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1670,7 +1670,7 @@ class RecorderHostApi {
   }
 
   Future<DeviceInventory> refreshDevices() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.refreshDevices$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.refreshDevices$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1688,7 +1688,7 @@ class RecorderHostApi {
   }
 
   Future<int> startPreview(RecordingConfiguration configuration) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.startPreview$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.startPreview$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1706,7 +1706,7 @@ class RecorderHostApi {
   }
 
   Future<void> stopPreview() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.stopPreview$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.stopPreview$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1723,7 +1723,7 @@ class RecorderHostApi {
   }
 
   Future<void> updatePreviewLayout(String layoutJson) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.updatePreviewLayout$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.updatePreviewLayout$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1740,7 +1740,7 @@ class RecorderHostApi {
   }
 
   Future<void> updatePreviewScript(String? scriptText) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.updatePreviewScript$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.updatePreviewScript$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1757,7 +1757,7 @@ class RecorderHostApi {
   }
 
   Future<void> startRecording() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.startRecording$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.startRecording$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1774,7 +1774,7 @@ class RecorderHostApi {
   }
 
   Future<RecordingResult> stopRecording() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.stopRecording$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.stopRecording$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1792,7 +1792,7 @@ class RecorderHostApi {
   }
 
   Future<RecordingStatus> getRecordingStatus() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.getRecordingStatus$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.getRecordingStatus$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1810,7 +1810,7 @@ class RecorderHostApi {
   }
 
   Future<RecordingResult?> getCurrentRecording() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.getCurrentRecording$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.getCurrentRecording$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1828,7 +1828,7 @@ class RecorderHostApi {
   }
 
   Future<void> disposeRecorder() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.disposeRecorder$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.disposeRecorder$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1845,7 +1845,7 @@ class RecorderHostApi {
   }
 
   Future<void> controlPlayer(PlayerCommand command) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.controlPlayer$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.controlPlayer$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1862,7 +1862,7 @@ class RecorderHostApi {
   }
 
   Future<void> startTestTimer() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.startTestTimer$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.startTestTimer$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1879,7 +1879,7 @@ class RecorderHostApi {
   }
 
   Future<void> stopTestTimer() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.RecorderHostApi.stopTestTimer$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.RecorderHostApi.stopTestTimer$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1925,7 +1925,7 @@ abstract class RecorderFlutterApi {
     messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onPreviewReady$messageChannelSuffix', pigeonChannelCodec,
+          'dev.flutter.pigeon.recedit.RecorderFlutterApi.onPreviewReady$messageChannelSuffix', pigeonChannelCodec,
           binaryMessenger: binaryMessenger);
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
@@ -1946,7 +1946,7 @@ abstract class RecorderFlutterApi {
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onRecordingStateChanged$messageChannelSuffix', pigeonChannelCodec,
+          'dev.flutter.pigeon.recedit.RecorderFlutterApi.onRecordingStateChanged$messageChannelSuffix', pigeonChannelCodec,
           binaryMessenger: binaryMessenger);
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
@@ -1967,7 +1967,7 @@ abstract class RecorderFlutterApi {
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onRecordingDurationChanged$messageChannelSuffix', pigeonChannelCodec,
+          'dev.flutter.pigeon.recedit.RecorderFlutterApi.onRecordingDurationChanged$messageChannelSuffix', pigeonChannelCodec,
           binaryMessenger: binaryMessenger);
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
@@ -1988,7 +1988,7 @@ abstract class RecorderFlutterApi {
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onMicrophoneLevelChanged$messageChannelSuffix', pigeonChannelCodec,
+          'dev.flutter.pigeon.recedit.RecorderFlutterApi.onMicrophoneLevelChanged$messageChannelSuffix', pigeonChannelCodec,
           binaryMessenger: binaryMessenger);
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
@@ -2009,7 +2009,7 @@ abstract class RecorderFlutterApi {
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onRecordingCompleted$messageChannelSuffix', pigeonChannelCodec,
+          'dev.flutter.pigeon.recedit.RecorderFlutterApi.onRecordingCompleted$messageChannelSuffix', pigeonChannelCodec,
           binaryMessenger: binaryMessenger);
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
@@ -2030,7 +2030,7 @@ abstract class RecorderFlutterApi {
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onRecordingError$messageChannelSuffix', pigeonChannelCodec,
+          'dev.flutter.pigeon.recedit.RecorderFlutterApi.onRecordingError$messageChannelSuffix', pigeonChannelCodec,
           binaryMessenger: binaryMessenger);
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
@@ -2051,7 +2051,7 @@ abstract class RecorderFlutterApi {
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onDeviceDisconnected$messageChannelSuffix', pigeonChannelCodec,
+          'dev.flutter.pigeon.recedit.RecorderFlutterApi.onDeviceDisconnected$messageChannelSuffix', pigeonChannelCodec,
           binaryMessenger: binaryMessenger);
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
@@ -2072,7 +2072,7 @@ abstract class RecorderFlutterApi {
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onTimerTick$messageChannelSuffix', pigeonChannelCodec,
+          'dev.flutter.pigeon.recedit.RecorderFlutterApi.onTimerTick$messageChannelSuffix', pigeonChannelCodec,
           binaryMessenger: binaryMessenger);
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
@@ -2093,7 +2093,7 @@ abstract class RecorderFlutterApi {
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.sr_tool.RecorderFlutterApi.onNativeError$messageChannelSuffix', pigeonChannelCodec,
+          'dev.flutter.pigeon.recedit.RecorderFlutterApi.onNativeError$messageChannelSuffix', pigeonChannelCodec,
           binaryMessenger: binaryMessenger);
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
@@ -2133,7 +2133,7 @@ class ProjectApi {
 
 
   Future<List<FrameSample>> sampleFrames(String id, String editJson, String source, List<int> times, int width, int height, bool png, double quality, bool measure) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.sampleFrames$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.sampleFrames$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2151,7 +2151,7 @@ class ProjectApi {
   }
 
   Future<void> previewQuality(int height) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.previewQuality$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.previewQuality$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2168,7 +2168,7 @@ class ProjectApi {
   }
 
   Future<String> exportMetadata() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.exportMetadata$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.exportMetadata$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2186,7 +2186,7 @@ class ProjectApi {
   }
 
   Future<String> mcpCredential(bool rotate) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.mcpCredential$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.mcpCredential$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2204,7 +2204,7 @@ class ProjectApi {
   }
 
   Future<List<QuietSection>> analyzeAudio(AudioRequest request) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.analyzeAudio$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.analyzeAudio$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2222,7 +2222,7 @@ class ProjectApi {
   }
 
   Future<double> analysisProgress(String operation) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.analysisProgress$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.analysisProgress$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2240,7 +2240,7 @@ class ProjectApi {
   }
 
   Future<void> cancelAnalysis(String operation) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.cancelAnalysis$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.cancelAnalysis$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2257,7 +2257,7 @@ class ProjectApi {
   }
 
   Future<SpeechResult> analyzeSpeech(SpeechRequest request) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.analyzeSpeech$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.analyzeSpeech$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2275,7 +2275,7 @@ class ProjectApi {
   }
 
   Future<double> speechProgress(String operation) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.speechProgress$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.speechProgress$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2293,7 +2293,7 @@ class ProjectApi {
   }
 
   Future<void> cancelSpeech(String operation) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.cancelSpeech$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.cancelSpeech$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2310,7 +2310,7 @@ class ProjectApi {
   }
 
   Future<String> speechAvailability() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.speechAvailability$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.speechAvailability$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2328,7 +2328,7 @@ class ProjectApi {
   }
 
   Future<void> previewRanges(String id, String? editJson) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.previewRanges$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.previewRanges$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2345,7 +2345,7 @@ class ProjectApi {
   }
 
   Future<List<String>> projects() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.projects$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.projects$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2363,7 +2363,7 @@ class ProjectApi {
   }
 
   Future<String> manage(String id, LibraryAction action, String name) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.manage$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.manage$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2381,7 +2381,7 @@ class ProjectApi {
   }
 
   Future<String?> importMovie() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.importMovie$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.importMovie$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2399,7 +2399,7 @@ class ProjectApi {
   }
 
   Future<String?> importVisualClip(String projectId) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.importVisualClip$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.importVisualClip$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2417,7 +2417,7 @@ class ProjectApi {
   }
 
   Future<String> beginVisualUpload(String projectId, String mimeType, int expectedBytes, String? label) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.beginVisualUpload$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.beginVisualUpload$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2435,7 +2435,7 @@ class ProjectApi {
   }
 
   Future<int> appendVisualChunk(String uploadId, int offset, Uint8List chunk) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.appendVisualChunk$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.appendVisualChunk$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2453,7 +2453,7 @@ class ProjectApi {
   }
 
   Future<String> commitVisualUpload(String uploadId, String origin, String? prompt, String? transcriptRef) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.commitVisualUpload$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.commitVisualUpload$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2471,7 +2471,7 @@ class ProjectApi {
   }
 
   Future<void> abortVisualUpload(String uploadId) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.abortVisualUpload$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.abortVisualUpload$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2488,7 +2488,7 @@ class ProjectApi {
   }
 
   Future<String?> chooseBackground() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.chooseBackground$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.chooseBackground$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2506,7 +2506,7 @@ class ProjectApi {
   }
 
   Future<String> backgroundPath(String id) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.backgroundPath$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.backgroundPath$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2524,7 +2524,7 @@ class ProjectApi {
   }
 
   Future<String> storage(FolderAction action) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.storage$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.storage$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2542,7 +2542,7 @@ class ProjectApi {
   }
 
   Future<String> preferences() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.preferences$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.preferences$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2560,7 +2560,7 @@ class ProjectApi {
   }
 
   Future<void> setPreferences(String json) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.setPreferences$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.setPreferences$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2577,7 +2577,7 @@ class ProjectApi {
   }
 
   Future<String> openProject(String id) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.openProject$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.openProject$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2595,7 +2595,7 @@ class ProjectApi {
   }
 
   Future<void> updateEdit(String id, String editJson, int revision) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.updateEdit$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.updateEdit$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2612,7 +2612,7 @@ class ProjectApi {
   }
 
   Future<void> updateScript(String id, String scriptText) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.updateScript$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.updateScript$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2629,7 +2629,7 @@ class ProjectApi {
   }
 
   Future<void> saveProject() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.saveProject$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.saveProject$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2646,7 +2646,7 @@ class ProjectApi {
   }
 
   Future<void> closeProject() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.closeProject$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.closeProject$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2663,7 +2663,7 @@ class ProjectApi {
   }
 
   Future<void> editorCommand(EditorAction action, double value) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.editorCommand$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.editorCommand$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2680,7 +2680,7 @@ class ProjectApi {
   }
 
   Future<String> editorStatus() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.editorStatus$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.editorStatus$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2698,7 +2698,7 @@ class ProjectApi {
   }
 
   Future<String> thumbnail(String id, int timeMs, int generation) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.thumbnail$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.thumbnail$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2716,7 +2716,7 @@ class ProjectApi {
   }
 
   Future<List<double>> waveform(String id) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.waveform$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.waveform$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2734,7 +2734,7 @@ class ProjectApi {
   }
 
   Future<String?> exportMovie(ExportOptions options, String name) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.exportMovie$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.exportMovie$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2752,7 +2752,7 @@ class ProjectApi {
   }
 
   Future<void> cancelExport() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.cancelExport$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.cancelExport$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2769,7 +2769,7 @@ class ProjectApi {
   }
 
   Future<String> createEmptyProject(String name, String? layoutJson, String? scriptText) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.createEmptyProject$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.createEmptyProject$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2787,7 +2787,7 @@ class ProjectApi {
   }
 
   Future<String> createAiPlaceholder(String projectId, String label, int durationMs, int width, int height, String? prompt, String? scriptBeatRef, String? transcriptRef) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.createAiPlaceholder$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.createAiPlaceholder$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2805,7 +2805,7 @@ class ProjectApi {
   }
 
   Future<String?> importAsset(String projectId) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.importAsset$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.importAsset$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2823,7 +2823,7 @@ class ProjectApi {
   }
 
   Future<String> commitAssetUpload(String uploadId, String origin, String? prompt, String? scriptBeatRef, String? transcriptRef, String? replaceClipId) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.commitAssetUpload$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.commitAssetUpload$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2841,7 +2841,7 @@ class ProjectApi {
   }
 
   Future<void> revealAsset(String projectId, String assetId) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.revealAsset$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.revealAsset$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2858,7 +2858,7 @@ class ProjectApi {
   }
 
   Future<void> deleteAsset(String projectId, String assetId) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.deleteAsset$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.deleteAsset$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2875,7 +2875,7 @@ class ProjectApi {
   }
 
   Future<String> finalizeRecordedAsset(String projectId, String assetId, String label, String captureMode) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.finalizeRecordedAsset$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.finalizeRecordedAsset$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2893,7 +2893,7 @@ class ProjectApi {
   }
 
   Future<String?> getAssetThumbnail(String projectId, String assetId, int timeMs) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.getAssetThumbnail$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.getAssetThumbnail$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2911,7 +2911,7 @@ class ProjectApi {
   }
 
   Future<List<double>> getAssetWaveform(String projectId, String assetId) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.getAssetWaveform$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.getAssetWaveform$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2929,7 +2929,7 @@ class ProjectApi {
   }
 
   Future<String> openAssetPreview(String projectId, String assetId) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.openAssetPreview$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.openAssetPreview$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2947,7 +2947,7 @@ class ProjectApi {
   }
 
   Future<void> assetPreviewCommand(String action, double value) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.assetPreviewCommand$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.assetPreviewCommand$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2964,7 +2964,7 @@ class ProjectApi {
   }
 
   Future<String> assetPreviewStatus() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.assetPreviewStatus$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.assetPreviewStatus$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2982,7 +2982,7 @@ class ProjectApi {
   }
 
   Future<void> closeAssetPreview() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.closeAssetPreview$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.closeAssetPreview$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2999,7 +2999,7 @@ class ProjectApi {
   }
 
   Future<String> updateProjectMetadata(String id, String? name, String? description, List<String>? tags) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.updateProjectMetadata$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.updateProjectMetadata$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -3017,7 +3017,7 @@ class ProjectApi {
   }
 
   Future<String> beginThumbnailUpload(String projectId, String mimeType, int expectedBytes) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.beginThumbnailUpload$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.beginThumbnailUpload$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -3035,7 +3035,7 @@ class ProjectApi {
   }
 
   Future<int> appendThumbnailChunk(String uploadId, int offset, Uint8List chunk) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.appendThumbnailChunk$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.appendThumbnailChunk$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -3053,7 +3053,7 @@ class ProjectApi {
   }
 
   Future<String> commitThumbnailUpload(String uploadId) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.commitThumbnailUpload$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.commitThumbnailUpload$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -3071,7 +3071,7 @@ class ProjectApi {
   }
 
   Future<void> abortThumbnailUpload(String uploadId) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.abortThumbnailUpload$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.abortThumbnailUpload$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -3088,7 +3088,7 @@ class ProjectApi {
   }
 
   Future<void> clearProjectThumbnail(String projectId) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.clearProjectThumbnail$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.clearProjectThumbnail$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -3105,7 +3105,7 @@ class ProjectApi {
   }
 
   Future<String?> getProjectThumbnailPath(String projectId) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.getProjectThumbnailPath$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.getProjectThumbnailPath$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -3123,7 +3123,7 @@ class ProjectApi {
   }
 
   Future<String?> exportProjectThumbnail(String projectId, String suggestedName) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.sr_tool.ProjectApi.exportProjectThumbnail$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.exportProjectThumbnail$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -3154,7 +3154,7 @@ abstract class EditorLifecycle {
     messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.sr_tool.EditorLifecycle.flushEdits$messageChannelSuffix', pigeonChannelCodec,
+          'dev.flutter.pigeon.recedit.EditorLifecycle.flushEdits$messageChannelSuffix', pigeonChannelCodec,
           binaryMessenger: binaryMessenger);
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
@@ -3187,7 +3187,7 @@ abstract class McpLifecycle {
     messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.sr_tool.McpLifecycle.stopServer$messageChannelSuffix', pigeonChannelCodec,
+          'dev.flutter.pigeon.recedit.McpLifecycle.stopServer$messageChannelSuffix', pigeonChannelCodec,
           binaryMessenger: binaryMessenger);
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);

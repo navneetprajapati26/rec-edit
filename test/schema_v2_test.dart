@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sr_tool/features/editor/edit_model.dart';
+import 'package:recedit/features/editor/edit_model.dart';
 
 const _projUuid = '10000000-0000-4000-8000-000000000001';
 const _assetUuid1 = '20000000-0000-4000-8000-000000000001';

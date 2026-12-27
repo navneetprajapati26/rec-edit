@@ -1,6 +1,6 @@
 # 3. Recording three tracks
 
-Start in Media/Recording/FrameSynchronizer.swift. The Phase 4 producers still deliver timestamped images and PCM. CameraCaptureManager uses one AVFoundation session for camera and microphone. ScreenCaptureManager uses the selected SCContentFilter, excludes FrameCast on display capture and preserves the cursor.
+Start in Media/Recording/FrameSynchronizer.swift. The Phase 4 producers still deliver timestamped images and PCM. CameraCaptureManager uses one AVFoundation session for camera and microphone. ScreenCaptureManager uses the selected SCContentFilter, excludes RECedit on display capture and preserves the cursor.
 
 The synchronizer converts both clocks to host time, selects samples on a 30 Hz grid and holds the last complete desktop during static content. Its input lock protects bounded arrays. The serial render queue owns writer mutation. The screen and camera sizes come from actual buffers. The recording resolution preference caps screen capture. Camera capture still prefers 720p.
 

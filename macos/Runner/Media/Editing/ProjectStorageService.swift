@@ -410,7 +410,7 @@ actor ProjectStorageService {
     if action == .recover {
       if (try? Self.read(folder)) == nil {
         let current = try? JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("project.json"))) as? [String: Any]
-        if let version = current?["version"] as? Int, version > 2 { throw MediaFailure("Newer project version. Update FrameCast.") }
+        if let version = current?["version"] as? Int, version > 2 { throw MediaFailure("Newer project version. Update RECedit.") }
         let data = try Data(contentsOf: folder.appendingPathComponent("Backups/previous.json"))
         let backup = try MovieProject.decode(data)
         guard backup.id == id else { throw MediaFailure("Backup does not match this project.") }

@@ -267,7 +267,7 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
         await m.bridge.connect(
           bridgeUrl: bridgeUrl.trim(),
           pairingCode: pairingCode.trim(),
-          deviceLabel: 'FrameCast ${caps.displayName}',
+          deviceLabel: 'RECedit ${caps.displayName}',
         );
         if (context.mounted) message(context, 'Connected to local MCP bridge');
       } catch (e) {
@@ -282,19 +282,19 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
         final value = config
             ? const JsonEncoder.withIndent('  ').convert({
                 'servers': {
-                  'framecast': {
+                  'recedit': {
                     'type': 'http',
                     'url': m.endpoint,
                     'headers': {
-                      'Authorization': r'Bearer ${input:framecast-token}',
+                      'Authorization': r'Bearer ${input:recedit-token}',
                     },
                   },
                 },
                 'inputs': [
                   {
                     'type': 'promptString',
-                    'id': 'framecast-token',
-                    'description': 'FrameCast token',
+                    'id': 'recedit-token',
+                    'description': 'RECedit token',
                     'password': true,
                   },
                 ],

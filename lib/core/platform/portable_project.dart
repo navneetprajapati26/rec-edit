@@ -83,7 +83,7 @@ class PortableMediaSource {
   }
 }
 
-/// Versioned portable FrameCast project format readable across macOS, Web, and Android.
+/// Versioned portable RECedit project format readable across macOS, Web, and Android.
 class PortableProjectManifest {
   const PortableProjectManifest({
     required this.formatVersion,
@@ -152,7 +152,7 @@ class PortableProjectManifest {
 
   static PortableProjectManifest fromJson(Json json) {
     if (json['format'] != 'framecast-portable-project') {
-      throw const FormatException('Unrecognized FrameCast project format.');
+      throw const FormatException('Unrecognized RECedit project format.');
     }
     final version = (json['formatVersion'] as num?)?.toInt() ?? 0;
     if (version < 1 || version > currentVersion) {
@@ -192,7 +192,7 @@ class PortableProjectManifest {
     );
   }
 
-  /// Build a portable manifest from a local FrameCast project document.
+  /// Build a portable manifest from a local RECedit project document.
   static PortableProjectManifest fromProjectDocument(
     Json project, {
     required String platform,

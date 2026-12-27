@@ -1,4 +1,4 @@
-package com.example.sr_tool
+package com.recedit.xyz
 
 import android.annotation.SuppressLint
 import android.media.AudioFormat
@@ -120,7 +120,7 @@ class AudioCaptureService(
                 }
                 try { mx.release() } catch (_: Exception) {}
             }
-        }, "FrameCast-AudioCapture").apply { start() }
+        }, "RECedit-AudioCapture").apply { start() }
     }
 
     private fun drain(

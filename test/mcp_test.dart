@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:dart_mcp/client.dart';
 import 'package:dart_mcp/stdio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sr_tool/features/mcp/server.dart';
-import 'package:sr_tool/features/mcp/tools.dart';
-import 'package:sr_tool/features/silence/proposal.dart';
-import 'package:sr_tool/features/editor/edit_model.dart';
+import 'package:recedit/features/mcp/server.dart';
+import 'package:recedit/features/mcp/tools.dart';
+import 'package:recedit/features/silence/proposal.dart';
+import 'package:recedit/features/editor/edit_model.dart';
 
 void main() {
   test('overlap, existing edits, exclusion, stale revision and undo', () {

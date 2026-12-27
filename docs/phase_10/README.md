@@ -1,6 +1,6 @@
 # Phase 10 · Multi-Clip Projects, Asset Pool & AI Clip Prompt Workflow
 
-Phase 10 promotes FrameCast from a single-recording editor into a **Project-as-Container** multi-clip studio backed by **Schema v2**, while preserving 100% lossless backward compatibility with legacy v0/v1 recordings and flattened movies.
+Phase 10 promotes RECedit from a single-recording editor into a **Project-as-Container** multi-clip studio backed by **Schema v2**, while preserving 100% lossless backward compatibility with legacy v0/v1 recordings and flattened movies.
 
 Everything remains **100% local**: no FFmpeg, no third-party screen recording packages, no cloud/remote backends, and no embedded AI generation.
 
@@ -48,7 +48,7 @@ When opening a legacy v0 or v1 project:
 
 ## 3. Copy AI Prompt → Local MCP Workflow
 
-Phase 10 connects FrameCast's clip inspector and asset pool to external AI video assistants via the local loopback MCP server (off by default):
+Phase 10 connects RECedit's clip inspector and asset pool to external AI video assistants via the local loopback MCP server (off by default):
 
 1. **Plan a Beat**: Open a project, optionally create an `ai_placeholder` asset (via UI **Assets** panel or MCP `create_ai_placeholder`) with a label, duration, resolution, prompt, `scriptBeatRef`, and/or `transcriptRef`, and place it on the `overlay` track.
 2. **Copy AI Prompt**: In the clip/placeholder prompt workflow (`lib/features/mcp/clip_prompt.dart`), copy the structured prompt describing the clip slot, timing, narration context, target aspect ratio, and MCP instructions.

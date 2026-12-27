@@ -7,7 +7,7 @@ import AppKit
 private final class MicrophoneCaptureManager: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
   private let session = AVCaptureSession()
   private let microphone = AVCaptureAudioDataOutput()
-  private let queue = DispatchQueue(label: "FrameCast.micOnly", qos: .userInitiated)
+  private let queue = DispatchQueue(label: "RECedit.micOnly", qos: .userInitiated)
   private let frames: FrameSynchronizer
   private var observers: [NSObjectProtocol] = []
 
@@ -114,7 +114,7 @@ final class RecordingManager {
     state = next
     if next == .recording {
       let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-      item.button?.title = "Stop FrameCast"
+      item.button?.title = "Stop RECedit"
       item.button?.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: "Stop recording")
       item.button?.imagePosition = .imageLeading
       item.button?.target = self
@@ -184,7 +184,7 @@ final class RecordingManager {
         try await Task.detached { try devices.start(config) }.value
       }
       activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical],
-                                                       reason: "FrameCast live video")
+                                                       reason: "RECedit live video")
       frames.run(texture: texture) { [weak self, weak frames] event in
         Task { @MainActor in
           guard let self, let frames, self.frames === frames else { return }

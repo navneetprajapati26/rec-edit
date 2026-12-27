@@ -4,14 +4,14 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sr_tool/core/platform/platform_selection.dart';
-import 'package:sr_tool/core/platform/portable_project.dart';
-import 'package:sr_tool/core/platform/responsive.dart';
-import 'package:sr_tool/features/editor/edit_model.dart';
-import 'package:sr_tool/features/editor/editor_screen.dart';
-import 'package:sr_tool/features/library/library_screen.dart';
-import 'package:sr_tool/features/library/workspace.dart';
-import 'package:sr_tool/generated/recorder.g.dart';
+import 'package:recedit/core/platform/platform_selection.dart';
+import 'package:recedit/core/platform/portable_project.dart';
+import 'package:recedit/core/platform/responsive.dart';
+import 'package:recedit/features/editor/edit_model.dart';
+import 'package:recedit/features/editor/editor_screen.dart';
+import 'package:recedit/features/library/library_screen.dart';
+import 'package:recedit/features/library/workspace.dart';
+import 'package:recedit/generated/recorder.g.dart';
 
 class _FakeProjectApi extends Fake implements ProjectApi {
   final Map<String, dynamic> _prefs = {};
@@ -175,7 +175,7 @@ class _FakeCapsService implements PlatformCapabilitiesService {
   Future<PlatformCapabilities> detect() async => _caps;
 }
 
-FrameCastPlatformBundle _bundle(PlatformKind kind) {
+RECeditPlatformBundle _bundle(PlatformKind kind) {
   final caps = PlatformCapabilities(
     platform: kind,
     displayName: kind.name,
@@ -211,7 +211,7 @@ FrameCastPlatformBundle _bundle(PlatformKind kind) {
     fileManagerLabel: kind == PlatformKind.macos ? 'Reveal in Finder' : 'Open',
     disabledReasons: {},
   );
-  return FrameCastPlatformBundle(
+  return RECeditPlatformBundle(
     capabilitiesService: _FakeCapsService(caps),
     capabilities: caps,
     recorderApi: _FakeRecorderApi(),

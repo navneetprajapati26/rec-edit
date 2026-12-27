@@ -10,7 +10,7 @@ void expect(bool cond, String message) {
 }
 
 Future<void> main() async {
-  final bridge = FrameCastBridgeServer(
+  final bridge = RECeditBridgeServer(
     allowedOrigins: {'https://framecast.example'},
   );
   await bridge.start(port: 0);

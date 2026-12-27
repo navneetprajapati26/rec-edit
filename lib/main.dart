@@ -5,16 +5,16 @@ import 'core/platform/platform_selection.dart';
 import 'features/library/library_screen.dart';
 import 'features/library/workspace.dart';
 
-void main() => runApp(const ProviderScope(child: FrameCastApp()));
+void main() => runApp(const ProviderScope(child: RECeditApp()));
 
-class FrameCastApp extends ConsumerStatefulWidget {
-  const FrameCastApp({super.key});
+class RECeditApp extends ConsumerStatefulWidget {
+  const RECeditApp({super.key});
 
   @override
-  ConsumerState<FrameCastApp> createState() => _FrameCastAppState();
+  ConsumerState<RECeditApp> createState() => _RECeditAppState();
 }
 
-class _FrameCastAppState extends ConsumerState<FrameCastApp> {
+class _RECeditAppState extends ConsumerState<RECeditApp> {
   @override
   void initState() {
     super.initState();
@@ -24,7 +24,7 @@ class _FrameCastAppState extends ConsumerState<FrameCastApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'FrameCast',
+    title: 'RECedit',
     debugShowCheckedModeBanner: false,
     theme: desktopTheme(),
     home: const LibraryScreen(),

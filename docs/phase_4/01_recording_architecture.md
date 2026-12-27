@@ -1,6 +1,6 @@
 # 1. One preview and recording pipeline
 
-A second renderer could produce different framing or timing from the preview. FrameCast renders once in Swift. Flutter handles controls and displays the result.
+A second renderer could produce different framing or timing from the preview. RECedit renders once in Swift. Flutter handles controls and displays the result.
 
 ```mermaid
 flowchart LR

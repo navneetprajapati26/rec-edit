@@ -4,14 +4,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sr_tool/features/editor/editor_controller.dart';
-import 'package:sr_tool/features/editor/edit_model.dart';
-import 'package:sr_tool/features/editor/commands.dart';
-import 'package:sr_tool/features/editor/layout_controls.dart';
-import 'package:sr_tool/features/editor/inspection.dart';
-import 'package:sr_tool/features/mcp/integration.dart';
-import 'package:sr_tool/features/library/workspace.dart';
-import 'package:sr_tool/generated/recorder.g.dart';
+import 'package:recedit/features/editor/editor_controller.dart';
+import 'package:recedit/features/editor/edit_model.dart';
+import 'package:recedit/features/editor/commands.dart';
+import 'package:recedit/features/editor/layout_controls.dart';
+import 'package:recedit/features/editor/inspection.dart';
+import 'package:recedit/features/mcp/integration.dart';
+import 'package:recedit/features/library/workspace.dart';
+import 'package:recedit/generated/recorder.g.dart';
 
 class _Store extends ProjectApi {
   bool fail = false;

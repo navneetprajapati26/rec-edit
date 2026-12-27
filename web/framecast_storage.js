@@ -1,6 +1,6 @@
-// FrameCast Web Storage — OPFS for large media/chunks + IndexedDB for metadata & index.
+// RECedit Web Storage — OPFS for large media/chunks + IndexedDB for metadata & index.
 // Optional File System Access API directory handle for user-chosen local folders.
-globalThis.FrameCastStorage = (() => {
+globalThis.RECeditStorage = (() => {
   const DB_NAME = 'framecast-db-v2';
   const DB_VERSION = 2;
   const LEGACY_DB_NAME = 'framecast-projects';
