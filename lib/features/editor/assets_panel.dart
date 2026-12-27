@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/platform/media_widgets.dart';
@@ -279,6 +280,7 @@ class AssetsPanel extends StatefulWidget {
     this.onDeleteFolder,
     this.onMoveAssetToFolder,
     this.onUpdateAsset,
+    this.onUpdateScriptAsset,
   });
 
   final String projectId;
@@ -313,6 +315,7 @@ class AssetsPanel extends StatefulWidget {
     String? transcriptRef,
   })?
   onUpdateAsset;
+  final String? Function(String assetId, String scriptText)? onUpdateScriptAsset;
 
   @override
   State<AssetsPanel> createState() => _AssetsPanelState();
@@ -320,6 +323,7 @@ class AssetsPanel extends StatefulWidget {
 
 enum _AssetMenuAction {
   preview,
+  viewScript,
   addAtPlayhead,
   appendToEnd,
   moveToFolder,
@@ -327,6 +331,7 @@ enum _AssetMenuAction {
   rename,
   reveal,
   copyPrompt,
+  copyScript,
   delete,
 }
 
@@ -378,6 +383,11 @@ _KindStyle _kindStyleFor(String? kind) => switch (kind) {
     'Image',
     Color(0xff22d3ee),
     Icons.image_outlined,
+  ),
+  'script' => const _KindStyle(
+    'Script',
+    Color(0xff2dd4bf),
+    Icons.description_outlined,
   ),
   'flattened_legacy' => const _KindStyle(
     'Legacy',
@@ -513,10 +523,12 @@ class _AssetsPanelState extends State<AssetsPanel> {
         .toLowerCase();
     final meta = asset['metadata'] is Map ? asset['metadata'] as Map : null;
     final prompt = (meta?['prompt'] as String? ?? '').toLowerCase();
+    final scriptText = _scriptTextFor(asset).toLowerCase();
     return label.contains(q) ||
         kind.contains(q) ||
         styleLabel.contains(q) ||
-        prompt.contains(q);
+        prompt.contains(q) ||
+        scriptText.contains(q);
   }
 
   Future<void> _rename(Json asset) async {
@@ -945,6 +957,36 @@ class _AssetsPanelState extends State<AssetsPanel> {
     );
   }
 
+  bool _isScriptAsset(Json asset) => asset['kind'] == 'script';
+
+  String _scriptTextFor(Json asset) {
+    final meta = asset['metadata'] is Map ? asset['metadata'] as Map : null;
+    final fromMeta = meta?['scriptText'];
+    if (fromMeta is String) return fromMeta;
+    final fromDirect = asset['scriptText'];
+    if (fromDirect is String) return fromDirect;
+    return '';
+  }
+
+  Future<void> _openScriptDialog(Json asset) => showScriptAssetDialog(
+    context,
+    asset: asset,
+    onSave: widget.onUpdateScriptAsset,
+  );
+
+  Future<void> _copyScript(Json asset) async {
+    final text = _scriptTextFor(asset);
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Script copied to clipboard'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
   bool _isImageAsset(Json asset) =>
       (asset['kind'] as String?) == 'image' &&
       (asset['relativeMediaPath'] as String?)?.isNotEmpty == true;
@@ -954,6 +996,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
     final relativePath = asset['relativeMediaPath'] as String?;
     return kind != 'ai_placeholder' &&
         kind != 'image' &&
+        kind != 'script' &&
         relativePath != null &&
         relativePath.isNotEmpty;
   }
@@ -1013,6 +1056,85 @@ class _AssetsPanelState extends State<AssetsPanel> {
         ),
       ),
     );
+
+    if (_isScriptAsset(asset)) {
+      final words = _scriptWordCount(_scriptTextFor(asset));
+      final wordLabel = _wordCountLabel(words);
+      return Tooltip(
+        message: 'View / Edit script',
+        child: InkWell(
+          borderRadius: br,
+          onTap: () => unawaited(_openScriptDialog(asset)),
+          child: wrapSize(
+            Stack(
+              fit: StackFit.expand,
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    color: style.color.withValues(alpha: 0.09),
+                    borderRadius: br,
+                    border: fillGrid
+                        ? null
+                        : Border.all(
+                            color: style.color.withValues(alpha: 0.35),
+                          ),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        style.icon,
+                        size: fillGrid ? 28 : 18,
+                        color: style.color,
+                      ),
+                      if (!fillGrid) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          wordLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w600,
+                            color: style.color,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (fillGrid) kindBadge(),
+                if (fillGrid)
+                  Positioned(
+                    right: 6,
+                    bottom: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: appBackground.withValues(alpha: 0.85),
+                        borderRadius: pillRadius,
+                      ),
+                      child: Text(
+                        wordLabel,
+                        style: const TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     if (kind == 'ai_placeholder' || relativePath == null) {
       return wrapSize(
@@ -1161,6 +1283,8 @@ class _AssetsPanelState extends State<AssetsPanel> {
       switch (action) {
         case _AssetMenuAction.preview:
           unawaited(_previewAsset(asset));
+        case _AssetMenuAction.viewScript:
+          unawaited(_openScriptDialog(asset));
         case _AssetMenuAction.addAtPlayhead:
           widget.onAddAtPlayhead(asset);
         case _AssetMenuAction.appendToEnd:
@@ -1175,63 +1299,101 @@ class _AssetsPanelState extends State<AssetsPanel> {
           unawaited(_reveal(asset));
         case _AssetMenuAction.copyPrompt:
           widget.onCopyAiPrompt(asset);
+        case _AssetMenuAction.copyScript:
+          unawaited(_copyScript(asset));
         case _AssetMenuAction.delete:
           unawaited(_confirmAndDelete(asset, usedCount));
       }
     },
-    itemBuilder: (_) => [
-      if (_isVideoAsset(asset) || _isImageAsset(asset))
+    itemBuilder: (_) {
+      if (_isScriptAsset(asset)) {
+        return [
+          const PopupMenuItem(
+            value: _AssetMenuAction.viewScript,
+            child: Text('View / Edit script'),
+          ),
+          const PopupMenuItem(
+            value: _AssetMenuAction.rename,
+            child: Text('Rename'),
+          ),
+          if (widget.onMoveAssetToFolder != null)
+            const PopupMenuItem(
+              value: _AssetMenuAction.moveToFolder,
+              child: Text('Move to folder…'),
+            ),
+          const PopupMenuItem(
+            value: _AssetMenuAction.copyScript,
+            child: Text('Copy Script'),
+          ),
+          const PopupMenuDivider(),
+          PopupMenuItem(
+            value: _AssetMenuAction.delete,
+            enabled: usedCount == 0,
+            child: Text(
+              usedCount > 0
+                  ? 'Remove from project (in use)'
+                  : 'Remove from project',
+              style: TextStyle(
+                color: usedCount > 0 ? muted : recordRed,
+              ),
+            ),
+          ),
+        ];
+      }
+      return [
+        if (_isVideoAsset(asset) || _isImageAsset(asset))
+          PopupMenuItem(
+            value: _AssetMenuAction.preview,
+            child: Text(
+              _isImageAsset(asset) ? 'Preview image' : 'Preview video',
+            ),
+          ),
+        const PopupMenuItem(
+          value: _AssetMenuAction.addAtPlayhead,
+          child: Text('Add at playhead'),
+        ),
+        const PopupMenuItem(
+          value: _AssetMenuAction.appendToEnd,
+          child: Text('Append to end'),
+        ),
+        if (widget.onMoveAssetToFolder != null)
+          const PopupMenuItem(
+            value: _AssetMenuAction.moveToFolder,
+            child: Text('Move to folder…'),
+          ),
+        if (widget.onUpdateAsset != null)
+          const PopupMenuItem(
+            value: _AssetMenuAction.editDetails,
+            child: Text('Edit details…'),
+          ),
+        const PopupMenuItem(
+          value: _AssetMenuAction.rename,
+          child: Text('Rename'),
+        ),
+        if (canReveal)
+          PopupMenuItem(
+            value: _AssetMenuAction.reveal,
+            child: Text(widget.fileManagerLabel),
+          ),
+        const PopupMenuItem(
+          value: _AssetMenuAction.copyPrompt,
+          child: Text('Copy AI Prompt'),
+        ),
+        const PopupMenuDivider(),
         PopupMenuItem(
-          value: _AssetMenuAction.preview,
+          value: _AssetMenuAction.delete,
+          enabled: usedCount == 0,
           child: Text(
-            _isImageAsset(asset) ? 'Preview image' : 'Preview video',
+            usedCount > 0
+                ? 'Remove from project (in use)'
+                : 'Remove from project',
+            style: TextStyle(
+              color: usedCount > 0 ? muted : recordRed,
+            ),
           ),
         ),
-      const PopupMenuItem(
-        value: _AssetMenuAction.addAtPlayhead,
-        child: Text('Add at playhead'),
-      ),
-      const PopupMenuItem(
-        value: _AssetMenuAction.appendToEnd,
-        child: Text('Append to end'),
-      ),
-      if (widget.onMoveAssetToFolder != null)
-        const PopupMenuItem(
-          value: _AssetMenuAction.moveToFolder,
-          child: Text('Move to folder…'),
-        ),
-      if (widget.onUpdateAsset != null)
-        const PopupMenuItem(
-          value: _AssetMenuAction.editDetails,
-          child: Text('Edit details…'),
-        ),
-      const PopupMenuItem(
-        value: _AssetMenuAction.rename,
-        child: Text('Rename'),
-      ),
-      if (canReveal)
-        PopupMenuItem(
-          value: _AssetMenuAction.reveal,
-          child: Text(widget.fileManagerLabel),
-        ),
-      const PopupMenuItem(
-        value: _AssetMenuAction.copyPrompt,
-        child: Text('Copy AI Prompt'),
-      ),
-      const PopupMenuDivider(),
-      PopupMenuItem(
-        value: _AssetMenuAction.delete,
-        enabled: usedCount == 0,
-        child: Text(
-          usedCount > 0
-              ? 'Remove from project (in use)'
-              : 'Remove from project',
-          style: TextStyle(
-            color: usedCount > 0 ? muted : recordRed,
-          ),
-        ),
-      ),
-    ],
+      ];
+    },
   );
 
   Widget _folderMenuButton(
@@ -1328,7 +1490,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
             ),
             const SizedBox(width: 6),
             Text(
-              formatShortMs(durationMs),
+              _isScriptAsset(asset)
+                  ? _wordCountLabel(_scriptWordCount(_scriptTextFor(asset)))
+                  : formatShortMs(durationMs),
               style: const TextStyle(fontSize: 11, color: muted),
             ),
           ],
@@ -1361,10 +1525,37 @@ class _AssetsPanelState extends State<AssetsPanel> {
     ),
   );
 
+  Widget _referencePill({bool compact = false}) {
+    const color = Color(0xff2dd4bf);
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 5 : 6,
+        vertical: compact ? 1.5 : 2,
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: pillRadius,
+        border: Border.all(
+          color: color.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Text(
+        'Reference',
+        style: TextStyle(
+          fontSize: compact ? 9.5 : 10,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
+  }
+
   Widget _assetGridCard(Json asset) {
     final id = asset['id'] as String? ?? '';
     final label = asset['label'] as String? ?? 'Untitled Asset';
     final kind = asset['kind'] as String?;
+    final isScript = _isScriptAsset(asset);
+    final scriptText = isScript ? _scriptTextFor(asset) : '';
     final style = _kindStyleFor(kind);
     final durationMs = (asset['mediaDurationMs'] as num?)?.toInt() ?? 0;
     final width = (asset['width'] as num?)?.toInt() ?? 0;
@@ -1372,7 +1563,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
     final relativePath = asset['relativeMediaPath'] as String?;
     final usedCount = clipUsedCount(widget.clips, id);
     final canReveal =
-        widget.supportsRevealInFileManager && relativePath != null;
+        !isScript &&
+        widget.supportsRevealInFileManager &&
+        relativePath != null;
     final hovering = _hoveredAssetId == id;
 
     final cardContent = MouseRegion(
@@ -1415,25 +1608,26 @@ class _AssetsPanelState extends State<AssetsPanel> {
                           ),
                         ),
                       ),
-                      Tooltip(
-                        message: 'Copy AI Prompt',
-                        child: IconButton(
-                          style: IconButton.styleFrom(
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          constraints: const BoxConstraints.tightFor(
-                            width: 24,
-                            height: 24,
-                          ),
-                          padding: EdgeInsets.zero,
-                          iconSize: 13.5,
-                          onPressed: () => widget.onCopyAiPrompt(asset),
-                          icon: const Icon(
-                            Icons.auto_awesome_outlined,
-                            color: muted,
+                      if (!isScript)
+                        Tooltip(
+                          message: 'Copy AI Prompt',
+                          child: IconButton(
+                            style: IconButton.styleFrom(
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            constraints: const BoxConstraints.tightFor(
+                              width: 24,
+                              height: 24,
+                            ),
+                            padding: EdgeInsets.zero,
+                            iconSize: 13.5,
+                            onPressed: () => widget.onCopyAiPrompt(asset),
+                            icon: const Icon(
+                              Icons.auto_awesome_outlined,
+                              color: muted,
+                            ),
                           ),
                         ),
-                      ),
                       _assetMenuButton(
                         asset,
                         usedCount,
@@ -1449,9 +1643,14 @@ class _AssetsPanelState extends State<AssetsPanel> {
                     runSpacing: 3,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      _usagePill(usedCount, compact: true),
+                      if (isScript)
+                        _referencePill(compact: true)
+                      else
+                        _usagePill(usedCount, compact: true),
                       Text(
-                        kind == 'image'
+                        isScript
+                            ? '${scriptText.length} chars'
+                            : kind == 'image'
                             ? '$width×$height'
                             : '${formatShortMs(durationMs)} · $width×$height',
                         maxLines: 1,
@@ -1470,52 +1669,83 @@ class _AssetsPanelState extends State<AssetsPanel> {
             const Divider(height: 1),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-              child: Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      backgroundColor: elevated,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 4,
+              child: isScript
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          backgroundColor: elevated,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          minimumSize: const Size(0, 24),
+                        ),
+                        onPressed: () => unawaited(_openScriptDialog(asset)),
+                        icon: const Icon(
+                          Icons.description_outlined,
+                          size: 13,
+                          color: Color(0xff2dd4bf),
+                        ),
+                        label: const Text(
+                          'View Script',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 10),
+                        ),
                       ),
-                      minimumSize: const Size(0, 24),
+                    )
+                  : Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            backgroundColor: elevated,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            minimumSize: const Size(0, 24),
+                          ),
+                          onPressed: () => widget.onAddAtPlayhead(asset),
+                          icon: const Icon(Icons.add_rounded, size: 13),
+                          label: const Text(
+                            'Add at playhead',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 10),
+                          ),
+                        ),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            minimumSize: const Size(0, 24),
+                          ),
+                          onPressed: () => widget.onAppendToEnd(asset),
+                          icon: const Icon(
+                            Icons.playlist_add_rounded,
+                            size: 13,
+                          ),
+                          label: const Text(
+                            'Append',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 10),
+                          ),
+                        ),
+                      ],
                     ),
-                    onPressed: () => widget.onAddAtPlayhead(asset),
-                    icon: const Icon(Icons.add_rounded, size: 13),
-                    label: const Text(
-                      'Add at playhead',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 10),
-                    ),
-                  ),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 4,
-                      ),
-                      minimumSize: const Size(0, 24),
-                    ),
-                    onPressed: () => widget.onAppendToEnd(asset),
-                    icon: const Icon(Icons.playlist_add_rounded, size: 13),
-                    label: const Text(
-                      'Append',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 10),
-                    ),
-                  ),
-                ],
-              ),
             ),
           ],
         ),
@@ -1535,6 +1765,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
     final id = asset['id'] as String? ?? '';
     final label = asset['label'] as String? ?? 'Untitled Asset';
     final kind = asset['kind'] as String?;
+    final isScript = _isScriptAsset(asset);
+    final scriptText = isScript ? _scriptTextFor(asset) : '';
+    final scriptWords = isScript ? _scriptWordCount(scriptText) : 0;
     final style = _kindStyleFor(kind);
     final durationMs = (asset['mediaDurationMs'] as num?)?.toInt() ?? 0;
     final width = (asset['width'] as num?)?.toInt() ?? 0;
@@ -1542,7 +1775,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
     final relativePath = asset['relativeMediaPath'] as String?;
     final usedCount = clipUsedCount(widget.clips, id);
     final canReveal =
-        widget.supportsRevealInFileManager && relativePath != null;
+        !isScript &&
+        widget.supportsRevealInFileManager &&
+        relativePath != null;
     final hovering = _hoveredAssetId == id;
 
     final cardContent = MouseRegion(
@@ -1609,12 +1844,17 @@ class _AssetsPanelState extends State<AssetsPanel> {
                               ),
                             ),
                           ),
-                          _usagePill(usedCount),
+                          if (isScript)
+                            _referencePill()
+                          else
+                            _usagePill(usedCount),
                         ],
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        kind == 'image'
+                        isScript
+                            ? '${_wordCountLabel(scriptWords)}  ·  ${scriptText.length} chars'
+                            : kind == 'image'
                             ? 'Static (5s default)  ·  $width×$height'
                             : '${formatShortMs(durationMs)}  ·  $width×$height',
                         maxLines: 1,
@@ -1632,68 +1872,100 @@ class _AssetsPanelState extends State<AssetsPanel> {
               ],
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                TextButton.icon(
+            if (isScript)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     backgroundColor: elevated,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
+                      horizontal: 10,
                       vertical: 5,
                     ),
                     minimumSize: const Size(0, 28),
                   ),
-                  onPressed: () => widget.onAddAtPlayhead(asset),
-                  icon: const Icon(Icons.add_to_queue_rounded, size: 13),
+                  onPressed: () => unawaited(_openScriptDialog(asset)),
+                  icon: const Icon(
+                    Icons.description_outlined,
+                    size: 14,
+                    color: Color(0xff2dd4bf),
+                  ),
                   label: const Text(
-                    'Add at playhead',
+                    'View Script',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 11),
                   ),
                 ),
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 5,
-                    ),
-                    minimumSize: const Size(0, 28),
-                  ),
-                  onPressed: () => widget.onAppendToEnd(asset),
-                  icon: const Icon(Icons.playlist_add_rounded, size: 14),
-                  label: const Text(
-                    'Append',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11),
-                  ),
-                ),
-                Tooltip(
-                  message: 'Copy AI Prompt',
-                  child: IconButton(
-                    style: IconButton.styleFrom(
+              )
+            else
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      backgroundColor: elevated,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      minimumSize: const Size(0, 28),
                     ),
-                    constraints: const BoxConstraints.tightFor(
-                      width: 28,
-                      height: 28,
+                    onPressed: () => widget.onAddAtPlayhead(asset),
+                    icon: const Icon(Icons.add_to_queue_rounded, size: 13),
+                    label: const Text(
+                      'Add at playhead',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11),
                     ),
-                    padding: EdgeInsets.zero,
-                    iconSize: 15,
-                    onPressed: () => widget.onCopyAiPrompt(asset),
-                    icon: const Icon(Icons.auto_awesome_outlined, color: muted),
                   ),
-                ),
-              ],
-            ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      minimumSize: const Size(0, 28),
+                    ),
+                    onPressed: () => widget.onAppendToEnd(asset),
+                    icon: const Icon(Icons.playlist_add_rounded, size: 14),
+                    label: const Text(
+                      'Append',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11),
+                    ),
+                  ),
+                  Tooltip(
+                    message: 'Copy AI Prompt',
+                    child: IconButton(
+                      style: IconButton.styleFrom(
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      constraints: const BoxConstraints.tightFor(
+                        width: 28,
+                        height: 28,
+                      ),
+                      padding: EdgeInsets.zero,
+                      iconSize: 15,
+                      onPressed: () => widget.onCopyAiPrompt(asset),
+                      icon: const Icon(
+                        Icons.auto_awesome_outlined,
+                        color: muted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
           ],
         ),
       ),
@@ -3237,4 +3509,250 @@ Future<void> showAssetImagePreviewDialog(
       ],
     ),
   );
+}
+
+int _scriptWordCount(String text) {
+  final trimmed = text.trim();
+  if (trimmed.isEmpty) return 0;
+  return trimmed.split(RegExp(r'\s+')).length;
+}
+
+String _wordCountLabel(int words) => words == 1 ? '1 word' : '$words words';
+
+/// Opens a preview/edit dialog for a `'script'` project asset.
+Future<void> showScriptAssetDialog(
+  BuildContext context, {
+  required Json asset,
+  String? Function(String assetId, String scriptText)? onSave,
+}) {
+  return showDialog<void>(
+    context: context,
+    builder: (_) => _ScriptAssetDialog(asset: asset, onSave: onSave),
+  );
+}
+
+class _ScriptAssetDialog extends StatefulWidget {
+  const _ScriptAssetDialog({required this.asset, this.onSave});
+
+  final Json asset;
+  final String? Function(String assetId, String scriptText)? onSave;
+
+  @override
+  State<_ScriptAssetDialog> createState() => _ScriptAssetDialogState();
+}
+
+class _ScriptAssetDialogState extends State<_ScriptAssetDialog> {
+  static const _scriptAccent = Color(0xff2dd4bf);
+
+  late final String _initialText;
+  late final TextEditingController _controller;
+  Timer? _copiedTimer;
+  bool _copied = false;
+  String? _saveError;
+
+  String get _assetId => widget.asset['id'] as String? ?? '';
+  String get _label => widget.asset['label'] as String? ?? 'Script';
+  bool get _isEditable => widget.onSave != null;
+  bool get _hasChanges => _controller.text != _initialText;
+
+  @override
+  void initState() {
+    super.initState();
+    final meta = widget.asset['metadata'] is Map
+        ? widget.asset['metadata'] as Map
+        : null;
+    final fromMeta = meta?['scriptText'];
+    final fromDirect = widget.asset['scriptText'];
+    _initialText = fromMeta is String
+        ? fromMeta
+        : (fromDirect is String ? fromDirect : '');
+    _controller = TextEditingController(text: _initialText);
+    _controller.addListener(_onTextChanged);
+  }
+
+  void _onTextChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _copiedTimer?.cancel();
+    _controller.removeListener(_onTextChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _copyText() async {
+    await Clipboard.setData(ClipboardData(text: _controller.text));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _copiedTimer?.cancel();
+    _copiedTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  void _save() {
+    final cb = widget.onSave;
+    if (cb == null || _assetId.isEmpty || !_hasChanges) return;
+    final error = cb(_assetId, _controller.text);
+    if (error != null) {
+      setState(() => _saveError = error);
+      return;
+    }
+    Navigator.of(context).pop();
+  }
+
+  Widget _statChip(String label) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: elevated,
+      borderRadius: pillRadius,
+      border: Border.all(color: line),
+    ),
+    child: Text(
+      label,
+      style: const TextStyle(
+        fontSize: 10.5,
+        fontWeight: FontWeight.w600,
+        color: muted,
+        fontFeatures: [FontFeature.tabularFigures()],
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final text = _controller.text;
+    final words = _scriptWordCount(text);
+    final chars = text.length;
+
+    return AlertDialog(
+      backgroundColor: panel,
+      title: Row(
+        children: [
+          const Icon(
+            Icons.description_outlined,
+            size: 18,
+            color: _scriptAccent,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 16),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Close',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close_rounded, size: 18, color: muted),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 580,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _scriptAccent.withValues(alpha: 0.14),
+                    borderRadius: pillRadius,
+                    border: Border.all(
+                      color: _scriptAccent.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Text(
+                    _isEditable ? 'Script · Editable' : 'Script · Read-only',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: _scriptAccent,
+                    ),
+                  ),
+                ),
+                _statChip(_wordCountLabel(words)),
+                _statChip(chars == 1 ? '1 char' : '$chars chars'),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: (MediaQuery.sizeOf(context).height * 0.44)
+                  .clamp(220.0, 380.0),
+              child: TextField(
+                controller: _controller,
+                readOnly: !_isEditable,
+                maxLines: null,
+                expands: true,
+                textAlignVertical: TextAlignVertical.top,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: textPrimary,
+                ),
+                decoration: InputDecoration(
+                  errorText: _saveError,
+                  hintText: _isEditable
+                      ? 'Write or paste your script here…'
+                      : 'No script text available.',
+                  filled: true,
+                  fillColor: appBackground,
+                  contentPadding: const EdgeInsets.all(12),
+                  border: OutlineInputBorder(
+                    borderRadius: radius,
+                    borderSide: const BorderSide(color: line),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: radius,
+                    borderSide: const BorderSide(color: line),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: radius,
+                    borderSide: const BorderSide(color: _scriptAccent),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton.icon(
+          onPressed: () => unawaited(_copyText()),
+          icon: Icon(
+            _copied ? Icons.check_rounded : Icons.copy_rounded,
+            size: 15,
+            color: _copied ? success : null,
+          ),
+          label: Text(
+            _copied ? 'Copied' : 'Copy',
+            style: TextStyle(color: _copied ? success : null),
+          ),
+        ),
+        if (_isEditable)
+          FilledButton.icon(
+            onPressed: _hasChanges ? _save : null,
+            icon: const Icon(Icons.save_outlined, size: 15),
+            label: const Text('Save'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
 }

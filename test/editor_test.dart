@@ -1,11 +1,45 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sr_tool/features/editor/assets_panel.dart';
 import 'package:sr_tool/features/editor/edit_model.dart';
 import 'package:sr_tool/features/editor/layout_controls.dart';
 import 'package:sr_tool/features/library/workspace.dart';
 
 void main() {
+  testWidgets('A rejected script save preserves the draft for retry', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            return TextButton(
+              onPressed: () => showScriptAssetDialog(
+                context,
+                asset: {'id': 'test', 'label': 'Script'},
+                onSave: (_, text) => text == 'retry' ? null : 'Save failed',
+              ),
+              child: const Text('Open'),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'draft');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save failed'), findsOneWidget);
+    expect(find.text('draft'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'retry');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+  });
   test('Absolute frame steps avoid drift and retain a one-frame cut', () {
     for (final rate in [24, 29.97, 30, 60]) {
       final grid = FrameGrid(rate);

@@ -55,9 +55,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     integration.screen = context;
   }
 
-  static const double _kMinProgramWidth = 220;
+  static const double _kMinProgramWidth = 290;
   static const double _kLeftHandleWidth = 12;
-  static const double _kToolRailWidth = 36;
+  static const double _kToolRailWidth = 0;
   static const double _kRightHandleWidth = 12;
 
   double _maxLeftWidth(
@@ -174,6 +174,89 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   void fullscreen() {
     setState(() => full = !full);
     e.command(EditorAction.fullscreen);
+  }
+
+  Widget _topBarDivider() => Container(
+    width: 1,
+    height: 20,
+    margin: const EdgeInsets.symmetric(horizontal: 6),
+    color: line,
+  );
+
+  Widget _buildMcpAiPill() {
+    final caps =
+        ref.watch(platformCapabilitiesProvider).asData?.value ??
+        ref.read(platformBundleProvider).capabilities;
+    final canEmbed = caps.embeddedMcpServer;
+
+    Widget pillIcon(
+      String tip,
+      IconData icon,
+      VoidCallback? onPressed, {
+      Color? color,
+    }) => IconButton(
+      tooltip: tip,
+      icon: Icon(icon, size: 17, color: color),
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: const Size(28, 28),
+        maximumSize: const Size(28, 28),
+        padding: EdgeInsets.zero,
+      ),
+    );
+
+    return ListenableBuilder(
+      listenable: integration,
+      builder: (_, _) {
+        final running = canEmbed
+            ? integration.running
+            : integration.bridge.connected;
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          decoration: BoxDecoration(
+            color: elevated,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: line),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (canEmbed)
+                pillIcon(
+                  running
+                      ? 'Stop MCP server (${integration.endpoint})'
+                      : 'Start MCP server (${integration.endpoint})',
+                  running
+                      ? Icons.stop_circle_outlined
+                      : Icons.play_circle_outline_rounded,
+                  integration.changing || !integration.validPort
+                      ? null
+                      : () => running ? integration.stop() : integration.start(),
+                  color: running ? success : null,
+                ),
+              if (canEmbed)
+                pillIcon(
+                  'Copy MCP prompt (includes config & token)',
+                  Icons.content_copy_rounded,
+                  () => copyMcpConnectionPrompt(context, integration, workspace),
+                ),
+              pillIcon(
+                'MCP Permissions (${integration.allowed.length}/${rights.length} allowed)',
+                Icons.verified_user_outlined,
+                () => showMcpPermissionsDialog(context),
+                color: integration.allPermissionsAllowed ? success : null,
+              ),
+              pillIcon(
+                'Copy AI Prompt',
+                Icons.auto_awesome_outlined,
+                _openCopyAiPrompt,
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Widget _previewSurface() {
@@ -397,6 +480,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       },
       onMoveAssetToFolder: (assetId, folderId) {
         e.moveAssetToFolder(assetId, folderId);
+      },
+      onUpdateScriptAsset: (assetId, scriptText) {
+        if (e.updateScriptAsset(assetId, scriptText)) return null;
+        return e.error ?? 'Could not save the script.';
       },
       onUpdateAsset: (
         assetId, {
@@ -1145,58 +1232,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                         const BrandMark(size: 24),
                         if (size.width >= 1260)
                           const Text('  FrameCast  ', style: panelTitle),
-                        tool('Projects', Icons.view_sidebar_outlined, () {
-                          v.browser = !v.browser;
-                          v.maximized = '';
-                          persist();
-                          e.refresh();
-                        }),
                         tool(
                           'New Recording',
                           Icons.fiber_manual_record,
                           e.blocked ? null : () => leaveFor('@record'),
                           color: recordRed,
-                        ),
-                        SizedBox(
-                          width: size.width < 1040 ? 92 : 100,
-                          child: choices<String>(
-                            v.workspace,
-                            {
-                              for (final k in [
-                                'Editing',
-                                'Layout',
-                                'Audio',
-                                'Reset',
-                              ])
-                                k: k,
-                            },
-                            (name) {
-                              if (name == 'Reset') {
-                                e.view = Workbench();
-                              } else {
-                                v.switchTo(name);
-                              }
-                              e.showSilence = name == 'Audio';
-                              persist();
-                              e.refresh();
-                            },
-                          ),
-                        ),
-                        tool(
-                          'Settings',
-                          Icons.settings_outlined,
-                          () => showDialog<void>(
-                            context: context,
-                            builder: (_) => const Dialog(
-                              child: SizedBox(
-                                width: 560,
-                                child: Padding(
-                                  padding: EdgeInsets.all(12),
-                                  child: SettingsScreen(),
-                                ),
-                              ),
-                            ),
-                          ),
                         ),
                         Flexible(
                           child: TextButton(
@@ -1233,12 +1273,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           ),
                         ),
                         const Spacer(),
-                        const McpTopBarControls(),
-                        tool(
-                          'Copy AI Prompt',
-                          Icons.auto_awesome_outlined,
-                          _openCopyAiPrompt,
-                        ),
+                        _buildMcpAiPill(),
+                        _topBarDivider(),
                         if (size.width < 1380)
                           tool('Remove Silence', Icons.graphic_eq, () {
                             v.properties = true;
@@ -1296,11 +1332,28 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           },
                           color: right ? accent : null,
                         ),
-                        SizedBox(width: size.width < 1040 ? 6 : 10),
+                        _topBarDivider(),
                         FilledButton.icon(
                           onPressed: e.blocked ? null : export,
                           icon: const Icon(Icons.ios_share, size: 16),
                           label: const Text('Export'),
+                        ),
+                        _topBarDivider(),
+                        tool(
+                          'Settings',
+                          Icons.settings_outlined,
+                          () => showDialog<void>(
+                            context: context,
+                            builder: (_) => const Dialog(
+                              child: SizedBox(
+                                width: 560,
+                                child: Padding(
+                                  padding: EdgeInsets.all(12),
+                                  child: SettingsScreen(),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -1400,43 +1453,6 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                               },
                             ),
                         ],
-                        if (!full && v.maximized.isEmpty)
-                          ColoredBox(
-                            color: panel,
-                            child: SizedBox(
-                              width: 36,
-                              child: ListView(
-                                children: [
-                                  for (final pair in [
-                                    ('Select', Icons.near_me_outlined),
-                                    ('Pan', Icons.pan_tool_outlined),
-                                    ('Razor', Icons.content_cut),
-                                    ('Trim', Icons.crop),
-                                    ('Zoom', Icons.zoom_in),
-                                  ])
-                                    tool(
-                                      pair.$1,
-                                      pair.$2,
-                                      () {
-                                        v.tool = pair.$1;
-                                        e.refresh();
-                                      },
-                                      color: v.tool == pair.$1 ? accent : muted,
-                                    ),
-                                  const Divider(),
-                                  tool(
-                                    'Toggle timeline',
-                                    Icons.view_timeline_outlined,
-                                    () {
-                                      v.timeline = !v.timeline;
-                                      persist();
-                                      e.refresh();
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
                         if (full || v.maximized.isEmpty)
                           Expanded(
                             child: Column(
@@ -1480,6 +1496,21 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                       ),
                                       e.refresh,
                                       full: full,
+                                      timelineVisible: v.timeline,
+                                      onToggleTimeline: () {
+                                        v.timeline = !v.timeline;
+                                        v.maximized = '';
+                                        persist();
+                                        e.refresh();
+                                      },
+                                      onShowBrowser: !left
+                                          ? () {
+                                              v.browser = true;
+                                              v.maximized = '';
+                                              persist();
+                                              e.refresh();
+                                            }
+                                          : null,
                                     ),
                                   ),
                                 ),

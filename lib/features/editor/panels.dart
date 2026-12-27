@@ -17,51 +17,90 @@ class Monitor extends StatelessWidget {
     this.refresh, {
     super.key,
     this.full = false,
+    this.timelineVisible,
+    this.onToggleTimeline,
+    this.onShowBrowser,
   });
   final Workbench view;
   final Widget child;
   final VoidCallback refresh;
   final bool full;
+  final bool? timelineVisible;
+  final VoidCallback? onToggleTimeline;
+  final VoidCallback? onShowBrowser;
   @override
   Widget build(BuildContext context) {
     final pan = view.tool == 'Pan';
+    final actions = <Widget>[
+      if (onToggleTimeline != null)
+        tool(
+          'Toggle timeline',
+          Icons.view_timeline_outlined,
+          onToggleTimeline,
+          color: timelineVisible == true ? accent : null,
+        ),
+      SizedBox(
+        width: 72,
+        child: choices<double>(
+          view.zoom,
+          {
+            0: 'Fit',
+            for (final z in [.25, .5, .75, 1.0, 1.5, 2.0])
+              z: '${(z * 100).round()}%',
+          },
+          (v) {
+            view.zoom = v;
+            refresh();
+          },
+        ),
+      ),
+      tool('Safe areas', Icons.crop_free, () {
+        view.safe = !view.safe;
+        refresh();
+      }, color: view.safe ? accent : null),
+      tool('Snap to guides', Icons.grid_4x4, () {
+        view.snap = !view.snap;
+        refresh();
+      }, color: view.snap ? accent : null),
+      tool('Pan', Icons.pan_tool_outlined, () {
+        view.tool = pan ? 'Select' : 'Pan';
+        refresh();
+      }, color: pan ? accent : null),
+    ];
     return ColoredBox(
       color: appBackground,
       child: Column(
         children: [
           if (!full)
-            PanelBar(
-              'Program',
-              actions: [
-                SizedBox(
-                  width: 72,
-                  child: choices<double>(
-                    view.zoom,
-                    {
-                      0: 'Fit',
-                      for (final z in [.25, .5, .75, 1.0, 1.5, 2.0])
-                        z: '${(z * 100).round()}%',
-                    },
-                    (v) {
-                      view.zoom = v;
-                      refresh();
-                    },
+            onShowBrowser == null
+                ? PanelBar('Program', actions: actions)
+                : Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    decoration: const BoxDecoration(
+                      color: panel,
+                      border: Border(bottom: BorderSide(color: line)),
+                    ),
+                    child: Row(
+                      children: [
+                        tool(
+                          'Show Assets & Project',
+                          Icons.view_sidebar_outlined,
+                          onShowBrowser,
+                        ),
+                        const SizedBox(width: 4),
+                        const Expanded(
+                          child: Text(
+                            'Program',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: panelTitle,
+                          ),
+                        ),
+                        ...actions,
+                      ],
+                    ),
                   ),
-                ),
-                tool('Safe areas', Icons.crop_free, () {
-                  view.safe = !view.safe;
-                  refresh();
-                }, color: view.safe ? accent : null),
-                tool('Snap to guides', Icons.grid_4x4, () {
-                  view.snap = !view.snap;
-                  refresh();
-                }, color: view.snap ? accent : null),
-                tool('Pan', Icons.pan_tool_outlined, () {
-                  view.tool = pan ? 'Select' : 'Pan';
-                  refresh();
-                }, color: pan ? accent : null),
-              ],
-            ),
           Expanded(
             child: Padding(
               padding: EdgeInsets.all(full ? 0 : 12),

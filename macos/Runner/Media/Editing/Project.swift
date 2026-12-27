@@ -19,6 +19,7 @@ enum SchemaV2 {
     "imported_video",
     "image",
     "flattened_legacy",
+    "script",
   ])
   static let validAssetOrigins = Set([
     "recorded",
@@ -240,6 +241,7 @@ struct AssetMetadata: Codable, Equatable {
   var prompt: String?
   var scriptBeatRef: String?
   var transcriptRef: String?
+  var scriptText: String?
   var captureMode: String?
   var initialLayout: CanvasLayout?
 
@@ -252,6 +254,9 @@ struct AssetMetadata: Codable, Equatable {
     }
     if let transcriptRef, transcriptRef.utf8.count > SchemaV2.maxRefBytes {
       throw MediaFailure("Asset transcriptRef exceeds maximum length (\(SchemaV2.maxRefBytes) bytes).")
+    }
+    if let scriptText, scriptText.utf8.count > ProjectScript.maxBytes {
+      throw MediaFailure("Asset scriptText exceeds maximum length (\(ProjectScript.maxBytes) bytes).")
     }
     if let captureMode, !["screen_camera", "screen_only", "camera_only"].contains(captureMode) {
       throw MediaFailure("Invalid asset captureMode.")
@@ -316,9 +321,10 @@ struct ProjectAsset: Codable, Equatable {
     guard !label.isEmpty, label.utf8.count <= SchemaV2.maxLabelBytes else {
       throw MediaFailure("Asset label must be non-empty and at most \(SchemaV2.maxLabelBytes) UTF-8 bytes.")
     }
-    if kind == "ai_placeholder" {
+    if kind == "ai_placeholder" || kind == "script" {
       guard relativeMediaPath == nil else {
-        throw MediaFailure("Placeholder asset must not have a relativeMediaPath.")
+        let kindLabel = kind == "script" ? "Script" : "Placeholder"
+        throw MediaFailure("\(kindLabel) asset must not have a relativeMediaPath.")
       }
     } else {
       guard let path = relativeMediaPath, SchemaV2.isValidRelativeMediaPath(path) else {
@@ -848,6 +854,9 @@ struct MovieProject: Codable {
     for clip in clips {
       guard let asset = assetByID[clip.assetId.lowercased()] else {
         throw MediaFailure("Clip references missing asset: \(clip.assetId).")
+      }
+      guard asset.kind != "script" else {
+        throw MediaFailure("Clip cannot reference script asset: \(clip.assetId).")
       }
       try clip.validate(asset: asset)
       let key = clip.id.lowercased()
