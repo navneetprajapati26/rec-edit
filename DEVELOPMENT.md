@@ -517,3 +517,20 @@ and placing its clips. Dropping a combined recording on Screen or Camera places
 the linked screen, camera and available audio together. A regression test covers
 a camera-only take followed by a combined take dropped on Screen, including
 overlap resolution and undo. Existing timeline arrangements remain editable.
+
+### Web take folders
+
+Stopping a combined recording saves separate screen, camera and available
+microphone media under `Media/Takes/<take-id>/`. The web recorder retains each
+source's actual container and offset. The storage layer resolves nested and
+legacy flat filenames. A library chosen in Settings receives the same take
+folder under `Projects/<project-id>/`; a folder-write failure reports a warning
+after saving the browser recording. The existing editor and exporters use the
+saved track map. No native media APIs or project migrations are involved.
+
+Chrome verification used two distinct synthetic video streams, a camera-only
+take followed by a combined take, and a test directory handle. It checked both
+source files in the selected library, read the duplicated project's camera
+file, and decoded an exported frame showing the screen and the camera inset.
+To check with hardware, choose a library folder, record Screen + Camera, stop,
+then open both resulting video files individually.

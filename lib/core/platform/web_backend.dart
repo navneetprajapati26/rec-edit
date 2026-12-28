@@ -466,6 +466,12 @@ class WebRecorderHostApi implements RecorderHostApi {
       assetId: map['assetId'] as String?,
       durationMs: (map['durationMs'] as num?)?.toInt() ?? 0,
     );
+    final warning = map['folderWarning'] as String?;
+    if (warning != null) {
+      _listener?.onRecordingError(
+        RecordingError(message: warning, stage: RecorderState.finalizing),
+      );
+    }
     _listener?.onRecordingCompleted(result);
     _emitState(RecorderState.playback);
     return result;
