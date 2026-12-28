@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,7 @@ import '../../core/platform/platform_selection.dart';
 import '../library/workspace.dart';
 import 'integration.dart';
 import 'tools.dart';
+import 'web_connection_guide.dart';
 
 Future<void> copyMcpConnectionPrompt(
   BuildContext context,
@@ -172,6 +174,25 @@ class McpTopBarControls extends ConsumerWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (kIsWeb)
+          compactIcon('Connect an MCP client', Icons.link_rounded, () {
+            showDialog<void>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text('Connect an MCP client'),
+                content: const SizedBox(
+                  width: 560,
+                  child: SingleChildScrollView(child: McpSettings()),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Close'),
+                  ),
+                ],
+              ),
+            );
+          }),
         if (canEmbed && compact)
           compactIcon(
             running
@@ -256,7 +277,8 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
   Widget build(BuildContext context) {
     final m = ref.watch(integrationProvider);
     final w = ref.watch(workspaceProvider);
-    final caps = ref.watch(platformCapabilitiesProvider).asData?.value ??
+    final caps =
+        ref.watch(platformCapabilitiesProvider).asData?.value ??
         ref.read(platformBundleProvider).capabilities;
     final canEmbedServer = caps.embeddedMcpServer;
 
@@ -360,6 +382,7 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
           ),
           const SizedBox(height: 12),
           if (!canEmbedServer) ...[
+            if (kIsWeb) const WebConnectionGuide(),
             TextFormField(
               initialValue: bridgeUrl,
               enabled: !m.bridge.connected && !pairing,
@@ -404,9 +427,8 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
                   icon: const Icon(Icons.copy_rounded, size: 15),
                   onPressed: () async {
                     await Clipboard.setData(
-                      const ClipboardData(
-                        text:
-                            'dart run tools/framecast_mcp_bridge/bin/framecast_mcp_bridge.dart',
+                      ClipboardData(
+                        text: kIsWeb ? webBridgeCommand : 'dart run tools/framecast_mcp_bridge/bin/framecast_mcp_bridge.dart',
                       ),
                     );
                     if (context.mounted) {

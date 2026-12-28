@@ -31,7 +31,7 @@ class McpBridgeClient {
   String? sessionId;
   String? lastError;
   final List<String> connectedClients = [];
-  bool get connected => _socket != null;
+  bool get connected => sessionId != null;
 
   Future<void> connect({
     required String bridgeUrl,
@@ -61,13 +61,25 @@ class McpBridgeClient {
           'label': deviceLabel,
         }),
       );
-      if (!opened.isCompleted) opened.complete();
     }).toJS;
     ws.onmessage = ((_JSMessageEvent event) {
       final raw = event.data?.dartify()?.toString();
-      if (raw != null) unawaited(_handleMessage(raw));
+      if (raw == null || !identical(ws, _socket)) return;
+      unawaited(
+        _handleMessage(raw).then(
+          (_) {
+            if (opened.isCompleted) return;
+            if (sessionId != null) opened.complete();
+            if (lastError != null) opened.completeError(StateError(lastError!));
+          },
+          onError: (Object error) {
+            if (!opened.isCompleted) opened.completeError(error);
+          },
+        ),
+      );
     }).toJS;
     ws.onclose = (() {
+      if (!identical(ws, _socket)) return;
       _socket = null;
       sessionId = null;
       connectedClients.clear();
@@ -78,13 +90,17 @@ class McpBridgeClient {
       onChanged?.call();
     }).toJS;
     ws.onerror = (() {
-      lastError =
-          'Could not connect to local bridge. Confirm it is running and check browser local-network / mixed-content policies.';
+      lastError = 'Could not connect to local bridge. Confirm it is running and check browser local-network / mixed-content policies.';
       status = 'Failed';
       if (!opened.isCompleted) opened.completeError(StateError(lastError!));
       onChanged?.call();
     }).toJS;
-    await opened.future.timeout(const Duration(seconds: 8));
+    try {
+      await opened.future.timeout(const Duration(seconds: 8));
+    } catch (_) {
+      if (identical(ws, _socket)) await disconnect();
+      rethrow;
+    }
   }
 
   Future<void> _handleMessage(String raw) async {

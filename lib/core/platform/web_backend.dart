@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
+import '../../features/editor/edit_model.dart'
+    show maxDescriptionBytes, maxDescriptionChars, normalizeProjectTags;
 import '../../generated/recorder.g.dart';
 import 'capabilities.dart';
 import 'services.dart';
@@ -46,6 +48,72 @@ external JSString _editorStatus();
 external void _previewQuality(int height);
 @JS('framecast.previewRanges')
 external void _previewRanges(String id, String? editJson);
+@JS('framecast.updateMetadata')
+external JSPromise<JSString> _updateMetadata(String id, String patch);
+@JS('framecast.setThumbnail')
+external JSPromise<JSString> _setThumbnail(
+  String id,
+  JSUint8Array bytes,
+  String mime,
+);
+@JS('framecast.clearThumbnail')
+external JSPromise _clearThumbnail(String id);
+@JS('framecast.customThumbnail')
+external JSPromise<JSString?> _customThumbnail(String id);
+@JS('framecast.downloadThumbnail')
+external JSPromise<JSString?> _downloadThumbnail(String id, String name);
+@JS('framecast.speechAvailability')
+external JSPromise<JSString> _speechAvailability(String locale);
+@JS('framecast.analyzeSpeech')
+external JSPromise<JSString> _analyzeSpeech(
+  String operation,
+  String id,
+  String ranges,
+  String locale,
+);
+@JS('framecast.cancelSpeech')
+external void _cancelSpeech(String operation);
+@JS('framecast.speechProgress')
+external double _speechProgress(String operation);
+@JS('framecast.createContainer')
+external JSPromise<JSString> _createContainer(
+  String name,
+  String? layout,
+  String? script,
+);
+@JS('framecast.importAsset')
+external JSPromise<JSString?> _importAsset(String projectId);
+@JS('framecast.registerPlaceholder')
+external JSPromise<JSString> _registerPlaceholder(String id, String asset);
+@JS('framecast.assetAction')
+external JSPromise<JSString?> _assetAction(
+  String id,
+  String asset,
+  String action,
+  int time,
+);
+@JS('framecast.finalizeRecording')
+external JSPromise<JSString> _finalizeRecording(
+  String id,
+  String asset,
+  String label,
+  String mode,
+);
+@JS('framecast.assetPlayerCommand')
+external JSPromise _assetPlayerCommand(String action, double value);
+@JS('framecast.assetPlayerStatus')
+external JSString _assetPlayerStatus();
+@JS('framecast.closeAssetPlayer')
+external void _closeAssetPlayer();
+@JS('framecast.finishUpload')
+external JSPromise<JSString> _finishUpload(
+  String id,
+  String mime,
+  JSUint8Array bytes,
+  String options,
+);
+@JS('framecast.importVisual')
+external JSPromise<JSString?> _importVisual(String id);
 @JS('framecast.manage')
 external JSPromise<JSString> _manage(String id, String action, String name);
 @JS('framecast.importMovie')
@@ -106,8 +174,7 @@ class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {
       final map = jsonDecode(raw) as Map<String, dynamic>;
       final disabled = <String, String>{};
       if (map['screenCapture'] != true) {
-        disabled['screenCapture'] =
-            'Use desktop Chrome or Edge over HTTPS/localhost for screen capture.';
+        disabled['screenCapture'] = 'Use desktop Chrome or Edge over HTTPS/localhost for screen capture.';
       }
       if (map['cameraCapture'] != true) {
         disabled['cameraCapture'] = 'Camera API unavailable in this browser.';
@@ -121,11 +188,8 @@ class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {
             'WebCodecs H.264 unavailable; exports fall back to WebM.';
       }
       if (map['embeddedMcpServer'] != true) {
-        disabled['embeddedMcpServer'] =
-            'Browsers cannot bind TCP servers. Pair with the local Dart MCP bridge.';
+        disabled['embeddedMcpServer'] = 'Browsers cannot bind TCP servers. Pair with the local Dart MCP bridge.';
       }
-      disabled['multiClipProjects'] =
-          'Multi-clip projects are currently supported on macOS.';
       _current = PlatformCapabilities(
         platform: PlatformKind.web,
         displayName: 'Web Browser',
@@ -148,14 +212,14 @@ class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {
         h264Encoding: map['h264Encoding'] == true,
         hevcEncoding: map['hevcEncoding'] == true,
         hardwareAcceleration: map['hardwareAcceleration'] == true,
-        maxRecordingHeight: (map['maxRecordingHeight'] as num?)?.toInt() ?? 1080,
+        maxRecordingHeight:
+            (map['maxRecordingHeight'] as num?)?.toInt() ?? 1080,
         maxRecordingFps: (map['maxRecordingFps'] as num?)?.toInt() ?? 30,
         browserStorage: map['browserStorage'] == true,
         persistentDirectoryAccess: map['persistentDirectoryAccess'] == true,
         embeddedMcpServer: false,
         mcpBridgeAvailable: map['mcpBridgeAvailable'] == true,
-        backgroundRecordingNote:
-            'MediaRecorder continues across tab switches and app switching. Closing this tab stops recording.',
+        backgroundRecordingNote: 'MediaRecorder continues across tab switches and app switching. Closing this tab stops recording.',
         webglAvailable: map['webglAvailable'] == true,
         webCodecsAvailable: map['webCodecsAvailable'] == true,
         nativeFrameExtraction: map['nativeFrameExtraction'] == true,
@@ -165,7 +229,7 @@ class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {
         supportsIndexedDb: map['supportsIndexedDb'] == true,
         supportsMediaStore: false,
         supportsLocalNotifications: false,
-        supportsMultiClipProjects: false,
+        supportsMultiClipProjects: true,
         storageLabel: map['supportsOpfs'] == true
             ? 'Browser OPFS + IndexedDB'
             : 'Browser IndexedDB',
@@ -189,7 +253,10 @@ class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {
         supportedVideoCodecs: ['VP9', 'VP8'],
         supportedAudioCodecs: ['Opus'],
         supportedContainers: ['WebM'],
-        supportedExportFormats: ['WebM', 'MP4 (when WebCodecs H.264 supported)'],
+        supportedExportFormats: [
+          'WebM',
+          'MP4 (when WebCodecs H.264 supported)',
+        ],
         h264Encoding: false,
         hevcEncoding: false,
         hardwareAcceleration: false,
@@ -199,8 +266,7 @@ class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {
         persistentDirectoryAccess: false,
         embeddedMcpServer: false,
         mcpBridgeAvailable: true,
-        backgroundRecordingNote:
-            'MediaRecorder continues across tab switches and app switching. Closing this tab stops recording.',
+        backgroundRecordingNote: 'MediaRecorder continues across tab switches and app switching. Closing this tab stops recording.',
         webglAvailable: true,
         webCodecsAvailable: false,
         nativeFrameExtraction: true,
@@ -210,14 +276,11 @@ class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {
         supportsIndexedDb: true,
         supportsMediaStore: false,
         supportsLocalNotifications: false,
-        supportsMultiClipProjects: false,
+        supportsMultiClipProjects: true,
         storageLabel: 'Browser Storage',
         fileManagerLabel: 'Download project JSON',
         disabledReasons: {
-          'embeddedMcpServer':
-              'Browsers cannot bind TCP servers. Pair with the local Dart MCP bridge.',
-          'multiClipProjects':
-              'Multi-clip projects are currently supported on macOS.',
+          'embeddedMcpServer': 'Browsers cannot bind TCP servers. Pair with the local Dart MCP bridge.',
         },
       );
 }
@@ -249,7 +312,8 @@ class WebRecorderHostApi implements RecorderHostApi {
     _listener = listener;
   }
 
-  void _emitState(RecorderState state) => _listener?.onRecordingStateChanged(state);
+  void _emitState(RecorderState state) =>
+      _listener?.onRecordingStateChanged(state);
 
   void _startPolling() {
     _statusTimer?.cancel();
@@ -301,7 +365,8 @@ class WebRecorderHostApi implements RecorderHostApi {
   }
 
   @override
-  Future<List<CameraDevice>> getCameras() async => (await refreshDevices()).cameras;
+  Future<List<CameraDevice>> getCameras() async =>
+      (await refreshDevices()).cameras;
 
   @override
   Future<List<MicrophoneDevice>> getMicrophones() async =>
@@ -353,6 +418,7 @@ class WebRecorderHostApi implements RecorderHostApi {
       'captureHeight': configuration.captureHeight,
       'captureMode': configuration.captureMode?.name,
       'scriptText': configuration.scriptText,
+      'projectId': configuration.projectId,
     });
     try {
       final id = (await _startPreview(payload).toDart).toDartInt;
@@ -396,6 +462,8 @@ class WebRecorderHostApi implements RecorderHostApi {
     final map = jsonDecode(raw) as Map<String, dynamic>;
     final result = RecordingResult(
       path: map['path'] as String? ?? '',
+      projectId: map['projectId'] as String?,
+      assetId: map['assetId'] as String?,
       durationMs: (map['durationMs'] as num?)?.toInt() ?? 0,
     );
     _listener?.onRecordingCompleted(result);
@@ -466,7 +534,33 @@ class WebProjectApi implements ProjectApi {
   Future<String?> importMovie() async => (await _importMovie().toDart)?.toDart;
 
   @override
-  Future<String?> importVisualClip(String projectId) async => null;
+  Future<String?> importVisualClip(String projectId) async =>
+      (await _importVisual(projectId).toDart)?.toDart;
+
+  final _visualUploads =
+      <
+        String,
+        ({
+          String project,
+          String mime,
+          String? label,
+          int size,
+          BytesBuilder bytes,
+        })
+      >{};
+
+  Future<String> _finishVisual(String id, Map<String, dynamic> options) async {
+    final upload = _visualUploads.remove(id);
+    if (upload == null || upload.bytes.length != upload.size) {
+      throw const FormatException('Incomplete visual upload.');
+    }
+    return (await _finishUpload(
+      upload.project,
+      upload.mime,
+      upload.bytes.takeBytes().toJS,
+      jsonEncode({...options, 'label': upload.label}),
+    ).toDart).toDart;
+  }
 
   @override
   Future<String> beginVisualUpload(
@@ -475,9 +569,25 @@ class WebProjectApi implements ProjectApi {
     int expectedBytes,
     String? label,
   ) async {
-    throw UnsupportedError(
-      'Staged visual upload is currently supported on macOS.',
+    if (_visualUploads.length >= 4 ||
+        expectedBytes <= 0 ||
+        expectedBytes > 50 * 1024 * 1024 ||
+        !const {
+          'video/mp4',
+          'video/quicktime',
+          'video/x-m4v',
+        }.contains(mimeType)) {
+      throw const FormatException('Invalid visual upload.');
+    }
+    final id = 'visual-${++_nextUpload}';
+    _visualUploads[id] = (
+      project: projectId,
+      mime: mimeType,
+      label: label,
+      size: expectedBytes,
+      bytes: BytesBuilder(),
     );
+    return id;
   }
 
   @override
@@ -486,9 +596,16 @@ class WebProjectApi implements ProjectApi {
     int offset,
     Uint8List chunk,
   ) async {
-    throw UnsupportedError(
-      'Staged visual upload is currently supported on macOS.',
-    );
+    final upload = _visualUploads[uploadId];
+    if (upload == null ||
+        offset != upload.bytes.length ||
+        chunk.isEmpty ||
+        chunk.length > 65536 ||
+        offset + chunk.length > upload.size) {
+      throw const FormatException('Invalid visual chunk.');
+    }
+    upload.bytes.add(chunk);
+    return upload.bytes.length;
   }
 
   @override
@@ -498,24 +615,26 @@ class WebProjectApi implements ProjectApi {
     String? prompt,
     String? transcriptRef,
   ) async {
-    throw UnsupportedError(
-      'Staged visual upload is currently supported on macOS.',
-    );
+    return _finishVisual(uploadId, {
+      'visual': true,
+      'origin': origin,
+      'prompt': ?prompt,
+      'transcriptRef': ?transcriptRef,
+    });
   }
 
   @override
-  Future<void> abortVisualUpload(String uploadId) async {}
+  Future<void> abortVisualUpload(String uploadId) async {
+    _visualUploads.remove(uploadId);
+  }
 
   @override
   Future<String> createEmptyProject(
     String name,
     String? layoutJson,
     String? scriptText,
-  ) async {
-    throw UnsupportedError(
-      'Multi-clip projects are currently supported on macOS.',
-    );
-  }
+  ) async =>
+      (await _createContainer(name, layoutJson, scriptText).toDart).toDart;
 
   @override
   Future<String> createAiPlaceholder(
@@ -527,14 +646,30 @@ class WebProjectApi implements ProjectApi {
     String? prompt,
     String? scriptBeatRef,
     String? transcriptRef,
-  ) async {
-    throw UnsupportedError(
-      'Multi-clip projects are currently supported on macOS.',
-    );
-  }
+  ) async => (await _registerPlaceholder(
+    projectId,
+    jsonEncode({
+      'kind': 'ai_placeholder',
+      'label': label.trim().isEmpty ? 'Placeholder' : label.trim(),
+      'mediaDurationMs': durationMs,
+      'width': width,
+      'height': height,
+      'fps': 30,
+      'channels': 0,
+      'audioRate': 0,
+      'tracks': {},
+      'origin': 'placeholder',
+      'metadata': {
+        'prompt': ?prompt,
+        'scriptBeatRef': ?scriptBeatRef,
+        'transcriptRef': ?transcriptRef,
+      },
+    }),
+  ).toDart).toDart;
 
   @override
-  Future<String?> importAsset(String projectId) async => null;
+  Future<String?> importAsset(String projectId) async =>
+      (await _importAsset(projectId).toDart)?.toDart;
 
   @override
   Future<String> commitAssetUpload(
@@ -545,23 +680,23 @@ class WebProjectApi implements ProjectApi {
     String? transcriptRef,
     String? replaceClipId,
   ) async {
-    throw UnsupportedError(
-      'Multi-clip projects are currently supported on macOS.',
-    );
+    return _finishVisual(uploadId, {
+      'origin': origin,
+      'prompt': ?prompt,
+      'transcriptRef': ?transcriptRef,
+      'scriptBeatRef': ?scriptBeatRef,
+      'replaceClipId': ?replaceClipId,
+    });
   }
 
   @override
   Future<void> revealAsset(String projectId, String assetId) async {
-    throw UnsupportedError(
-      'Multi-clip projects are currently supported on macOS.',
-    );
+    await _assetAction(projectId, assetId, 'reveal', 0).toDart;
   }
 
   @override
   Future<void> deleteAsset(String projectId, String assetId) async {
-    throw UnsupportedError(
-      'Multi-clip projects are currently supported on macOS.',
-    );
+    await _assetAction(projectId, assetId, 'delete', 0).toDart;
   }
 
   @override
@@ -570,40 +705,51 @@ class WebProjectApi implements ProjectApi {
     String assetId,
     String label,
     String captureMode,
-  ) async {
-    throw UnsupportedError(
-      'Multi-clip projects are currently supported on macOS.',
-    );
-  }
+  ) async => (await _finalizeRecording(
+    projectId,
+    assetId,
+    label,
+    captureMode,
+  ).toDart).toDart;
 
   @override
   Future<String?> getAssetThumbnail(
     String projectId,
     String assetId,
     int timeMs,
-  ) async => null;
+  ) async => (await _assetAction(
+    projectId,
+    assetId,
+    'thumbnail',
+    timeMs,
+  ).toDart)?.toDart;
 
   @override
   Future<List<double>> getAssetWaveform(
     String projectId,
     String assetId,
-  ) async => const [];
+  ) async {
+    final raw = await _assetAction(projectId, assetId, 'waveform', 0).toDart;
+    return (jsonDecode(raw?.toDart ?? '[]') as List)
+        .cast<num>()
+        .map((n) => n.toDouble())
+        .toList();
+  }
 
   @override
   Future<String> openAssetPreview(String projectId, String assetId) async =>
-      throw StateError(
-        'Native asset video preview is currently supported on macOS.',
-      );
+      (await _assetAction(projectId, assetId, 'preview', 0).toDart)!.toDart;
 
   @override
-  Future<void> assetPreviewCommand(String action, double value) async {}
+  Future<void> assetPreviewCommand(String action, double value) async {
+    await _assetPlayerCommand(action, value).toDart;
+  }
 
   @override
-  Future<String> assetPreviewStatus() async =>
-      '{"positionMs":0,"durationMs":0,"playing":false,"muted":false,"volume":1,"ended":false,"error":""}';
+  Future<String> assetPreviewStatus() async => _assetPlayerStatus().toDart;
 
   @override
-  Future<void> closeAssetPreview() async {}
+  Future<void> closeAssetPreview() async => _closeAssetPlayer();
 
   @override
   Future<String> updateProjectMetadata(
@@ -612,10 +758,27 @@ class WebProjectApi implements ProjectApi {
     String? description,
     List<String>? tags,
   ) async {
-    throw UnsupportedError(
-      'Project metadata updates are currently supported on macOS.',
-    );
+    if (name != null && name.trim().isEmpty) {
+      throw const FormatException('Project name cannot be empty.');
+    }
+    if (description != null &&
+        (description.length > maxDescriptionChars ||
+            utf8.encode(description).length > maxDescriptionBytes)) {
+      throw const FormatException('Project description is too long.');
+    }
+    return (await _updateMetadata(
+      id,
+      jsonEncode({
+        if (name != null) 'name': name.trim(),
+        'description': ?description,
+        if (tags != null) 'tags': normalizeProjectTags(tags),
+      }),
+    ).toDart).toDart;
   }
+
+  final _thumbnailUploads =
+      <String, ({String project, String mime, int size, BytesBuilder data})>{};
+  int _nextUpload = 0;
 
   @override
   Future<String> beginThumbnailUpload(
@@ -623,9 +786,22 @@ class WebProjectApi implements ProjectApi {
     String mimeType,
     int expectedBytes,
   ) async {
-    throw UnsupportedError(
-      'Custom thumbnail uploads are currently supported on macOS.',
+    if (!const {'image/png', 'image/jpeg', 'image/webp'}.contains(mimeType) ||
+        expectedBytes < 1 ||
+        expectedBytes > 10 * 1024 * 1024 ||
+        _thumbnailUploads.length >= 4) {
+      throw const FormatException(
+        'Invalid thumbnail upload or too many active uploads.',
+      );
+    }
+    final id = 'thumbnail-${++_nextUpload}';
+    _thumbnailUploads[id] = (
+      project: projectId,
+      mime: mimeType,
+      size: expectedBytes,
+      data: BytesBuilder(),
     );
+    return id;
   }
 
   @override
@@ -634,36 +810,51 @@ class WebProjectApi implements ProjectApi {
     int offset,
     Uint8List chunk,
   ) async {
-    throw UnsupportedError(
-      'Custom thumbnail uploads are currently supported on macOS.',
-    );
+    final upload = _thumbnailUploads[uploadId];
+    if (upload == null ||
+        offset != upload.data.length ||
+        chunk.isEmpty ||
+        chunk.length > 65536 ||
+        offset + chunk.length > upload.size) {
+      throw const FormatException('Invalid thumbnail chunk.');
+    }
+    upload.data.add(chunk);
+    return upload.data.length;
   }
 
   @override
   Future<String> commitThumbnailUpload(String uploadId) async {
-    throw UnsupportedError(
-      'Custom thumbnail uploads are currently supported on macOS.',
-    );
+    final upload = _thumbnailUploads.remove(uploadId);
+    if (upload == null || upload.data.length != upload.size) {
+      throw const FormatException('Incomplete thumbnail.');
+    }
+    return (await _setThumbnail(
+      upload.project,
+      upload.data.takeBytes().toJS,
+      upload.mime,
+    ).toDart).toDart;
   }
 
   @override
-  Future<void> abortThumbnailUpload(String uploadId) async {}
+  Future<void> abortThumbnailUpload(String uploadId) async {
+    _thumbnailUploads.remove(uploadId);
+  }
 
   @override
   Future<void> clearProjectThumbnail(String projectId) async {
-    throw UnsupportedError(
-      'Custom thumbnails are currently supported on macOS.',
-    );
+    await _clearThumbnail(projectId).toDart;
   }
 
   @override
-  Future<String?> getProjectThumbnailPath(String projectId) async => null;
+  Future<String?> getProjectThumbnailPath(String projectId) async =>
+      (await _customThumbnail(projectId).toDart)?.toDart;
 
   @override
   Future<String?> exportProjectThumbnail(
     String projectId,
     String suggestedName,
-  ) async => null;
+  ) async =>
+      (await _downloadThumbnail(projectId, suggestedName).toDart)?.toDart;
 
   @override
   Future<String?> chooseBackground() async =>
@@ -804,23 +995,42 @@ class WebProjectApi implements ProjectApi {
       _cancelAnalysis(operation);
 
   @override
-  Future<SpeechResult> analyzeSpeech(SpeechRequest request) async =>
-      SpeechResult(
-        available: false,
-        locale: request.locale ?? 'en-US',
-        segments: const [],
-        reason: 'On-device speech recognition is currently supported on macOS.',
-      );
+  Future<SpeechResult> analyzeSpeech(SpeechRequest request) async {
+    final locale = request.locale ?? 'en-US';
+    final raw = await _analyzeSpeech(
+      request.operation,
+      request.projectId,
+      jsonEncode([
+        for (final span in request.spans) [span.start, span.end],
+      ]),
+      locale,
+    ).toDart;
+    final result = jsonDecode(raw.toDart) as Map;
+    return SpeechResult(
+      available: result['available'] as bool,
+      locale: locale,
+      reason: result['reason'] as String?,
+      segments: [
+        for (final item in result['segments'] as List)
+          SpeechSegment(
+            start: item['start'] as int,
+            end: item['end'] as int,
+            text: item['text'] as String,
+          ),
+      ],
+    );
+  }
 
   @override
-  Future<double> speechProgress(String operation) async => 0.0;
+  Future<double> speechProgress(String operation) async =>
+      _speechProgress(operation);
 
   @override
-  Future<void> cancelSpeech(String operation) async {}
+  Future<void> cancelSpeech(String operation) async => _cancelSpeech(operation);
 
   @override
   Future<String> speechAvailability() async =>
-      '{"available":false,"supportsOnDevice":false,"authorizationStatus":"unsupported","reason":"On-device speech recognition is currently supported on macOS."}';
+      (await _speechAvailability('en-US').toDart).toDart;
 
   @override
   Future<List<FrameSample>> sampleFrames(
