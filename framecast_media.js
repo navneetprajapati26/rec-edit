@@ -617,6 +617,7 @@ globalThis.framecast = (() => {
     };
     const origin = performance.now();
     if (captureParent) project.captureParent = captureParent;
+    if (isStreamLive('screen') && isStreamLive('camera')) project.takeFolder = 'Takes/' + id;
     const run = { project, origin, recorders: [], finished: [], interrupted: false, failure: null };
     session = run;
     previewState = 'recording';
@@ -636,13 +637,14 @@ globalThis.framecast = (() => {
         const actualMime = recorder.mimeType || mimeType || (kind === 'microphone' ? 'audio/webm' : 'video/webm');
         const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
         const trackSettings = stream.getTracks()[0]?.getSettings?.() || {};
+        const fileName = (project.takeFolder ? project.takeFolder + '/' : '') + kind + '.' + ext;
         const source = {
           id: `${id}-${kind}`,
           kind,
           mime: actualMime,
           codec: actualMime,
-          fileName: `${kind}.${ext}`,
-          relativePath: `Media/${kind}.${ext}`,
+          fileName,
+          relativePath: `Media/${fileName}`,
           storage: 'pending',
           offsetMs: Math.round(performance.now() - origin),
           durationMs: 0,
@@ -661,7 +663,7 @@ globalThis.framecast = (() => {
           source.bytes += event.data.size;
           project.bytes += event.data.size;
           pending = pending.then(async () => {
-            const res = await storage().writeChunk(id, kind, chunkIdx, event.data, actualMime);
+            const res = await storage().writeChunk(id, kind, chunkIdx, event.data, actualMime, fileName, source.storage);
             source.storage = res.storage;
             source.fileName = res.fileName;
             source.relativePath = `Media/${res.fileName}`;
@@ -717,11 +719,18 @@ globalThis.framecast = (() => {
       };
       await storage().saveProject(run.project);
       if (run.failure) throw run.failure;
+      let folderWarning;
+      try {
+        await storage().mirrorTake(run.project);
+      } catch (error) {
+        folderWarning = 'Recording saved in the browser. Could not copy the take to the selected folder: ' + error.message;
+      }
       previewState = 'playback';
       return JSON.stringify({
         path: `web://projects/${run.project.id}/Media/sources`,
         projectId: run.project.id,
         assetId: run.project.id,
+        folderWarning,
         durationMs: totalDuration,
       });
     } finally {
@@ -1895,7 +1904,7 @@ globalThis.framecast = (() => {
       const blob = await storage().readMediaBlob(recordingId, source.kind, source);
       if (!blob) throw new Error('Missing recorded ' + role);
       const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
-      const name = recordingId + '-' + role + '.' + ext;
+      const name = recording.takeFolder ? source.fileName : recordingId + '-' + role + '.' + ext;
       await storage().saveMediaBlob(id, name, blob, name);
       files[role] = name;
       tracks[role] = { trackID: Object.keys(tracks).length + 1, offsetSec: source.offsetMs / 1000 };
@@ -1903,7 +1912,7 @@ globalThis.framecast = (() => {
     const primary = files.screen || files.camera;
     if (!primary) throw new Error('Recording has no video.');
     return registerAsset(id, {
-      id: recordingId, kind: mode, label, relativeMediaPath: 'Media/Assets/' + primary,
+      id: recordingId, kind: mode, label, relativeMediaPath: (recording.takeFolder ? 'Media/' : 'Media/Assets/') + primary,
       webTrackFiles: files, tracks, channels: files.audio ? 1 : 0, audioRate: files.audio ? 48000 : 0,
       width: recording.width, height: recording.height, fps: recording.fps || 30,
       mediaDurationMs: recording.duration, createdAt: recording.created, origin: 'recorded',
@@ -1946,7 +1955,7 @@ globalThis.framecast = (() => {
       return null;
     }
     if (!asset.relativeMediaPath) return null;
-    const name = asset.relativeMediaPath.split('/').pop();
+    const name = asset.webTrackFiles?.screen || asset.webTrackFiles?.camera || asset.relativeMediaPath.split('/').pop();
     const blob = await storage().readMediaBlob(id, name, { fileName: name });
     if (!blob) throw new Error('Missing media for ' + asset.label);
     if (action === 'preview') {
@@ -1976,7 +1985,7 @@ globalThis.framecast = (() => {
         return JSON.stringify(peaks);
       } finally { await context.close(); }
     }
-    if (action === 'reveal') { triggerDownload(blob, name); return null; }
+    if (action === 'reveal') { triggerDownload(blob, name.split('/').pop()); return null; }
     const canvas = document.createElement('canvas');
     const factor = Math.min(1, 320 / Math.max(asset.width, asset.height));
     canvas.width = Math.max(1, Math.round(asset.width * factor));
@@ -2113,7 +2122,7 @@ globalThis.framecast = (() => {
       if (clipElements.get(key)?.assetId === clip.assetId) continue;
       dropClip(key);
       if (!asset?.relativeMediaPath) continue;
-      const name = asset.webTrackFiles?.[clip.track] || asset.relativeMediaPath.split('/').pop();
+      const name = asset.webTrackFiles?.[clip.track] || asset.webTrackFiles?.screen || asset.webTrackFiles?.camera || asset.relativeMediaPath.split('/').pop();
       const blob = await storage().readMediaBlob(project.id, name, { fileName: name });
       if (!blob) throw new Error('Missing media for ' + asset.label);
       const url = URL.createObjectURL(blob);

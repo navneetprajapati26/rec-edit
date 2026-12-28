@@ -112392,15 +112392,15 @@ case 2:q.oS(B.lW)
 q.a2Y()
 return A.q(null,r)}})
 return A.r($async$Cn,r)},
-Co(){var s=0,r=A.t(t.l8),q,p=this,o,n,m,l,k,j,i,h
+Co(){var s=0,r=A.t(t.l8),q,p=this,o,n,m,l,k,j,i,h,g
 var $async$Co=A.u(function(a,b){if(a===1)return A.p(b,r)
 for(;;)switch(s){case 0:p.Os()
 p.oS(B.qF)
-i=t.P
-h=B.f
+h=t.P
+g=B.f
 s=3
 return A.f(A.bO(v.G.framecast.stopRecording(),t.N),$async$Co)
-case 3:o=i.a(h.aa(b,null))
+case 3:o=h.a(g.aa(b,null))
 n=A.I(o.h(0,"path"))
 if(n==null)n=""
 m=A.I(o.h(0,"projectId"))
@@ -112409,10 +112409,13 @@ k=A.aQ(o.h(0,"durationMs"))
 k=k==null?null:B.d.bg(k)
 if(k==null)k=0
 j=new A.qP(n,k,m,l)
-l=p.b
-if(l!=null){l.f=j
-l.d=k
-l.J()}p.oS(B.lX)
+i=A.I(o.h(0,"folderWarning"))
+if(i!=null){n=p.b
+if(n!=null){n.r=i
+n.J()}}n=p.b
+if(n!=null){n.f=j
+n.d=k
+n.J()}p.oS(B.lX)
 q=j
 s=1
 break

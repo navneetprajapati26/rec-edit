@@ -101,15 +101,47 @@ globalThis.RECeditStorage = (() => {
     return projects.getDirectoryHandle(projectId, { create });
   }
 
+  // Media paths are relative to this project's Media directory. Older projects
+  // use flat names; combined recordings use Takes/<recording UUID>/<source>.
+  async function mediaHandle(projectDir, path, create) {
+    const parts = path.split('/');
+    if (parts.some(part => !part || part === '.' || part === '..' || part.includes('\\'))) {
+      throw new Error('Invalid media path.');
+    }
+    let dir = await projectDir.getDirectoryHandle('Media', { create });
+    for (const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part, { create });
+    return dir.getFileHandle(parts.at(-1), { create });
+  }
+
+  async function mirrorTake(project) {
+    if (!project.takeFolder) return;
+    const handle = customDirHandle || await idbGet('handles', 'projectDir');
+    if (!handle) return;
+    const projects = await handle.getDirectoryHandle('Projects', { create: true });
+    const dir = await projects.getDirectoryHandle(project.captureParent || project.id, { create: true });
+    for (const source of project.sources) {
+      const blob = await readMediaBlob(project.id, source.kind, source);
+      if (!blob || blob.size !== source.bytes) throw new Error('Incomplete ' + source.kind + ' recording.');
+      const file = await mediaHandle(dir, source.fileName, true);
+      const writer = await file.createWritable();
+      try {
+        await writer.write(blob);
+        await writer.close();
+      } catch (error) {
+        await writer.abort().catch(() => {});
+        throw error;
+      }
+    }
+  }
+
   // Append a recording chunk incrementally to OPFS when supported, else IndexedDB.
-  async function writeChunk(projectId, kind, index, blob, mimeType) {
+  async function writeChunk(projectId, kind, index, blob, mimeType, fileName, previousStorage) {
+    fileName ??= kind + ((mimeType || blob.type || '').includes('mp4') ? '.mp4' : '.webm');
     try {
-      const dir = await getOpfsProjectDir(projectId, true);
+      // Keep the remaining chunks together if OPFS fills up mid-take.
+      const dir = previousStorage === 'indexeddb' ? null : await getOpfsProjectDir(projectId, true);
       if (dir) {
-        const mediaDir = await dir.getDirectoryHandle('Media', { create: true });
-        const ext = (mimeType || blob.type || '').includes('mp4') ? 'mp4' : 'webm';
-        const fileName = `${kind}.${ext}`;
-        const fileHandle = await mediaDir.getFileHandle(fileName, { create: true });
+        const fileHandle = await mediaHandle(dir, fileName, true);
         const writable = await fileHandle.createWritable({ keepExistingData: index > 0 });
         if (index > 0) {
           const existing = await fileHandle.getFile();
@@ -123,21 +155,24 @@ globalThis.RECeditStorage = (() => {
       // Fall back cleanly to IndexedDB chunks if OPFS writable fails (e.g. Safari/quota).
     }
     await idbPut('chunks', blob, [projectId, kind, index]);
-    return { storage: 'indexeddb', fileName: `${kind}.${(mimeType || '').includes('mp4') ? 'mp4' : 'webm'}` };
+    return { storage: 'indexeddb', fileName };
   }
 
   async function readMediaBlob(projectId, kind, sourceMeta) {
     const fileName = sourceMeta?.fileName;
     const mimeType = sourceMeta?.mime || (kind === 'microphone' ? 'audio/webm' : 'video/webm');
+    let prefix;
     if (fileName) {
       try {
         const dir = await getOpfsProjectDir(projectId, false);
         if (dir) {
-          const mediaDir = await dir.getDirectoryHandle('Media', { create: false });
-          const fileHandle = await mediaDir.getFileHandle(fileName, { create: false });
+          const fileHandle = await mediaHandle(dir, fileName, false);
           const file = await fileHandle.getFile();
           if (file.size > 0) {
-            return mimeType && !file.type ? new Blob([file], { type: mimeType }) : file;
+            if (sourceMeta.storage !== 'indexeddb' || !sourceMeta.bytes || file.size === sourceMeta.bytes) {
+              return mimeType && !file.type ? new Blob([file], { type: mimeType }) : file;
+            }
+            prefix = file;
           }
         }
       } catch {
@@ -150,7 +185,9 @@ globalThis.RECeditStorage = (() => {
     const range = IDBKeyRange.bound([projectId, kind, 0], [projectId, kind, Number.MAX_SAFE_INTEGER]);
     const parts = await idbGetAll('chunks', range);
     if (parts.length > 0) {
-      return new Blob(parts, { type: parts[0].type || mimeType });
+      const data = new Blob(prefix ? [prefix, ...parts] : parts, { type: parts[0].type || mimeType });
+      if (sourceMeta?.bytes && data.size !== sourceMeta.bytes) throw new Error('Recording chunks are incomplete.');
+      return data;
     }
     return null;
   }
@@ -159,8 +196,7 @@ globalThis.RECeditStorage = (() => {
     try {
       const dir = await getOpfsProjectDir(projectId, true);
       if (dir) {
-        const mediaDir = await dir.getDirectoryHandle('Media', { create: true });
-        const fh = await mediaDir.getFileHandle(fileName, { create: true });
+        const fh = await mediaHandle(dir, fileName, true);
         const writable = await fh.createWritable();
         await writable.write(blob);
         await writable.close();
@@ -329,7 +365,7 @@ globalThis.RECeditStorage = (() => {
     }
     for (const asset of copy.assets || []) {
       if (!asset.relativeMediaPath) continue;
-      const names = new Set([asset.relativeMediaPath.split('/').pop(), ...Object.values(asset.webTrackFiles || {})]);
+      const names = new Set([asset.webTrackFiles?.screen || asset.webTrackFiles?.camera || asset.relativeMediaPath.split('/').pop(), ...Object.values(asset.webTrackFiles || {})]);
       for (const name of names) {
         const blob = await readMediaBlob(id, name, { fileName: name });
         if (!blob) throw new Error('Missing media for ' + asset.label);
@@ -480,6 +516,7 @@ globalThis.RECeditStorage = (() => {
   return {
     openDb,
     writeChunk,
+    mirrorTake,
     readMediaBlob,
     saveMediaBlob,
     saveProject,
