@@ -476,6 +476,7 @@ const validClipTracks = {'main', 'screen', 'camera', 'overlay', 'audio'};
 const validAssetTrackRoles = {'screen', 'camera', 'audio', 'video'};
 
 const _validAssetExtensions = {
+  'webm',
   'mp4',
   'mov',
   'm4v',

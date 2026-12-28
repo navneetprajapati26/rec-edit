@@ -465,3 +465,25 @@ the SDK version from `.fvmrc`, builds a release for the Pages base path, and
 commits the generated files to `web-build`. Actions deploys an archive of
 that same commit to GitHub Pages. Treat `web-build` as generated output.
 To retry a deployment, run the workflow manually on `master`.
+
+## Web editor and MCP connection update
+
+The web library supports creating multi-clip projects, importing media, recording
+into a container, editing project metadata and managing custom thumbnails.
+Flutter uses the web ProjectApi adapter. The browser stores source files through
+the existing OPFS/IndexedDB storage layer. Preview and export resolve clips by
+timeline position and source offset. Speech analysis uses local browser
+recognition when the requested language pack is available. Its timestamps describe
+the submitted audio spans.
+
+Open **Connect an MCP client** in the editor toolbar or **MCP Integration** in
+Settings. Expand **How to connect an MCP client** for the bridge installation,
+site-specific launch command, pairing, HTTP or stdio setup, tool discovery and
+troubleshooting. The bridge runs on the user's computer.
+
+Executed checks include the standalone Dart bridge integration test and a
+headless Chrome run that saved metadata, reopened an image clip and its custom
+thumbnail, decoded an export to check its frame, duplicated the project, and
+cleared the thumbnail. Manual checks include capture-device permissions,
+speech recognition with a locally installed language pack, and pairing from
+the deployed HTTPS origin in the user's browser.

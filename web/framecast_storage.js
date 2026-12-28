@@ -287,6 +287,7 @@ globalThis.RECeditStorage = (() => {
   async function deleteProjectPermanently(id) {
     await idbDelete('projects', id);
     await idbDelete('backups', id);
+    await idbDelete('media', IDBKeyRange.bound(`${id}:`, `${id}:\uffff`));
     await idbDelete('media', `${id}:screen`);
     await idbDelete('media', `${id}:camera`);
     await idbDelete('media', `${id}:microphone`);
@@ -325,6 +326,21 @@ globalThis.RECeditStorage = (() => {
         s.storage = saved.storage;
         s.fileName = saved.fileName;
       }
+    }
+    for (const asset of copy.assets || []) {
+      if (!asset.relativeMediaPath) continue;
+      const names = new Set([asset.relativeMediaPath.split('/').pop(), ...Object.values(asset.webTrackFiles || {})]);
+      for (const name of names) {
+        const blob = await readMediaBlob(id, name, { fileName: name });
+        if (!blob) throw new Error('Missing media for ' + asset.label);
+        await saveMediaBlob(copy.id, name, blob, name);
+      }
+    }
+    if (copy.customThumbnailPath) {
+      const name = copy.customThumbnailPath.split('/').pop();
+      const blob = await readMediaBlob(id, name, { fileName: name });
+      if (blob) await saveMediaBlob(copy.id, name, blob, name);
+      else delete copy.customThumbnailPath;
     }
     await saveProject(copy);
     return copy;

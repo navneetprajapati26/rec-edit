@@ -9,6 +9,7 @@ globalThis.framecast = (() => {
   // Capture & recording state (completely independent of Flutter UI frames / visibility).
   const activeStreams = new Map(); // 'screen' | 'camera' | 'microphone' -> MediaStream
   let session = null; // active recording session
+  let captureParent = null;
   let currentPreviewLayout = null;
   let previewState = 'idle'; // idle | preparing | previewing | recording | finalizing | playback | failed
   let previewSurfaceEl = null;
@@ -459,7 +460,9 @@ globalThis.framecast = (() => {
   }
 
   function attachPreview(element, kind) {
-    if (kind === 'editor') {
+    if (kind === 'asset_preview') {
+      if (assetPlayer) element.replaceChildren(assetPlayer);
+    } else if (kind === 'editor') {
       editorSurfaceEl = element;
       editorSurfaceEl.style.cssText = 'position:relative;width:100%;height:100%;overflow:hidden;background:#0D1721;';
       if (!editorCanvas) {
@@ -478,6 +481,7 @@ globalThis.framecast = (() => {
   // ---- Start/Stop Preview & Capture ----
   async function startPreview(configJson) {
     const config = JSON.parse(configJson);
+    captureParent = config.projectId || null;
     if (config.layoutJson) currentPreviewLayout = JSON.parse(config.layoutJson);
     previewState = 'preparing';
     const captureH = config.captureHeight || 1080;
@@ -612,6 +616,7 @@ globalThis.framecast = (() => {
       },
     };
     const origin = performance.now();
+    if (captureParent) project.captureParent = captureParent;
     const run = { project, origin, recorders: [], finished: [], interrupted: false, failure: null };
     session = run;
     previewState = 'recording';
@@ -716,6 +721,7 @@ globalThis.framecast = (() => {
       return JSON.stringify({
         path: `web://projects/${run.project.id}/Media/sources`,
         projectId: run.project.id,
+        assetId: run.project.id,
         durationMs: totalDuration,
       });
     } finally {
@@ -792,6 +798,7 @@ globalThis.framecast = (() => {
       }
     }
     await ensureBgImage();
+    await prepareClips(project, editorEdit, 'preview');
     seekEditorMedia(0);
     drawEditorFrame();
     return JSON.stringify({ project, texture: 2 });
@@ -837,7 +844,7 @@ globalThis.framecast = (() => {
   function seekEditorMedia(editedMs) {
     if (!editorEdit) return;
     const ranges = editorPreviewOverride?.ranges || editorEdit.ranges || [[0, editorProject?.duration || 1000]];
-    const dur = totalEditedMs(ranges);
+    const dur = editorEdit?.clips?.length ? Math.max(...editorEdit.clips.map(c => c.timelineEndMs)) : totalEditedMs(ranges);
     editorPositionMs = Math.max(0, Math.min(dur, editedMs));
     const srcMs = sourceAtEdited(ranges, editorPositionMs);
     for (const s of editorProject?.sources || []) {
@@ -981,6 +988,8 @@ globalThis.framecast = (() => {
       editorCanvas.height = targetH;
     }
     renderComposition(editorCtx, targetW, targetH, layout, editorMedia, editorBgImage);
+    const layers = clipLayers(editorProject, editorEdit, editorPositionMs, 'preview', editorPlaying);
+    drawClipLayers(editorCtx, targetW, targetH, layout, layers);
   }
 
   function startEditorLoop() {
@@ -992,7 +1001,7 @@ globalThis.framecast = (() => {
       const dt = (now - editorLastTick) * editorSpeed;
       editorLastTick = now;
       const ranges = editorPreviewOverride?.ranges || editorEdit.ranges || [[0, editorProject.duration]];
-      const dur = totalEditedMs(ranges);
+      const dur = editorEdit?.clips?.length ? Math.max(...editorEdit.clips.map(c => c.timelineEndMs)) : totalEditedMs(ranges);
       editorPositionMs = Math.min(dur, editorPositionMs + dt);
       if (editorPositionMs >= dur) {
         pauseEditor();
@@ -1028,6 +1037,7 @@ globalThis.framecast = (() => {
   function pauseEditor() {
     editorPlaying = false;
     stopEditorLoop();
+    for (const entry of clipElements.values()) entry.el.pause?.();
     for (const el of Object.values(editorMedia)) {
       try { el.pause(); } catch {}
     }
@@ -1040,7 +1050,7 @@ globalThis.framecast = (() => {
       } else {
         editorPlaying = true;
         const ranges = editorPreviewOverride?.ranges || editorEdit?.ranges || [[0, editorProject?.duration || 1000]];
-        if (editorPositionMs >= totalEditedMs(ranges)) seekEditorMedia(0);
+        if (editorPositionMs >= (editorEdit?.clips?.length ? editorProject.duration : totalEditedMs(ranges))) seekEditorMedia(0);
         for (const el of Object.values(editorMedia)) {
           el.playbackRate = editorSpeed;
           if (el.tagName === 'AUDIO') {
@@ -1075,8 +1085,17 @@ globalThis.framecast = (() => {
     if (!editorProject || editorProject.id !== id) return;
     editorEdit = JSON.parse(editJson);
     editorPendingRevision = revision;
+    if (Array.isArray(editorEdit.clips)) {
+      for (const field of ['assets', 'clips', 'groups', 'assetFolders']) {
+        if (editorEdit[field]) editorProject[field] = editorEdit[field];
+      }
+      editorProject.duration = Math.max(0, ...editorEdit.clips.map(c => c.timelineEndMs));
+      editorProject.editedDuration = editorProject.duration;
+      editorProject.channels = editorEdit.assets?.some(a => a.channels > 0) ? 2 : 0;
+    }
     editorProject.edit = editorEdit;
     editorProject.modified = Date.now() / 1000;
+    await prepareClips(editorProject, editorEdit, 'preview');
     await ensureBgImage();
     drawEditorFrame();
   }
@@ -1095,6 +1114,7 @@ globalThis.framecast = (() => {
 
   async function closeProject() {
     pauseEditor();
+    for (const key of clipElements.keys()) dropClip(key);
     if (editorProject?.id) clearProjectHiddenMedia(editorProject.id);
     for (const url of editorUrls) {
       try { URL.revokeObjectURL(url); } catch {}
@@ -1205,8 +1225,9 @@ globalThis.framecast = (() => {
 
   // ---- Audio Analysis & Silence Detection (Web Audio API) ----
   async function decodeAudioSamples(projectId) {
-    const project = await storage().getProject(projectId);
+    const project = editorProject?.id === projectId ? editorProject : await storage().getProject(projectId);
     if (!project) return null;
+    if (project.edit?.clips?.length) return mixClipAudio(project);
     const src = (project.sources || []).find(s => s.kind === 'microphone') ||
       (project.sources || []).find(s => s.kind === 'composite');
     if (!src) return null;
@@ -1221,6 +1242,90 @@ globalThis.framecast = (() => {
       return { buffer: decoded, offsetMs: src.offsetMs || 0 };
     } finally {
       try { await ctx.close(); } catch {}
+    }
+  }
+
+  const speechJobs = new Map();
+  async function speechAvailability(locale) {
+    const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+    let available = false;
+    let reason = 'This browser does not expose on-device speech recognition.';
+    if (Recognition?.available && 'processLocally' in Recognition.prototype) {
+      try {
+        available = await Recognition.available({ langs: [locale], processLocally: true }) === 'available';
+        reason = available ? '' : `Install the on-device speech language pack for ${locale} in your browser.`;
+      } catch (error) { reason = String(error); }
+    }
+    return JSON.stringify({ available, supportsOnDevice: available, authorizationStatus: available ? 'authorized' : 'unavailable', reason });
+  }
+
+  async function analyzeSpeech(operation, id, rangesJson, locale) {
+    const status = JSON.parse(await speechAvailability(locale));
+    if (!status.available) return JSON.stringify({ ...status, locale, segments: [] });
+    if (speechJobs.has(operation)) throw new Error('Speech analysis already running.');
+    const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+    const job = { cancelled: false, progress: 0, abort: null };
+    speechJobs.set(operation, job);
+    let context;
+    try {
+      const decoded = await decodeAudioSamples(id);
+      if (!decoded) throw new Error('No recorded audio available.');
+      context = new AudioContext();
+      if (context.state !== 'running') {
+        throw new Error('Enable audio playback in this tab before transcribing.');
+      }
+      const segments = [];
+      const ranges = JSON.parse(rangesJson);
+      for (let i = 0; i < ranges.length; i++) {
+        if (job.cancelled) throw new Error('Speech analysis cancelled.');
+        const [a, b] = ranges[i];
+        const start = Math.max(a, decoded.offsetMs);
+        const end = Math.min(b, decoded.offsetMs + decoded.buffer.duration * 1000);
+        if (end <= start) continue;
+        const source = context.createBufferSource();
+        source.buffer = decoded.buffer;
+        const destination = context.createMediaStreamDestination();
+        source.connect(destination);
+        const track = destination.stream.getAudioTracks()[0];
+        const recognition = new Recognition();
+        recognition.lang = locale;
+        recognition.processLocally = true;
+        recognition.continuous = true;
+        const words = [];
+        try {
+          await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error('Speech analysis timed out.')), end - start + 15000);
+            const finish = (error) => {
+              clearTimeout(timer);
+              if (error) reject(error); else resolve();
+            };
+            job.abort = () => finish(new Error('Speech analysis cancelled.'));
+            recognition.onresult = event => {
+              for (let j = event.resultIndex; j < event.results.length; j++) {
+                if (event.results[j].isFinal) words.push(event.results[j][0].transcript);
+              }
+            };
+            recognition.onerror = event => finish(new Error(event.error));
+            recognition.onend = () => finish();
+            recognition.onstart = () => source.start(0, (start - decoded.offsetMs) / 1000, (end - start) / 1000);
+            source.onended = () => recognition.stop();
+            try { recognition.start(track); } catch (error) { finish(error); }
+          });
+        } finally {
+          job.abort = null;
+          source.onended = null;
+          recognition.onstart = null;
+          recognition.abort();
+          source.disconnect();
+          track.stop();
+        }
+        if (words.length) segments.push({ start, end: Math.floor(end), text: words.join(' ').trim() });
+        job.progress = (i + 1) / ranges.length;
+      }
+      return JSON.stringify({ available: true, locale, segments });
+    } finally {
+      speechJobs.delete(operation);
+      if (context) await context.close();
     }
   }
 
@@ -1384,6 +1489,7 @@ globalThis.framecast = (() => {
     if (!project) return JSON.stringify([]);
     const edit = JSON.parse(editJson);
     const times = JSON.parse(timesJson);
+    await prepareClips(project, edit, 'sample');
     const layout = edit.layout || storage().defaultTutorialLayout();
     const cw = layout.width || 1920;
     const ch = layout.height || 1080;
@@ -1417,6 +1523,9 @@ globalThis.framecast = (() => {
         const map = {};
         for (const [k, info] of Object.entries(sourcesMap)) map[k] = info.el;
         renderComposition(ctx, outW, outH, layout, map, editorBgImage);
+        const layers = clipLayers(project, edit, t, 'sample');
+        await Promise.all(layers.filter(l => l.el.tagName === 'VIDEO').map(l => seekAndWait(l.el, l.seconds)));
+        drawClipLayers(ctx, outW, outH, layout, layers);
       } else {
         const entry = source === 'webcam' ? sourcesMap.camera : (sourcesMap.screen || sourcesMap.composite);
         if (entry && entry.el.videoWidth && entry.el.videoHeight) {
@@ -1466,6 +1575,7 @@ globalThis.framecast = (() => {
     if (thumbCache.has(cacheKey)) return thumbCache.get(cacheKey);
     const project = await storage().getProject(id);
     if (!project) return '';
+    if (timeMs < 0 && project.customThumbnailPath) return await customThumbnail(id) || '';
     const t = timeMs < 0 ? Math.min(500, Math.max(0, (project.duration || 1) - 1)) : timeMs;
     const raw = await sampleFrames(id, JSON.stringify(project.edit), 'composite', JSON.stringify([t]), 320, 180, false, 0.72, false);
     const list = JSON.parse(raw);
@@ -1481,7 +1591,8 @@ globalThis.framecast = (() => {
     const opt = JSON.parse(optionsJson);
     exportProgress = 0;
     exportCancelled = false;
-    const ranges = opt.rangeJson ? JSON.parse(opt.rangeJson) : (editorEdit.ranges || [[0, editorProject.duration]]);
+    await prepareClips(editorProject, editorEdit, 'export');
+    const ranges = opt.rangeJson ? JSON.parse(opt.rangeJson) : (editorEdit.clips?.length ? [[0, editorProject.duration]] : editorEdit.ranges || [[0, editorProject.duration]]);
     const totalMs = totalEditedMs(ranges);
     if (totalMs <= 0) throw new Error('Nothing to export.');
 
@@ -1517,14 +1628,14 @@ globalThis.framecast = (() => {
     let blob;
     let ext;
     let formatLabel;
-    if (h264Supported) {
+    if (h264Supported && (!includeAudio || aacSupported)) {
       blob = await exportWithWebCodecs({ outW, outH, fps, bitrate, ranges, totalMs, layout, includeAudio: includeAudio && aacSupported });
       ext = 'mp4';
       formatLabel = 'MP4 (H.264' + (includeAudio && aacSupported ? '/AAC' : '') + ')';
     } else {
-      blob = await exportWithWebMRecorder({ outW, outH, fps, bitrate, ranges, totalMs, layout });
+      blob = await exportWithWebMRecorder({ outW, outH, fps, bitrate, ranges, totalMs, layout, includeAudio });
       ext = 'webm';
-      formatLabel = 'WebM (fallback — H.264 WebCodecs unavailable)';
+      formatLabel = 'WebM (browser recorder fallback)';
     }
 
     if (exportCancelled || !blob) return null;
@@ -1604,6 +1715,7 @@ globalThis.framecast = (() => {
         map[k] = info.el;
       }
       renderComposition(ctx, outW, outH, layout, map, editorBgImage);
+      await drawExportClips(ctx, outW, outH, layout, srcMs);
       const vf = new VideoFrame(canvas, { timestamp: i * frameDurUs, duration: frameDurUs });
       videoEncoder.encode(vf, { keyFrame: i % (fps * 2) === 0 });
       vf.close();
@@ -1662,7 +1774,7 @@ globalThis.framecast = (() => {
     return muxer.finalize();
   }
 
-  async function exportWithWebMRecorder({ outW, outH, fps, bitrate, ranges, totalMs, layout }) {
+  async function exportWithWebMRecorder({ outW, outH, fps, bitrate, ranges, totalMs, layout, includeAudio }) {
     const canvas = document.createElement('canvas');
     canvas.width = outW;
     canvas.height = outH;
@@ -1674,12 +1786,44 @@ globalThis.framecast = (() => {
       if (el) sourcesMap[s.kind] = { el, offsetMs: s.offsetMs || 0 };
     }
     const stream = canvas.captureStream(fps);
-    const mime = bestMime('screen') || 'video/webm';
+    const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+    if (!mime) throw new Error('Browser cannot export this combination of video and audio codecs.');
+    let audioContext;
+    let audioSource;
+    const decoded = includeAudio ? await decodeAudioSamples(editorProject.id) : null;
+    if (includeAudio && !decoded) throw new Error('Could not read project audio.');
+    if (decoded) {
+      audioContext = new AudioContext();
+      await audioContext.resume();
+      const destination = audioContext.createMediaStreamDestination();
+      const gain = audioContext.createGain();
+      gain.gain.value = editorEdit.muted ? 0 : editorEdit.volume ?? 1;
+      gain.connect(destination);
+      for (const track of destination.stream.getAudioTracks()) stream.addTrack(track);
+      audioSource = { gain, decoded };
+    }
+    try {
     const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate });
     const chunks = [];
     recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
     const stopped = new Promise(r => { recorder.onstop = r; });
     recorder.start(250);
+    if (audioSource) {
+      let cursor = audioContext.currentTime;
+      for (const [a,b] of ranges) {
+        const offset = Math.max(0, a - decoded.offsetMs);
+        const gap = Math.max(0, decoded.offsetMs - a);
+        const length = Math.min((b-a-gap)/1000, decoded.buffer.duration-offset/1000);
+        if (length > 0) {
+          const source = audioContext.createBufferSource();
+          source.buffer = decoded.buffer;
+          source.connect(audioSource.gain);
+          source.start(cursor+gap/1000, offset/1000, length);
+        }
+        cursor += (b-a)/1000;
+      }
+    }
+    const started = performance.now();
     const totalFrames = Math.max(1, Math.ceil((totalMs / 1000) * fps));
     for (let i = 0; i < totalFrames; i++) {
       if (exportCancelled) break;
@@ -1690,12 +1834,17 @@ globalThis.framecast = (() => {
         map[k] = info.el;
       }
       renderComposition(ctx, outW, outH, layout, map, editorBgImage);
+      await drawExportClips(ctx, outW, outH, layout, srcMs);
       exportProgress = (i + 1) / totalFrames;
-      await new Promise(r => setTimeout(r, Math.round(1000 / fps)));
+      await new Promise(r => setTimeout(r, Math.max(0, started + (i+1)*1000/fps - performance.now())));
     }
     recorder.stop();
     await stopped;
     return exportCancelled ? null : new Blob(chunks, { type: mime });
+    } finally {
+      stream.getTracks().forEach(t => t.stop());
+      await audioContext?.close();
+    }
   }
 
   function triggerDownload(blob, filename) {
@@ -1708,6 +1857,375 @@ globalThis.framecast = (() => {
   }
 
   // ---- Project Library CRUD ----
+  async function createContainer(name, layoutJson, scriptText) {
+    const layout = layoutJson ? JSON.parse(layoutJson) : storage().defaultTutorialLayout();
+    const now = Date.now() / 1000;
+    const id = crypto.randomUUID();
+    await storage().saveProject({
+      id, name: name.trim() || 'Untitled project', version: 2, created: now, modified: now,
+      duration: 0, editedDuration: 0, media: '', flattened: false, status: 'ready',
+      width: layout.width, height: layout.height, fps: 30, channels: 0, audioRate: 0,
+      initialLayout: layout, assets: [], clips: [], groups: [], sources: [],
+      edit: { layout, ranges: [], volume: 1, muted: false },
+      ...(scriptText?.trim() ? { script: { text: scriptText, version: 1, updatedAt: now } } : {}),
+    });
+    return id;
+  }
+
+  async function registerAsset(id, asset) {
+    const project = editorProject?.id === id ? editorProject : await storage().getProject(id);
+    if (!project || (project.assets?.length || 0) >= 200) throw new Error('Cannot add asset to project.');
+    const assets = [...(project.assets || []), asset];
+    await updateMetadata(id, JSON.stringify({ assets }));
+    return JSON.stringify(asset);
+  }
+
+  async function finalizeRecording(id, recordingId, label, mode) {
+    const recording = await storage().getProject(recordingId);
+    if (!recording || recording.captureParent !== id || recording.status !== 'ready') {
+      throw new Error('Recording does not belong to this project.');
+    }
+    const parent = await storage().getProject(id);
+    const existing = parent?.assets?.find(a => a.id === recordingId);
+    if (existing) return JSON.stringify(existing);
+    const files = {};
+    const tracks = {};
+    for (const source of recording.sources) {
+      const role = source.kind === 'microphone' ? 'audio' : source.kind;
+      const blob = await storage().readMediaBlob(recordingId, source.kind, source);
+      if (!blob) throw new Error('Missing recorded ' + role);
+      const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+      const name = recordingId + '-' + role + '.' + ext;
+      await storage().saveMediaBlob(id, name, blob, name);
+      files[role] = name;
+      tracks[role] = { trackID: Object.keys(tracks).length + 1, offsetSec: source.offsetMs / 1000 };
+    }
+    const primary = files.screen || files.camera;
+    if (!primary) throw new Error('Recording has no video.');
+    return registerAsset(id, {
+      id: recordingId, kind: mode, label, relativeMediaPath: 'Media/Assets/' + primary,
+      webTrackFiles: files, tracks, channels: files.audio ? 1 : 0, audioRate: files.audio ? 48000 : 0,
+      width: recording.width, height: recording.height, fps: recording.fps || 30,
+      mediaDurationMs: recording.duration, createdAt: recording.created, origin: 'recorded',
+    });
+  }
+
+  let assetPlayer = null;
+  let assetPlayerUrl = null;
+  function closeAssetPlayer() {
+    assetPlayer?.pause();
+    assetPlayer?.remove();
+    if (assetPlayerUrl) URL.revokeObjectURL(assetPlayerUrl);
+    assetPlayer = assetPlayerUrl = null;
+  }
+  function assetPlayerStatus() {
+    return JSON.stringify({
+      positionMs: Math.round((assetPlayer?.currentTime || 0)*1000),
+      durationMs: Math.round((assetPlayer?.duration || 0)*1000),
+      playing: !!assetPlayer && !assetPlayer.paused, muted: !!assetPlayer?.muted,
+      volume: assetPlayer?.volume ?? 1, ended: !!assetPlayer?.ended,
+      error: assetPlayer?.error?.message || '',
+    });
+  }
+  async function assetPlayerCommand(action, value) {
+    if (!assetPlayer) return;
+    if (action === 'playPause') { if (assetPlayer.paused) await assetPlayer.play(); else assetPlayer.pause(); }
+    if (action === 'pause') assetPlayer.pause();
+    if (action === 'mute') assetPlayer.muted = !!value;
+    if (action === 'volume') assetPlayer.volume = Math.min(1, Math.max(0, value));
+    if (action === 'seek') seekElement(assetPlayer, value/1000);
+  }
+
+  async function assetAction(id, assetId, action, time) {
+    const project = editorProject?.id === id ? editorProject : await storage().getProject(id);
+    const asset = project?.assets?.find(a => a.id === assetId);
+    if (!asset) throw new Error('Unknown project asset.');
+    if (action === 'delete') {
+      if (project.clips?.some(c => c.assetId === assetId)) throw new Error('Remove timeline clips first.');
+      await updateMetadata(id, JSON.stringify({ assets: project.assets.filter(a => a.id !== assetId) }));
+      return null;
+    }
+    if (!asset.relativeMediaPath) return null;
+    const name = asset.relativeMediaPath.split('/').pop();
+    const blob = await storage().readMediaBlob(id, name, { fileName: name });
+    if (!blob) throw new Error('Missing media for ' + asset.label);
+    if (action === 'preview') {
+      closeAssetPlayer();
+      assetPlayerUrl = URL.createObjectURL(blob);
+      assetPlayer = document.createElement('video');
+      assetPlayer.playsInline = true;
+      assetPlayer.style.cssText = 'width:100%;height:100%;object-fit:contain';
+      assetPlayer.src = assetPlayerUrl;
+      await waitMetadata(assetPlayer);
+      return JSON.stringify({ textureId: 3, durationMs: asset.mediaDurationMs, width: asset.width, height: asset.height, hasAudio: asset.channels > 0 });
+    }
+    if (action === 'waveform') {
+      if (!asset.channels) return '[]';
+      const audioName = asset.webTrackFiles?.audio;
+      const audio = audioName ? await storage().readMediaBlob(id, audioName, { fileName: audioName }) : blob;
+      const context = new AudioContext();
+      try {
+        const samples = (await context.decodeAudioData(await audio.arrayBuffer())).getChannelData(0);
+        const stride = Math.max(1, Math.ceil(samples.length/240));
+        const peaks = [];
+        for (let i=0;i<samples.length;i+=stride) {
+          let peak = 0;
+          for (let j=i;j<Math.min(i+stride,samples.length);j+=Math.max(1,Math.floor(stride/64))) peak=Math.max(peak,Math.abs(samples[j]));
+          peaks.push(peak);
+        }
+        return JSON.stringify(peaks);
+      } finally { await context.close(); }
+    }
+    if (action === 'reveal') { triggerDownload(blob, name); return null; }
+    const canvas = document.createElement('canvas');
+    const factor = Math.min(1, 320 / Math.max(asset.width, asset.height));
+    canvas.width = Math.max(1, Math.round(asset.width * factor));
+    canvas.height = Math.max(1, Math.round(asset.height * factor));
+    if (asset.kind === 'image') {
+      const bitmap = await createImageBitmap(blob);
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+    } else {
+      const video = await getHiddenMedia(id, name, { fileName: name });
+      await seekAndWait(video, Math.max(0, time / 1000));
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    }
+    return canvas.toDataURL('image/jpeg', 0.75);
+  }
+
+  async function importAsset(id, providedFile, options = {}) {
+    const file = providedFile || await pickFile(options.visual ? '.mp4,.mov,.m4v' : '.mp4,.mov,.m4v,.png,.jpg,.jpeg,.webp');
+    if (!file) return null;
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!['mp4','mov','m4v','png','jpg','jpeg','webp'].includes(ext)) throw new Error('Unsupported file format.');
+    const image = ['png','jpg','jpeg','webp'].includes(ext);
+    const assetId = crypto.randomUUID();
+    const name = assetId + '.' + ext;
+    let width, height, duration, channels = 0;
+    if (image) {
+      const bitmap = await createImageBitmap(file);
+      width = bitmap.width; height = bitmap.height; bitmap.close(); duration = 5000;
+    } else {
+      const url = URL.createObjectURL(file);
+      try {
+        const video = document.createElement('video');
+        video.src = url;
+        await waitMetadata(video);
+        width = video.videoWidth; height = video.videoHeight;
+        duration = Math.round(video.duration * 1000);
+        if (!width || !height || !Number.isFinite(duration) || duration <= 0) throw new Error('Browser cannot decode this video.');
+        const context = new AudioContext();
+        try { channels = (await context.decodeAudioData(await file.arrayBuffer())).numberOfChannels; }
+        catch { /* Video has no decodable audio track. */ }
+        finally { await context.close(); }
+      } finally { URL.revokeObjectURL(url); }
+    }
+    if (options.requireOpen && editorProject?.id !== id) throw new Error('Open project changed.');
+    await storage().saveMediaBlob(id, name, file, name);
+    if (options.visual) {
+      return JSON.stringify({ id: assetId, label: options.label || file.name,
+        relativeMediaPath: 'Media/Visuals/' + name, mediaDurationMs: duration, sourceStartMs: 0,
+        sourceEndMs: duration, timelineStartMs: 0, timelineEndMs: duration,
+        muted: true, volume: 0, fitMode: 'fit', origin: options.origin || 'imported',
+        prompt: options.prompt, transcriptRef: options.transcriptRef });
+    }
+    return registerAsset(id, {
+      id: assetId, kind: image ? 'image' : options.origin === 'ai_generated' ? 'ai_video' : 'imported_video', label: options.label || file.name,
+      relativeMediaPath: 'Media/Assets/' + name, mediaDurationMs: duration,
+      width, height, fps: image ? 0 : 30, channels, audioRate: channels ? 48000 : 0,
+      tracks: {}, createdAt: Date.now() / 1000, origin: options.origin || 'imported',
+      metadata: { prompt: options.prompt, transcriptRef: options.transcriptRef, scriptBeatRef: options.scriptBeatRef },
+    });
+  }
+
+  async function finishUpload(id, mime, bytes, optionsJson) {
+    const options = JSON.parse(optionsJson);
+    if (editorProject?.id !== id) throw new Error('Open the project first.');
+    const target = options.replaceClipId && editorProject.clips?.find(c => c.id === options.replaceClipId);
+    if (options.replaceClipId && !target) throw new Error('Clip to replace was removed.');
+    const ext = { 'video/mp4':'mp4', 'video/quicktime':'mov','video/x-m4v':'m4v' }[mime];
+    const file = new File([bytes], 'Visual.' + ext, { type: mime });
+    const result = await importAsset(id, file, { ...options, requireOpen: true });
+    if (options.visual) return result;
+    const asset = JSON.parse(result);
+    let replacedClip;
+    if (target) {
+      const length = Math.min(target.timelineEndMs-target.timelineStartMs, asset.mediaDurationMs);
+      replacedClip = { ...target, assetId: asset.id, placeholder: false, sourceStartMs: 0,
+        sourceEndMs: length, timelineEndMs: target.timelineStartMs + length };
+      const clips = editorProject.clips.map(c => c.id === target.id ? replacedClip : c);
+      await updateMetadata(id, JSON.stringify({ clips, edit: { ...editorEdit, clips } }));
+    }
+    return JSON.stringify({ asset, replacedClip });
+  }
+
+  const clipElements = new Map();
+  function dropClip(key) {
+    const entry = clipElements.get(key);
+    if (!entry) return;
+    entry.el.pause?.();
+    URL.revokeObjectURL(entry.url);
+    clipElements.delete(key);
+  }
+
+  function renderClips(project, edit) {
+    return [...(edit.clips || project.clips || []),
+      ...(edit.visualClips || []).map(clip => ({ ...clip, assetId: clip.id, track: 'overlay' }))];
+  }
+
+  async function prepareClips(project, edit, purpose) {
+    const clips = renderClips(project, edit);
+    const assets = [...(edit.assets || project.assets || []), ...(edit.visualClips || [])];
+    const prefix = project.id + ':' + purpose + ':';
+    const keys = new Set(clips.map(c => prefix + c.id));
+    for (const key of clipElements.keys()) {
+      if (key.startsWith(prefix) && !keys.has(key)) dropClip(key);
+    }
+    for (const clip of clips) {
+      const key = prefix + clip.id;
+      const asset = assets.find(a => a.id === clip.assetId);
+      if (clipElements.get(key)?.assetId === clip.assetId) continue;
+      dropClip(key);
+      if (!asset?.relativeMediaPath) continue;
+      const name = asset.webTrackFiles?.[clip.track] || asset.relativeMediaPath.split('/').pop();
+      const blob = await storage().readMediaBlob(project.id, name, { fileName: name });
+      if (!blob) throw new Error('Missing media for ' + asset.label);
+      const url = URL.createObjectURL(blob);
+      const el = document.createElement(asset.kind === 'image' ? 'img' : 'video');
+      try {
+        el.src = url;
+        if (asset.kind === 'image') await el.decode();
+        else { el.playsInline = true; el.muted = true; await waitMetadata(el); }
+        if (purpose === 'preview' && el.tagName === 'VIDEO') el.addEventListener('seeked', drawEditorFrame);
+        clipElements.set(key, { assetId: asset.id, el, url, offsetMs: (asset.tracks?.[clip.track]?.offsetSec || 0)*1000 });
+      } catch (error) { URL.revokeObjectURL(url); throw error; }
+    }
+  }
+
+  function clipLayers(project, edit, time, purpose, playing = false) {
+    const layers = [];
+    for (const clip of renderClips(project, edit)) {
+      const entry = clipElements.get(project.id + ':' + purpose + ':' + clip.id);
+      const el = entry?.el;
+      if (!el) continue;
+      if (time < clip.timelineStartMs || time >= clip.timelineEndMs) { el.pause?.(); continue; }
+      const seconds = Math.max(0, clip.sourceStartMs + time - clip.timelineStartMs - entry.offsetMs) / 1000;
+      if (el.tagName === 'VIDEO' && purpose === 'preview') {
+        if (Math.abs(el.currentTime - seconds) > (playing ? 0.15 : 0.01)) el.currentTime = seconds;
+        el.muted = editorMuted || !!edit.muted || !!clip.muted;
+        el.volume = Math.min(1, Math.max(0, (edit.volume ?? 1) * (clip.volume ?? 1)));
+        el.playbackRate = editorSpeed;
+        if (playing && el.paused) el.play().catch(() => {});
+        if (!playing) el.pause();
+      }
+      if (clip.track !== 'audio') layers.push({ clip, el, seconds });
+    }
+    const order = { main: 0, screen: 1, camera: 2, overlay: 3 };
+    return layers.sort((a,b) => order[a.clip.track] - order[b.clip.track] || a.clip.zIndex - b.clip.zIndex);
+  }
+
+  function drawClipLayers(ctx, width, height, layout, layers) {
+    const scale = Math.min(width / layout.width, height / layout.height);
+    for (const { clip, el } of layers) {
+      if (el.tagName === 'VIDEO' && el.readyState < 2) continue;
+      const full = { x: 0, y: 0, width: layout.width, height: layout.height, visible: true, shape: 'rectangle' };
+      const frame = clip.layerOverride || layout[clip.track] || full;
+      drawLayerToCanvas(ctx, el, { ...frame, fill: clip.fitMode === 'fill' }, scale);
+    }
+  }
+
+  async function drawExportClips(ctx, width, height, layout, time) {
+    const layers = clipLayers(editorProject, editorEdit, time, 'export');
+    await Promise.all(layers.filter(l => l.el.tagName === 'VIDEO').map(l => seekAndWait(l.el, l.seconds)));
+    drawClipLayers(ctx, width, height, layout, layers);
+  }
+
+  async function mixClipAudio(project) {
+    const edit = project.edit;
+    const clips = (edit.clips || project.clips || []).filter(c => !c.muted && c.volume > 0);
+    const assets = edit.assets || project.assets || [];
+    const duration = Math.max(0, ...(edit.clips || project.clips || []).map(c => c.timelineEndMs));
+    if (!duration) return null;
+    const context = new OfflineAudioContext(2, Math.ceil(duration * 48), 48000);
+    const buffers = new Map();
+    for (const clip of clips) {
+      const asset = assets.find(a => a.id === clip.assetId);
+      if (!asset?.channels || !asset.relativeMediaPath) continue;
+      if (!buffers.has(asset.id)) {
+        const name = asset.webTrackFiles?.audio || asset.relativeMediaPath.split('/').pop();
+        const blob = await storage().readMediaBlob(project.id, name, { fileName: name });
+        if (!blob) throw new Error('Missing audio for ' + asset.label);
+        buffers.set(asset.id, await context.decodeAudioData(await blob.arrayBuffer()));
+      }
+      const source = context.createBufferSource();
+      source.buffer = buffers.get(asset.id);
+      const gain = context.createGain();
+      gain.gain.value = clip.volume;
+      source.connect(gain).connect(context.destination);
+      source.start(clip.timelineStartMs / 1000, clip.sourceStartMs / 1000, (clip.sourceEndMs - clip.sourceStartMs) / 1000);
+    }
+    return { buffer: await context.startRendering(), offsetMs: 0 };
+  }
+
+  async function updateMetadata(id, patchJson) {
+    const project = editorProject?.id === id ? editorProject : await storage().getProject(id);
+    if (!project) throw new Error('Project not found.');
+    const patch = JSON.parse(patchJson);
+    thumbCache.delete(id + ':-1');
+    const updated = { ...project, ...patch, modified: Date.now() / 1000 };
+    await storage().saveProject(updated);
+    if (editorProject?.id === id) Object.assign(editorProject, patch, { modified: updated.modified });
+    return JSON.stringify(updated);
+  }
+
+  async function setThumbnail(id, bytes, mime) {
+    if (editorProject?.id !== id) throw new Error('Open the project first.');
+    if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new Error('Invalid thumbnail size.');
+    const matches = mime === 'image/png' ? bytes.slice(0, 8).join(',') === '137,80,78,71,13,10,26,10'
+      : mime === 'image/jpeg' ? bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
+      : String.fromCharCode(...bytes.slice(0,4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8,12)) === 'WEBP';
+    if (!matches) throw new Error('Image bytes do not match the selected format.');
+    const blob = new Blob([bytes], { type: mime });
+    const image = await createImageBitmap(blob);
+    image.close();
+    const extension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[mime];
+    const fileName = `thumb-${crypto.randomUUID()}.${extension}`;
+    await storage().saveMediaBlob(id, fileName, blob, fileName);
+    if (editorProject?.id !== id) throw new Error('Open project changed.');
+    return updateMetadata(id, JSON.stringify({ customThumbnailPath: 'Media/Thumbnails/' + fileName }));
+  }
+
+  async function customThumbnailBlob(id) {
+    const project = await storage().getProject(id);
+    const name = project?.customThumbnailPath?.split('/').pop();
+    if (!name) return null;
+    return storage().readMediaBlob(id, name, { fileName: name });
+  }
+
+  async function customThumbnail(id) {
+    const blob = await customThumbnailBlob(id);
+    if (!blob) return null;
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function downloadThumbnail(id, name) {
+    let blob = await customThumbnailBlob(id);
+    if (!blob) {
+      const preview = await thumbnail(id, -1);
+      if (!preview) return null;
+      blob = await (await fetch(preview)).blob();
+    }
+    const ext = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg' }[blob.type];
+    const filename = name.replace(/\.(png|jpe?g|webp)$/i, '') + '.' + (ext || 'jpg');
+    triggerDownload(blob, filename);
+    return filename;
+  }
+
   async function manage(id, action, name) {
     if (action === 'duplicate') {
       const copy = await storage().duplicateProject(id);
@@ -1771,6 +2289,14 @@ globalThis.framecast = (() => {
     previewQuality(h) { editorPreviewHeight = h || 720; drawEditorFrame(); },
     previewRanges(id, editJson) { editorPreviewOverride = editJson ? JSON.parse(editJson) : null; seekEditorMedia(0); drawEditorFrame(); },
     manage,
+    speechAvailability, analyzeSpeech,
+    speechProgress: op => speechJobs.get(op)?.progress || 0,
+    cancelSpeech: op => { const job = speechJobs.get(op); if (job) { job.cancelled = true; job.abort?.(); } },
+    finalizeRecording, assetPlayerCommand, assetPlayerStatus, closeAssetPlayer,
+    finishUpload, importVisual: id => importAsset(id, null, { visual: true }),
+    createContainer, importAsset, registerPlaceholder: (id, json) => registerAsset(id, { ...JSON.parse(json), id: crypto.randomUUID(), createdAt: Date.now() / 1000 }), assetAction,
+    updateMetadata, setThumbnail, customThumbnail, downloadThumbnail,
+    clearThumbnail: id => updateMetadata(id, JSON.stringify({ customThumbnailPath: null })),
     importMovie,
     chooseBackground,
     backgroundPath: async (id) => (await storage().getBackgroundUrl(id)) || '',
