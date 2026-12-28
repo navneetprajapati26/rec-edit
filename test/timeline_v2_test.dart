@@ -243,6 +243,25 @@ void main() {
       expect(e.duration, 4000);
     });
 
+    test('dropping a combined take after a camera take keeps its camera and microphone', () {
+      final e = EditorController(_FakeMultiClipApi(), _emptyV2Project());
+      addTearDown(e.dispose);
+      e.addClipFromAsset(_makeAsset(
+        id: _assetCamOnly, kind: 'camera_only', label: 'Camera', channels: 0,
+        durationMs: 2000,
+      ), track: 'camera');
+      e.addClipFromAsset(_makeAsset(
+        id: _assetScreenCam, kind: 'screen_camera', label: 'Combined',
+      ), track: 'screen', startMs: 1000);
+
+      final take = e.clips.where((c) => c['assetId'] == _assetScreenCam);
+      expect(take.map((c) => c['track']).toSet(), {'screen', 'camera', 'audio'});
+      expect(take.map((c) => c['timelineStartMs']).toSet(), {2000});
+      expect(take.map((c) => c['groupId']).toSet(), {e.groups.single['id']});
+      e.undo(false);
+      expect(e.clips.single['assetId'], _assetCamOnly);
+    });
+
     test('addClipFromAsset auto-groups screen_camera into screen+camera+audio in 1 undo step', () {
       final api = _FakeMultiClipApi();
       final e = EditorController(api, _emptyV2Project());

@@ -420,7 +420,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         ),
       );
       if (result != null && mounted) {
-        await e.registerRecordedAsset(result, autoPlace: true);
+        final asset = await e.registerRecordedAsset(result, autoPlace: false);
+        if (!mounted || asset == null) return;
+        e.externalBusy = false;
+        e.addClipFromAsset(asset, startMs: e.position);
       }
     } catch (error) {
       if (mounted) message(context, error);
