@@ -487,3 +487,25 @@ thumbnail, decoded an export to check its frame, duplicated the project, and
 cleared the thumbnail. Manual checks include capture-device permissions,
 speech recognition with a locally installed language pack, and pairing from
 the deployed HTTPS origin in the user's browser.
+
+Flutter analysis completed cleanly and all 147 Flutter tests passed with the
+pinned SDK on PATH. Chrome decoded two distinct frames across an exported clip
+boundary and recovered a non-silent audio signal from an AAC-source export.
+Import reports an error if a movie contains an audio track its browser cannot
+decode.
+
+For a manual check on the Mac, create an empty browser project, import two
+movies, place them consecutively, edit their metadata, close and reopen, then
+export and check both sides of the cut and the audio. For MCP, pair the deployed
+tab, refresh the desktop client's tools and request get_available_capabilities.
+
+Review questions for this web increment:
+
+1. Which clock maps a clip's timeline position to its source offset?
+2. Which stores hold browser metadata and source bytes?
+3. Which credential pairs a tab, and which authenticates an HTTP client?
+4. How does the app decide whether speech recognition can stay on this device?
+5. Which output codecs and media tracks did the test browser actually decode?
+
+Native Swift, Pigeon interfaces, native threading and memory ownership are
+unchanged in this web increment.
