@@ -509,3 +509,11 @@ Review questions for this web increment:
 
 Native Swift, Pigeon interfaces, native threading and memory ownership are
 unchanged in this web increment.
+
+### Recorded take placement
+
+Returning from Studio now registers the asset before releasing the editor lock
+and placing its clips. Dropping a combined recording on Screen or Camera places
+the linked screen, camera and available audio together. A regression test covers
+a camera-only take followed by a combined take dropped on Screen, including
+overlap resolution and undo. Existing timeline arrangements remain editable.

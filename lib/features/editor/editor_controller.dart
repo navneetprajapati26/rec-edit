@@ -1223,10 +1223,17 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     List<Json> existingClips, {
     String? preferredTrack,
   }) {
-    if (preferredTrack != null && validClipTracks.contains(preferredTrack)) {
+    final kind = asset['kind'] as String? ?? 'imported_video';
+    final droppingOnCaptureLane = switch (kind) {
+      'screen_camera' => preferredTrack == 'screen' || preferredTrack == 'camera',
+      'screen_only' => preferredTrack == 'screen',
+      'camera_only' => preferredTrack == 'camera',
+      _ => false,
+    };
+    if (!droppingOnCaptureLane &&
+        preferredTrack != null && validClipTracks.contains(preferredTrack)) {
       return [preferredTrack];
     }
-    final kind = asset['kind'] as String? ?? 'imported_video';
     final channels = (asset['channels'] as num?)?.toInt() ?? 0;
     final trackMap = asset['tracks'] is Map ? asset['tracks'] as Map : const {};
     final hasAudio = channels > 0 || trackMap.containsKey('audio');
