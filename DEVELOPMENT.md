@@ -457,3 +457,11 @@ See [docs/phase_10/README.md](docs/phase_10/README.md) and regenerated [MCP_TOOL
 - **Assets Grid/List view & uniform folder tiles**: Added Grid/List segmented toggle (default Grid) in `assets_panel.dart` with custom-painted folder silhouette tiles (`_FolderShapePainter`) at a uniform `126 px` height, responsive 1–6 column grid layout, and shared menus/drag-and-drop across root and nested folders.
 - **Project tab polish**: Wrapped Thumbnail (`maxWidth: 440`, `Custom`/`Auto` badge), Title, Description, and Tags in dark studio section cards with overflow-safe `Wrap` headers.
 - **Unified animated panel resize handles & inspector toggle**: Generalized `_ResizeHandle` across left (`Assets`/`Project`, expandable up to 70% of workspace width), right (`Inspector`/`Silence`, `240–620 px`), and bottom (`Timeline`) splitters with finite `LayoutBuilder`-driven hover/drag animations, double-tap toggle, accented toolbar inspector button, and a clickable `<` reopen tab when collapsed.
+
+## GitHub Pages deployment
+
+Push application changes to `master`. The Deploy Flutter web workflow reads
+the SDK version from `.fvmrc`, builds a release for the Pages base path, and
+commits the generated files to `web-build`. Actions deploys an archive of
+that same commit to GitHub Pages. Treat `web-build` as generated output.
+To retry a deployment, run the workflow manually on `master`.
