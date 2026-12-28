@@ -1993,6 +1993,28 @@ globalThis.framecast = (() => {
     return canvas.toDataURL('image/jpeg', 0.75);
   }
 
+  // ISO BMFF handler boxes identify audio even when Web Audio cannot decode its codec.
+  function hasMovieAudioTrack(buffer, start = 0, end = buffer.byteLength, depth = 0) {
+    const view = new DataView(buffer);
+    for (let pos = start; pos + 8 <= end;) {
+      let size = view.getUint32(pos);
+      const type = view.getUint32(pos + 4);
+      let header = 8;
+      if (size === 1) {
+        if (pos + 16 > end) break;
+        size = Number(view.getBigUint64(pos + 8));
+        header = 16;
+      } else if (!size) size = end - pos;
+      if (size < header || size > end - pos) break;
+      const body = pos + header;
+      // hdlr handler_type follows version/flags and pre_defined.
+      if (type === 0x68646c72 && body + 12 <= pos + size && view.getUint32(body + 8) === 0x736f756e) return true;
+      if (type === [0x6d6f6f76, 0x7472616b, 0x6d646961][depth] && hasMovieAudioTrack(buffer, body, pos + size, depth + 1)) return true;
+      pos += size;
+    }
+    return false;
+  }
+
   async function importAsset(id, providedFile, options = {}) {
     const file = providedFile || await pickFile(options.visual ? '.mp4,.mov,.m4v' : '.mp4,.mov,.m4v,.png,.jpg,.jpeg,.webp');
     if (!file) return null;
@@ -2015,8 +2037,12 @@ globalThis.framecast = (() => {
         duration = Math.round(video.duration * 1000);
         if (!width || !height || !Number.isFinite(duration) || duration <= 0) throw new Error('Browser cannot decode this video.');
         const context = new AudioContext();
-        try { channels = (await context.decodeAudioData(await file.arrayBuffer())).numberOfChannels; }
-        catch { /* Video has no decodable audio track. */ }
+        const data = await file.arrayBuffer();
+        const hasAudio = hasMovieAudioTrack(data);
+        try { channels = (await context.decodeAudioData(data)).numberOfChannels; }
+        catch {
+          if (hasAudio) throw new Error('This browser cannot decode the audio in this movie. Import a copy with AAC audio.');
+        }
         finally { await context.close(); }
       } finally { URL.revokeObjectURL(url); }
     }
