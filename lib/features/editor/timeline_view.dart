@@ -1040,7 +1040,7 @@ class _TimelineViewState extends State<TimelineView> {
                                 : Icons.visibility_off_outlined,
                             e.toggleSelectedClipsVisibility,
                             color: allSelectedNonAudioHidden
-                                ? warn
+                                ? Theme.of(context).colorScheme.legible(warn)
                                 : Theme.of(context).colorScheme.onSurface,
                           ),
                         tool(
@@ -1871,7 +1871,7 @@ class _TimelineViewState extends State<TimelineView> {
                           child: IgnorePointer(
                             child: Container(
                               width: 1.5,
-                              color: warn.withValues(alpha: 0.9),
+                              color: Theme.of(context).colorScheme.legible(warn).withValues(alpha: 0.9),
                             ),
                           ),
                         ),
@@ -3154,9 +3154,9 @@ class _TimelineViewState extends State<TimelineView> {
                                                 applyMarker(e, marker['id']),
                                             child: Tooltip(
                                               message: marker['label'],
-                                              child: const Icon(
+                                              child: Icon(
                                                 Icons.bookmark_rounded,
-                                                color: warn,
+                                                color: Theme.of(context).colorScheme.legible(warn),
                                                 size: 16,
                                               ),
                                             ),

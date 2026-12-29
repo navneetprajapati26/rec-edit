@@ -798,9 +798,14 @@ Widgets that changed role: selected segments and the New Project options use
 `outline`; the play button and the clip badge text are dark in both themes. In light, slider
 thumbs are blue because white would vanish on a white card.
 
-Known limit, older than this change: green and yellow status text (`success`, `warn`) is
-below 2:1 on light surfaces. The landing page keeps its lighter cream.
+Bright status colors were below 2:1 as text on light surfaces. `ColorScheme.legible(color)`
+darkens a color in light until it reaches 4.5:1 and returns it unchanged in dark. Green and
+yellow text and icons, `StatusPill`, and asset and clip badges use it. Fills, track colors,
+waveforms and icons drawn over video or clips keep the bright color.
 
-Executed: `flutter analyze`; `flutter test` (254 passed); 16 screens rendered in a widget
+Known limit: red text drawn directly with `recordRed` (such as "Remove group from
+timeline") is about 3:1 in light. The landing page keeps its lighter cream.
+
+Executed: `flutter analyze`; `flutter test` (255 passed); 16 screens rendered in a widget
 test before and after: dark is byte-identical; the web build's home page in a browser. Not
 checked by hand: the Mac app, Android. On branch `feat/light-theme-surfaces`, not merged.

@@ -335,6 +335,19 @@ extension SurfaceRoles on ColorScheme {
   /// Fill of a small label over a thumbnail or clip.
   Color get mediaBadge =>
       brightness == Brightness.dark ? surfaceContainerLowest : surfaceBright;
+
+  /// [color] for text and icons: in light, darkened until it reads at 4.5:1 on
+  /// the page, panels, cards and tints. Bright green and yellow need this.
+  Color legible(Color color) {
+    if (brightness == Brightness.dark) return color;
+    final behind = surfaceContainerHigh.computeLuminance() + 0.05;
+    var hsl = HSLColor.fromColor(color);
+    while (behind / (hsl.toColor().computeLuminance() + 0.05) < 4.5 &&
+        hsl.lightness > 0) {
+      hsl = hsl.withLightness((hsl.lightness - 0.01).clamp(0, 1));
+    }
+    return hsl.toColor();
+  }
 }
 
 /// RECedit logo for the surrounding theme.
@@ -396,31 +409,39 @@ class StatusPill extends StatelessWidget {
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.14),
-      borderRadius: pillRadius,
-      border: Border.all(color: color.withValues(alpha: 0.38)),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (icon != null) ...[
-          Icon(icon, size: 12, color: color),
-          const SizedBox(width: 5),
-        ],
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: color,
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = scheme.legible(color);
+    final fill = color.withValues(alpha: 0.14);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        // Opaque in light, so the label reads the same on any surface.
+        color: scheme.brightness == Brightness.dark
+            ? fill
+            : Color.alphaBlend(fill, scheme.surfaceBright),
+        borderRadius: pillRadius,
+        border: Border.all(color: color.withValues(alpha: 0.38)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 12, color: text),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: text,
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class PanelBar extends StatelessWidget {

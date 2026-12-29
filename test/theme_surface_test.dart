@@ -32,7 +32,10 @@ void main() {
     expect(contrast(c.surfaceBright, page), greaterThan(1.2));
     expect(contrast(c.secondaryContainer, page), greaterThan(1.12));
     // Cards and fields inside a dialog.
-    expect(contrast(card, theme.dialogTheme.backgroundColor!), greaterThan(1.06));
+    expect(
+      contrast(card, theme.dialogTheme.backgroundColor!),
+      greaterThan(1.06),
+    );
     for (final s in [page, c.surface, card]) {
       expect(contrast(c.outlineVariant, s), greaterThan(1.4));
     }
@@ -40,7 +43,12 @@ void main() {
 
   test('light text meets WCAG AA and control borders reach 3:1', () {
     surfaces.forEach((name, s) {
-      for (final text in [c.onSurface, c.onSurfaceVariant, c.primary, c.error]) {
+      for (final text in [
+        c.onSurface,
+        c.onSurfaceVariant,
+        c.primary,
+        c.error,
+      ]) {
         expect(contrast(text, s), greaterThanOrEqualTo(4.5), reason: name);
       }
       expect(contrast(c.outline, s), greaterThanOrEqualTo(3), reason: name);
@@ -53,6 +61,24 @@ void main() {
     final field =
         theme.inputDecorationTheme.enabledBorder! as OutlineInputBorder;
     expect(field.borderSide.color, c.outline);
+  });
+
+  test('status colors are readable in light and untouched in dark', () {
+    final behind = [...surfaces.values, c.surfaceBright];
+    for (final raw in [success, warn, recordRed]) {
+      final text = c.legible(raw);
+      for (final s in behind) {
+        expect(contrast(text, s), greaterThanOrEqualTo(4.5));
+      }
+      // On its own tint, as in StatusPill.
+      final pill = Color.alphaBlend(
+        raw.withValues(alpha: 0.14),
+        c.surfaceBright,
+      );
+      expect(contrast(text, pill), greaterThanOrEqualTo(4.5));
+      expect(desktopTheme().colorScheme.legible(raw), raw);
+    }
+    expect(c.legible(accent), accent, reason: 'the brand blue already passes');
   });
 
   test('dark keeps its surfaces and single border color', () {

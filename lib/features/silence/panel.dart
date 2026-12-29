@@ -221,11 +221,13 @@ class _SilencePanelState extends State<SilencePanel> {
                         ),
                       ),
                     if (op?.state == 'cancelled')
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 8),
                         child: Text(
                           'Analysis cancelled',
-                          style: TextStyle(color: warn),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.legible(warn),
+                          ),
                         ),
                       ),
                     if (op?.error != null)

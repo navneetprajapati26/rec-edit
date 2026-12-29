@@ -1543,8 +1543,9 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                   ctrl.problem!,
                                   maxLines: 3,
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: warn,
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme
+                                        .legible(warn),
                                     fontSize: 12,
                                   ),
                                 ),

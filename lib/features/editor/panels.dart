@@ -417,7 +417,7 @@ class _SourceBrowserState extends State<SourceBrowser> {
         copied ? Icons.check_rounded : Icons.copy_rounded,
         size: 13,
         color: copied
-            ? success
+            ? Theme.of(context).colorScheme.legible(success)
             : Theme.of(context).colorScheme.onSurfaceVariant,
       ),
       label: Text(
@@ -426,7 +426,7 @@ class _SourceBrowserState extends State<SourceBrowser> {
           fontSize: 11,
           fontWeight: FontWeight.w500,
           color: copied
-              ? success
+              ? Theme.of(context).colorScheme.legible(success)
               : Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
@@ -583,7 +583,7 @@ class _SourceBrowserState extends State<SourceBrowser> {
             const SizedBox(height: 6),
             Text(
               _thumbStatus!,
-              style: const TextStyle(fontSize: 11, color: success),
+              style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.legible(success)),
             ),
           ],
         ],
@@ -979,7 +979,7 @@ class TrackHeaders extends StatelessWidget {
               icon: Icon(
                 locked ? Icons.lock_rounded : Icons.lock_open_rounded,
                 color: locked
-                    ? warn
+                    ? Theme.of(context).colorScheme.legible(warn)
                     : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
@@ -1157,9 +1157,9 @@ class _GroupFrameConflictDialogState extends State<_GroupFrameConflictDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: Theme.of(context).colorScheme.surface,
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.compare_arrows_rounded, size: 18, color: warn),
+          Icon(Icons.compare_arrows_rounded, size: 18, color: Theme.of(context).colorScheme.legible(warn)),
           SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -1682,7 +1682,7 @@ class ClipInspector extends StatelessWidget {
                         ? Icons.videocam_rounded
                         : Icons.movie_outlined,
                     size: 16,
-                    color: badgeColor,
+                    color: Theme.of(context).colorScheme.legible(badgeColor),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -1754,7 +1754,7 @@ class ClipInspector extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
-                        color: badgeColor,
+                        color: Theme.of(context).colorScheme.legible(badgeColor),
                       ),
                     ),
                   ),
@@ -2102,7 +2102,7 @@ class ClipInspector extends StatelessWidget {
                             : Icons.visibility_off_outlined,
                         size: 15,
                         color: EditorController.isClipHidden(clip)
-                            ? warn
+                            ? Theme.of(context).colorScheme.legible(warn)
                             : Theme.of(context).colorScheme.onSurface,
                       ),
                       label: Text(
@@ -2110,7 +2110,7 @@ class ClipInspector extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 11,
                           color: EditorController.isClipHidden(clip)
-                              ? warn
+                              ? Theme.of(context).colorScheme.legible(warn)
                               : Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
@@ -2287,12 +2287,12 @@ class ClipInspector extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'AI Slot Metadata',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: warn,
+                          color: Theme.of(context).colorScheme.legible(warn),
                         ),
                       ),
                       if (prompt != null && prompt.isNotEmpty) ...[

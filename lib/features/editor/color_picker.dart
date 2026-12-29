@@ -516,7 +516,10 @@ class _CustomColorDialogState extends State<_CustomColorDialog> {
                 const SizedBox(height: 8),
                 Text(
                   _error!,
-                  style: const TextStyle(fontSize: 11, color: warn),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Theme.of(context).colorScheme.legible(warn),
+                  ),
                 ),
               ],
             ],

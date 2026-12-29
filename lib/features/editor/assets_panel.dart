@@ -127,9 +127,9 @@ class _CreateAiPlaceholderDialogState
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.auto_awesome_outlined, size: 20, color: warn),
+          Icon(Icons.auto_awesome_outlined, size: 20, color: Theme.of(context).colorScheme.legible(warn)),
           SizedBox(width: 8),
           Text('New AI Clip Slot'),
         ],
@@ -822,7 +822,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
         color: onPressed == null
             ? Theme.of(context).colorScheme.onSurfaceVariant
                   .withValues(alpha: 0.45)
-            : iconColor,
+            : (iconColor == null ? null : Theme.of(context).colorScheme.legible(iconColor)),
       ),
       label: Text(
         label,
@@ -948,14 +948,14 @@ class _AssetsPanelState extends State<AssetsPanel> {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: warn.withValues(alpha: 0.3)),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.info_outline, size: 14, color: warn),
+                Icon(Icons.info_outline, size: 14, color: Theme.of(context).colorScheme.legible(warn)),
                 SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     'Multi-clip creation is available on macOS. You can still inspect existing assets.',
-                    style: TextStyle(fontSize: 11, color: warn),
+                    style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.legible(warn)),
                   ),
                 ),
               ],
@@ -1061,7 +1061,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
           style: TextStyle(
             fontSize: 9.5,
             fontWeight: FontWeight.w700,
-            color: style.color,
+            color: Theme.of(context).colorScheme.legible(style.color),
           ),
         ),
       ),
@@ -1095,7 +1095,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
                       Icon(
                         style.icon,
                         size: fillGrid ? 28 : 18,
-                        color: style.color,
+                        color: Theme.of(context).colorScheme.legible(style.color),
                       ),
                       if (!fillGrid) ...[
                         const SizedBox(height: 3),
@@ -1106,7 +1106,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
                           style: TextStyle(
                             fontSize: 9.5,
                             fontWeight: FontWeight.w600,
-                            color: style.color,
+                            color: Theme.of(context).colorScheme.legible(style.color),
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -1170,7 +1170,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
                     Icon(
                       style.icon,
                       size: fillGrid ? 22 : 16,
-                      color: style.color,
+                      color: Theme.of(context).colorScheme.legible(style.color),
                     ),
                     const SizedBox(height: 3),
                     Text(
@@ -1178,7 +1178,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
                       style: TextStyle(
                         fontSize: fillGrid ? 10.5 : 10,
                         fontWeight: FontWeight.w600,
-                        color: style.color,
+                        color: Theme.of(context).colorScheme.legible(style.color),
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -1503,7 +1503,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(style.icon, size: 15, color: style.color),
+            Icon(style.icon, size: 15, color: Theme.of(context).colorScheme.legible(style.color)),
             const SizedBox(width: 8),
             Text(
               label,
@@ -1553,7 +1553,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
         fontSize: compact ? 9.5 : 10,
         fontWeight: FontWeight.w600,
         color: usedCount > 0
-            ? success
+            ? Theme.of(context).colorScheme.legible(success)
             : Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     ),
@@ -1882,7 +1882,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
-                                color: style.color,
+                                color: Theme.of(context).colorScheme.legible(style.color),
                               ),
                             ),
                           ),
@@ -2228,7 +2228,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
           : isHover
           ? accent.withValues(alpha: 0.55)
           : Theme.of(context).colorScheme.outlineVariant;
-      final iconColor = isDragOver ? accent : warn;
+      final iconColor = isDragOver ? accent : Theme.of(context).colorScheme.legible(warn);
 
       return MouseRegion(
         onEnter: (_) => setState(() => _hoveredFolderId = folderId),
@@ -2371,7 +2371,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
                     ? Icons.folder_open_rounded
                     : Icons.folder_rounded,
                 size: 18,
-                color: isDragOver ? accent : warn,
+                color: isDragOver ? accent : Theme.of(context).colorScheme.legible(warn),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -3197,7 +3197,7 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
       backgroundColor: Theme.of(context).colorScheme.surface,
       title: Row(
         children: [
-          Icon(style.icon, size: 18, color: style.color),
+          Icon(style.icon, size: 18, color: Theme.of(context).colorScheme.legible(style.color)),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -3340,7 +3340,7 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
                             : Icons.volume_up_rounded,
                         size: 18,
                         color: _muted
-                            ? warn
+                            ? Theme.of(context).colorScheme.legible(warn)
                             : Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
@@ -3432,7 +3432,7 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
     ),
     child: Text(
       text,
-      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: color),
+      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.legible(color)),
     ),
   );
 }
@@ -3861,11 +3861,11 @@ class _ScriptAssetDialogState extends State<_ScriptAssetDialog> {
           icon: Icon(
             _copied ? Icons.check_rounded : Icons.copy_rounded,
             size: 15,
-            color: _copied ? success : null,
+            color: _copied ? Theme.of(context).colorScheme.legible(success) : null,
           ),
           label: Text(
             _copied ? 'Copied' : 'Copy',
-            style: TextStyle(color: _copied ? success : null),
+            style: TextStyle(color: _copied ? Theme.of(context).colorScheme.legible(success) : null),
           ),
         ),
         if (_isEditable)

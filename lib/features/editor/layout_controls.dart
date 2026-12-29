@@ -911,7 +911,7 @@ class VisualClipInspector extends StatelessWidget {
                   Icon(
                     isAi ? Icons.auto_awesome_rounded : Icons.movie_outlined,
                     size: 16,
-                    color: badgeColor,
+                    color: Theme.of(context).colorScheme.legible(badgeColor),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -963,7 +963,7 @@ class VisualClipInspector extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
-                      color: badgeColor,
+                      color: Theme.of(context).colorScheme.legible(badgeColor),
                     ),
                   ),
                 ),

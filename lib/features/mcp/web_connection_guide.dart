@@ -198,10 +198,11 @@ class _McpConnectGuideState extends State<McpConnectGuide> {
                         ? accent
                         : scheme.surfaceContainerHighest,
                     child: step.done
-                        ? const Icon(
+                        ? Icon(
                             Icons.check_rounded,
                             size: 16,
-                            color: success,
+                            color: Theme.of(context).colorScheme
+                                .legible(success),
                           )
                         : Text(
                             '${i + 1}',

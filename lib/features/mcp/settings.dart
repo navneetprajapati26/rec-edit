@@ -207,7 +207,9 @@ class McpTopBarControls extends ConsumerWidget {
             m.changing || !m.validPort
                 ? null
                 : () => running ? m.stop() : m.start(),
-            color: running ? success : null,
+            color: running
+                ? Theme.of(context).colorScheme.legible(success)
+                : null,
           )
         else if (canEmbed)
           Tooltip(
@@ -221,7 +223,7 @@ class McpTopBarControls extends ConsumerWidget {
                     : Icons.power_settings_new_rounded,
                 size: 16,
                 color: running
-                    ? success
+                    ? Theme.of(context).colorScheme.legible(success)
                     : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
               label: Text(
@@ -229,7 +231,7 @@ class McpTopBarControls extends ConsumerWidget {
                 style: TextStyle(
                   fontSize: 12,
                   color: running
-                      ? success
+                      ? Theme.of(context).colorScheme.legible(success)
                       : Theme.of(context).colorScheme.onSurface,
                 ),
               ),
@@ -248,7 +250,9 @@ class McpTopBarControls extends ConsumerWidget {
           'MCP Permissions (${m.allowed.length}/${rights.length} allowed)',
           Icons.verified_user_outlined,
           () => showMcpPermissionsDialog(context),
-          color: m.allPermissionsAllowed ? success : null,
+          color: m.allPermissionsAllowed
+              ? Theme.of(context).colorScheme.legible(success)
+              : null,
         ),
         compactIcon(
           'MCP Integration',
@@ -360,7 +364,12 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
               color: (live ? success : accent).withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(Icons.hub_rounded, color: live ? success : accent),
+            child: Icon(
+              Icons.hub_rounded,
+              color: live
+                  ? Theme.of(context).colorScheme.legible(success)
+                  : accent,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -380,7 +389,9 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
                       ? 'Clients: none'
                       : 'Clients: ${m.bridge.connectedClients.join(", ")}',
                   style: embedded && m.problem != null
-                      ? muted.copyWith(color: warn)
+                      ? muted.copyWith(
+                          color: Theme.of(context).colorScheme.legible(warn),
+                        )
                       : muted,
                 ),
               ],
@@ -623,7 +634,10 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
                   m.bridge.lastError!,
-                  style: const TextStyle(color: warn, fontSize: 12),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.legible(warn),
+                    fontSize: 12,
+                  ),
                 ),
               ),
           ],
