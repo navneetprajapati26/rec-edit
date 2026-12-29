@@ -243,6 +243,7 @@ struct AssetMetadata: Codable, Equatable {
   var transcriptRef: String?
   var scriptText: String?
   var captureMode: String?
+  var takeCameraId: String?
   var initialLayout: CanvasLayout?
 
   func validate() throws {
@@ -641,17 +642,27 @@ struct MovieProject: Codable {
   var description: String = ""
   var tags: [String] = []
   var customThumbnailPath: String? = nil
+  /// The primary recording has been turned into assets and clips, so an empty
+  /// clip list means the user emptied the timeline. Web projects use the same key.
+  var sourcesAdopted = false
 
   var isCameraOnly: Bool { recordingMode == "camera_only" }
   var isScreenOnly: Bool { recordingMode == "screen_only" }
   var isEmptyV2Project: Bool { version == 2 && media.isEmpty && assets.isEmpty && clips.isEmpty }
   var computedTimelineDurationMs: Int64 { clips.map(\.timelineEndMs).max() ?? 0 }
+  var isEmptiedTimeline: Bool { sourcesAdopted && clips.isEmpty }
+  var allowsEmptyRanges: Bool { version == 2 && (media.isEmpty || !clips.isEmpty || sourcesAdopted) }
+  /// Length of the edited movie, or 0 when no clip is left to play.
+  var editedLengthMs: Int64 {
+    if !clips.isEmpty { return computedTimelineDurationMs }
+    return media.isEmpty || isEmptiedTimeline ? 0 : edit.duration
+  }
 
   enum CodingKeys: String, CodingKey {
     case version, id, name, created, modified, duration, editedDuration, media, flattened, status
     case width, height, fps, audioRate, channels, firstSampleOffsets, trackOffsets, trackIDs
     case initialLayout, edit, lastExport, exportedAt, legacy, thumbnail, recordingMode, script
-    case assets, clips, groups, assetFolders, description, tags, customThumbnailPath
+    case assets, clips, groups, assetFolders, description, tags, customThumbnailPath, sourcesAdopted
   }
 
   init(
@@ -759,6 +770,9 @@ struct MovieProject: Codable {
     description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
     tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
     customThumbnailPath = try c.decodeIfPresent(String.self, forKey: .customThumbnailPath)
+    // Projects saved before this marker existed still hold their assets or clips.
+    sourcesAdopted = try c.decodeIfPresent(Bool.self, forKey: .sourcesAdopted)
+      ?? (version == 2 && !(assets.isEmpty && clips.isEmpty))
   }
 
   func validateYouTubeMetadata() throws {
@@ -1099,6 +1113,7 @@ struct MovieProject: Codable {
     assets = migratedAssets
     clips = migratedClips
     groups = migratedGroups
+    sourcesAdopted = !assets.isEmpty
     if !clips.isEmpty {
       editedDuration = computedTimelineDurationMs
     } else if media.isEmpty {
@@ -1139,15 +1154,12 @@ struct MovieProject: Codable {
     }
     try project.script?.validate()
     if project.status == "ready" {
-      let allowEmpty = rawVersion == 2 && (project.media.isEmpty || !project.clips.isEmpty)
-      try project.edit.validate(project.duration, allowEmptyRanges: allowEmpty)
+      try project.edit.validate(project.duration, allowEmptyRanges: project.allowsEmptyRanges)
       if rawVersion < 2 {
         project.migrateToV2()
       }
       try project.validateV2()
-      project.editedDuration = !project.clips.isEmpty
-        ? project.computedTimelineDurationMs
-        : (project.media.isEmpty ? 0 : project.edit.duration)
+      project.editedDuration = project.editedLengthMs
     } else if rawVersion < 2 {
       project.migrateToV2()
       try project.validateV2()
@@ -1174,7 +1186,7 @@ struct MovieProject: Codable {
     duration = Int64((length.seconds * 1000).rounded(.down))
     if edit.ranges.isEmpty { edit.ranges = [[0, duration]] }
     try edit.validate(duration)
-    editedDuration = edit.duration
+    editedDuration = editedLengthMs
     if flattened {
       edit.layout.width = Double(max(64, width))
       edit.layout.height = Double(max(64, height))
@@ -1200,7 +1212,7 @@ struct MovieProject: Codable {
       channels = Int(asbd.mChannelsPerFrame)
     }
     status = "ready"
-    if assets.isEmpty && clips.isEmpty {
+    if assets.isEmpty && clips.isEmpty && !sourcesAdopted {
       migrateToV2()
     }
   }

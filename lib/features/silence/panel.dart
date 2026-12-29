@@ -37,7 +37,10 @@ class _SilencePanelState extends State<SilencePanel> {
               Expanded(
                 child: Text(
                   label,
-                  style: const TextStyle(fontSize: 12, color: muted),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
               Text(
@@ -58,7 +61,7 @@ class _SilencePanelState extends State<SilencePanel> {
     }
 
     return Material(
-      color: panel,
+      color: Theme.of(context).colorScheme.surface,
       child: Column(
         children: [
           PanelBar(
@@ -96,12 +99,12 @@ class _SilencePanelState extends State<SilencePanel> {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: secondary,
+                        color: Theme.of(context).colorScheme.surfaceContainer,
                         borderRadius: radius,
                         border: Border.all(
                           color: included
                               ? accent.withValues(alpha: 0.45)
-                              : line,
+                              : Theme.of(context).colorScheme.outlineVariant,
                         ),
                       ),
                       child: Row(
@@ -174,7 +177,13 @@ class _SilencePanelState extends State<SilencePanel> {
                             ),
                             const SizedBox(height: 12),
                             slider('Threshold', 'threshold', -90, -10, 1),
-                            slider('Minimum silence', 'minimum', 100, 6000, 100),
+                            slider(
+                              'Minimum silence',
+                              'minimum',
+                              100,
+                              6000,
+                              100,
+                            ),
                             slider('Before speech', 'before', 0, 1000, 50),
                             slider('After speech', 'after', 0, 1000, 50),
                             slider('Remaining pause', 'pause', 0, 2000, 50),
@@ -229,7 +238,7 @@ class _SilencePanelState extends State<SilencePanel> {
                       ),
                     if (p != null) ...[
                       ModernCard(
-                        color: accentSoft,
+                        color: Theme.of(context).colorScheme.secondaryContainer,
                         borderColor: accent.withValues(alpha: 0.4),
                         padding: const EdgeInsets.all(14),
                         child: Column(
@@ -291,9 +300,13 @@ class _SilencePanelState extends State<SilencePanel> {
           if (p != null)
             Container(
               padding: const EdgeInsets.all(12),
-              decoration: const BoxDecoration(
-                color: secondary,
-                border: Border(top: BorderSide(color: line)),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainer,
+                border: Border(
+                  top: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                ),
               ),
               child: Wrap(
                 spacing: 8,

@@ -248,6 +248,51 @@ struct RunnerTests {
     try await verifyProject(url)
   }
 
+  /// Runs on a copy, so the caller's project keeps its clips.
+  @MainActor private func verifyEmptiedProject(_ source: String, _ storage: ProjectStorageService) async throws {
+    let id = try await storage.manage(source, action: .duplicate, name: "")
+    let (full, url) = try await storage.load(id)
+    let folder = try await storage.location(id)
+    #expect(full.sourcesAdopted && !full.assets.isEmpty && !full.clips.isEmpty)
+
+    // Clips only first, then the assets too.
+    for keepsAssets in [true, false] {
+      let assets = keepsAssets ? full.assets : []
+      let (current, _) = try await storage.load(id)
+      let session = EditorSession(current, url: url,
+        timeline: try await EditComposition.make(current, url, projectFolder: folder),
+        registry: TestRegistry(), storage: storage, projectFolder: folder)
+      try await session.apply(EditPayload(edit: current.edit, assets: assets, clips: [], groups: [], assetFolders: nil), number: 1)
+      try await session.flush()
+      session.close()
+
+      let (reopened, _) = try await storage.load(id)
+      #expect(reopened.clips.isEmpty && reopened.assets == assets)
+      #expect(reopened.editedDuration == 0)
+      #expect(try reopened.jsonString().contains("\"sourcesAdopted\":true"))
+      let timeline = try await EditComposition.make(reopened, url, projectFolder: folder)
+      #expect(timeline.isEmpty && timeline.hasNoVideoTracks && timeline.duration == .zero)
+      #expect(try await MediaCache(storage: storage).waveform(id).isEmpty)
+    }
+
+    // Neither a layout save nor Recover brings the recording back.
+    var edit = full.edit
+    edit.layout.color = "445566"
+    try await storage.save(id, edit: edit)
+    let recovered = try await storage.finalize(id)
+    #expect(recovered.assets.isEmpty && recovered.clips.isEmpty && recovered.editedDuration == 0)
+    #expect(FileManager.default.fileExists(atPath: url.path))
+
+    // Putting the clips back plays the original recording again.
+    let session = EditorSession(recovered, url: url,
+      timeline: try await EditComposition.make(recovered, url, projectFolder: folder),
+      registry: TestRegistry(), storage: storage, projectFolder: folder)
+    defer { session.close() }
+    try await session.apply(EditPayload(edit: edit, assets: full.assets, clips: full.clips, groups: full.groups, assetFolders: nil), number: 1)
+    #expect(!session.timeline.hasNoVideoTracks)
+    #expect(session.project.editedDuration == full.editedDuration)
+  }
+
   private func verifyProject(_ source: URL) async throws {
     let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: base) }
@@ -255,6 +300,18 @@ struct RunnerTests {
     let (project, folder) = try await storage.create(layout: .init())
     let url = folder.appendingPathComponent(project.media)
     try FileManager.default.copyItem(at: source, to: url)
+    let takeDirectory = folder.appendingPathComponent("Media/test-take")
+    try await storage.splitRecordedTake(master: url, directory: takeDirectory)
+    for (filename, expectedWidth) in [("screen.mov", 1920), ("webcam.mov", 320)] {
+      let separated = AVURLAsset(url: takeDirectory.appendingPathComponent(filename))
+      let tracks = try await separated.loadTracks(withMediaType: .video)
+      #expect(tracks.count == 1)
+      let first = try #require(tracks.first)
+      let size = try await first.load(.naturalSize)
+      #expect(Int(size.width) == expectedWidth)
+      let audio = try await separated.loadTracks(withMediaType: .audio)
+      #expect(audio.count == (filename == "screen.mov" ? 1 : 0))
+    }
     var saved = try await storage.finalize(project.id)
     #expect(saved.trackIDs.count == 3)
     saved.edit.ranges = [[0,300],[500,850]]
@@ -267,6 +324,7 @@ struct RunnerTests {
     #expect(previous.editedDuration > reopened.editedDuration)
     let timeline = try await EditComposition.make(reopened,url)
     try await verifyEditor(reopened,url,timeline,storage)
+    try await verifyEmptiedProject(reopened.id, storage)
     let output = base.appendingPathComponent("test.mp4")
     let settings = ExportOptions(height: 720,fps: 30,hevc: false,mbps: 4)
     try await MovieExport().write(timeline,edit: reopened.edit,options: settings,to: output)
@@ -1465,7 +1523,8 @@ struct RunnerTests {
       edit: changedEdit,
       assets: loaded.assets,
       clips: loaded.clips,
-      groups: loaded.groups
+      groups: loaded.groups,
+      assetFolders: loaded.assetFolders
     )
     do {
       try await session.apply(payload, number: 1)
@@ -1862,6 +1921,11 @@ final class SchemaV2Tests: XCTestCase {
     let prevBackupURL = folder.appendingPathComponent("Backups/previous.json")
     XCTAssertEqual(try Data(contentsOf: v1BackupURL), rawV1)
     XCTAssertEqual(try Data(contentsOf: prevBackupURL), rawV1)
+
+    // Files saved before `sourcesAdopted` existed are recognised by their assets and clips.
+    var older = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(v2)) as? [String: Any])
+    older["sourcesAdopted"] = nil
+    XCTAssertTrue(try MovieProject.decode(JSONSerialization.data(withJSONObject: older)).sourcesAdopted)
 
     // Subsequent v2 write updates previous.json but preserves v1-before-v2.json intact.
     v2.name = "Second V2 Save"

@@ -35,28 +35,28 @@ const radius = BorderRadius.all(Radius.circular(12));
 const cardRadius = BorderRadius.all(Radius.circular(16));
 const pillRadius = BorderRadius.all(Radius.circular(999));
 
-ThemeData desktopTheme() {
+ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
   const controlShape = RoundedRectangleBorder(borderRadius: radius);
   const dialogShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.all(Radius.circular(20)),
   );
-  final colors = ColorScheme.fromSeed(
-    seedColor: accent,
-    brightness: Brightness.dark,
-  ).copyWith(
-    surface: panel,
-    surfaceContainerLowest: appBackground,
-    surfaceContainerLow: panel,
-    surfaceContainer: secondary,
-    surfaceContainerHigh: elevated,
-    primary: accent,
-    secondary: accentSecondary,
-    onSurface: textPrimary,
-    onSurfaceVariant: muted,
-    outline: line,
-    outlineVariant: line,
-    error: recordRed,
-  );
+  final dark = brightness == Brightness.dark;
+  final colors = ColorScheme.fromSeed(seedColor: accent, brightness: brightness)
+      .copyWith(
+        surface: dark ? panel : const Color(0xfff0f2f7),
+        surfaceContainerLowest: dark ? appBackground : const Color(0xfff6f7fa),
+        surfaceContainerLow: dark ? panel : const Color(0xfff0f2f7),
+        surfaceContainer: dark ? secondary : const Color(0xffe9edf4),
+        surfaceContainerHigh: dark ? elevated : const Color(0xffe0e6ef),
+        primary: accent,
+        secondary: accentSecondary,
+        secondaryContainer: dark ? accentSoft : const Color(0xffdee7ff),
+        onSurface: dark ? textPrimary : const Color(0xff192332),
+        onSurfaceVariant: dark ? muted : const Color(0xff526074),
+        outline: dark ? line : const Color(0xff8792a3),
+        outlineVariant: dark ? line : const Color(0xffcdd3dd),
+        error: dark ? recordRed : const Color(0xffba2334),
+      );
   return ThemeData(
     useMaterial3: true,
     colorScheme: colors,
@@ -68,80 +68,84 @@ ThemeData desktopTheme() {
       'Roboto',
       'sans-serif',
     ],
-    scaffoldBackgroundColor: appBackground,
-    canvasColor: panel,
+    scaffoldBackgroundColor: colors.surfaceContainerLowest,
+    canvasColor: colors.surface,
     visualDensity: VisualDensity.standard,
-    textTheme: const TextTheme(
+    textTheme: TextTheme(
       headlineSmall: TextStyle(
         fontSize: 22,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.4,
-        color: textPrimary,
+        color: colors.onSurface,
       ),
       titleLarge: TextStyle(
         fontSize: 17,
         fontWeight: FontWeight.w600,
         letterSpacing: -0.2,
-        color: textPrimary,
+        color: colors.onSurface,
       ),
       titleMedium: TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w600,
-        color: textPrimary,
+        color: colors.onSurface,
       ),
-      bodyLarge: TextStyle(fontSize: 14, color: textPrimary),
-      bodyMedium: TextStyle(fontSize: 13, color: textPrimary),
-      bodySmall: TextStyle(fontSize: 12, color: muted),
+      bodyLarge: TextStyle(fontSize: 14, color: colors.onSurface),
+      bodyMedium: TextStyle(fontSize: 13, color: colors.onSurface),
+      bodySmall: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
       labelLarge: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w600,
         letterSpacing: 0.1,
       ),
     ),
-    dividerColor: line,
-    dividerTheme: const DividerThemeData(color: line, space: 1, thickness: 1),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: panel,
-      foregroundColor: textPrimary,
+    dividerColor: colors.outlineVariant,
+    dividerTheme: DividerThemeData(
+      color: colors.outlineVariant,
+      space: 1,
+      thickness: 1,
+    ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: colors.surface,
+      foregroundColor: colors.onSurface,
       elevation: 0,
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
       centerTitle: false,
     ),
-    cardTheme: const CardThemeData(
-      color: secondary,
+    cardTheme: CardThemeData(
+      color: colors.surfaceContainer,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: cardRadius,
-        side: BorderSide(color: line, width: 1),
+        side: BorderSide(color: colors.outlineVariant, width: 1),
       ),
     ),
-    listTileTheme: const ListTileThemeData(
+    listTileTheme: ListTileThemeData(
       dense: false,
       minTileHeight: 46,
       horizontalTitleGap: 12,
       contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-      iconColor: muted,
+      iconColor: colors.onSurfaceVariant,
       shape: RoundedRectangleBorder(borderRadius: radius),
     ),
-    dialogTheme: const DialogThemeData(
+    dialogTheme: DialogThemeData(
       shape: dialogShape,
-      backgroundColor: secondary,
+      backgroundColor: colors.surfaceContainer,
       surfaceTintColor: Colors.transparent,
     ),
-    bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: panel,
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: colors.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       showDragHandle: true,
-      dragHandleColor: line,
+      dragHandleColor: colors.outlineVariant,
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: panel,
-      indicatorColor: accentSoft,
+      backgroundColor: colors.surface,
+      indicatorColor: colors.secondaryContainer,
       elevation: 0,
       surfaceTintColor: Colors.transparent,
       labelTextStyle: WidgetStateProperty.resolveWith(
@@ -150,36 +154,43 @@ ThemeData desktopTheme() {
           fontWeight: states.contains(WidgetState.selected)
               ? FontWeight.w600
               : FontWeight.w500,
-          color: states.contains(WidgetState.selected) ? accent : muted,
+          color: states.contains(WidgetState.selected)
+              ? accent
+              : colors.onSurfaceVariant,
         ),
       ),
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
           size: 22,
-          color: states.contains(WidgetState.selected) ? accent : muted,
+          color: states.contains(WidgetState.selected)
+              ? accent
+              : colors.onSurfaceVariant,
         ),
       ),
     ),
-    navigationRailTheme: const NavigationRailThemeData(
-      backgroundColor: panel,
-      indicatorColor: accentSoft,
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: colors.surface,
+      indicatorColor: colors.secondaryContainer,
       selectedIconTheme: IconThemeData(color: accent),
-      unselectedIconTheme: IconThemeData(color: muted),
+      unselectedIconTheme: IconThemeData(color: colors.onSurfaceVariant),
       selectedLabelTextStyle: TextStyle(color: accent, fontSize: 12),
-      unselectedLabelTextStyle: TextStyle(color: muted, fontSize: 12),
+      unselectedLabelTextStyle: TextStyle(
+        color: colors.onSurfaceVariant,
+        fontSize: 12,
+      ),
     ),
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
         minimumSize: const Size(38, 38),
         padding: const EdgeInsets.all(8),
         shape: controlShape,
-        foregroundColor: textPrimary,
+        foregroundColor: colors.onSurface,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         shape: controlShape,
-        foregroundColor: textPrimary,
+        foregroundColor: colors.onSurface,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         minimumSize: const Size(36, 36),
       ),
@@ -187,8 +198,8 @@ ThemeData desktopTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         shape: controlShape,
-        foregroundColor: textPrimary,
-        side: const BorderSide(color: line, width: 1),
+        foregroundColor: colors.onSurface,
+        side: BorderSide(color: colors.outlineVariant, width: 1),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         minimumSize: const Size(44, 40),
       ),
@@ -202,83 +213,86 @@ ThemeData desktopTheme() {
         minimumSize: const Size(48, 40),
       ),
     ),
-    chipTheme: const ChipThemeData(
-      backgroundColor: secondary,
-      selectedColor: accentSoft,
-      side: BorderSide(color: line),
+    chipTheme: ChipThemeData(
+      backgroundColor: colors.surfaceContainer,
+      selectedColor: colors.secondaryContainer,
+      side: BorderSide(color: colors.outlineVariant),
       shape: StadiumBorder(),
-      labelStyle: TextStyle(fontSize: 12, color: textPrimary),
+      labelStyle: TextStyle(fontSize: 12, color: colors.onSurface),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       isDense: true,
-      fillColor: secondary,
-      hintStyle: const TextStyle(color: muted, fontSize: 13),
-      labelStyle: const TextStyle(color: muted, fontSize: 12),
+      fillColor: colors.surfaceContainer,
+      hintStyle: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
+      labelStyle: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: radius,
-        borderSide: const BorderSide(color: line, width: 1),
+        borderSide: BorderSide(color: colors.outlineVariant, width: 1),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: radius,
-        borderSide: const BorderSide(color: line, width: 1),
+        borderSide: BorderSide(color: colors.outlineVariant, width: 1),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: radius,
         borderSide: const BorderSide(color: accent, width: 1.5),
       ),
     ),
-    snackBarTheme: const SnackBarThemeData(
-      backgroundColor: elevated,
-      contentTextStyle: TextStyle(color: textPrimary, fontSize: 13),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: colors.surfaceContainerHigh,
+      contentTextStyle: TextStyle(color: colors.onSurface, fontSize: 13),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: radius),
     ),
-    hoverColor: elevated.withValues(alpha: 0.7),
+    hoverColor: colors.surfaceContainerHigh.withValues(alpha: 0.7),
     disabledColor: const Color(0xff525f7a),
     popupMenuTheme: PopupMenuThemeData(
       shape: RoundedRectangleBorder(
         borderRadius: radius,
-        side: const BorderSide(color: line),
+        side: BorderSide(color: colors.outlineVariant),
       ),
-      color: elevated,
+      color: colors.surfaceContainerHigh,
       surfaceTintColor: Colors.transparent,
     ),
     tooltipTheme: TooltipThemeData(
       waitDuration: const Duration(milliseconds: 350),
       decoration: BoxDecoration(
-        color: elevated,
+        color: colors.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: line),
+        border: Border.all(color: colors.outlineVariant),
       ),
-      textStyle: const TextStyle(color: textPrimary, fontSize: 12),
+      textStyle: TextStyle(color: colors.onSurface, fontSize: 12),
     ),
-    sliderTheme: const SliderThemeData(
+    sliderTheme: SliderThemeData(
       trackHeight: 4,
       activeTrackColor: accent,
-      inactiveTrackColor: elevated,
+      inactiveTrackColor: colors.surfaceContainerHigh,
       thumbColor: Colors.white,
       overlayColor: Color(0x335b8cff),
       thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
-        (states) =>
-            states.contains(WidgetState.selected) ? Colors.white : muted,
+        (states) => states.contains(WidgetState.selected)
+            ? Colors.white
+            : colors.onSurfaceVariant,
       ),
       trackColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected) ? accent : elevated,
+        (states) => states.contains(WidgetState.selected)
+            ? accent
+            : colors.surfaceContainerHigh,
       ),
-      trackOutlineColor: WidgetStateProperty.all(line),
+      trackOutlineColor: WidgetStateProperty.all(colors.outlineVariant),
     ),
-    expansionTileTheme: const ExpansionTileThemeData(
+    expansionTileTheme: ExpansionTileThemeData(
       collapsedShape: RoundedRectangleBorder(borderRadius: cardRadius),
       shape: RoundedRectangleBorder(borderRadius: cardRadius),
-      collapsedBackgroundColor: secondary,
-      backgroundColor: secondary,
-      iconColor: muted,
-      collapsedIconColor: muted,
+      collapsedBackgroundColor: colors.surfaceContainer,
+      backgroundColor: colors.surfaceContainer,
+      iconColor: colors.onSurfaceVariant,
+      collapsedIconColor: colors.onSurfaceVariant,
       tilePadding: EdgeInsets.symmetric(horizontal: 14, vertical: 2),
       childrenPadding: EdgeInsets.fromLTRB(14, 0, 14, 14),
     ),
@@ -309,21 +323,23 @@ class ModernCard extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(16),
-    this.color = secondary,
-    this.borderColor = line,
+    this.color,
+    this.borderColor,
   });
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final Color color;
-  final Color borderColor;
+  final Color? color;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) => Container(
     padding: padding,
     decoration: BoxDecoration(
-      color: color,
+      color: color ?? Theme.of(context).colorScheme.surfaceContainer,
       borderRadius: cardRadius,
-      border: Border.all(color: borderColor),
+      border: Border.all(
+        color: borderColor ?? Theme.of(context).colorScheme.outlineVariant,
+      ),
     ),
     child: child,
   );
@@ -385,9 +401,13 @@ class PanelBar extends StatelessWidget {
     child: Container(
       height: 40,
       padding: const EdgeInsets.only(left: 14, right: 6),
-      decoration: const BoxDecoration(
-        color: panel,
-        border: Border(bottom: BorderSide(color: line)),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: Border(
+          bottom: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
       ),
       child: Row(
         children: [
@@ -395,7 +415,9 @@ class PanelBar extends StatelessWidget {
             child: Text(
               title,
               overflow: TextOverflow.ellipsis,
-              style: panelTitle,
+              style: panelTitle.copyWith(
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             ),
           ),
           ...actions,
@@ -427,13 +449,13 @@ class Splitter extends StatelessWidget {
       child: Container(
         width: vertical ? null : 8,
         height: vertical ? 8 : null,
-        color: appBackground,
+        color: Theme.of(context).colorScheme.surfaceContainerLowest,
         child: Center(
           child: Container(
             width: vertical ? 32 : 2,
             height: vertical ? 2 : 32,
             decoration: BoxDecoration(
-              color: line,
+              color: Theme.of(context).colorScheme.outlineVariant,
               borderRadius: pillRadius,
             ),
           ),

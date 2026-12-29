@@ -1,5 +1,3 @@
-import 'desktop.dart';
-
 import 'dart:convert';
 
 import 'package:flutter_riverpod/legacy.dart';
@@ -230,9 +228,14 @@ class _ThumbnailState extends State<Thumbnail> {
     future: path,
     builder: (context, snapshot) {
       if (!snapshot.hasData || snapshot.data!.isEmpty) {
-        return const ColoredBox(
+        return ColoredBox(
           color: Color(0xff17191e),
-          child: Center(child: Icon(Icons.movie_outlined, color: muted)),
+          child: Center(
+            child: Icon(
+              Icons.movie_outlined,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
         );
       }
       return platformImage(

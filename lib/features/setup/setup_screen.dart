@@ -35,7 +35,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   @override
   Widget build(BuildContext context) {
     final setup = ref.watch(setupProvider);
-    final caps = ref.watch(platformCapabilitiesProvider).asData?.value ??
+    final caps =
+        ref.watch(platformCapabilitiesProvider).asData?.value ??
         ref.read(platformBundleProvider).capabilities;
     final p = setup.permissions;
     final devices = setup.inventory;
@@ -55,9 +56,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         PermissionStatus.granted => ('Granted', success),
         PermissionStatus.denied => ('Denied', recordRed),
         PermissionStatus.restricted => ('Restricted', warn),
-        PermissionStatus.notDetermined => ('Required', muted),
+        PermissionStatus.notDetermined => (
+          'Required',
+          Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
         PermissionStatus.notGranted => ('Tap Request', accent),
-        null => ('Checking…', muted),
+        null => ('Checking…', Theme.of(context).colorScheme.onSurfaceVariant),
       };
       final canRequest =
           !setup.busy &&
@@ -70,12 +74,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: secondary,
+            color: Theme.of(context).colorScheme.surfaceContainer,
             borderRadius: radius,
             border: Border.all(
               color: status == PermissionStatus.granted
                   ? success.withValues(alpha: 0.3)
-                  : line,
+                  : Theme.of(context).colorScheme.outlineVariant,
             ),
           ),
           child: Row(
@@ -142,12 +146,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         child: Container(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
           decoration: BoxDecoration(
-            color: secondary,
+            color: Theme.of(context).colorScheme.surfaceContainer,
             borderRadius: radius,
             border: Border.all(
               color: setup.selection.containsKey(category)
                   ? accent.withValues(alpha: 0.5)
-                  : line,
+                  : Theme.of(context).colorScheme.outlineVariant,
             ),
           ),
           child: Column(
@@ -159,10 +163,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                   const SizedBox(width: 6),
                   Text(
                     category,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: muted,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -175,7 +179,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                       : null,
                   hint: Text(
                     hint,
-                    style: const TextStyle(fontSize: 13, color: muted),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   items: [
                     for (final item in options.entries)
@@ -210,18 +217,18 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     }
 
     return ColoredBox(
-      color: panel,
+      color: Theme.of(context).colorScheme.surface,
       child: ListView(
         padding: const EdgeInsets.all(14),
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(bottom: 10),
             child: Text(
               'Permissions',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: muted,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 letterSpacing: 0.4,
               ),
             ),
@@ -251,28 +258,28 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               child: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: accentSoft,
+                  color: Theme.of(context).colorScheme.secondaryContainer,
                   borderRadius: radius,
                   border: Border.all(color: accent.withValues(alpha: 0.3)),
                 ),
                 child: Text(
                   screenHint,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: textPrimary,
+                    color: Theme.of(context).colorScheme.onSurface,
                     height: 1.35,
                   ),
                 ),
               ),
             ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 10, bottom: 10),
             child: Text(
               'Sources',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: muted,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 letterSpacing: 0.4,
               ),
             ),
@@ -294,15 +301,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             },
           ),
           if ((devices?.windows ?? const []).isNotEmpty)
-            pickerCard(
-              'Window',
-              Icons.web_asset_rounded,
-              p?.screenRecording,
-              {
-                for (final d in devices?.windows ?? <WindowDevice>[])
-                  d.id: d.name,
-              },
-            ),
+            pickerCard('Window', Icons.web_asset_rounded, p?.screenRecording, {
+              for (final d in devices?.windows ?? <WindowDevice>[])
+                d.id: d.name,
+            }),
           if (devices?.screenDiscoveryError case final msg?)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),

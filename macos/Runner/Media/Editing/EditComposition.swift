@@ -704,7 +704,7 @@ struct EditComposition {
   }
 
   static func usesMultiAssetTimeline(_ project: MovieProject) -> Bool {
-    if project.isEmptyV2Project || project.media.isEmpty { return true }
+    if project.isEmptyV2Project || project.media.isEmpty || project.isEmptiedTimeline { return true }
     if project.assets.contains(where: { asset in
       if asset.kind == "image" { return true }
       guard let path = asset.relativeMediaPath else { return true } // ai_placeholder

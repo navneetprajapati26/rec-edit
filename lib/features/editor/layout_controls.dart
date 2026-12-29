@@ -392,6 +392,7 @@ class LayoutControls extends ConsumerWidget {
     super.key,
     required this.layout,
     required this.change,
+    this.applyPreset,
     this.history,
     required this.selected,
     required this.select,
@@ -402,6 +403,7 @@ class LayoutControls extends ConsumerWidget {
   final EditHistory? history;
   final Json layout;
   final ChangeLayout change;
+  final ValueChanged<Json>? applyPreset;
   final String selected;
   final ValueChanged<String> select;
   final bool screenLayerDisabled;
@@ -455,7 +457,8 @@ class LayoutControls extends ConsumerWidget {
       dense: true,
       contentPadding: EdgeInsets.zero,
       title: Text(title),
-      value: ((frame ?? layout)[field] as bool?) ??
+      value:
+          ((frame ?? layout)[field] as bool?) ??
           (field == 'visible' || field == 'locked'),
       onChanged: (v) => set(field, v),
     );
@@ -520,14 +523,16 @@ class LayoutControls extends ConsumerWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
-            color: secondary,
+            color: Theme.of(context).colorScheme.surfaceContainer,
             borderRadius: radius,
-            border: Border.all(color: line),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
           ),
           child: choices<String>(
             _matchingPreset(layout, ws.presets),
             {for (final name in ws.presets.keys) name: name},
-            (name) => apply(ws.presets[name]!),
+            (name) => (applyPreset ?? apply)(ws.presets[name]!),
             hint: 'Custom layout',
           ),
         ),
@@ -552,16 +557,20 @@ class LayoutControls extends ConsumerWidget {
         Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            color: appBackground,
+            color: Theme.of(context).colorScheme.surfaceContainerLowest,
             borderRadius: radius,
-            border: Border.all(color: line),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
           ),
           child: Row(
             children: [
               for (final k in ['layout', 'screen', 'camera'])
                 Expanded(
                   child: Material(
-                    color: k == key ? elevated : Colors.transparent,
+                    color: k == key
+                        ? Theme.of(context).colorScheme.surfaceContainerHigh
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(9),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(9),
@@ -578,7 +587,11 @@ class LayoutControls extends ConsumerWidget {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: k == key ? textPrimary : muted,
+                              color: k == key
+                                  ? Theme.of(context).colorScheme.onSurface
+                                  : Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                             ),
                           ),
                         ),
@@ -594,25 +607,27 @@ class LayoutControls extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: secondary,
+              color: Theme.of(context).colorScheme.surfaceContainer,
               borderRadius: radius,
-              border: Border.all(color: line),
+              border: Border.all(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
+                Icon(
                   Icons.info_outline_rounded,
                   size: 18,
-                  color: muted,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     screenLayerDisabledMessage,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: muted,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       height: 1.4,
                     ),
                   ),
@@ -802,7 +817,10 @@ class VisualClipInspector extends StatelessWidget {
     final isAi = clip['origin'] == 'ai_generated';
     final fitMode = (clip['fitMode'] as String?) ?? 'fit';
     final isMuted = clip['muted'] == true;
-    final volume = ((clip['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0);
+    final volume = ((clip['volume'] as num?)?.toDouble() ?? 1.0).clamp(
+      0.0,
+      1.0,
+    );
     final timelineStart = clip['timelineStartMs'] as int;
     final timelineEnd = clip['timelineEndMs'] as int;
     final sourceStart = clip['sourceStartMs'] as int;
@@ -821,7 +839,7 @@ class VisualClipInspector extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(top: 6),
       child: Material(
-        color: secondary,
+        color: Theme.of(context).colorScheme.surfaceContainer,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
           side: BorderSide(color: badgeColor.withValues(alpha: 0.45)),
@@ -831,221 +849,264 @@ class VisualClipInspector extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-          Row(
-            children: [
-              Icon(
-                isAi ? Icons.auto_awesome_rounded : Icons.movie_outlined,
-                size: 16,
-                color: badgeColor,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: textPrimary,
+              Row(
+                children: [
+                  Icon(
+                    isAi ? Icons.auto_awesome_rounded : Icons.movie_outlined,
+                    size: 16,
+                    color: badgeColor,
                   ),
-                ),
-              ),
-              if (onBack != null)
-                IconButton(
-                  tooltip: 'Back to layout',
-                  iconSize: 16,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 24,
-                    height: 24,
-                  ),
-                  onPressed: onBack,
-                  icon: const Icon(Icons.close_rounded, color: muted),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: badgeColor.withValues(alpha: 0.16),
-                borderRadius: pillRadius,
-                border: Border.all(color: badgeColor.withValues(alpha: 0.55)),
-              ),
-              child: Text(
-                isAi ? 'AI generated' : 'Imported',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: badgeColor,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: appBackground,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: line),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _timingRow(
-                  'Timeline',
-                  '${timestamp(timelineStart, precise: true)} – ${timestamp(timelineEnd, precise: true)}',
-                ),
-                const SizedBox(height: 4),
-                _timingRow(
-                  'Source',
-                  '${timestamp(sourceStart, precise: true)} – ${timestamp(sourceEnd, precise: true)}',
-                ),
-                const SizedBox(height: 4),
-                _timingRow('Edited', editedText),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Scaling',
-            style: TextStyle(fontSize: 11, color: muted),
-          ),
-          const SizedBox(height: 6),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: appBackground,
-              borderRadius: radius,
-              border: Border.all(color: line),
-            ),
-            child: Row(
-              children: [
-                for (final mode in ['fit', 'fill'])
+                  const SizedBox(width: 8),
                   Expanded(
-                    child: Material(
-                      color: fitMode == mode ? elevated : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => onUpdate((c) => c['fitMode'] = mode),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 7),
-                          child: Center(
-                            child: Text(
-                              mode == 'fit' ? 'Fit' : 'Fill',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: fitMode == mode ? textPrimary : muted,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  if (onBack != null)
+                    IconButton(
+                      tooltip: 'Back to layout',
+                      iconSize: 16,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 24,
+                        height: 24,
+                      ),
+                      onPressed: onBack,
+                      icon: Icon(
+                        Icons.close_rounded,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: badgeColor.withValues(alpha: 0.16),
+                    borderRadius: pillRadius,
+                    border: Border.all(
+                      color: badgeColor.withValues(alpha: 0.55),
+                    ),
+                  ),
+                  child: Text(
+                    isAi ? 'AI generated' : 'Imported',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: badgeColor,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _timingRow(
+                      context,
+                      'Timeline',
+                      '${timestamp(timelineStart, precise: true)} – ${timestamp(timelineEnd, precise: true)}',
+                    ),
+                    const SizedBox(height: 4),
+                    _timingRow(
+                      context,
+                      'Source',
+                      '${timestamp(sourceStart, precise: true)} – ${timestamp(sourceEnd, precise: true)}',
+                    ),
+                    const SizedBox(height: 4),
+                    _timingRow(context, 'Edited', editedText),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Scaling',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                  borderRadius: radius,
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    for (final mode in ['fit', 'fill'])
+                      Expanded(
+                        child: Material(
+                          color: fitMode == mode
+                              ? Theme.of(context)
+                                    .colorScheme
+                                    .surfaceContainerHigh
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => onUpdate((c) => c['fitMode'] = mode),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 7),
+                              child: Center(
+                                child: Text(
+                                  mode == 'fit' ? 'Fit' : 'Fill',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: fitMode == mode
+                                        ? Theme.of(context)
+                                              .colorScheme
+                                              .onSurface
+                                        : Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          SwitchListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Muted'),
-            value: isMuted,
-            onChanged: (value) => onUpdate((c) => c['muted'] = value),
-          ),
-          Row(
-            children: [
-              const Text('Volume', style: TextStyle(fontSize: 12)),
-              const Spacer(),
-              Text(
-                '${(volume * 100).round()}%',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: isMuted ? muted : textPrimary,
+                  ],
                 ),
               ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Muted'),
+                value: isMuted,
+                onChanged: (value) => onUpdate((c) => c['muted'] = value),
+              ),
+              Row(
+                children: [
+                  const Text('Volume', style: TextStyle(fontSize: 12)),
+                  const Spacer(),
+                  Text(
+                    '${(volume * 100).round()}%',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: isMuted
+                          ? Theme.of(context).colorScheme.onSurfaceVariant
+                          : Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                ],
+              ),
+              Slider(
+                value: volume,
+                onChangeStart: isMuted ? null : (_) => history?.begin(),
+                onChangeEnd: isMuted ? null : (_) => history?.end(),
+                onChanged: isMuted
+                    ? null
+                    : (value) => onUpdate((c) => c['volume'] = value),
+              ),
+              if (prompt != null && prompt.trim().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Prompt',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                  ),
+                  child: Text(
+                    prompt,
+                    style: const TextStyle(fontSize: 11, height: 1.4),
+                  ),
+                ),
+              ],
+              if (transcriptRef != null && transcriptRef.trim().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Transcript reference',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  transcriptRef,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: recordRed,
+                  side: BorderSide(color: recordRed.withValues(alpha: 0.6)),
+                ),
+                onPressed: onRemove,
+                icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                label: const Text('Remove Clip'),
+              ),
             ],
-          ),
-          Slider(
-            value: volume,
-            onChangeStart: isMuted ? null : (_) => history?.begin(),
-            onChangeEnd: isMuted ? null : (_) => history?.end(),
-            onChanged: isMuted
-                ? null
-                : (value) => onUpdate((c) => c['volume'] = value),
-          ),
-          if (prompt != null && prompt.trim().isNotEmpty) ...[
-            const SizedBox(height: 8),
-            const Text(
-              'Prompt',
-              style: TextStyle(fontSize: 11, color: muted),
-            ),
-            const SizedBox(height: 4),
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: appBackground,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: line),
-              ),
-              child: Text(
-                prompt,
-                style: const TextStyle(fontSize: 11, height: 1.4),
-              ),
-            ),
-          ],
-          if (transcriptRef != null && transcriptRef.trim().isNotEmpty) ...[
-            const SizedBox(height: 8),
-            const Text(
-              'Transcript reference',
-              style: TextStyle(fontSize: 11, color: muted),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              transcriptRef,
-              style: const TextStyle(fontSize: 11, color: textPrimary),
-            ),
-          ],
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: recordRed,
-              side: BorderSide(color: recordRed.withValues(alpha: 0.6)),
-            ),
-            onPressed: onRemove,
-            icon: const Icon(Icons.delete_outline_rounded, size: 16),
-            label: const Text('Remove Clip'),
-          ),
-        ],
           ),
         ),
       ),
     );
   }
 
-  Widget _timingRow(String label, String value) => Row(
+  Widget _timingRow(BuildContext context, String label, String value) => Row(
     children: [
       SizedBox(
         width: 58,
         child: Text(
           label,
-          style: const TextStyle(fontSize: 10, color: muted),
+          style: TextStyle(
+            fontSize: 10,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
       Expanded(
         child: Text(
           value,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 10,
-            color: textPrimary,
+            color: Theme.of(context).colorScheme.onSurface,
             fontFeatures: [FontFeature.tabularFigures()],
           ),
         ),

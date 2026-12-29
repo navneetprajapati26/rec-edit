@@ -126,8 +126,12 @@ class _ExportDialogState extends State<ExportDialog> {
                   child: Container(
                     height: 220,
                     decoration: BoxDecoration(
-                      color: appBackground,
-                      border: Border.all(color: line),
+                      color: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerLowest,
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
                       borderRadius: cardRadius,
                     ),
                     child: Center(
