@@ -7,6 +7,8 @@ import '../library/settings.dart';
 import '../library/workspace.dart';
 import 'color_picker.dart';
 import 'edit_model.dart';
+import 'preset_dialog.dart';
+import 'track_header.dart';
 
 typedef ChangeLayout = void Function(void Function(Json) mutate);
 
@@ -85,6 +87,7 @@ class LayerCanvas extends StatefulWidget {
     required this.child,
     required this.editable,
     this.screenEditable = true,
+    this.trackFrames = const [],
     this.snap = true,
     this.safe = false,
   });
@@ -95,6 +98,9 @@ class LayerCanvas extends StatefulWidget {
   final VoidCallback begin, end;
   final Widget child;
   final bool editable, screenEditable, snap, safe;
+
+  /// Video tracks, back to front, whose frames are outlined as a guide.
+  final List<Json> trackFrames;
   @override
   State<LayerCanvas> createState() => _LayerCanvasState();
 }
@@ -243,6 +249,14 @@ class _LayerCanvasState extends State<LayerCanvas> {
                       ),
                     ),
                   ),
+              for (final track in widget.trackFrames)
+                Positioned(
+                  left: track['frame']['x'] * s,
+                  top: track['frame']['y'] * s,
+                  width: track['frame']['width'] * s,
+                  height: track['frame']['height'] * s,
+                  child: IgnorePointer(child: _TrackFrameGuide(track)),
+                ),
               if (widget.editable)
                 for (final key in ['screen', 'camera'])
                   if (layout[key]['visible'] &&
@@ -272,6 +286,68 @@ class _LayerCanvasState extends State<LayerCanvas> {
       ),
     );
   }
+}
+
+/// Dashed outline with the track's name, for a track that has no clip yet.
+class _TrackFrameGuide extends StatelessWidget {
+  const _TrackFrameGuide(this.track);
+  final Json track;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Color.lerp(trackColor(context, track), Colors.white, 0.45)!;
+    return CustomPaint(
+      painter: _DashedFramePainter(color, track['frame']['shape'] == 'circle'),
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: Align(
+          alignment: track['frame']['shape'] == 'circle'
+              ? Alignment.center
+              : Alignment.topLeft,
+          child: Text(
+            track['name'] as String,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedFramePainter extends CustomPainter {
+  _DashedFramePainter(this.color, this.oval);
+  final Color color;
+  final bool oval;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(1);
+    final path = Path();
+    if (oval) {
+      path.addOval(rect);
+    } else {
+      path.addRRect(RRect.fromRectAndRadius(rect, const Radius.circular(6)));
+    }
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    for (final metric in path.computeMetrics()) {
+      for (var at = 0.0; at < metric.length; at += 10) {
+        canvas.drawPath(metric.extractPath(at, at + 6), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedFramePainter old) =>
+      old.color != color || old.oval != oval;
 }
 
 class Entry extends StatefulWidget {
@@ -360,39 +436,13 @@ class _EntryState extends State<Entry> {
   );
 }
 
-bool _jsonValueEqual(dynamic a, dynamic b) {
-  if (a is num && b is num) return (a - b).abs() < 0.01;
-  if (a is Map && b is Map) {
-    final keys = {...a.keys, ...b.keys};
-    for (final k in keys) {
-      if (a[k] == null && b[k] == null) continue;
-      if (!_jsonValueEqual(a[k], b[k])) return false;
-    }
-    return true;
-  }
-  if (a is List && b is List) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (!_jsonValueEqual(a[i], b[i])) return false;
-    }
-    return true;
-  }
-  return a == b;
-}
-
-String? _matchingPreset(Json layout, Map<String, Json> presets) {
-  for (final entry in presets.entries) {
-    if (_jsonValueEqual(layout, entry.value)) return entry.key;
-  }
-  return null;
-}
-
 class LayoutControls extends ConsumerWidget {
   const LayoutControls({
     super.key,
     required this.layout,
     required this.change,
     this.applyPreset,
+    this.current,
     this.history,
     required this.selected,
     required this.select,
@@ -403,7 +453,12 @@ class LayoutControls extends ConsumerWidget {
   final EditHistory? history;
   final Json layout;
   final ChangeLayout change;
-  final ValueChanged<Json>? applyPreset;
+
+  /// Applies a chosen preset. By default it replaces the layout.
+  final void Function(String name, Json preset)? applyPreset;
+
+  /// What 'Save preset' stores, when that is more than [layout].
+  final Json? current;
   final String selected;
   final ValueChanged<String> select;
   final bool screenLayerDisabled;
@@ -418,8 +473,10 @@ class LayoutControls extends ConsumerWidget {
     void apply(Json value) => change((next) {
       next
         ..clear()
-        ..addAll(clone(value));
+        ..addAll(presetLayout(value));
     });
+    void pickPreset(String name, Json preset) =>
+        applyPreset == null ? apply(preset) : applyPreset!(name, preset);
     Widget color(String name, String field) {
       final fallback = field == 'borderColor' ? 'FFFFFF' : '0D1721';
       final value = ((frame ?? layout)[field] as String?) ?? fallback;
@@ -530,9 +587,9 @@ class LayoutControls extends ConsumerWidget {
             ),
           ),
           child: choices<String>(
-            _matchingPreset(layout, ws.presets),
+            matchingPreset(current ?? layout, ws.presets),
             {for (final name in ws.presets.keys) name: name},
-            (name) => (applyPreset ?? apply)(ws.presets[name]!),
+            (name) => pickPreset(name, ws.presets[name]!),
             hint: 'Custom layout',
           ),
         ),
@@ -542,12 +599,12 @@ class LayoutControls extends ConsumerWidget {
           children: [
             TextButton.icon(
               icon: const Icon(Icons.bookmark_add_outlined, size: 15),
-              onPressed: () => savePreset(context, ws, layout),
+              onPressed: () => savePreset(context, ws, current ?? layout),
               label: const Text('Save preset'),
             ),
             TextButton.icon(
               icon: const Icon(Icons.restore_rounded, size: 15),
-              onPressed: () => apply(builtins()[tutorial]!),
+              onPressed: () => pickPreset(tutorial, builtins()[tutorial]!),
               label: const Text('Reset'),
             ),
           ],

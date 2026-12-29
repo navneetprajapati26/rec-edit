@@ -244,6 +244,14 @@ globalThis.RECeditStorage = (() => {
     }
   }
 
+  // The project JSON as it was before the upgrade to schema v3, written once. It has
+  // its own record because saveProject() replaces the normal backup on every save.
+  const upgradeKey = id => `${id}:v2-before-v3`;
+  async function keepBeforeUpgrade(project) {
+    if (await idbGet('backups', upgradeKey(project.id))) return;
+    await idbPut('backups', project, upgradeKey(project.id));
+  }
+
   async function getProject(id) {
     return idbGet('projects', id);
   }
@@ -288,7 +296,8 @@ globalThis.RECeditStorage = (() => {
     return {
       id: lp.id,
       name: `Web Recording ${new Date(lp.created).toLocaleDateString()}`,
-      version: 2,
+      version: 3,
+      tracks: [],
       created: lp.created / 1000,
       modified: lp.created / 1000,
       duration: Math.max(1000, maxDur),
@@ -335,6 +344,7 @@ globalThis.RECeditStorage = (() => {
   async function removeProjectFiles(id) {
     await idbDelete('projects', id);
     await idbDelete('backups', id);
+    await idbDelete('backups', upgradeKey(id));
     await idbDelete('media', IDBKeyRange.bound(`${id}:`, `${id}:\uffff`));
     await idbDelete('media', `${id}:screen`);
     await idbDelete('media', `${id}:camera`);
@@ -532,6 +542,7 @@ globalThis.RECeditStorage = (() => {
     readMediaBlob,
     saveMediaBlob,
     saveProject,
+    keepBeforeUpgrade,
     getProject,
     listProjects,
     deleteProjectPermanently,

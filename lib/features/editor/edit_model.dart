@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'track_model.dart';
+
 typedef Json = Map<String, dynamic>;
 Json clone(Json value) => jsonDecode(jsonEncode(value)) as Json;
 
@@ -147,6 +149,8 @@ bool isCameraOnlyProject(Json project) =>
 final _visualUuidPattern = RegExp(
   r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
 );
+
+bool isUuid(String value) => _visualUuidPattern.hasMatch(value);
 
 final _visualRelativePathPattern = RegExp(
   r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.(mp4|mov|m4v)$',
@@ -425,13 +429,13 @@ Map<String, Json> builtins() {
 
 void resizeCanvas(Json layout, double width, double height) {
   for (final key in ['screen', 'camera']) {
-    _resizeFrame(layout[key] as Json, layout['width'], layout['height'], width, height);
+    resizeFrame(layout[key] as Json, layout['width'], layout['height'], width, height);
   }
   layout['width'] = width;
   layout['height'] = height;
 }
 
-void _resizeFrame(Json frame, num oldWidth, num oldHeight, num width, num height) {
+void resizeFrame(Json frame, num oldWidth, num oldHeight, num width, num height) {
   final scales = {
     for (final field in ['x', 'width']) field: width / oldWidth,
     for (final field in ['y', 'height']) field: height / oldHeight,
@@ -449,7 +453,7 @@ void _resizeFrame(Json frame, num oldWidth, num oldHeight, num width, num height
   }
 }
 
-/// Changes an edit's canvas layout. Clips keep their own frames in canvas
+/// Changes an edit's canvas layout. Clips and tracks keep their frames in canvas
 /// pixels, so a new canvas size has to scale those frames as well.
 void updateCanvas(Json edit, void Function(Json layout) change) {
   final num oldWidth = edit['layout']['width'], oldHeight = edit['layout']['height'];
@@ -459,7 +463,13 @@ void updateCanvas(Json edit, void Function(Json layout) change) {
   for (final clip in edit['clips'] as List? ?? const []) {
     final frame = clip['layerOverride'];
     if (frame != null) {
-      _resizeFrame(frame as Json, oldWidth, oldHeight, width, height);
+      resizeFrame(frame as Json, oldWidth, oldHeight, width, height);
+    }
+  }
+  for (final track in edit['tracks'] as List? ?? const []) {
+    final frame = track['frame'];
+    if (frame != null) {
+      resizeFrame(frame as Json, oldWidth, oldHeight, width, height);
     }
   }
 }
@@ -469,11 +479,13 @@ void replaceLayout(Json edit, Json layout) => updateCanvas(
   edit,
   (current) => current
     ..clear()
-    ..addAll(clone(layout)),
+    ..addAll(clone(layout))
+    // Slots describe a preset's tracks; they are never part of a layout.
+    ..remove('slots'),
 );
 
 // ============================================================================
-// Phase 10: Schema v2 (Multi-Clip Projects, Asset Pool, Timeline Clips, Groups)
+// Schema v3 (Multi-Clip Projects, Asset Pool, Tracks, Timeline Clips, Groups)
 // ============================================================================
 
 const validAssetKinds = {
@@ -494,8 +506,6 @@ const validAssetOrigins = {
   'imported',
   'placeholder',
 };
-
-const validClipTracks = {'main', 'screen', 'camera', 'overlay', 'audio'};
 
 const validAssetTrackRoles = {'screen', 'camera', 'audio', 'video'};
 
@@ -532,7 +542,7 @@ const _validThumbnailExtensions = {'png', 'jpg', 'jpeg', 'webp'};
 
 final _groupColorHexPattern = RegExp(r'^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$');
 
-bool _isValidHexColor(String value) =>
+bool isValidHexColor(String value) =>
     value.length <= maxGroupColorHex && _groupColorHexPattern.hasMatch(value);
 
 String _clampUtf8(String value, int maxBytes) {
@@ -984,9 +994,9 @@ int timelineDurationOf(List<Json> clips) {
 bool hasSameTrackOverlap(List<Json> clips) {
   final byTrack = <String, List<Json>>{};
   for (final clip in clips) {
-    final track = clip['track'];
-    if (track is! String) continue;
-    byTrack.putIfAbsent(track, () => []).add(clip);
+    final trackId = clip['trackId'];
+    if (trackId is! String) continue;
+    byTrack.putIfAbsent(trackId.toLowerCase(), () => []).add(clip);
   }
   for (final trackClips in byTrack.values) {
     trackClips.sort((a, b) {
@@ -1008,15 +1018,16 @@ bool hasSameTrackOverlap(List<Json> clips) {
 
 int resolveNonOverlappingStart(
   List<Json> clips,
-  String track,
+  String trackId,
   int preferredStartMs,
   int clipDurationMs,
 ) {
   if (clipDurationMs <= 0) return max(0, preferredStartMs);
   final preferred = max(0, preferredStartMs);
   final occupied = <(int, int)>[];
+  final trackKey = trackId.toLowerCase();
   for (final clip in clips) {
-    if (clip['track'] != track) continue;
+    if ((clip['trackId'] as String?)?.toLowerCase() != trackKey) continue;
     final start = clip['timelineStartMs'];
     final end = clip['timelineEndMs'];
     if (start is int && end is int && end > start) {
@@ -1053,18 +1064,6 @@ int resolveNonOverlappingStart(
   return max(cursor, preferred);
 }
 
-int nextClipZIndex(List<Json> clips, String track) {
-  var maxZ = track == 'overlay'
-      ? 9
-      : (track == 'camera' ? 0 : -1);
-  for (final clip in clips) {
-    if (clip['track'] != track) continue;
-    final z = clip['zIndex'];
-    if (z is int && z > maxZ) maxZ = z;
-  }
-  return maxZ + 1;
-}
-
 int clipUsedCount(List<Json> clips, String assetId) {
   final key = assetId.toLowerCase();
   var count = 0;
@@ -1075,7 +1074,7 @@ int clipUsedCount(List<Json> clips, String assetId) {
   return count;
 }
 
-bool _isValidLayerStyle(dynamic raw) {
+bool isValidLayerStyle(dynamic raw) {
   if (raw is! Map) return false;
   num? finiteBounded(dynamic value) {
     if (value is! num || !value.isFinite || value < 0 || value > 16384) {
@@ -1156,8 +1155,9 @@ String? _validateAssetMetadata(dynamic raw) {
   return null;
 }
 
-String? validateV2State({
+String? validateState({
   required List<Json> assets,
+  required List<Json> tracks,
   required List<Json> clips,
   required List<Json> groups,
   List<Json> assetFolders = const [],
@@ -1253,7 +1253,6 @@ String? validateV2State({
   }
 
   final clipById = <String, Json>{};
-  final clipsByTrack = <String, List<Json>>{};
   for (final clip in clips) {
     final id = clip['id'];
     if (id is! String || !_visualUuidPattern.hasMatch(id)) {
@@ -1274,9 +1273,10 @@ String? validateV2State({
     if (asset['kind'] == 'script') {
       return 'Clip "$id" cannot reference script asset "$assetId".';
     }
-    final track = clip['track'];
-    if (track is! String || !validClipTracks.contains(track)) {
-      return 'Invalid clip track: $track';
+    for (final field in ['track', 'zIndex']) {
+      if (clip.containsKey(field)) {
+        return 'Clip "$id" has the removed field "$field".';
+      }
     }
     final sourceStart = clip['sourceStartMs'];
     final sourceEnd = clip['sourceEndMs'];
@@ -1322,35 +1322,25 @@ String? validateV2State({
       return 'Invalid clip fitMode: $fitMode';
     }
     final layerOverride = clip['layerOverride'];
-    if (layerOverride != null && !_isValidLayerStyle(layerOverride)) {
+    if (layerOverride != null && !isValidLayerStyle(layerOverride)) {
       return 'Invalid clip layerOverride for "$id".';
-    }
-    final zIndex = clip['zIndex'];
-    if (zIndex is! int) {
-      return 'Clip zIndex must be an integer.';
     }
     final placeholder = clip['placeholder'];
     if (placeholder is! bool) {
       return 'Clip placeholder must be a boolean.';
     }
     clipById[key] = clip;
-    clipsByTrack.putIfAbsent(track, () => []).add(clip);
   }
 
-  for (final entry in clipsByTrack.entries) {
-    final ordered = List<Json>.from(entry.value)
-      ..sort((a, b) {
-        final sa = a['timelineStartMs'] as int;
-        final sb = b['timelineStartMs'] as int;
-        if (sa != sb) return sa.compareTo(sb);
-        return (a['timelineEndMs'] as int).compareTo(b['timelineEndMs'] as int);
-      });
-    for (var i = 1; i < ordered.length; i++) {
-      final prevEnd = ordered[i - 1]['timelineEndMs'] as int;
-      final currStart = ordered[i]['timelineStartMs'] as int;
-      if (prevEnd > currStart) {
-        return 'Overlapping clips on track "${entry.key}" are not allowed.';
-      }
+  final trackErr = validateTracks(tracks, clips);
+  if (trackErr != null) return trackErr;
+  for (final track in tracks) {
+    final key = (track['id'] as String).toLowerCase();
+    if (hasSameTrackOverlap([
+      for (final c in clips)
+        if ((c['trackId'] as String).toLowerCase() == key) c,
+    ])) {
+      return 'Overlapping clips on track "${track['name']}" are not allowed.';
     }
   }
 
@@ -1371,7 +1361,7 @@ String? validateV2State({
       return 'Group name must be non-empty and at most $maxLabelBytes UTF-8 bytes.';
     }
     final color = group['color'];
-    if (color != null && (color is! String || !_isValidHexColor(color))) {
+    if (color != null && (color is! String || !isValidHexColor(color))) {
       return 'Invalid group color hex: $color';
     }
     final createdAt = group['createdAt'];
@@ -1474,10 +1464,10 @@ String? _validateYouTubeMetadata(Json project) {
   return null;
 }
 
-String? validateProjectV2(Json project) {
+String? validateProject(Json project) {
   final version = project['version'];
-  if (version != 2) {
-    return 'Expected project version 2, got $version.';
+  if (version != 3) {
+    return 'Expected project version 3, got $version.';
   }
   final id = project['id'];
   if (id is! String || !_visualUuidPattern.hasMatch(id)) {
@@ -1510,10 +1500,18 @@ String? validateProjectV2(Json project) {
   final rawAssets = project['assets'];
   final rawClips = project['clips'];
   final rawGroups = project['groups'];
-  if (rawAssets is! List || rawClips is! List || rawGroups is! List) {
-    return 'Project assets, clips, and groups must be lists.';
+  final rawTracks = project['tracks'];
+  if (rawAssets is! List ||
+      rawClips is! List ||
+      rawGroups is! List ||
+      rawTracks is! List) {
+    return 'Project assets, tracks, clips, and groups must be lists.';
   }
-  return validateV2State(
+  return validateState(
+    tracks: [
+      for (final t in rawTracks)
+        if (t is Map) Map<String, dynamic>.from(t),
+    ],
     assets: [
       for (final a in rawAssets)
         if (a is Map) Map<String, dynamic>.from(a),
@@ -1530,6 +1528,34 @@ String? validateProjectV2(Json project) {
   );
 }
 
+/// Opens any supported project document as schema v3, in memory and without
+/// touching media. Newer or unknown versions are refused.
+Json migrateProjectToV3(Json raw) {
+  if (raw['version'] != 3) {
+    final project = migrateProjectToV2(raw);
+    migrateTracksToV3(project);
+    return project;
+  }
+  final project = clone(raw);
+  _fillCollections(project);
+  if (project['tracks'] is! List) project['tracks'] = <Json>[];
+  return project;
+}
+
+void _fillCollections(Json project) {
+  for (final key in ['assets', 'clips', 'groups', 'assetFolders']) {
+    if (project[key] is! List) project[key] = <Json>[];
+  }
+  if (project['description'] is! String) project['description'] = '';
+  if (project['tags'] is! List) project['tags'] = <String>[];
+  final customThumb = project['customThumbnailPath'];
+  if (customThumb != null &&
+      (customThumb is! String || !isValidThumbnailRelativePath(customThumb))) {
+    project.remove('customThumbnailPath');
+  }
+}
+
+/// First step of [migrateProjectToV3].
 /// Losslessly migrates a v0 or v1 project JSON document to Schema v2 in memory
 /// without modifying original media paths (`Media/sources.mov`, `Media/Visuals/*`).
 /// Existing v2 documents are cloned with missing top-level collections defaulted to `[]`.
@@ -1545,19 +1571,7 @@ Json migrateProjectToV2(Json raw) {
     project['editedDuration'] = project['duration'];
   }
   if (version == 2) {
-    project['assets'] = project['assets'] is List ? project['assets'] : <Json>[];
-    project['clips'] = project['clips'] is List ? project['clips'] : <Json>[];
-    project['groups'] = project['groups'] is List ? project['groups'] : <Json>[];
-    project['assetFolders'] =
-        project['assetFolders'] is List ? project['assetFolders'] : <Json>[];
-    project['description'] =
-        project['description'] is String ? project['description'] : '';
-    project['tags'] = project['tags'] is List ? project['tags'] : <String>[];
-    final customThumb = project['customThumbnailPath'];
-    if (customThumb != null &&
-        (customThumb is! String || !isValidThumbnailRelativePath(customThumb))) {
-      project.remove('customThumbnailPath');
-    }
+    _fillCollections(project);
     return project;
   }
 
@@ -1819,16 +1833,7 @@ Json migrateProjectToV2(Json raw) {
   project['assets'] = migratedAssets;
   project['clips'] = migratedClips;
   project['groups'] = migratedGroups;
-  project['assetFolders'] =
-      project['assetFolders'] is List ? project['assetFolders'] : <Json>[];
-  project['description'] =
-      project['description'] is String ? project['description'] : '';
-  project['tags'] = project['tags'] is List ? project['tags'] : <String>[];
-  final customThumb = project['customThumbnailPath'];
-  if (customThumb != null &&
-      (customThumb is! String || !isValidThumbnailRelativePath(customThumb))) {
-    project.remove('customThumbnailPath');
-  }
+  _fillCollections(project);
   if (migratedClips.isNotEmpty) {
     project['editedDuration'] = timelineDurationOf(migratedClips);
   } else if (media.isEmpty) {

@@ -15,6 +15,7 @@ import '../../generated/recorder.g.dart';
 import '../editor/edit_model.dart';
 import '../editor/editor_controller.dart';
 import '../editor/speech.dart';
+import '../editor/track_model.dart';
 import '../library/workspace.dart';
 import '../silence/proposal.dart';
 import 'bridge_client.dart';
@@ -149,7 +150,7 @@ How to connect:
 2. First call initialize, then send notifications/initialized, then call tools/call.
 3. Start by calling get_application_status and get_active_project (and get_project_script / get_timeline if a project is open).
 4. For narration & AI visual sync: use analyze_speech / get_narration_segments, upload MP4 clips in <= 48 KB raw base64 chunks via begin_visual_upload -> append_visual_chunk -> commit_visual_upload, place with propose_visual_plan, verify with get_sync_preview, and flush with save_project.
-5. For Schema v2 multi-clip projects: inspect with list_project_assets, list_timeline_clips, get_clip_details, and list_clip_groups. Create placeholders with create_ai_placeholder, upload assets via begin_visual_upload -> append_visual_chunk -> commit_asset_upload (optionally passing replaceClipId), and edit with add_clip_to_timeline / move_clip / update_clip / split_clip / remove_clip / replace_clip_asset / group_clips / ungroup_clips / update_group (all previewOnly: true by default).''';
+5. For multi-clip projects (Schema v3): inspect with list_project_assets, list_tracks, list_timeline_clips, get_clip_details, and list_clip_groups. Create placeholders with create_ai_placeholder, upload assets via begin_visual_upload -> append_visual_chunk -> commit_asset_upload (optionally passing replaceClipId), and edit with add_clip_to_timeline / move_clip / update_clip / split_clip / remove_clip / replace_clip_asset / group_clips / ungroup_clips / update_group, and tracks with add_track / update_track / reorder_track / delete_track (all previewOnly: true by default). Tracks are listed top to bottom; index 0 is the front of the picture.''';
   }
   final Map<String, Map<String, Json>> stagedVisualClips = {};
   final Map<String, String> activeUploads = {};
@@ -247,6 +248,7 @@ How to connect:
       if (!descriptions.containsKey(name)) {
         throw const FormatException("Unknown tool");
       }
+      rejectRemovedArguments(name, args);
       validate(args, schema(name));
       if (_busy) invalid("Another operation in progress");
       final id = args['projectId'] as String?;
@@ -329,7 +331,7 @@ How to connect:
       'tags': tags,
       'hasCustomThumbnail':
           customThumb is String && isValidThumbnailRelativePath(customThumb),
-      'schemaVersion': isV2 ? 2 : (e.project['version'] ?? 1),
+      'schemaVersion': e.project['version'] ?? 1,
       'duration': isV2 ? editedDuration : e.project['duration'],
       'editedDuration': editedDuration,
       'width': e.canvasWidth,
@@ -338,7 +340,7 @@ How to connect:
       'sourceHeight': e.project['height'],
       'fps': e.project['fps'],
       'sources': e.activeTrackNames,
-      'tracks': e.activeTrackNames,
+      'tracks': isV2 ? _publicTracks(e.tracks, e.clips) : e.activeTrackNames,
       'audio': e.hasAudioTrack,
       'assetCount': e.assets.length,
       'assetFolderCount': folders.length,
@@ -414,11 +416,12 @@ How to connect:
         if (cursor < totalMs) gaps.add([cursor, totalMs]);
         return {
           'projectId': e.id,
-          'schemaVersion': 2,
+          'schemaVersion': e.project['version'] ?? 1,
           'revision': e.revision,
           'timebase': 'milliseconds, exclusive end',
           'timelineDurationMs': totalMs,
           'clipCount': allClips.length,
+          'tracks': _publicTracks(e.tracks, allClips),
           'retained': merged,
           'removed': const <Span>[],
           'gaps': gaps,
@@ -442,7 +445,8 @@ How to connect:
       }
       return {
         'projectId': e.id,
-        'schemaVersion': e.isMultiClipProject ? 2 : (e.project['version'] ?? 1),
+        'schemaVersion': e.project['version'] ?? 1,
+        'tracks': _publicTracks(e.tracks, e.clips),
         'revision': e.revision,
         'timebase': 'milliseconds, exclusive end',
         'timelineDurationMs': t.duration,

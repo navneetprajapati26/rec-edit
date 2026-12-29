@@ -1,0 +1,1082 @@
+{
+ "cases": [
+  {
+   "name": "the first track is in front",
+   "tracks": [
+    {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "kind": "video",
+     "name": "T1",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "kind": "video",
+     "name": "T2",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    }
+   ],
+   "clips": [
+    {
+     "id": "00000000-0000-4000-8000-000000000011",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000001",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000012",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000002",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    }
+   ],
+   "expect": [
+    {
+     "timeMs": 0,
+     "backToFront": [
+      "00000000-0000-4000-8000-000000000012",
+      "00000000-0000-4000-8000-000000000011"
+     ]
+    },
+    {
+     "timeMs": 999,
+     "backToFront": [
+      "00000000-0000-4000-8000-000000000012",
+      "00000000-0000-4000-8000-000000000011"
+     ]
+    },
+    {
+     "timeMs": 1000,
+     "backToFront": []
+    }
+   ],
+   "audible": [
+    "00000000-0000-4000-8000-000000000011",
+    "00000000-0000-4000-8000-000000000012"
+   ]
+  },
+  {
+   "name": "reordering swaps the picture",
+   "tracks": [
+    {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "kind": "video",
+     "name": "T2",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "kind": "video",
+     "name": "T1",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    }
+   ],
+   "clips": [
+    {
+     "id": "00000000-0000-4000-8000-000000000011",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000001",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000012",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000002",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    }
+   ],
+   "expect": [
+    {
+     "timeMs": 500,
+     "backToFront": [
+      "00000000-0000-4000-8000-000000000011",
+      "00000000-0000-4000-8000-000000000012"
+     ]
+    }
+   ],
+   "audible": [
+    "00000000-0000-4000-8000-000000000011",
+    "00000000-0000-4000-8000-000000000012"
+   ]
+  },
+  {
+   "name": "a gap shows the track below, touching clips do not overlap",
+   "tracks": [
+    {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "kind": "video",
+     "name": "T1",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "kind": "video",
+     "name": "T2",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    }
+   ],
+   "clips": [
+    {
+     "id": "00000000-0000-4000-8000-000000000011",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000001",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 400,
+     "timelineStartMs": 0,
+     "timelineEndMs": 400,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000013",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000001",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 300,
+     "timelineStartMs": 600,
+     "timelineEndMs": 900,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000014",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000001",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 100,
+     "timelineStartMs": 900,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000012",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000002",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    }
+   ],
+   "expect": [
+    {
+     "timeMs": 399,
+     "backToFront": [
+      "00000000-0000-4000-8000-000000000012",
+      "00000000-0000-4000-8000-000000000011"
+     ]
+    },
+    {
+     "timeMs": 400,
+     "backToFront": [
+      "00000000-0000-4000-8000-000000000012"
+     ]
+    },
+    {
+     "timeMs": 600,
+     "backToFront": [
+      "00000000-0000-4000-8000-000000000012",
+      "00000000-0000-4000-8000-000000000013"
+     ]
+    },
+    {
+     "timeMs": 899,
+     "backToFront": [
+      "00000000-0000-4000-8000-000000000012",
+      "00000000-0000-4000-8000-000000000013"
+     ]
+    },
+    {
+     "timeMs": 900,
+     "backToFront": [
+      "00000000-0000-4000-8000-000000000012",
+      "00000000-0000-4000-8000-000000000014"
+     ]
+    }
+   ],
+   "audible": [
+    "00000000-0000-4000-8000-000000000011",
+    "00000000-0000-4000-8000-000000000012",
+    "00000000-0000-4000-8000-000000000013",
+    "00000000-0000-4000-8000-000000000014"
+   ]
+  },
+  {
+   "name": "hidden removes the picture but not the sound",
+   "tracks": [
+    {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "kind": "video",
+     "name": "T1",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": true,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "kind": "video",
+     "name": "T2",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    }
+   ],
+   "clips": [
+    {
+     "id": "00000000-0000-4000-8000-000000000011",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000001",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000012",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000002",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    }
+   ],
+   "expect": [
+    {
+     "timeMs": 0,
+     "backToFront": [
+      "00000000-0000-4000-8000-000000000012"
+     ]
+    }
+   ],
+   "audible": [
+    "00000000-0000-4000-8000-000000000011",
+    "00000000-0000-4000-8000-000000000012"
+   ]
+  },
+  {
+   "name": "muted removes the sound but not the picture",
+   "tracks": [
+    {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "kind": "video",
+     "name": "T1",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": true,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "kind": "video",
+     "name": "T2",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    }
+   ],
+   "clips": [
+    {
+     "id": "00000000-0000-4000-8000-000000000011",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000001",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000012",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000002",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    }
+   ],
+   "expect": [
+    {
+     "timeMs": 0,
+     "backToFront": [
+      "00000000-0000-4000-8000-000000000012",
+      "00000000-0000-4000-8000-000000000011"
+     ]
+    }
+   ],
+   "audible": [
+    "00000000-0000-4000-8000-000000000012"
+   ]
+  },
+  {
+   "name": "a video solo changes only the picture",
+   "tracks": [
+    {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "kind": "video",
+     "name": "T1",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "kind": "video",
+     "name": "T2",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": true,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000003",
+     "kind": "audio",
+     "name": "T3",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    }
+   ],
+   "clips": [
+    {
+     "id": "00000000-0000-4000-8000-000000000011",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000001",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000012",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000002",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000013",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000003",
+     "sourceRole": "audio",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    }
+   ],
+   "expect": [
+    {
+     "timeMs": 0,
+     "backToFront": [
+      "00000000-0000-4000-8000-000000000012"
+     ]
+    }
+   ],
+   "audible": [
+    "00000000-0000-4000-8000-000000000011",
+    "00000000-0000-4000-8000-000000000012",
+    "00000000-0000-4000-8000-000000000013"
+   ]
+  },
+  {
+   "name": "a hidden solo track shows nothing",
+   "tracks": [
+    {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "kind": "video",
+     "name": "T1",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "kind": "video",
+     "name": "T2",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": true,
+     "muted": false,
+     "solo": true,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    }
+   ],
+   "clips": [
+    {
+     "id": "00000000-0000-4000-8000-000000000011",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000001",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000012",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000002",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    }
+   ],
+   "expect": [
+    {
+     "timeMs": 0,
+     "backToFront": []
+    }
+   ],
+   "audible": [
+    "00000000-0000-4000-8000-000000000011",
+    "00000000-0000-4000-8000-000000000012"
+   ]
+  },
+  {
+   "name": "an audio solo silences unsoloed tracks of both kinds",
+   "tracks": [
+    {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "kind": "video",
+     "name": "T1",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "kind": "video",
+     "name": "T2",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": true,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000003",
+     "kind": "audio",
+     "name": "T3",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": true,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000004",
+     "kind": "audio",
+     "name": "T4",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    }
+   ],
+   "clips": [
+    {
+     "id": "00000000-0000-4000-8000-000000000011",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000001",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000012",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000002",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000013",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000003",
+     "sourceRole": "audio",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000014",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000004",
+     "sourceRole": "audio",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    }
+   ],
+   "expect": [
+    {
+     "timeMs": 0,
+     "backToFront": [
+      "00000000-0000-4000-8000-000000000012"
+     ]
+    }
+   ],
+   "audible": [
+    "00000000-0000-4000-8000-000000000012",
+    "00000000-0000-4000-8000-000000000013"
+   ]
+  },
+  {
+   "name": "a clip or track frame that is not visible is skipped",
+   "tracks": [
+    {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "kind": "video",
+     "name": "T1",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "kind": "video",
+     "name": "T2",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": {
+      "x": 0.0,
+      "y": 0.0,
+      "width": 100.0,
+      "height": 100.0,
+      "fill": false,
+      "radius": 32.0,
+      "shape": "rounded",
+      "visible": false,
+      "mirror": false,
+      "locked": true,
+      "matte": "0D1721",
+      "border": 0.0,
+      "borderColor": "FFFFFF",
+      "padding": 0.0
+     }
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000003",
+     "kind": "video",
+     "name": "T3",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    }
+   ],
+   "clips": [
+    {
+     "id": "00000000-0000-4000-8000-000000000011",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000001",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": {
+      "x": 0.0,
+      "y": 0.0,
+      "width": 100.0,
+      "height": 100.0,
+      "fill": false,
+      "radius": 32.0,
+      "shape": "rounded",
+      "visible": false,
+      "mirror": false,
+      "locked": true,
+      "matte": "0D1721",
+      "border": 0.0,
+      "borderColor": "FFFFFF",
+      "padding": 0.0
+     },
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000012",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000002",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000013",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000002",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 1000,
+     "timelineEndMs": 2000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": {
+      "x": 0.0,
+      "y": 0.0,
+      "width": 100.0,
+      "height": 100.0,
+      "fill": false,
+      "radius": 32.0,
+      "shape": "rounded",
+      "visible": true,
+      "mirror": false,
+      "locked": true,
+      "matte": "0D1721",
+      "border": 0.0,
+      "borderColor": "FFFFFF",
+      "padding": 0.0
+     },
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000014",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000003",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 2000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 2000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    }
+   ],
+   "expect": [
+    {
+     "timeMs": 0,
+     "backToFront": [
+      "00000000-0000-4000-8000-000000000014"
+     ]
+    },
+    {
+     "timeMs": 1500,
+     "backToFront": [
+      "00000000-0000-4000-8000-000000000014",
+      "00000000-0000-4000-8000-000000000013"
+     ]
+    }
+   ],
+   "audible": [
+    "00000000-0000-4000-8000-000000000011",
+    "00000000-0000-4000-8000-000000000012",
+    "00000000-0000-4000-8000-000000000013",
+    "00000000-0000-4000-8000-000000000014"
+   ]
+  },
+  {
+   "name": "muted clips and zero volume are silent",
+   "tracks": [
+    {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "kind": "video",
+     "name": "T1",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "kind": "audio",
+     "name": "T2",
+     "suggestedRole": null,
+     "color": null,
+     "locked": false,
+     "hidden": false,
+     "muted": false,
+     "solo": false,
+     "syncLock": true,
+     "height": 56,
+     "frame": null
+    }
+   ],
+   "clips": [
+    {
+     "id": "00000000-0000-4000-8000-000000000011",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000001",
+     "sourceRole": "video",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": true,
+     "volume": 1.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000012",
+     "assetId": "00000000-0000-4000-8000-000000000900",
+     "trackId": "00000000-0000-4000-8000-000000000002",
+     "sourceRole": "audio",
+     "sourceStartMs": 0,
+     "sourceEndMs": 1000,
+     "timelineStartMs": 0,
+     "timelineEndMs": 1000,
+     "label": null,
+     "groupId": null,
+     "muted": false,
+     "volume": 0.0,
+     "fitMode": "fit",
+     "layerOverride": null,
+     "placeholder": false
+    }
+   ],
+   "expect": [
+    {
+     "timeMs": 0,
+     "backToFront": [
+      "00000000-0000-4000-8000-000000000011"
+     ]
+    }
+   ],
+   "audible": []
+  }
+ ]
+}

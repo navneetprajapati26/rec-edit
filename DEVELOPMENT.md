@@ -23,6 +23,10 @@ Also merged and live (December 2026):
 
 ## Next
 
+- Dynamic tracks and preset templates (project schema v3): on
+  `feat/dynamic-tracks`, tested, not merged. Details at the end of HISTORY.
+- Make silence removal and in/out cuts change the clips (see Known limits), then
+  phase 3 of [docs/TIMELINE_PROMPT.md](docs/TIMELINE_PROMPT.md): clip dragging.
 - Delete the old `rec-edit-webpage` repository.
 - A custom domain comes later. Browser recordings do not follow to a new domain,
   so users must export them first.
@@ -30,12 +34,13 @@ Also merged and live (December 2026):
 ## Not verified by hand
 
 - A recording and 1080p export in the live web app.
-- Mac app: the sources, emptied-timeline and Settings changes.
+- Mac app: tracks and presets, the sources, emptied-timeline and Settings changes.
 - Real devices: recording with camera and screen on Mac, web and Android.
 - A real AI app connected with the setup snippets in Settings → MCP integration.
 
 ## Known limits
 
+- Silence removal and in/out cuts do not show on a timeline that has clips.
 - A Mac project emptied before the `sourcesAdopted` marker existed opens showing
   its recording until it is emptied again.
 - There is no button to restore a removed recording to a project.
@@ -48,10 +53,7 @@ Also merged and live (December 2026):
 ## Last checks (December 2026)
 
 Live site: both deploys passed, the landing page and app load without failed
-requests, and Start recording opens the app. Web engine: 22 tests passed, and real
-Chrome exports from 720p to 4K played with sound. `flutter analyze` and the 159
-Flutter tests and Mac tests last passed before this work; no Dart or Swift changed.
-
-Theme and font change (deploy passed; live landing page and app load Inter): `flutter analyze` clean, 159 Flutter tests passed, web app
-and landing page built and checked in light mode (library screen and landing top).
-Editor, studio, settings, dark mode, Mac and Android not checked by eye.
+requests, and Start recording opens the app. Real Chrome exports from 720p to 4K
+played with sound.
+Tracks branch: `flutter analyze` clean, 251 Flutter, 47 web and 38 Mac tests passed,
+and checked in a real browser. The Mac app was not run by hand.

@@ -73,12 +73,12 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     final fallback =
         workspace.presets[workspace.defaultPreset] ?? builtins()[tutorial]!;
     if (mode == CaptureMode.cameraOnly) {
-      return clone(workspace.presets['Webcam Only'] ?? fallback);
+      return presetLayout(workspace.presets['Webcam Only'] ?? fallback);
     }
     if (mode == CaptureMode.screenOnly) {
-      return clone(workspace.presets['Screen Only'] ?? fallback);
+      return presetLayout(workspace.presets['Screen Only'] ?? fallback);
     }
-    return clone(fallback);
+    return presetLayout(fallback);
   }
 
   @override
@@ -163,7 +163,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       if (!_customCameraOnlyLayout) {
         final webcamPreset = workspace.presets['Webcam Only'];
         if (webcamPreset != null) {
-          layout = clone(webcamPreset);
+          layout = presetLayout(webcamPreset);
           selected = 'camera';
         }
       }
@@ -171,14 +171,14 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       if (!_customScreenOnlyLayout) {
         final screenPreset = workspace.presets['Screen Only'];
         if (screenPreset != null) {
-          layout = clone(screenPreset);
+          layout = presetLayout(screenPreset);
           selected = 'screen';
         }
       }
     } else {
       final defaultPreset =
           workspace.presets[workspace.defaultPreset] ?? builtins()[tutorial]!;
-      layout = clone(defaultPreset);
+      layout = presetLayout(defaultPreset);
       selected = 'layout';
       _customCameraOnlyLayout = false;
       _customScreenOnlyLayout = false;

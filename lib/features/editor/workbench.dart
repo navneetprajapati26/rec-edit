@@ -8,7 +8,13 @@ class Workbench {
   static const double minRight = 240;
   static const double maxRight = 620;
 
-  double left = defaultLeft, right = defaultRight, height = 210, zoom = 0;
+  /// Shows three tracks of the default height without scrolling.
+  static const double defaultHeight = 290;
+
+  double left = defaultLeft,
+      right = defaultRight,
+      height = defaultHeight,
+      zoom = 0;
   bool browser = true,
       properties = true,
       timeline = true,
@@ -46,7 +52,7 @@ class Workbench {
     browser = value == 'Editing';
     properties = true;
     timeline = value != 'Layout';
-    height = value == 'Audio' ? 290 : 210;
+    height = defaultHeight;
   }
 }
 
@@ -97,6 +103,8 @@ extension WorkbenchEditing on EditorController {
         v.clear();
         v.addAll(clone(next));
       });
+      _syncProjectFromEdit();
+      _pruneClipSelection();
       revision = _submitted = saved = version;
       proposal = null;
       operation = null;
@@ -131,9 +139,15 @@ extension WorkbenchEditing on EditorController {
 
   Future<String?> render(Json config) async {
     await flush();
-    final selection = config['selected'] == true
-        ? timeline.slice(markIn ?? 0, markOut ?? duration)
-        : null;
+    final from = markIn ?? 0, to = markOut ?? duration;
+    // Clips are selected in timeline time, a plain recording in source time.
+    final selection = config['selected'] != true
+        ? null
+        : isMultiClipProject && clips.isNotEmpty
+        ? [
+            if (from < to) [from, to],
+          ]
+        : timeline.slice(from, to);
     if (selection != null && selection.isEmpty) {
       throw const FormatException('Empty selection');
     }

@@ -46,9 +46,14 @@ actor FrameSampler {
           (0...1).contains(quality) else { throw MediaFailure("Invalid sample limits.") }
     let payload = try EditPayload.decode(editJson)
     var draft = project
-    draft.edit = payload.edit
+    if payload.clips == nil {
+      draft.setEditWithoutClips(payload.edit)
+    } else {
+      draft.edit = payload.edit
+    }
     if let assets = payload.assets { draft.assets = assets }
     if let clips = payload.clips { draft.clips = clips }
+    if let tracks = payload.tracks { draft.tracks = tracks }
     if let groups = payload.groups { draft.groups = groups }
     try draft.edit.validate(draft.duration, allowEmptyRanges: draft.allowsEmptyRanges)
 

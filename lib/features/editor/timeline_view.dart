@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -10,6 +11,9 @@ import '../library/workspace.dart';
 import 'edit_model.dart';
 import 'editor_controller.dart';
 import 'panels.dart';
+import 'preset_dialog.dart';
+import 'track_header.dart';
+import 'track_model.dart';
 
 String _shortDuration(int ms) {
   final totalSec = (ms / 1000).round();
@@ -32,8 +36,16 @@ String _rulerLabel(int ms, int totalMs) {
 }
 
 class TimelineView extends StatefulWidget {
-  const TimelineView(this.editor, {super.key, this.onCopyAiPrompt});
+  const TimelineView(
+    this.editor, {
+    super.key,
+    this.onCopyAiPrompt,
+    this.presets,
+  });
   final EditorController editor;
+
+  /// Layouts offered while there are no tracks. Defaults to the built-in ones.
+  final Map<String, Json>? presets;
   final VoidCallback? onCopyAiPrompt;
   @override
   State<TimelineView> createState() => _TimelineViewState();
@@ -65,8 +77,23 @@ class _TimelineViewState extends State<TimelineView> {
   List<Json>? _originGroupMembers;
   double _clipDragDx = 0;
   int? _snapGuideMs;
-  String? _hoveredDropLane;
+  String? _hoveredDropTrack;
+  Json? _hoveredAsset;
   bool _multiSelectMode = false;
+
+  // Track list: headers and lanes scroll together.
+  static const _rulerH = 24.0, _lanesBottomPad = 8.0, _windowStep = 400.0;
+  final _headerScroll = ScrollController(), _laneScroll = ScrollController();
+  final _headerViewKey = GlobalKey(), _lanesKey = GlobalKey();
+
+  /// Scroll position in steps of [_windowStep], so clips are only rebuilt when
+  /// others may have come into view.
+  final _window = ValueNotifier((0, 0));
+  String? _reorderId, _resizeTrackId;
+  int? _reorderGap;
+  Offset _reorderPointer = Offset.zero;
+  Timer? _reorderScroll;
+  double _resizeHeight = 0;
 
   // Trackpad & touchscreen pinch-to-zoom state
   double? _panZoomStartZoom;
@@ -87,24 +114,6 @@ class _TimelineViewState extends State<TimelineView> {
     final kb = HardwareKeyboard.instance;
     return kb.isMetaPressed || kb.isControlPressed || kb.isShiftPressed;
   }
-
-  Color _laneColor(String track) => switch (track) {
-    'overlay' => const Color(0xff38bdf8),
-    'main' => accent,
-    'screen' => accent,
-    'camera' => const Color(0xff8b5cf6),
-    'audio' => success,
-    _ => Theme.of(context).colorScheme.onSurfaceVariant,
-  };
-
-  String _laneLabel(String track) => switch (track) {
-    'overlay' => 'Overlay',
-    'main' => 'Main',
-    'screen' => 'Screen',
-    'camera' => 'Cam',
-    'audio' => 'Audio',
-    _ => track,
-  };
 
   List<int> _snapTargets(
     EditorController e, {
@@ -222,9 +231,16 @@ class _TimelineViewState extends State<TimelineView> {
         nextClips[idx]['timelineStartMs'] = ms + desiredDelta;
         nextClips[idx]['timelineEndMs'] = me + desiredDelta;
       }
-      if (!hasSameTrackOverlap(nextClips)) {
-        final valid = validateV2State(
+      final locked = e.lockedTrackError(nextClips);
+      if (locked != null) {
+        if (e.error != locked) {
+          e.error = locked;
+          e.refresh();
+        }
+      } else if (!hasSameTrackOverlap(nextClips)) {
+        final valid = validateState(
           assets: e.assets,
+          tracks: e.tracks,
           clips: nextClips,
           groups: e.groups,
         );
@@ -284,8 +300,7 @@ class _TimelineViewState extends State<TimelineView> {
       e.selectClip(clipId, show: false);
     }
     final groupId = clip['groupId'] as String?;
-    final track = clip['track'] as String? ?? '';
-    final isAudio = track == 'audio';
+    final isAudio = isAudioClip(clip);
     final isHidden = !isAudio && EditorController.isClipHidden(clip);
     final canGroup = e.selectedClipIds.length >= 2;
     final canPickToGroup = e.clips.length >= 2;
@@ -778,7 +793,36 @@ class _TimelineViewState extends State<TimelineView> {
   int get token => widget.editor.token;
 
   @override
+  void initState() {
+    super.initState();
+    _headerScroll.addListener(() => _follow(_headerScroll, _laneScroll));
+    _laneScroll.addListener(() {
+      _follow(_laneScroll, _headerScroll);
+      _updateWindow();
+    });
+    scroll.addListener(_updateWindow);
+  }
+
+  static void _follow(ScrollController from, ScrollController to) {
+    if (!from.hasClients || !to.hasClients) return;
+    final target = from.offset.clamp(0.0, to.position.maxScrollExtent);
+    if (target != to.offset) to.jumpTo(target);
+  }
+
+  void _updateWindow() {
+    int step(ScrollController c) =>
+        c.hasClients ? c.offset ~/ _windowStep : 0;
+    _window.value = (step(scroll), step(_laneScroll));
+  }
+
+  @override
   void dispose() {
+    if (_reorderId != null) widget.editor.draggingTrack = false;
+    _reorderId = null;
+    _stopReorder();
+    _headerScroll.dispose();
+    _laneScroll.dispose();
+    _window.dispose();
     scroll.dispose();
     super.dispose();
   }
@@ -930,15 +974,7 @@ class _TimelineViewState extends State<TimelineView> {
   Widget _buildMultiClipTimeline(BuildContext context, EditorController e) {
     final allClips = e.clips;
     final allGroups = e.groups;
-    final groupById = {for (final g in allGroups) g['id'] as String: g};
-    final activeTracks = {for (final c in allClips) c['track'] as String};
-    final lanes = <String>[
-      'overlay',
-      if (activeTracks.contains('main') || e.isEmptyContainer) 'main',
-      'screen',
-      'camera',
-      'audio',
-    ];
+    final tracks = e.tracks;
     final contentDuration = max(
       10000,
       max(e.duration, timelineDurationOf(allClips)),
@@ -946,7 +982,7 @@ class _TimelineViewState extends State<TimelineView> {
     final hasSelection = e.selectedClipIds.isNotEmpty;
     final selectedNonAudio = [
       for (final c in e.selectedClips)
-        if ((c['track'] as String?) != 'audio') c,
+        if (!isAudioClip(c)) c,
     ];
     final hasNonAudioSelection = selectedNonAudio.isNotEmpty;
     final allSelectedNonAudioHidden =
@@ -1219,887 +1255,1005 @@ class _TimelineViewState extends State<TimelineView> {
           ),
           const SizedBox(height: 6),
           Expanded(
-            child: Row(
-              children: [
-                // Compact lane headers aligned with each dynamic track lane.
-                SizedBox(
-                  width: 92,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Column(
-                      children: [
-                        const SizedBox(height: 24),
-                        for (final (idx, track) in lanes.indexed) ...[
-                          if (idx > 0) const SizedBox(height: 4),
-                          Expanded(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _hoveredDropLane == track
-                                    ? _laneColor(track).withValues(alpha: 0.2)
-                                    : Theme.of(context)
-                                          .colorScheme
-                                          .surfaceContainer,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border(
-                                  left: BorderSide(
-                                    color: _laneColor(track),
-                                    width: 3,
-                                  ),
-                                ),
-                              ),
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                _laneLabel(track),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurface,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 8),
-                      ],
-                    ),
-                  ),
-                ),
-                // Scrollable dynamic lanes canvas
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      const pad = 16.0;
-                      const rulerH = 24.0;
-                      const laneGap = 4.0;
-                      const bottomPad = 8.0;
-                      viewport = max(40.0, constraints.maxWidth - pad * 2);
-                      maxZoom = max(
-                        1.0,
-                        contentDuration * e.grid.fps / 1000 * 12 / viewport,
-                      );
-                      zoom = min(zoom, maxZoom);
-                      final width = viewport * zoom;
-                      double x(int ms) => ms / contentDuration * width;
-                      int msAtLocalX(double localX) =>
-                          ((localX - pad) / width * contentDuration)
-                              .round()
-                              .clamp(0, contentDuration);
-
-                      final lanesAvail = max(
-                        lanes.length * 26.0,
-                        constraints.maxHeight -
-                            rulerH -
-                            bottomPad -
-                            (lanes.length - 1) * laneGap,
-                      );
-                      final laneH = lanesAvail / lanes.length;
-                      double laneTop(int idx) =>
-                          rulerH + idx * (laneH + laneGap);
-                      final majorTicks = max(2, (width / 110).floor());
-
-                      return _wrapPinchZoom(
-                        pad: pad,
-                        child: Scrollbar(
-                          controller: scroll,
-                          thumbVisibility: true,
-                          child: SingleChildScrollView(
-                            controller: scroll,
-                            scrollDirection: Axis.horizontal,
-                            physics: _isPinching
-                                ? const NeverScrollableScrollPhysics()
-                                : null,
-                            child: SizedBox(
-                              width: width + pad * 2,
-                              height: constraints.maxHeight,
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                children: [
-                                  // Ruler scrub surface
-                                  Positioned(
-                                    left: pad,
-                                    right: pad,
-                                    top: 0,
-                                    height: rulerH,
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTapDown: (d) {
-                                        if (!selectingMultiple) {
-                                          e.clearClipSelection();
-                                        }
-                                        final rawMs = msAtLocalX(
-                                          d.localPosition.dx + pad,
-                                        );
-                                        e.seek(
-                                          e.duration == 0
-                                              ? 0
-                                              : min(rawMs, e.duration),
-                                        );
-                                      },
-                                      onHorizontalDragUpdate: (d) {
-                                        final rawMs = msAtLocalX(
-                                          d.localPosition.dx + pad,
-                                        );
-                                        e.seek(
-                                          e.duration == 0
-                                              ? 0
-                                              : min(rawMs, e.duration),
-                                        );
-                                      },
-                                      child: Stack(
-                                        children: [
-                                          for (var i = 0; i <= majorTicks; i++)
-                                            Positioned(
-                                              left: (i / majorTicks) * width,
-                                              top: 3,
-                                              child: Text(
-                                                _rulerLabel(
-                                                  (i /
-                                                          majorTicks *
-                                                          contentDuration)
-                                                      .round(),
-                                                  contentDuration,
-                                                ),
-                                                style: TextStyle(
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w500,
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurfaceVariant,
-                                                  fontFeatures: [
-                                                    FontFeature.tabularFigures(),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-
-                                  // Track lane backgrounds & DragTargets for dropping Assets
-                                  for (final (idx, track) in lanes.indexed)
-                                    Positioned(
-                                      left: pad,
-                                      width: width,
-                                      top: laneTop(idx),
-                                      height: laneH,
-                                      child: DragTarget<Json>(
-                                        onWillAcceptWithDetails: (details) {
-                                          if (_hoveredDropLane != track) {
-                                            setState(
-                                              () => _hoveredDropLane = track,
-                                            );
-                                          }
-                                          return details.data.containsKey(
-                                                'id',
-                                              ) &&
-                                              details.data.containsKey(
-                                                'mediaDurationMs',
-                                              );
-                                        },
-                                        onLeave: (_) {
-                                          if (_hoveredDropLane == track) {
-                                            setState(
-                                              () => _hoveredDropLane = null,
-                                            );
-                                          }
-                                        },
-                                        onAcceptWithDetails: (details) {
-                                          setState(
-                                            () => _hoveredDropLane = null,
-                                          );
-                                          final box =
-                                              context.findRenderObject()
-                                                  as RenderBox?;
-                                          var dropMs = e.position;
-                                          if (box != null) {
-                                            final local = box.globalToLocal(
-                                              details.offset,
-                                            );
-                                            final scrollOffset =
-                                                scroll.hasClients
-                                                ? scroll.offset
-                                                : 0.0;
-                                            final approxX =
-                                                local.dx - 98 + scrollOffset;
-                                            dropMs = msAtLocalX(approxX);
-                                          }
-                                          final snapped = _snapMs(
-                                            e,
-                                            dropMs,
-                                            width,
-                                            contentDuration,
-                                          );
-                                          e.addClipFromAsset(
-                                            details.data,
-                                            startMs: snapped.$1,
-                                            track: track,
-                                          );
-                                        },
-                                        builder: (_, candidateData, _) {
-                                          final active =
-                                              candidateData.isNotEmpty;
-                                          final color = _laneColor(track);
-                                          return GestureDetector(
-                                            behavior: HitTestBehavior.opaque,
-                                            onTapDown: (d) {
-                                              e.clearClipSelection();
-                                              if (e.duration > 0) {
-                                                e.seek(
-                                                  min(
-                                                    msAtLocalX(
-                                                      d.localPosition.dx + pad,
-                                                    ),
-                                                    e.duration,
-                                                  ),
-                                                );
-                                              }
-                                            },
-                                            child: Container(
-                                              decoration: BoxDecoration(
-                                                color: active
-                                                    ? color.withValues(
-                                                        alpha: 0.16,
-                                                      )
-                                                    : Theme.of(context)
-                                                          .colorScheme
-                                                          .surfaceContainer
-                                                          .withValues(
-                                                            alpha: 0.48,
-                                                          ),
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
-                                                border: Border.all(
-                                                  color: active
-                                                      ? color
-                                                      : Theme.of(context)
-                                                            .colorScheme
-                                                            .outlineVariant,
-                                                  width: active ? 1.5 : 1,
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    ),
-
-                                  // Empty container dashed drop zone hint
-                                  if (allClips.isEmpty)
-                                    Positioned(
-                                      left: pad + 12,
-                                      width: max(
-                                        120,
-                                        min(viewport - 24, width - 24),
-                                      ),
-                                      top: rulerH + 10,
-                                      bottom: bottomPad + 10,
-                                      child: IgnorePointer(
-                                        child: CustomPaint(
-                                          painter: _DashedClipPainter(
-                                            color: accent.withValues(
-                                              alpha: 0.5,
-                                            ),
-                                            borderRadius: 12,
-                                          ),
-                                          child: Container(
-                                            alignment: Alignment.center,
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 16,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: accent.withValues(
-                                                alpha: 0.05,
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(12),
-                                            ),
-                                            child: Text(
-                                              'Drop an asset here, record a screen/camera clip, or add an AI Clip Slot',
-                                              textAlign: TextAlign.center,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .onSurfaceVariant,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-
-                                  // Render each clip pill in its lane
-                                  for (final clip in allClips)
-                                    Builder(
-                                      key: ValueKey('v2clip-${clip['id']}'),
-                                      builder: (_) {
-                                        final clipId = clip['id'] as String;
-                                        final track = clip['track'] as String;
-                                        final laneIdx = lanes.indexOf(track);
-                                        if (laneIdx < 0) {
-                                          return const SizedBox.shrink();
-                                        }
-                                        final asset = e.assetById(
-                                          clip['assetId'] as String? ?? '',
-                                        );
-                                        final isPlaceholder =
-                                            clip['placeholder'] == true ||
-                                            asset?['kind'] == 'ai_placeholder';
-                                        final isSelected = e.selectedClipIds
-                                            .contains(clipId);
-                                        final groupId =
-                                            clip['groupId'] as String?;
-                                        final group = groupId != null
-                                            ? groupById[groupId]
-                                            : null;
-                                        final groupColor = parseGroupColor(
-                                          group?['color'] as String?,
-                                        );
-                                        final baseColor = isPlaceholder
-                                            ? warn
-                                            : _laneColor(track);
-                                        final accentBorder = isSelected
-                                            ? Colors.white
-                                            : (groupColor ?? baseColor);
-                                        final label =
-                                            (clip['label'] as String?) ??
-                                            (asset?['label'] as String?) ??
-                                            _laneLabel(track);
-                                        final tlStart =
-                                            clip['timelineStartMs'] as int;
-                                        final tlEnd =
-                                            clip['timelineEndMs'] as int;
-                                        final clipLeft = pad + x(tlStart);
-                                        final clipWidth = max(
-                                          14.0,
-                                          x(tlEnd) - x(tlStart),
-                                        );
-                                        final showHandles =
-                                            !selectingMultiple &&
-                                            clipWidth >= 26;
-                                        final isMuted = clip['muted'] == true;
-                                        final isHidden =
-                                            track != 'audio' &&
-                                            EditorController.isClipHidden(clip);
-                                        final assetId =
-                                            clip['assetId'] as String? ?? '';
-                                        final relativeMediaPath =
-                                            asset?['relativeMediaPath']
-                                                as String?;
-                                        final srcStart =
-                                            ((clip['sourceStartMs'] as num?) ??
-                                                    0)
-                                                .round();
-                                        final srcEnd =
-                                            ((clip['sourceEndMs'] as num?) ??
-                                                    (tlEnd - tlStart))
-                                                .round();
-                                        final mediaDur = max(
-                                          1,
-                                          ((asset?['mediaDurationMs']
-                                                      as num?) ??
-                                                  srcEnd)
-                                              .round(),
-                                        );
-                                        final clipVolume =
-                                            ((clip['volume'] as num?) ?? 1.0)
-                                                .toDouble();
-                                        final showFilmstrip =
-                                            track != 'audio' &&
-                                            !isPlaceholder &&
-                                            assetId.isNotEmpty &&
-                                            relativeMediaPath != null;
-                                        final showWaveform =
-                                            track == 'audio' &&
-                                            assetId.isNotEmpty &&
-                                            relativeMediaPath != null;
-
-                                        Widget clipBody = Container(
-                                          decoration: BoxDecoration(
-                                            color: baseColor.withValues(
-                                              alpha: isHidden
-                                                  ? 0.08
-                                                  : (isPlaceholder
-                                                        ? 0.14
-                                                        : 0.28),
-                                            ),
-                                            borderRadius: BorderRadius.circular(
-                                              8,
-                                            ),
-                                            border: isPlaceholder
-                                                ? null
-                                                : Border.all(
-                                                    color: accentBorder,
-                                                    width: isSelected ? 2 : 1.2,
-                                                  ),
-                                          ),
-                                          clipBehavior: Clip.antiAlias,
-                                          child: Stack(
-                                            fit: StackFit.expand,
-                                            children: [
-                                              if (showFilmstrip)
-                                                Positioned.fill(
-                                                  child: _clipFilmstrip(
-                                                    e: e,
-                                                    assetId: assetId,
-                                                    sourceStartMs: srcStart,
-                                                    sourceEndMs: srcEnd,
-                                                    clipWidth: clipWidth,
-                                                    isHidden: isHidden,
-                                                  ),
-                                                ),
-                                              if (showWaveform)
-                                                Positioned.fill(
-                                                  child: _clipWaveform(
-                                                    e: e,
-                                                    assetId: assetId,
-                                                    relativePath:
-                                                        relativeMediaPath,
-                                                    sourceStartMs: srcStart,
-                                                    sourceEndMs: srcEnd,
-                                                    mediaDurationMs: mediaDur,
-                                                    volume: clipVolume,
-                                                    isMuted: isMuted,
-                                                  ),
-                                                ),
-                                              Row(
-                                                children: [
-                                                  if (showHandles)
-                                                    MouseRegion(
-                                                      cursor: SystemMouseCursors
-                                                          .resizeLeftRight,
-                                                      child: GestureDetector(
-                                                        behavior:
-                                                            HitTestBehavior
-                                                                .opaque,
-                                                        onHorizontalDragStart:
-                                                            (_) =>
-                                                                _startClipDrag(
-                                                                  e,
-                                                                  clip,
-                                                                  'left',
-                                                                ),
-                                                        onHorizontalDragUpdate:
-                                                            (
-                                                              d,
-                                                            ) => _updateClipDrag(
-                                                              e,
-                                                              d.delta.dx,
-                                                              width,
-                                                              contentDuration,
-                                                            ),
-                                                        onHorizontalDragEnd: (
-                                                          _,
-                                                        ) => _endClipDrag(e),
-                                                        onHorizontalDragCancel:
-                                                            () =>
-                                                                _endClipDrag(e),
-                                                        child: SizedBox(
-                                                          width: 7,
-                                                          height:
-                                                              double.infinity,
-                                                          child: Center(
-                                                            child: Container(
-                                                              width: 2,
-                                                              height: 14,
-                                                              decoration: BoxDecoration(
-                                                                color:
-                                                                    accentBorder,
-                                                                borderRadius:
-                                                                    pillRadius,
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  Expanded(
-                                                    child: MouseRegion(
-                                                      cursor: selectingMultiple
-                                                          ? SystemMouseCursors
-                                                                .click
-                                                          : SystemMouseCursors
-                                                                .grab,
-                                                      child: GestureDetector(
-                                                        behavior:
-                                                            HitTestBehavior
-                                                                .opaque,
-                                                        onTap: () => e.selectClip(
-                                                          clipId,
-                                                          additive:
-                                                              selectingMultiple ||
-                                                              _isAdditivePressed,
-                                                        ),
-                                                        onSecondaryTapDown:
-                                                            (
-                                                              d,
-                                                            ) => _showClipMenu(
-                                                              context,
-                                                              d.globalPosition,
-                                                              e,
-                                                              clip,
-                                                            ),
-                                                        onHorizontalDragStart:
-                                                            selectingMultiple
-                                                            ? null
-                                                            : (_) =>
-                                                                  _startClipDrag(
-                                                                    e,
-                                                                    clip,
-                                                                    'move',
-                                                                  ),
-                                                        onHorizontalDragUpdate:
-                                                            selectingMultiple
-                                                            ? null
-                                                            : (
-                                                                d,
-                                                              ) => _updateClipDrag(
-                                                                e,
-                                                                d.delta.dx,
-                                                                width,
-                                                                contentDuration,
-                                                              ),
-                                                        onHorizontalDragEnd:
-                                                            selectingMultiple
-                                                            ? null
-                                                            : (_) =>
-                                                                  _endClipDrag(
-                                                                    e,
-                                                                  ),
-                                                        onHorizontalDragCancel:
-                                                            selectingMultiple
-                                                            ? null
-                                                            : () =>
-                                                                  _endClipDrag(
-                                                                    e,
-                                                                  ),
-                                                        child: Padding(
-                                                          padding:
-                                                              const EdgeInsets.symmetric(
-                                                                horizontal: 4,
-                                                              ),
-                                                          child: Row(
-                                                            children: [
-                                                              if (selectingMultiple)
-                                                                Padding(
-                                                                  padding:
-                                                                      const EdgeInsets.only(
-                                                                        right:
-                                                                            4,
-                                                                      ),
-                                                                  child: Icon(
-                                                                    isSelected
-                                                                        ? Icons
-                                                                              .check_circle_rounded
-                                                                        : Icons
-                                                                              .radio_button_unchecked_rounded,
-                                                                    size: 14,
-                                                                    color:
-                                                                        isSelected
-                                                                        ? accent
-                                                                        : Colors
-                                                                              .white70,
-                                                                  ),
-                                                                ),
-                                                              if (group !=
-                                                                      null &&
-                                                                  clipWidth >=
-                                                                      56)
-                                                                GestureDetector(
-                                                                  behavior:
-                                                                      HitTestBehavior
-                                                                          .opaque,
-                                                                  onTap: () =>
-                                                                      selectingMultiple
-                                                                      ? e.selectClip(
-                                                                          clipId,
-                                                                          additive:
-                                                                              true,
-                                                                        )
-                                                                      : e.selectGroup(
-                                                                          groupId!,
-                                                                        ),
-                                                                  child: Container(
-                                                                    margin:
-                                                                        const EdgeInsets.only(
-                                                                          right:
-                                                                              4,
-                                                                        ),
-                                                                    padding: const EdgeInsets.symmetric(
-                                                                      horizontal:
-                                                                          4,
-                                                                      vertical:
-                                                                          1,
-                                                                    ),
-                                                                    decoration: BoxDecoration(
-                                                                      color: (groupColor ?? accent).withValues(
-                                                                        alpha:
-                                                                            0.85,
-                                                                      ),
-                                                                      borderRadius:
-                                                                          BorderRadius.circular(
-                                                                            4,
-                                                                          ),
-                                                                    ),
-                                                                    child: const Icon(
-                                                                      Icons
-                                                                          .link_rounded,
-                                                                      size: 9,
-                                                                      color: Colors
-                                                                          .white,
-                                                                    ),
-                                                                  ),
-                                                                ),
-                                                              if ((isPlaceholder ||
-                                                                      asset?['kind'] ==
-                                                                          'image') &&
-                                                                  clipWidth >=
-                                                                      60)
-                                                                Container(
-                                                                  margin:
-                                                                      const EdgeInsets.only(
-                                                                        right:
-                                                                            4,
-                                                                      ),
-                                                                  padding:
-                                                                      const EdgeInsets.symmetric(
-                                                                        horizontal:
-                                                                            4,
-                                                                        vertical:
-                                                                            1,
-                                                                      ),
-                                                                  decoration: BoxDecoration(
-                                                                    color:
-                                                                        isPlaceholder
-                                                                        ? warn
-                                                                        : const Color(
-                                                                            0xff22d3ee,
-                                                                          ),
-                                                                    borderRadius:
-                                                                        BorderRadius.circular(
-                                                                          4,
-                                                                        ),
-                                                                  ),
-                                                                  child: Text(
-                                                                    isPlaceholder
-                                                                        ? 'AI Slot'
-                                                                        : 'IMG',
-                                                                    style: TextStyle(
-                                                                      fontSize:
-                                                                          8,
-                                                                      fontWeight:
-                                                                          FontWeight
-                                                                              .w700,
-                                                                      color: Theme.of(
-                                                                        context,
-                                                                      ).colorScheme.surfaceContainerLowest,
-                                                                    ),
-                                                                  ),
-                                                                ),
-                                                              if (clipWidth >=
-                                                                  28)
-                                                                Expanded(
-                                                                  child: Text(
-                                                                    label,
-                                                                    maxLines: 1,
-                                                                    overflow:
-                                                                        TextOverflow
-                                                                            .ellipsis,
-                                                                    style: TextStyle(
-                                                                      fontSize:
-                                                                          10,
-                                                                      fontWeight:
-                                                                          FontWeight
-                                                                              .w600,
-                                                                      color: Theme.of(
-                                                                        context,
-                                                                      ).colorScheme.onSurface,
-                                                                    ),
-                                                                  ),
-                                                                ),
-                                                              if (isHidden &&
-                                                                  clipWidth >=
-                                                                      44)
-                                                                const Padding(
-                                                                  padding:
-                                                                      EdgeInsets.only(
-                                                                        right:
-                                                                            3,
-                                                                      ),
-                                                                  child: Icon(
-                                                                    Icons
-                                                                        .visibility_off_rounded,
-                                                                    size: 11,
-                                                                    color: warn,
-                                                                  ),
-                                                                ),
-                                                              if (isMuted &&
-                                                                  track ==
-                                                                      'audio' &&
-                                                                  clipWidth >=
-                                                                      48)
-                                                                Icon(
-                                                                  Icons
-                                                                      .volume_off_rounded,
-                                                                  size: 11,
-                                                                  color: Theme.of(
-                                                                    context,
-                                                                  ).colorScheme.onSurfaceVariant,
-                                                                ),
-                                                            ],
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  if (showHandles)
-                                                    MouseRegion(
-                                                      cursor: SystemMouseCursors
-                                                          .resizeLeftRight,
-                                                      child: GestureDetector(
-                                                        behavior:
-                                                            HitTestBehavior
-                                                                .opaque,
-                                                        onHorizontalDragStart:
-                                                            (_) =>
-                                                                _startClipDrag(
-                                                                  e,
-                                                                  clip,
-                                                                  'right',
-                                                                ),
-                                                        onHorizontalDragUpdate:
-                                                            (
-                                                              d,
-                                                            ) => _updateClipDrag(
-                                                              e,
-                                                              d.delta.dx,
-                                                              width,
-                                                              contentDuration,
-                                                            ),
-                                                        onHorizontalDragEnd: (
-                                                          _,
-                                                        ) => _endClipDrag(e),
-                                                        onHorizontalDragCancel:
-                                                            () =>
-                                                                _endClipDrag(e),
-                                                        child: SizedBox(
-                                                          width: 7,
-                                                          height:
-                                                              double.infinity,
-                                                          child: Center(
-                                                            child: Container(
-                                                              width: 2,
-                                                              height: 14,
-                                                              decoration: BoxDecoration(
-                                                                color:
-                                                                    accentBorder,
-                                                                borderRadius:
-                                                                    pillRadius,
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                ],
-                                              ),
-                                            ],
-                                          ),
-                                        );
-
-                                        if (isPlaceholder) {
-                                          clipBody = CustomPaint(
-                                            painter: _DashedClipPainter(
-                                              color: accentBorder,
-                                              borderRadius: 8,
-                                              strokeWidth: isSelected
-                                                  ? 2
-                                                  : 1.25,
-                                            ),
-                                            child: clipBody,
-                                          );
-                                        }
-
-                                        return Positioned(
-                                          left: clipLeft,
-                                          width: clipWidth,
-                                          top: laneTop(laneIdx) + 2,
-                                          height: max(18.0, laneH - 4),
-                                          child: clipBody,
-                                        );
-                                      },
-                                    ),
-
-                                  // Magnetic snap guide line
-                                  if (_snapGuideMs != null)
-                                    Positioned(
-                                      left: pad + x(_snapGuideMs!) - 0.75,
-                                      top: rulerH,
-                                      bottom: bottomPad,
-                                      child: IgnorePointer(
-                                        child: Container(
-                                          width: 1.5,
-                                          color: warn.withValues(alpha: 0.9),
-                                        ),
-                                      ),
-                                    ),
-
-                                  // Playhead needle + shield cap
-                                  Positioned(
-                                    left: pad + x(e.position) - 1,
-                                    top: 10,
-                                    bottom: bottomPad,
-                                    child: IgnorePointer(
-                                      child: Container(
-                                        width: 2.2,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    left: pad + x(e.position) - 7,
-                                    top: 2,
-                                    child: IgnorePointer(
-                                      child: Container(
-                                        width: 14,
-                                        height: 13,
-                                        decoration: const BoxDecoration(
-                                          color: Colors.white,
-                                          borderRadius: BorderRadius.vertical(
-                                            top: Radius.circular(4),
-                                            bottom: Radius.circular(8),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
+            child: tracks.isEmpty
+                ? _emptyPrompt(e)
+                : _trackArea(e, tracks, allClips, contentDuration),
           ),
         ],
       ),
     );
   }
+
+  /// Shown until the project has a track: pick a layout, or start with one track.
+  Widget _emptyPrompt(EditorController e) {
+    final scheme = Theme.of(context).colorScheme;
+    const label = TextStyle(fontFamily: appFont, fontSize: 11);
+    final presets = widget.presets ?? builtins();
+    return DragTarget<Json>(
+      onWillAcceptWithDetails: (d) => _isAssetDrag(d.data),
+      onAcceptWithDetails: (d) => e.addClipFromAsset(d.data, startMs: 0),
+      builder: (_, candidates, _) => CustomPaint(
+        painter: _DashedClipPainter(
+          color: accent.withValues(alpha: candidates.isEmpty ? 0.5 : 1),
+          borderRadius: 12,
+        ),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Choose a layout or add a track',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Or drop an asset here to start.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final entry in presets.entries)
+                      ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        label: Text(
+                          entry.key,
+                          style: label,
+                        ),
+                        onPressed: () =>
+                            choosePreset(context, e, entry.key, entry.value),
+                      ),
+                    ActionChip(
+                      visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      avatar: const Icon(Icons.add_rounded, size: 14),
+                      label: Text(
+                        'Add video track',
+                        style: label,
+                      ),
+                      onPressed: () => _addTrack(e, 'video'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static bool _isAssetDrag(Json data) =>
+      data.containsKey('id') && data.containsKey('mediaDurationMs');
+
+  void _addTrack(EditorController e, String kind) {
+    final id = e.addTrack(kind);
+    if (id != null) e.selectTrack(id);
+  }
+
+  /// Track headers beside the lanes. Both scroll up and down together; the ruler
+  /// stays, and only the lanes scroll sideways.
+  Widget _trackArea(
+    EditorController e,
+    List<Json> tracks,
+    List<Json> clips,
+    int contentDuration,
+  ) => LayoutBuilder(
+    builder: (context, area) {
+      final compact = area.maxWidth < 600;
+      final rows = _TrackRows(
+        tracks,
+        resizing: _resizeTrackId,
+        resizedHeight: _resizeHeight,
+      );
+      return Row(
+        children: [
+          SizedBox(
+            width: compact ? 124 : 214,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: _trackHeaders(e, rows, compact),
+            ),
+          ),
+          Expanded(child: _trackLanes(e, rows, clips, contentDuration)),
+        ],
+      );
+    },
+  );
+
+  Widget _trackHeaders(EditorController e, _TrackRows rows, bool compact) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        SizedBox(
+          height: _rulerH,
+          child: Row(
+            children: [
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  'Tracks',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                ),
+              ),
+              for (final (kind, icon) in [
+                ('video', Icons.video_call_outlined),
+                ('audio', Icons.music_note_outlined),
+              ])
+                IconButton(
+                  tooltip: 'Add $kind track',
+                  onPressed: () => _addTrack(e, kind),
+                  iconSize: 17,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 26,
+                    height: 22,
+                  ),
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(26, 22),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: Icon(icon, semanticLabel: 'Add $kind track'),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context)
+                .copyWith(scrollbars: false),
+            child: SingleChildScrollView(
+              key: _headerViewKey,
+              controller: _headerScroll,
+              physics: const ClampingScrollPhysics(),
+              child: SizedBox(
+                height: rows.height,
+                child: Stack(
+                  children: [
+                    for (final (i, track) in rows.tracks.indexed)
+                      Positioned(
+                        key: ValueKey('track-${track['id']}'),
+                        left: 0,
+                        right: 0,
+                        top: rows.top(i),
+                        height: rows.heights[i],
+                        child: TrackHeader(
+                          editor: e,
+                          track: track,
+                          compact: compact,
+                          highlighted: _hoveredDropTrack == track['id'],
+                          dragging: _reorderId == track['id'],
+                          onDragStart: (d) =>
+                              _startReorder(e, track, d.globalPosition),
+                          onDragUpdate: (d) =>
+                              _moveReorder(e, d.globalPosition),
+                          onDragEnd: () => _endReorder(e),
+                          onDragCancel: () => _endReorder(e, commit: false),
+                          onResize: (dy) => _resizeTrack(e, track, dy),
+                          onResizeEnd: () => _endResize(e),
+                        ),
+                      ),
+                    if (_reorderGap case final gap?)
+                      _insertionLine(rows, gap),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: _lanesBottomPad),
+      ],
+    );
+  }
+
+  Widget _insertionLine(_TrackRows rows, int gap) => Positioned(
+    key: const ValueKey('track-insertion-line'),
+    left: 0,
+    right: 0,
+    top: rows.gapY(gap) - 1.5,
+    height: 3,
+    child: const IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: accent, borderRadius: pillRadius),
+      ),
+    ),
+  );
+
+  void _startReorder(EditorController e, Json track, Offset pointer) {
+    if (e.blocked || _reorderId != null) return;
+    e.draggingTrack = true;
+    HardwareKeyboard.instance.addHandler(_reorderKey);
+    _reorderId = track['id'] as String;
+    _moveReorder(e, pointer);
+    // Keeps scrolling while the pointer rests near an edge.
+    _reorderScroll = Timer.periodic(const Duration(milliseconds: 30), (_) {
+      final box = _headerViewKey.currentContext?.findRenderObject();
+      if (box is! RenderBox || !_headerScroll.hasClients) return;
+      final y = box.globalToLocal(_reorderPointer).dy;
+      final step = y < 16
+          ? -8.0
+          : y > box.size.height - 16
+          ? 8.0
+          : 0.0;
+      final target = (_headerScroll.offset + step).clamp(
+        0.0,
+        _headerScroll.position.maxScrollExtent,
+      );
+      if (target == _headerScroll.offset) return;
+      _headerScroll.jumpTo(target);
+      _moveReorder(e, _reorderPointer);
+    });
+  }
+
+  bool _reorderKey(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        _reorderId == null) {
+      return false;
+    }
+    // [EditorController.draggingTrack] stays set until the pointer is released.
+    _stopReorder();
+    return true;
+  }
+
+  void _moveReorder(EditorController e, Offset pointer) {
+    final id = _reorderId;
+    final box = _headerViewKey.currentContext?.findRenderObject();
+    if (id == null || box is! RenderBox) return;
+    _reorderPointer = pointer;
+    final rows = _TrackRows(e.tracks);
+    final y = box.globalToLocal(pointer).dy + _headerScroll.offset;
+    final gap = rows.gapAt(id, y);
+    if (gap != _reorderGap) setState(() => _reorderGap = gap);
+  }
+
+  void _stopReorder() {
+    _reorderScroll?.cancel();
+    _reorderScroll = null;
+    HardwareKeyboard.instance.removeHandler(_reorderKey);
+    if (_reorderId == null) return;
+    _reorderId = null;
+    _reorderGap = null;
+    if (mounted) setState(() {});
+  }
+
+  void _endReorder(EditorController e, {bool commit = true}) {
+    final id = _reorderId, gap = _reorderGap;
+    e.draggingTrack = false;
+    _stopReorder();
+    if (!commit || id == null || gap == null) return;
+    final from = e.tracks.indexWhere((t) => t['id'] == id);
+    final to = gap > from ? gap - 1 : gap;
+    if (from >= 0 && to != from) e.moveTrackTo(id, to);
+  }
+
+  void _resizeTrack(EditorController e, Json track, double dy) {
+    if (e.blocked) return;
+    setState(() {
+      if (_resizeTrackId != track['id']) {
+        _resizeTrackId = track['id'] as String;
+        _resizeHeight = (track['height'] as num).toDouble();
+      }
+      _resizeHeight += dy;
+    });
+  }
+
+  void _endResize(EditorController e) {
+    final id = _resizeTrackId;
+    if (id == null) return;
+    final height = _TrackRows.clampHeight(_resizeHeight).round();
+    setState(() => _resizeTrackId = null);
+    e.updateTrack(id, {'height': height});
+  }
+
+  Widget _trackLanes(
+    EditorController e,
+    _TrackRows rows,
+    List<Json> allClips,
+    int contentDuration,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final selectingMultiple = _multiSelectMode && allClips.length >= 2;
+    final groupById = {for (final g in e.groups) g['id'] as String: g};
+    const pad = 16.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        viewport = max(40.0, constraints.maxWidth - pad * 2);
+        maxZoom = max(
+          1.0,
+          contentDuration * e.grid.fps / 1000 * 12 / viewport,
+        );
+        zoom = min(zoom, maxZoom);
+        final width = viewport * zoom;
+        final lanesH = max(
+          0.0,
+          constraints.maxHeight - _rulerH - _lanesBottomPad,
+        );
+        double x(int ms) => ms / contentDuration * width;
+        int msAtLocalX(double localX) =>
+            ((localX - pad) / width * contentDuration).round().clamp(
+              0,
+              contentDuration,
+            );
+        void seekAt(double localX) => e.seek(
+          e.duration == 0 ? 0 : min(msAtLocalX(localX), e.duration),
+        );
+        final majorTicks = max(2, (width / 110).floor());
+
+        Widget lane(int i) {
+          final track = rows.tracks[i];
+          final id = track['id'] as String;
+          return Positioned(
+            key: ValueKey('lane-$id'),
+            left: pad,
+            width: width,
+            top: rows.top(i),
+            height: rows.heights[i],
+            child: Builder(
+              builder: (_) {
+                final asset = _hoveredDropTrack == id ? _hoveredAsset : null;
+                final color =
+                    asset != null && e.assetTrackError(asset, id) != null
+                    ? scheme.error
+                    : trackColor(context, track);
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (d) {
+                    e.clearClipSelection();
+                    if (e.duration > 0) seekAt(d.localPosition.dx + pad);
+                  },
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: asset != null
+                          ? color.withValues(alpha: 0.16)
+                          : scheme.surfaceContainer.withValues(alpha: 0.48),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: asset != null ? color : scheme.outlineVariant,
+                        width: asset != null ? 1.5 : 1,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          );
+        }
+
+        Offset? inLanes(Offset global) {
+          final box = _lanesKey.currentContext?.findRenderObject();
+          return box is RenderBox ? box.globalToLocal(global) : null;
+        }
+
+        void hover(Json? asset, [Offset? pointer]) {
+          final at = pointer == null ? null : inLanes(pointer);
+          final row = at == null ? -1 : rows.rowAt(at.dy);
+          final id = row < 0 ? null : rows.tracks[row]['id'] as String;
+          if (id == _hoveredDropTrack && asset == _hoveredAsset) return;
+          setState(() {
+            _hoveredDropTrack = id;
+            _hoveredAsset = asset;
+          });
+        }
+
+        // One target for all tracks, so that a drop on a clip counts too. An
+        // asset that cannot stay is still accepted, to be able to say why.
+        Widget dropTarget(Widget child) => DragTarget<Json>(
+          onWillAcceptWithDetails: (d) => _isAssetDrag(d.data),
+          onMove: (d) {
+            if (_isAssetDrag(d.data)) hover(d.data, d.offset);
+          },
+          onLeave: (_) => hover(null),
+          onAcceptWithDetails: (d) {
+            hover(null);
+            final at = inLanes(d.offset);
+            final row = at == null ? -1 : rows.rowAt(at.dy);
+            if (row < 0) return;
+            final snapped = _snapMs(
+              e,
+              msAtLocalX(at!.dx),
+              width,
+              contentDuration,
+            );
+            e.addClipFromAsset(
+              d.data,
+              startMs: snapped.$1,
+              trackId: rows.tracks[row]['id'] as String,
+            );
+          },
+          builder: (_, _, _) => child,
+        );
+
+        // Only clips near the visible part are built. The dragged clip stays, or
+        // its gesture would be lost.
+        Widget clipLayer((int, int) window) {
+          final left = window.$1 * _windowStep - _windowStep;
+          final right = left + viewport + _windowStep * 3;
+          final top = window.$2 * _windowStep - _windowStep;
+          final bottom = top + lanesH + _windowStep * 3;
+          final built = <Widget>[];
+          for (final clip in allClips) {
+            final i = rows.indexOf(clip['trackId']);
+            if (i < 0) continue;
+            final start = x(clip['timelineStartMs'] as int);
+            final clipWidth = max(
+              14.0,
+              x(clip['timelineEndMs'] as int) - start,
+            );
+            final laneTop = rows.top(i);
+            if (clip['id'] != _draggingClipId &&
+                (start > right ||
+                    start + clipWidth < left ||
+                    laneTop > bottom ||
+                    laneTop + rows.heights[i] < top)) {
+              continue;
+            }
+            final track = rows.tracks[i];
+            final inactive = isTrackInactive(rows.tracks, track);
+            built.add(
+              Positioned(
+                key: ValueKey('v2clip-${clip['id']}'),
+                left: pad + start,
+                width: clipWidth,
+                top: laneTop + 2,
+                height: rows.heights[i] - 4,
+                child: Opacity(
+                  opacity: inactive ? 0.4 : 1,
+                  child: _clipPill(
+                    e,
+                    clip: clip,
+                    track: track,
+                    groupById: groupById,
+                    clipWidth: clipWidth,
+                    width: width,
+                    contentDuration: contentDuration,
+                    selectingMultiple: selectingMultiple,
+                  ),
+                ),
+              ),
+            );
+          }
+          return Stack(clipBehavior: Clip.none, children: built);
+        }
+
+        final lanes = SizedBox(
+          key: _lanesKey,
+          width: width + pad * 2,
+          height: max(rows.height, lanesH),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: e.clearClipSelection,
+                ),
+              ),
+              for (var i = 0; i < rows.tracks.length; i++) lane(i),
+              if (allClips.isEmpty) _emptyLanesHint(pad, width, lanesH),
+              Positioned.fill(
+                child: ValueListenableBuilder(
+                  valueListenable: _window,
+                  builder: (_, window, _) => clipLayer(window),
+                ),
+              ),
+              for (final (i, track) in rows.tracks.indexed)
+                if (track['locked'] == true)
+                  Positioned(
+                    left: pad,
+                    width: width,
+                    top: rows.top(i),
+                    height: rows.heights[i],
+                    child: IgnorePointer(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: CustomPaint(
+                          painter: _LockedPainter(
+                            scheme.onSurface.withValues(alpha: 0.14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              if (_reorderGap case final gap?) _insertionLine(rows, gap),
+            ],
+          ),
+        );
+
+        return _wrapPinchZoom(
+          pad: pad,
+          child: RawScrollbar(
+            controller: _laneScroll,
+            thumbVisibility: rows.height > lanesH,
+            thickness: 5,
+            radius: const Radius.circular(3),
+            thumbColor: scheme.onSurfaceVariant.withValues(alpha: 0.45),
+            padding: const EdgeInsets.only(
+              top: _rulerH,
+              bottom: _lanesBottomPad,
+            ),
+            notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
+            child: Scrollbar(
+              controller: scroll,
+              thumbVisibility: true,
+              child: SingleChildScrollView(
+                controller: scroll,
+                scrollDirection: Axis.horizontal,
+                physics: _isPinching
+                    ? const NeverScrollableScrollPhysics()
+                    : null,
+                child: SizedBox(
+                  width: width + pad * 2,
+                  height: constraints.maxHeight,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned(
+                        left: pad,
+                        right: pad,
+                        top: 0,
+                        height: _rulerH,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTapDown: (d) {
+                            if (!selectingMultiple) e.clearClipSelection();
+                            seekAt(d.localPosition.dx + pad);
+                          },
+                          onHorizontalDragUpdate: (d) =>
+                              seekAt(d.localPosition.dx + pad),
+                          child: Stack(
+                            children: [
+                              for (var i = 0; i <= majorTicks; i++)
+                                Positioned(
+                                  left: (i / majorTicks) * width,
+                                  top: 3,
+                                  child: Text(
+                                    _rulerLabel(
+                                      (i / majorTicks * contentDuration)
+                                          .round(),
+                                      contentDuration,
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w500,
+                                      color: scheme.onSurfaceVariant,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: _rulerH,
+                        bottom: _lanesBottomPad,
+                        child: ScrollConfiguration(
+                          behavior: ScrollConfiguration.of(context)
+                              .copyWith(scrollbars: false),
+                          child: SingleChildScrollView(
+                            controller: _laneScroll,
+                            physics: _isPinching
+                                ? const NeverScrollableScrollPhysics()
+                                : const ClampingScrollPhysics(),
+                            child: dropTarget(lanes),
+                          ),
+                        ),
+                      ),
+
+                      // Magnetic snap guide line
+                      if (_snapGuideMs != null)
+                        Positioned(
+                          left: pad + x(_snapGuideMs!) - 0.75,
+                          top: _rulerH,
+                          bottom: _lanesBottomPad,
+                          child: IgnorePointer(
+                            child: Container(
+                              width: 1.5,
+                              color: warn.withValues(alpha: 0.9),
+                            ),
+                          ),
+                        ),
+
+                      // Playhead needle + shield cap
+                      Positioned(
+                        left: pad + x(e.position) - 1,
+                        top: 10,
+                        bottom: _lanesBottomPad,
+                        child: IgnorePointer(
+                          child: Container(width: 2.2, color: scheme.onSurface),
+                        ),
+                      ),
+                      Positioned(
+                        left: pad + x(e.position) - 7,
+                        top: 2,
+                        child: IgnorePointer(
+                          child: Container(
+                            width: 14,
+                            height: 13,
+                            decoration: BoxDecoration(
+                              color: scheme.onSurface,
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(4),
+                                bottom: Radius.circular(8),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _emptyLanesHint(double pad, double width, double height) => Positioned(
+    left: pad + 12,
+    width: max(120, min(viewport - 24, width - 24)),
+    top: 8,
+    height: max(32, height - 16),
+    child: IgnorePointer(
+      child: CustomPaint(
+        painter: _DashedClipPainter(
+          color: accent.withValues(alpha: 0.5),
+          borderRadius: 12,
+        ),
+        child: Container(
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.05),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            'Drop an asset here, record a screen/camera clip, or add an AI Clip Slot',
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _clipPill(
+    EditorController e, {
+    required Json clip,
+    required Json track,
+    required Map<String, Json> groupById,
+    required double clipWidth,
+    required double width,
+    required int contentDuration,
+    required bool selectingMultiple,
+  }) {
+    final clipId = clip['id'] as String;
+    final isAudio = isAudioClip(clip);
+    final locked = track['locked'] == true;
+    // Clips that can only be tapped.
+    final fixed = selectingMultiple || locked;
+    final asset = e.assetById(clip['assetId'] as String? ?? '');
+    final isPlaceholder =
+        clip['placeholder'] == true || asset?['kind'] == 'ai_placeholder';
+    final isSelected = e.selectedClipIds.contains(clipId);
+    final groupId = clip['groupId'] as String?;
+    final group = groupId != null ? groupById[groupId] : null;
+    final groupColor = parseGroupColor(group?['color'] as String?);
+    final baseColor = isPlaceholder ? warn : trackColor(context, track);
+    final accentBorder = isSelected
+        ? Theme.of(context).colorScheme.onSurface
+        : (groupColor ?? baseColor);
+    final label =
+        (clip['label'] as String?) ??
+        (asset?['label'] as String?) ??
+        (track['name'] as String);
+    final tlStart = clip['timelineStartMs'] as int;
+    final tlEnd = clip['timelineEndMs'] as int;
+
+    final showHandles = !fixed && clipWidth >= 26;
+    final isMuted = clip['muted'] == true;
+    final isHidden = !isAudio && EditorController.isClipHidden(clip);
+    final assetId = clip['assetId'] as String? ?? '';
+    final relativeMediaPath = asset?['relativeMediaPath'] as String?;
+    final srcStart = ((clip['sourceStartMs'] as num?) ?? 0).round();
+    final srcEnd = ((clip['sourceEndMs'] as num?) ?? (tlEnd - tlStart)).round();
+    final mediaDur = max(
+      1,
+      ((asset?['mediaDurationMs'] as num?) ?? srcEnd).round(),
+    );
+    final clipVolume = ((clip['volume'] as num?) ?? 1.0).toDouble();
+    final showFilmstrip =
+        !isAudio &&
+        !isPlaceholder &&
+        assetId.isNotEmpty &&
+        relativeMediaPath != null;
+    final showWaveform =
+        isAudio && assetId.isNotEmpty && relativeMediaPath != null;
+
+    Widget clipBody = Container(
+      decoration: BoxDecoration(
+        color: baseColor.withValues(
+          alpha: isHidden ? 0.08 : (isPlaceholder ? 0.14 : 0.28),
+        ),
+        borderRadius: BorderRadius.circular(8),
+        border: isPlaceholder
+            ? null
+            : Border.all(color: accentBorder, width: isSelected ? 2 : 1.2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (showFilmstrip)
+            Positioned.fill(
+              child: _clipFilmstrip(
+                e: e,
+                assetId: assetId,
+                sourceStartMs: srcStart,
+                sourceEndMs: srcEnd,
+                clipWidth: clipWidth,
+                isHidden: isHidden,
+              ),
+            ),
+          if (showWaveform)
+            Positioned.fill(
+              child: _clipWaveform(
+                e: e,
+                assetId: assetId,
+                relativePath: relativeMediaPath,
+                sourceStartMs: srcStart,
+                sourceEndMs: srcEnd,
+                mediaDurationMs: mediaDur,
+                volume: clipVolume,
+                isMuted: isMuted,
+              ),
+            ),
+          Row(
+            children: [
+              if (showHandles)
+                MouseRegion(
+                  cursor: SystemMouseCursors.resizeLeftRight,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onHorizontalDragStart: (_) =>
+                        _startClipDrag(e, clip, 'left'),
+                    onHorizontalDragUpdate: (d) =>
+                        _updateClipDrag(e, d.delta.dx, width, contentDuration),
+                    onHorizontalDragEnd: (_) => _endClipDrag(e),
+                    onHorizontalDragCancel: () => _endClipDrag(e),
+                    child: SizedBox(
+                      width: 7,
+                      height: double.infinity,
+                      child: Center(
+                        child: Container(
+                          width: 2,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            color: accentBorder,
+                            borderRadius: pillRadius,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: MouseRegion(
+                  cursor: fixed
+                      ? SystemMouseCursors.click
+                      : SystemMouseCursors.grab,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => e.selectClip(
+                      clipId,
+                      additive: selectingMultiple || _isAdditivePressed,
+                    ),
+                    onSecondaryTapDown: (d) =>
+                        _showClipMenu(context, d.globalPosition, e, clip),
+                    onHorizontalDragStart: fixed
+                        ? null
+                        : (_) => _startClipDrag(e, clip, 'move'),
+                    onHorizontalDragUpdate: fixed
+                        ? null
+                        : (d) => _updateClipDrag(
+                            e,
+                            d.delta.dx,
+                            width,
+                            contentDuration,
+                          ),
+                    onHorizontalDragEnd: fixed ? null : (_) => _endClipDrag(e),
+                    onHorizontalDragCancel: fixed
+                        ? null
+                        : () => _endClipDrag(e),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Row(
+                        children: [
+                          if (selectingMultiple)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: Icon(
+                                isSelected
+                                    ? Icons.check_circle_rounded
+                                    : Icons.radio_button_unchecked_rounded,
+                                size: 14,
+                                color: isSelected ? accent : Colors.white70,
+                              ),
+                            ),
+                          if (group != null && clipWidth >= 56)
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => selectingMultiple
+                                  ? e.selectClip(clipId, additive: true)
+                                  : e.selectGroup(groupId!),
+                              child: Container(
+                                margin: const EdgeInsets.only(right: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: (groupColor ?? accent).withValues(
+                                    alpha: 0.85,
+                                  ),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: const Icon(
+                                  Icons.link_rounded,
+                                  size: 9,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          if ((isPlaceholder || asset?['kind'] == 'image') &&
+                              clipWidth >= 60)
+                            Container(
+                              margin: const EdgeInsets.only(right: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isPlaceholder
+                                    ? warn
+                                    : const Color(0xff22d3ee),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                isPlaceholder ? 'AI Slot' : 'IMG',
+                                style: TextStyle(
+                                  fontSize: 8,
+                                  fontWeight: FontWeight.w700,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.surfaceContainerLowest,
+                                ),
+                              ),
+                            ),
+                          if (clipWidth >= 28)
+                            Expanded(
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface,
+                                ),
+                              ),
+                            ),
+                          if (locked && clipWidth >= 44)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 3),
+                              child: Icon(
+                                Icons.lock_rounded,
+                                size: 11,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
+                            ),
+                          if (isHidden && clipWidth >= 44)
+                            const Padding(
+                              padding: EdgeInsets.only(right: 3),
+                              child: Icon(
+                                Icons.visibility_off_rounded,
+                                size: 11,
+                                color: warn,
+                              ),
+                            ),
+                          if (isMuted && isAudio && clipWidth >= 48)
+                            Icon(
+                              Icons.volume_off_rounded,
+                              size: 11,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (showHandles)
+                MouseRegion(
+                  cursor: SystemMouseCursors.resizeLeftRight,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onHorizontalDragStart: (_) =>
+                        _startClipDrag(e, clip, 'right'),
+                    onHorizontalDragUpdate: (d) =>
+                        _updateClipDrag(e, d.delta.dx, width, contentDuration),
+                    onHorizontalDragEnd: (_) => _endClipDrag(e),
+                    onHorizontalDragCancel: () => _endClipDrag(e),
+                    child: SizedBox(
+                      width: 7,
+                      height: double.infinity,
+                      child: Center(
+                        child: Container(
+                          width: 2,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            color: accentBorder,
+                            borderRadius: pillRadius,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    if (isPlaceholder) {
+      clipBody = CustomPaint(
+        painter: _DashedClipPainter(
+          color: accentBorder,
+          borderRadius: 8,
+          strokeWidth: isSelected ? 2 : 1.25,
+        ),
+        child: clipBody,
+      );
+    }
+
+    return clipBody;
+  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -3545,4 +3699,89 @@ class _DashedClipPainter extends CustomPainter {
       oldDelegate.color != color ||
       oldDelegate.borderRadius != borderRadius ||
       oldDelegate.strokeWidth != strokeWidth;
+}
+
+/// Positions of the tracks, top to bottom, with a fixed gap between them.
+class _TrackRows {
+  _TrackRows(this.tracks, {String? resizing, double resizedHeight = 0})
+    : heights = [
+        for (final t in tracks)
+          clampHeight(
+            t['id'] == resizing
+                ? resizedHeight
+                : (t['height'] as num).toDouble(),
+          ),
+      ] {
+    var y = 0.0;
+    for (final (i, h) in heights.indexed) {
+      _tops.add(y);
+      _index[(tracks[i]['id'] as String).toLowerCase()] = i;
+      y += h + _gap;
+    }
+    height = max(0, y - _gap);
+  }
+
+  static const _gap = 4.0;
+  static double clampHeight(double value) =>
+      value.clamp(minTrackHeight.toDouble(), maxTrackHeight.toDouble());
+
+  final List<Json> tracks;
+  final List<double> heights;
+  final _tops = <double>[];
+  final _index = <String, int>{};
+  late final double height;
+
+  double top(int index) => _tops[index];
+  int indexOf(Object? trackId) => _index['$trackId'.toLowerCase()] ?? -1;
+
+  /// The track at [y], counting the gap below it, or the last one.
+  int rowAt(double y) {
+    for (var i = 0; i < tracks.length; i++) {
+      if (y < top(i) + heights[i] + _gap) return i;
+    }
+    return tracks.length - 1;
+  }
+
+  /// Where a line above the track at [gap] goes, or below the last track.
+  double gapY(int gap) => gap == 0
+      ? 1.5
+      : gap == tracks.length
+      ? height - 1.5
+      : top(gap) - _gap / 2;
+
+  /// The gap nearest [y] that keeps the track [id] among tracks of its kind.
+  int gapAt(String id, double y) {
+    final kind = tracks[indexOf(id)]['kind'];
+    final first = tracks.indexWhere((t) => t['kind'] == kind);
+    final last = tracks.lastIndexWhere((t) => t['kind'] == kind);
+    var gap = first;
+    for (var i = first; i <= last; i++) {
+      if (y > top(i) + heights[i] / 2) gap = i + 1;
+    }
+    return gap;
+  }
+}
+
+/// Diagonal lines over a locked track.
+class _LockedPainter extends CustomPainter {
+  _LockedPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1;
+    // Long zoomed tracks only need the lines inside the visible part.
+    final clip = canvas.getLocalClipBounds();
+    const step = 9.0;
+    final from = (max(0.0, clip.left) / step).floor() * step - size.height;
+    final to = min(size.width, clip.right);
+    for (var x = from; x < to; x += step) {
+      canvas.drawLine(Offset(x, size.height), Offset(x + size.height, 0), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LockedPainter old) => old.color != color;
 }

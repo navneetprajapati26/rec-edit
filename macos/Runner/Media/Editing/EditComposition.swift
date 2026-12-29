@@ -20,10 +20,9 @@ struct VisualSegmentSpec {
 /// rendered inside a multi-asset `FrameInstruction` segment.
 struct MultiAssetLayerSpec {
   let clipId: String
-  let track: String
-  let zIndex: Int
-  let fitMode: String
-  var layerOverride: LayerStyle?
+  var fitMode: String
+  /// Nil fills the canvas.
+  var frame: LayerStyle?
   let sourceTrackID: CMPersistentTrackID?
   let transform: CGAffineTransform
   let placeholder: Bool
@@ -32,15 +31,10 @@ struct MultiAssetLayerSpec {
   var imageURL: URL? = nil
 }
 
-extension MultiAssetLayerSpec {
-  static func trackPriority(_ track: String) -> Int {
-    switch track {
-    case "main", "screen": return 0
-    case "camera": return 1
-    case "overlay": return 2
-    default: return 3
-    }
-  }
+/// A clip's picture and the time it covers, before tracks decide what is shown.
+struct PlacedPicture {
+  let range: CMTimeRange
+  let layer: MultiAssetLayerSpec
 }
 
 struct MultiAssetSegmentSpec {
@@ -192,32 +186,6 @@ final class MultiAssetFrameRenderer {
       background = nil
     }
     return image
-  }
-
-  private func defaultLayerStyle(for track: String, fitMode: String, layout: CanvasLayout) -> LayerStyle {
-    let fill = fitMode == "fill"
-    switch track {
-    case "main":
-      return LayerStyle(x: 0, y: 0, width: layout.width, height: layout.height, radius: 0, fill: fill, visible: true)
-    case "camera":
-      var style = layout.camera
-      style.fill = fill
-      style.visible = true
-      return style
-    case "screen":
-      var style = layout.screen
-      style.fill = fill
-      style.visible = true
-      return style
-    default: // "overlay"
-      if layout.screen.visible {
-        var style = layout.screen
-        style.fill = fill
-        style.visible = true
-        return style
-      }
-      return LayerStyle(x: 0, y: 0, width: layout.width, height: layout.height, radius: 0, fill: fill, visible: true)
-    }
   }
 
   private func formatDuration(_ ms: Int64) -> String {
@@ -421,7 +389,7 @@ final class MultiAssetFrameRenderer {
     var image = try backgroundImage(layout, canvas: canvas)
     for entry in layers {
       let spec = entry.spec
-      let style = spec.layerOverride ?? defaultLayerStyle(for: spec.track, fitMode: spec.fitMode, layout: layout)
+      let style = spec.frame ?? .fullCanvas(layout, fill: spec.fitMode == "fill")
       if !style.visible { continue }
       let scale = canvas.width / layout.width
       let targetSize = CGSize(width: max(64, style.width * scale), height: max(64, style.height * scale))
@@ -644,7 +612,8 @@ struct EditComposition {
   let audioTracks: [AudioTrackSpec]
   let duration: CMTime
   let visualSegments: [VisualSegmentSpec]
-  let multiSegments: [MultiAssetSegmentSpec]
+  var multiSegments: [MultiAssetSegmentSpec]
+  var pictures: [PlacedPicture] = []
   let isCameraOnly: Bool
   let isMultiAsset: Bool
   let isEmpty: Bool
@@ -665,42 +634,50 @@ struct EditComposition {
     return []
   }
 
-  /// Returns a lightweight copy of this composition with updated per-clip `layerOverride`
-  /// and `fitMode` values so interactive resize/drag updates avoid rebuilding AVPlayerItem.
-  func withUpdatedClipStyles(_ clips: [TimelineClip]) -> EditComposition {
-    let byId = Dictionary(uniqueKeysWithValues: clips.map { ($0.id.lowercased(), $0) })
-    let updatedSegments = multiSegments.map { segment -> MultiAssetSegmentSpec in
-      let updatedLayers = segment.layers.map { layer -> MultiAssetLayerSpec in
-        guard let clip = byId[layer.clipId.lowercased()] else { return layer }
-        return MultiAssetLayerSpec(
-          clipId: layer.clipId,
-          track: layer.track,
-          zIndex: layer.zIndex,
-          fitMode: clip.fitMode,
-          layerOverride: clip.layerOverride,
-          sourceTrackID: layer.sourceTrackID,
-          transform: layer.transform,
-          placeholder: layer.placeholder,
-          label: layer.label,
-          durationMs: layer.durationMs,
-          imageURL: layer.imageURL
-        )
-      }
-      return MultiAssetSegmentSpec(range: segment.range, layers: updatedLayers)
+  /// Returns a copy with new layers after changes to track order, hidden, solo,
+  /// frames or clip styles. The AVFoundation tracks stay, so nothing reloads.
+  func withUpdatedPicture(tracks: [TimelineTrack], clips: [TimelineClip]) -> EditComposition {
+    var copy = self
+    copy.multiSegments = Self.segments(pictures, tracks: tracks, clips: clips, duration: duration)
+    return copy
+  }
+
+  /// Cuts the timeline wherever a picture starts or ends, and lists the layers
+  /// of each part from back to front.
+  private static func segments(
+    _ pictures: [PlacedPicture],
+    tracks: [TimelineTrack],
+    clips: [TimelineClip],
+    duration: CMTime
+  ) -> [MultiAssetSegmentSpec] {
+    func milliseconds(_ time: CMTime) -> Int64 { Int64((time.seconds * 1000).rounded()) }
+    let end = milliseconds(duration)
+    var boundaries = Set<Int64>([0, end])
+    for picture in pictures {
+      boundaries.insert(max(0, milliseconds(picture.range.start)))
+      boundaries.insert(min(end, milliseconds(picture.range.end)))
     }
-    return EditComposition(
-      asset: asset,
-      sources: sources,
-      audio: audio,
-      extraAudio: extraAudio,
-      audioTracks: audioTracks,
-      duration: duration,
-      visualSegments: visualSegments,
-      multiSegments: updatedSegments,
-      isCameraOnly: isCameraOnly,
-      isMultiAsset: isMultiAsset,
-      isEmpty: isEmpty
-    )
+    let pictureByClip = Dictionary(uniqueKeysWithValues: pictures.map { ($0.layer.clipId.lowercased(), $0) })
+    let trackByID = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id.lowercased(), $0) })
+    // Filtering keeps the order, so one sorted list serves every segment.
+    let ordered = TrackRules.pictureClips(tracks, clips).compactMap { clip -> PlacedPicture? in
+      guard let picture = pictureByClip[clip.id.lowercased()] else { return nil }
+      var layer = picture.layer
+      layer.fitMode = clip.fitMode
+      layer.frame = TrackRules.frame(of: clip, on: trackByID[clip.trackId.lowercased()])
+      return PlacedPicture(range: picture.range, layer: layer)
+    }
+    let times = boundaries.sorted()
+    return zip(times, times.dropFirst()).map { startMs, endMs in
+      let middle = CMTime(value: startMs + endMs, timescale: 2000)
+      return MultiAssetSegmentSpec(
+        range: CMTimeRange(
+          start: CMTime(value: startMs, timescale: 1000),
+          end: CMTime(value: endMs, timescale: 1000)
+        ),
+        layers: ordered.filter { $0.range.start <= middle && $0.range.end > middle }.map(\.layer)
+      )
+    }
   }
 
   static func usesMultiAssetTimeline(_ project: MovieProject) -> Bool {
@@ -715,6 +692,7 @@ struct EditComposition {
     if project.clips.contains(where: { $0.placeholder || $0.layerOverride != nil }) {
       return true
     }
+    if !project.clips.isEmpty && !project.playsLikeRecording { return true }
     if !project.clips.isEmpty && project.edit.ranges.isEmpty {
       return true
     }
@@ -838,17 +816,7 @@ struct EditComposition {
     }
 
     func resolveVideoTrack(for clip: TimelineClip, asset: ProjectAsset, info: LoadedAssetInfo) -> AVAssetTrack? {
-      if let mapped = asset.tracks[clip.track],
-         let exact = info.videoTracks.first(where: { $0.trackID == mapped.trackID }) {
-        return exact
-      }
-      if clip.track == "camera",
-         let mapped = asset.tracks["camera"],
-         let exact = info.videoTracks.first(where: { $0.trackID == mapped.trackID }) {
-        return exact
-      }
-      if clip.track == "screen",
-         let mapped = asset.tracks["screen"],
+      if let mapped = asset.tracks[clip.sourceRole],
          let exact = info.videoTracks.first(where: { $0.trackID == mapped.trackID }) {
         return exact
       }
@@ -860,7 +828,7 @@ struct EditComposition {
          let exact = info.videoTracks.first(where: { $0.trackID == screenMapped.trackID }) {
         return exact
       }
-      if clip.track == "camera" && info.videoTracks.count >= 2 {
+      if clip.sourceRole == "camera" && info.videoTracks.count >= 2 {
         return info.videoTracks[1]
       }
       return info.videoTracks.first
@@ -872,11 +840,6 @@ struct EditComposition {
         return exact
       }
       return info.audioTracks.first
-    }
-
-    struct PlacedVisualInterval {
-      let range: CMTimeRange
-      let spec: MultiAssetLayerSpec
     }
 
     struct PackedVideoTrack {
@@ -892,7 +855,7 @@ struct EditComposition {
 
     var packedVideo: [PackedVideoTrack] = []
     var packedAudio: [PackedAudioTrack] = []
-    var placedVisuals: [PlacedVisualInterval] = []
+    var pictures: [PlacedPicture] = []
     var usedVideoTrackIDs: [CMPersistentTrackID] = []
     var usedVideoTrackSet = Set<CMPersistentTrackID>()
 
@@ -900,16 +863,10 @@ struct EditComposition {
       if lhs.timelineStartMs != rhs.timelineStartMs {
         return lhs.timelineStartMs < rhs.timelineStartMs
       }
-      if lhs.zIndex != rhs.zIndex {
-        return lhs.zIndex < rhs.zIndex
-      }
-      let pL = MultiAssetLayerSpec.trackPriority(lhs.track)
-      let pR = MultiAssetLayerSpec.trackPriority(rhs.track)
-      if pL != pR { return pL < pR }
       return lhs.id < rhs.id
     }
 
-    var boundaryTimes = Set<Int64>([0, timelineDurationMs])
+    let audible = Set(TrackRules.audibleClips(project.tracks, project.clips).map { $0.id.lowercased() })
 
     for clip in sortedClips {
       guard let projectAsset = assetsById[clip.assetId.lowercased()] else {
@@ -925,21 +882,16 @@ struct EditComposition {
       let clipDurationMs = clip.timelineEndMs - clip.timelineStartMs
 
       if projectAsset.kind == "image" {
-        if clip.track != "audio", let rel = projectAsset.relativeMediaPath {
+        if !clip.isAudio, let rel = projectAsset.relativeMediaPath {
           let fileURL = try await ProjectStorageService.shared.validateMediaAssetPath(
             relative: rel,
             in: folder
           )
-          boundaryTimes.insert(clip.timelineStartMs)
-          boundaryTimes.insert(clip.timelineEndMs)
-          placedVisuals.append(PlacedVisualInterval(
+          pictures.append(PlacedPicture(
             range: clipRange,
-            spec: MultiAssetLayerSpec(
+            layer: MultiAssetLayerSpec(
               clipId: clip.id,
-              track: clip.track,
-              zIndex: clip.zIndex,
               fitMode: clip.fitMode,
-              layerOverride: clip.layerOverride,
               sourceTrackID: nil,
               transform: .identity,
               placeholder: false,
@@ -953,17 +905,12 @@ struct EditComposition {
       }
 
       if isPlaceholder {
-        if clip.track != "audio" {
-          boundaryTimes.insert(clip.timelineStartMs)
-          boundaryTimes.insert(clip.timelineEndMs)
-          placedVisuals.append(PlacedVisualInterval(
+        if !clip.isAudio {
+          pictures.append(PlacedPicture(
             range: clipRange,
-            spec: MultiAssetLayerSpec(
+            layer: MultiAssetLayerSpec(
               clipId: clip.id,
-              track: clip.track,
-              zIndex: clip.zIndex,
               fitMode: clip.fitMode,
-              layerOverride: clip.layerOverride,
               sourceTrackID: nil,
               transform: .identity,
               placeholder: true,
@@ -985,7 +932,7 @@ struct EditComposition {
       )
 
       // Video portion (skip audio-only track clips)
-      if clip.track != "audio", let sourceVideo = resolveVideoTrack(for: clip, asset: projectAsset, info: info) {
+      if !clip.isAudio, let sourceVideo = resolveVideoTrack(for: clip, asset: projectAsset, info: info) {
         let available = info.videoTimeRanges[sourceVideo.trackID] ?? .invalid
         let clamped = CMTimeRangeGetIntersection(sourceRange, otherRange: available)
         if !clamped.isEmpty && clamped.isValid && clamped.duration > .zero {
@@ -1014,18 +961,11 @@ struct EditComposition {
           if usedVideoTrackSet.insert(track.trackID).inserted {
             usedVideoTrackIDs.append(track.trackID)
           }
-          let startMs = Int64((insertedRange.start.seconds * 1000).rounded())
-          let endMs = Int64((insertedRange.end.seconds * 1000).rounded())
-          boundaryTimes.insert(max(0, startMs))
-          boundaryTimes.insert(min(timelineDurationMs, endMs))
-          placedVisuals.append(PlacedVisualInterval(
+          pictures.append(PlacedPicture(
             range: insertedRange,
-            spec: MultiAssetLayerSpec(
+            layer: MultiAssetLayerSpec(
               clipId: clip.id,
-              track: clip.track,
-              zIndex: clip.zIndex,
               fitMode: clip.fitMode,
-              layerOverride: clip.layerOverride,
               sourceTrackID: track.trackID,
               transform: info.videoTransforms[sourceVideo.trackID] ?? .identity,
               placeholder: false,
@@ -1036,8 +976,8 @@ struct EditComposition {
         }
       }
 
-      // Audio portion (honors per-clip muted and volume)
-      if !clip.muted, clip.volume > 0, let sourceAudio = resolveAudioTrack(for: projectAsset, info: info) {
+      // Audio portion (honors clip and track mute, volume and audio solo)
+      if audible.contains(clip.id.lowercased()), let sourceAudio = resolveAudioTrack(for: projectAsset, info: info) {
         let available = info.audioTimeRanges[sourceAudio.trackID] ?? .invalid
         let clamped = CMTimeRangeGetIntersection(sourceRange, otherRange: available)
         if !clamped.isEmpty && clamped.isValid && clamped.duration > .zero {
@@ -1070,32 +1010,6 @@ struct EditComposition {
       }
     }
 
-    // Build deterministic non-overlapping instruction segments spanning [0, totalDuration].
-    let sortedBoundaries = boundaryTimes.sorted()
-    var multiSegments: [MultiAssetSegmentSpec] = []
-    for i in 0..<(sortedBoundaries.count - 1) {
-      let sMs = sortedBoundaries[i]
-      let eMs = sortedBoundaries[i + 1]
-      guard eMs > sMs else { continue }
-      let segStart = CMTime(value: sMs, timescale: 1000)
-      let segEnd = CMTime(value: eMs, timescale: 1000)
-      let segMid = CMTime(value: (sMs + eMs) / 2, timescale: 1000)
-      let active = placedVisuals
-        .filter { $0.range.start <= segMid && $0.range.end > segMid }
-        .map(\.spec)
-        .sorted { lhs, rhs in
-          if lhs.zIndex != rhs.zIndex { return lhs.zIndex < rhs.zIndex }
-          let pL = MultiAssetLayerSpec.trackPriority(lhs.track)
-          let pR = MultiAssetLayerSpec.trackPriority(rhs.track)
-          if pL != pR { return pL < pR }
-          return lhs.clipId < rhs.clipId
-        }
-      multiSegments.append(MultiAssetSegmentSpec(
-        range: CMTimeRange(start: segStart, end: segEnd),
-        layers: active
-      ))
-    }
-
     if composition.duration < totalDuration {
       composition.insertEmptyTimeRange(CMTimeRange(start: composition.duration, end: totalDuration))
     }
@@ -1114,7 +1028,8 @@ struct EditComposition {
       audioTracks: audioSpecs,
       duration: totalDuration,
       visualSegments: [],
-      multiSegments: multiSegments,
+      multiSegments: segments(pictures, tracks: project.tracks, clips: project.clips, duration: totalDuration),
+      pictures: pictures,
       isCameraOnly: false,
       isMultiAsset: true,
       isEmpty: false

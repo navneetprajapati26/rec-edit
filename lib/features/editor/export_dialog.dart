@@ -234,6 +234,13 @@ class _ExportDialogState extends State<ExportDialog> {
                   Text(
                     '$w × $h   ·   $bitrate Mbps   ·   ≈ ${(e.exportEstimate(config)['estimatedBytes'] / 1000000).toStringAsFixed(1)} MB',
                   ),
+                  if (e.tracks.any(
+                    (t) => t['solo'] == true || t['hidden'] == true,
+                  ))
+                    const Text(
+                      'Soloed or hidden tracks affect this export.',
+                      style: TextStyle(color: Colors.orangeAccent),
+                    ),
                   if (w > e.project['width'] || h > e.project['height'])
                     const Text(
                       'Output exceeds source dimensions. Upscaling may soften details.',

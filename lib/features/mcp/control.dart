@@ -53,7 +53,7 @@ extension Control on Integration {
         'active': editor == null || !permits(editor!.id)
             ? null
             : details(editor!),
-        'unsupported': ['rotation', 'anchor', 'shadow', 'layer order'],
+        'unsupported': ['rotation', 'anchor', 'shadow'],
         'independentLayers':
             editor != null &&
             permits(editor!.id) &&
@@ -74,11 +74,27 @@ extension Control on Integration {
       return {
         'names': workspace.presets.keys.toList(),
         'default': workspace.defaultPreset,
+        'presets': [
+          for (final entry in workspace.presets.entries)
+            {
+              'name': entry.key,
+              'builtIn': builtins().containsKey(entry.key),
+              'width': entry.value['width'],
+              'height': entry.value['height'],
+              'slots': [
+                for (final s in slotsOf(entry.value))
+                  _publicSlot(s)..remove('frame'),
+              ],
+            },
+        ],
       };
     }
     if (n == 'get_layout_preset') {
+      final preset =
+          workspace.presets[a['name']] ?? invalid('Unknown preset');
       return {
-        'layout': workspace.presets[a['name']] ?? invalid('Unknown preset'),
+        'layout': clone(preset)..remove('slots'),
+        'slots': [for (final s in slotsOf(preset)) _publicSlot(s)],
       };
     }
     if (n == 'search_projects' || n == 'get_recent_projects') {
@@ -351,6 +367,7 @@ extension Control on Integration {
           n == 'get_all_layers') {
         return {
           'layout': e.layout,
+          'tracks': _publicTracks(e.tracks, e.clips),
           'width': e.canvasWidth,
           'height': e.canvasHeight,
           'flattened': e.project['flattened'],
@@ -369,7 +386,6 @@ extension Control on Integration {
         'playheadMs': e.position,
         'remainingMs': max(0, e.duration - e.position),
         'selection': [e.markIn, e.markOut],
-        'tracks': e.activeTrackNames,
         'locked': e.view.locks.toList(),
         'undo': e.history.undoStack.length,
         'redo': e.history.redoStack.length,
@@ -436,9 +452,12 @@ extension Control on Integration {
         if (n == 'rename_layout_preset' && builtins().containsKey(name)) {
           invalid('Built-in preset');
         }
+        final preset = a['newName'] == null ? e.currentPreset() : original!;
+        final error = presetError(preset);
+        if (error != null) invalid(error);
         await workspace.preset(
           next,
-          a['newName'] == null ? e.layout : original!,
+          preset,
           previous: n == 'rename_layout_preset' ? name : null,
         );
       }

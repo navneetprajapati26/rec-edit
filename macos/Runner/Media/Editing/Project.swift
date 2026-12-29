@@ -28,7 +28,10 @@ enum SchemaV2 {
     "placeholder",
   ])
   static let validAssetTrackRoles = Set(["screen", "camera", "audio", "video"])
-  static let validClipTracks = Set(["main", "screen", "camera", "overlay", "audio"])
+  static let sourceRoles = Set(["screen", "camera", "audio", "video"])
+  static let trackKinds = Set(["video", "audio"])
+  static let maxTracks = 50
+  static let trackHeights = 32.0...160.0
   static let validFitModes = Set(["fit", "fill"])
 
   static let maxAssets = 200
@@ -183,6 +186,33 @@ struct LayerStyle: Codable, Equatable {
       && width >= 1 && height >= 1 && (0...1).contains(opacity ?? 1)
       && (crop.map { c in c.count == 4 && c.allSatisfy { (0...0.99).contains($0) }
          && c[0]+c[2] < 1 && c[1]+c[3] < 1 } ?? true)
+  }
+}
+
+extension LayerStyle {
+  /// Older projects and hand-written edits may leave fields out.
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    x = try c.decodeIfPresent(Double.self, forKey: .x) ?? 0
+    y = try c.decodeIfPresent(Double.self, forKey: .y) ?? 0
+    width = try c.decodeIfPresent(Double.self, forKey: .width) ?? 1
+    height = try c.decodeIfPresent(Double.self, forKey: .height) ?? 1
+    radius = try c.decodeIfPresent(Double.self, forKey: .radius) ?? 32
+    border = try c.decodeIfPresent(Double.self, forKey: .border) ?? 0
+    borderColor = try c.decodeIfPresent(String.self, forKey: .borderColor) ?? "FFFFFF"
+    matte = try c.decodeIfPresent(String.self, forKey: .matte) ?? "0D1721"
+    padding = try c.decodeIfPresent(Double.self, forKey: .padding) ?? 0
+    fill = try c.decodeIfPresent(Bool.self, forKey: .fill) ?? false
+    mirror = try c.decodeIfPresent(Bool.self, forKey: .mirror) ?? false
+    visible = try c.decodeIfPresent(Bool.self, forKey: .visible) ?? true
+    locked = try c.decodeIfPresent(Bool.self, forKey: .locked) ?? true
+    shape = try c.decodeIfPresent(String.self, forKey: .shape) ?? "rounded"
+    opacity = try c.decodeIfPresent(Double.self, forKey: .opacity)
+    crop = try c.decodeIfPresent([Double].self, forKey: .crop)
+  }
+
+  static func fullCanvas(_ layout: CanvasLayout, fill: Bool = false) -> LayerStyle {
+    LayerStyle(x: 0, y: 0, width: layout.width, height: layout.height, radius: 0, fill: fill)
   }
 }
 
@@ -362,7 +392,9 @@ struct ProjectAsset: Codable, Equatable {
 struct TimelineClip: Codable, Equatable {
   var id: String
   var assetId: String
-  var track: String
+  var trackId: String
+  /// Which stream of the asset is read. Moving the clip never changes it.
+  var sourceRole: String
   var sourceStartMs: Int64
   var sourceEndMs: Int64
   var timelineStartMs: Int64
@@ -373,15 +405,16 @@ struct TimelineClip: Codable, Equatable {
   var volume: Double
   var fitMode: String
   var layerOverride: LayerStyle?
-  var zIndex: Int
   var placeholder: Bool
+
+  var isAudio: Bool { sourceRole == "audio" }
 
   func validate(asset: ProjectAsset) throws {
     guard UUID(uuidString: id) != nil else {
       throw MediaFailure("Invalid clip identifier.")
     }
-    guard SchemaV2.validClipTracks.contains(track) else {
-      throw MediaFailure("Invalid clip track: \(track).")
+    guard SchemaV2.sourceRoles.contains(sourceRole) else {
+      throw MediaFailure("Invalid clip sourceRole: \(sourceRole).")
     }
     guard sourceStartMs >= 0, sourceEndMs > sourceStartMs, sourceEndMs <= asset.mediaDurationMs else {
       throw MediaFailure("Invalid clip source range.")
@@ -407,6 +440,351 @@ struct TimelineClip: Codable, Equatable {
     if let layerOverride, !layerOverride.valid {
       throw MediaFailure("Invalid clip layerOverride.")
     }
+  }
+}
+
+/// One row of the timeline. Tracks are listed top to bottom and the first video
+/// track is the front of the picture. Position is the only stacking order.
+struct TimelineTrack: Codable, Equatable {
+  var id: String
+  var kind: String
+  var name: String
+  var suggestedRole: String?
+  var color: String?
+  var locked = false
+  var hidden = false
+  var muted = false
+  var solo = false
+  var syncLock = true
+  var height = 56.0
+  var frame: LayerStyle?
+
+  func validate() throws {
+    guard UUID(uuidString: id) != nil else {
+      throw MediaFailure("Invalid track id: \(id)")
+    }
+    guard SchemaV2.trackKinds.contains(kind) else {
+      throw MediaFailure("Invalid track kind: \(kind)")
+    }
+    guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+          name.utf8.count <= SchemaV2.maxLabelBytes else {
+      throw MediaFailure("Track name must be non-empty and at most \(SchemaV2.maxLabelBytes) UTF-8 bytes.")
+    }
+    if let suggestedRole, !SchemaV2.sourceRoles.contains(suggestedRole) {
+      throw MediaFailure("Invalid track suggestedRole: \(suggestedRole)")
+    }
+    if let color, !SchemaV2.isValidHexColor(color) {
+      throw MediaFailure("Invalid track color hex: \(color)")
+    }
+    guard SchemaV2.trackHeights.contains(height) else {
+      throw MediaFailure("Track height must be between 32 and 160.")
+    }
+    if let frame, kind != "video" || !frame.valid {
+      throw MediaFailure("Invalid track frame for \"\(name)\".")
+    }
+  }
+}
+
+extension TimelineTrack {
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decode(String.self, forKey: .id)
+    kind = try c.decode(String.self, forKey: .kind)
+    name = try c.decode(String.self, forKey: .name)
+    suggestedRole = try c.decodeIfPresent(String.self, forKey: .suggestedRole)
+    color = try c.decodeIfPresent(String.self, forKey: .color)
+    locked = try c.decodeIfPresent(Bool.self, forKey: .locked) ?? false
+    hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
+    muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+    solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
+    syncLock = try c.decodeIfPresent(Bool.self, forKey: .syncLock) ?? true
+    height = try c.decodeIfPresent(Double.self, forKey: .height) ?? 56
+    frame = try c.decodeIfPresent(LayerStyle.self, forKey: .frame)
+  }
+}
+
+/// The rules in `lib/features/editor/track_model.dart`. The web engine follows
+/// them too; `test/fixtures/track_*.json` keeps all three in agreement.
+enum TrackRules {
+  /// Checks the tracks and that every clip sits on a track of its own kind.
+  static func validate(_ tracks: [TimelineTrack], _ clips: [TimelineClip]) throws {
+    guard tracks.count <= SchemaV2.maxTracks else {
+      throw MediaFailure("Too many tracks (maximum \(SchemaV2.maxTracks)).")
+    }
+    var trackByID: [String: TimelineTrack] = [:]
+    var seenAudio = false
+    for track in tracks {
+      try track.validate()
+      guard trackByID.updateValue(track, forKey: track.id.lowercased()) == nil else {
+        throw MediaFailure("Duplicate track id: \(track.id)")
+      }
+      if track.kind == "audio" {
+        seenAudio = true
+      } else if seenAudio {
+        throw MediaFailure("Video tracks must be above audio tracks.")
+      }
+    }
+    for clip in clips {
+      guard let track = trackByID[clip.trackId.lowercased()] else {
+        throw MediaFailure("Clip \"\(clip.id)\" references missing track \"\(clip.trackId)\".")
+      }
+      guard SchemaV2.sourceRoles.contains(clip.sourceRole) else {
+        throw MediaFailure("Invalid clip sourceRole: \(clip.sourceRole)")
+      }
+      guard clip.isAudio == (track.kind == "audio") else {
+        throw MediaFailure("Clip \"\(clip.id)\" does not match track kind \"\(track.kind)\".")
+      }
+    }
+  }
+
+  /// A clip's own frame, else its track's. Nil means the full canvas. Inherited
+  /// frames take their fill from the clip.
+  static func frame(of clip: TimelineClip, on track: TimelineTrack?) -> LayerStyle? {
+    if let own = clip.layerOverride { return own }
+    var inherited = track?.frame
+    inherited?.fill = clip.fitMode == "fill"
+    return inherited
+  }
+
+  /// Clips that can appear in the picture at some time, back to front.
+  static func pictureClips(_ tracks: [TimelineTrack], _ clips: [TimelineClip]) -> [TimelineClip] {
+    let video = tracks.filter { $0.kind == "video" }
+    let solo = video.contains(where: \.solo)
+    let clipsByTrack = Dictionary(grouping: clips) { $0.trackId.lowercased() }
+    var result: [TimelineClip] = []
+    for track in video.reversed() where !track.hidden && (!solo || track.solo) {
+      for clip in clipsByTrack[track.id.lowercased()] ?? []
+      where (clip.layerOverride ?? track.frame)?.visible != false {
+        result.append(clip)
+      }
+    }
+    return result
+  }
+
+  /// Clips that make the picture at `ms`, back to front.
+  static func pictureClips(_ tracks: [TimelineTrack], _ clips: [TimelineClip], at ms: Int64) -> [TimelineClip] {
+    pictureClips(tracks, clips).filter { ms >= $0.timelineStartMs && ms < $0.timelineEndMs }
+  }
+
+  /// Clips allowed to make sound. Hiding a track does not silence it. While an
+  /// audio track is soloed, only soloed tracks of either kind are heard.
+  static func audibleClips(_ tracks: [TimelineTrack], _ clips: [TimelineClip]) -> [TimelineClip] {
+    let solo = tracks.contains { $0.kind == "audio" && $0.solo }
+    let heard = Set(tracks.filter { !$0.muted && (!solo || $0.solo) }.map { $0.id.lowercased() })
+    return clips.filter { !$0.muted && $0.volume > 0 && heard.contains($0.trackId.lowercased()) }
+  }
+}
+
+/// A clip as schema v2 stored it: a fixed lane name and a stacking number.
+private struct ClipV2: Decodable {
+  var id: String
+  var assetId: String
+  var track: String
+  var sourceStartMs: Int64
+  var sourceEndMs: Int64
+  var timelineStartMs: Int64
+  var timelineEndMs: Int64
+  var label: String?
+  var groupId: String?
+  var muted: Bool
+  var volume: Double
+  var fitMode: String
+  var layerOverride: LayerStyle?
+  var zIndex: Int
+  var placeholder: Bool
+
+  func overlaps(_ other: ClipV2) -> Bool {
+    timelineStartMs < other.timelineEndMs && other.timelineStartMs < timelineEndMs
+  }
+}
+
+/// Builds v3 tracks from v2 clips without changing the picture.
+private struct TrackMigration {
+  /// Back to front, the order v2 used to break `zIndex` ties.
+  static let lanes = ["main", "screen", "camera", "overlay"]
+  static let names = [
+    "main": "Main", "screen": "Screen", "camera": "Camera", "overlay": "Overlay", "audio": "Audio",
+  ]
+
+  let projectId: String
+  let layout: CanvasLayout
+  let old: [ClipV2]
+  private var tracks: [TimelineTrack] = []
+  private var clips: [TimelineClip]
+  private var laneCounts: [String: Int] = [:]
+
+  /// Positions in `old` that share a new track.
+  private typealias Layer = (lane: String, members: [Int])
+
+  static func migrate(_ old: [ClipV2], projectId: String, layout: CanvasLayout) throws
+    -> (tracks: [TimelineTrack], clips: [TimelineClip]) {
+    if let bad = old.first(where: { names[$0.track] == nil }) {
+      throw MediaFailure("Invalid clip track: \(bad.track).")
+    }
+    var migration = TrackMigration(old, projectId: projectId, layout: layout)
+    migration.run()
+    return (migration.tracks, migration.clips)
+  }
+
+  private init(_ old: [ClipV2], projectId: String, layout: CanvasLayout) {
+    self.old = old
+    self.projectId = projectId
+    self.layout = layout
+    clips = old.map { clip in
+      TimelineClip(
+        id: clip.id,
+        assetId: clip.assetId,
+        trackId: "",
+        sourceRole: Self.role(of: clip.track),
+        sourceStartMs: clip.sourceStartMs,
+        sourceEndMs: clip.sourceEndMs,
+        timelineStartMs: clip.timelineStartMs,
+        timelineEndMs: clip.timelineEndMs,
+        label: clip.label,
+        groupId: clip.groupId,
+        muted: clip.muted,
+        volume: clip.volume,
+        fitMode: clip.fitMode,
+        layerOverride: clip.layerOverride,
+        placeholder: clip.placeholder
+      )
+    }
+  }
+
+  private static func role(of lane: String) -> String {
+    lane == "main" || lane == "overlay" ? "video" : lane
+  }
+
+  private mutating func run() {
+    let visual = old.indices.filter { old[$0].track != "audio" }.sorted { isBehind(old[$0], old[$1]) }
+    let layers = wholeLanes(visual) ?? splitLanes(visual)
+    for layer in layers.reversed() { addTrack(layer) }
+    let audio = old.indices.filter { old[$0].track == "audio" }
+    if !audio.isEmpty { addTrack(("audio", audio)) }
+  }
+
+  private func isBehind(_ a: ClipV2, _ b: ClipV2) -> Bool {
+    if a.zIndex != b.zIndex { return a.zIndex < b.zIndex }
+    if a.track != b.track {
+      return Self.lanes.firstIndex(of: a.track)! < Self.lanes.firstIndex(of: b.track)!
+    }
+    return a.id < b.id
+  }
+
+  /// One layer per lane, back to front, or nil when no order of whole lanes
+  /// keeps the picture. Order matters only where clips overlap.
+  private func wholeLanes(_ visual: [Int]) -> [Layer]? {
+    var left = Self.lanes.filter { lane in visual.contains { old[$0].track == lane } }
+    var above: [String: Set<String>] = [:]
+    for (position, i) in visual.enumerated() {
+      for j in visual.dropFirst(position + 1)
+      where old[i].track != old[j].track && old[i].overlaps(old[j]) {
+        above[old[i].track, default: []].insert(old[j].track)
+      }
+    }
+    var result: [Layer] = []
+    while !left.isEmpty {
+      guard let next = left.firstIndex(where: { lane in
+        !left.contains { above[$0, default: []].contains(lane) }
+      }) else { return nil }
+      let lane = left.remove(at: next)
+      result.append((lane, visual.filter { old[$0].track == lane }))
+    }
+    return result
+  }
+
+  /// Splits a lane wherever another lane passes through it.
+  private func splitLanes(_ visual: [Int]) -> [Layer] {
+    var stack: [Layer] = []
+    for i in visual {
+      let covered = stack.lastIndex { layer in layer.members.contains { old[$0].overlaps(old[i]) } }
+      let from = covered.map { $0 + 1 } ?? 0
+      if let at = stack.indices.first(where: { $0 >= from && stack[$0].lane == old[i].track }) {
+        stack[at].members.append(i)
+      } else {
+        stack.append((old[i].track, [i]))
+      }
+    }
+    return stack
+  }
+
+  private mutating func addTrack(_ layer: Layer) {
+    let lane = layer.lane
+    let number = laneCounts[lane, default: 0] + 1
+    laneCounts[lane] = number
+    let id = SchemaV2.deterministicUuid("\(projectId):track:\(lane):\(number)")
+    let name = Self.names[lane]!
+    let frame = lane == "audio" ? nil : liftFrame(layer)
+    for i in layer.members { clips[i].trackId = id }
+    tracks.append(TimelineTrack(
+      id: id,
+      kind: lane == "audio" ? "audio" : "video",
+      name: number == 1 ? name : "\(name) \(number)",
+      suggestedRole: Self.role(of: lane),
+      frame: frame
+    ))
+  }
+
+  /// The frame v2 gave a clip without its own, or nil for the full canvas.
+  private func laneFrame(_ lane: String) -> LayerStyle? {
+    var frame: LayerStyle?
+    switch lane {
+    case "screen": frame = layout.screen
+    case "camera": frame = layout.camera
+    case "overlay": frame = layout.screen.visible ? layout.screen : nil
+    default: frame = nil
+    }
+    frame?.visible = true
+    return frame
+  }
+
+  /// Gives the track the frame most of its clips use, so that a preset can move
+  /// them together. Clips that differ keep their own; the picture is unchanged.
+  private mutating func liftFrame(_ layer: Layer) -> LayerStyle? {
+    let inherited = laneFrame(layer.lane)
+    let ordered = layer.members.sorted {
+      if old[$0].timelineStartMs != old[$1].timelineStartMs {
+        return old[$0].timelineStartMs < old[$1].timelineStartMs
+      }
+      return old[$0].id < old[$1].id
+    }
+    var frames: [LayerStyle?] = []
+    var uses: [Int] = []
+    var choices: [Int?] = []  // For each ordered clip, its position in `frames`.
+    for i in ordered {
+      let own = old[i].layerOverride
+      // Only a frame that inheriting would reproduce exactly can be lifted.
+      if let own, !own.visible || own.fill != (old[i].fitMode == "fill") {
+        choices.append(nil)
+        continue
+      }
+      // An inherited fill comes from the clip, so it must not tell frames apart.
+      var frame = own ?? inherited
+      frame?.fill = false
+      if let known = frames.firstIndex(of: frame) {
+        uses[known] += 1
+        choices.append(known)
+      } else {
+        frames.append(frame)
+        uses.append(1)
+        choices.append(frames.count - 1)
+      }
+    }
+    guard let most = uses.max(), let winner = uses.firstIndex(of: most) else { return inherited }
+    for (i, choice) in zip(ordered, choices) {
+      if choice == winner {
+        clips[i].layerOverride = nil
+      } else if clips[i].layerOverride == nil {
+        var own = inherited ?? .fullCanvas(layout)
+        own.fill = old[i].fitMode == "fill"
+        clips[i].layerOverride = own
+      }
+    }
+    // Rendering ignores this fill; clips added to the track start with it.
+    var lifted = frames[winner]
+    let first = ordered[choices.firstIndex(of: winner)!]
+    lifted?.fill = old[first].fitMode == "fill"
+    return lifted
   }
 }
 
@@ -566,11 +944,12 @@ struct EditState: Codable, Equatable {
 }
 
 /// Decodes an `editJson` payload from Flutter `EditHistory` that carries `EditState`
-/// fields alongside optional top-level v2 `assets`, `clips`, and `groups`.
+/// fields alongside optional top-level `assets`, `clips`, `tracks`, and `groups`.
 struct EditPayload {
   let edit: EditState
   let assets: [ProjectAsset]?
   let clips: [TimelineClip]?
+  let tracks: [TimelineTrack]?
   let groups: [ClipGroup]?
   let assetFolders: [AssetFolder]?
 
@@ -592,6 +971,12 @@ struct EditPayload {
       clips = try decoder.decode([TimelineClip].self, from: clipData)
     }
 
+    var tracks: [TimelineTrack]?
+    if let rawTracks = raw?["tracks"] {
+      let trackData = try JSONSerialization.data(withJSONObject: rawTracks)
+      tracks = try decoder.decode([TimelineTrack].self, from: trackData)
+    }
+
     var groups: [ClipGroup]?
     if let rawGroups = raw?["groups"] {
       let groupData = try JSONSerialization.data(withJSONObject: rawGroups)
@@ -604,12 +989,13 @@ struct EditPayload {
       assetFolders = try decoder.decode([AssetFolder].self, from: folderData)
     }
 
-    return Self(edit: edit, assets: assets, clips: clips, groups: groups, assetFolders: assetFolders)
+    return Self(edit: edit, assets: assets, clips: clips, tracks: tracks, groups: groups, assetFolders: assetFolders)
   }
 }
 
 struct MovieProject: Codable {
-  var version = 2
+  static let currentVersion = 3
+  var version = MovieProject.currentVersion
   var id = UUID().uuidString
   var name: String
   var created = Date().timeIntervalSince1970
@@ -637,6 +1023,7 @@ struct MovieProject: Codable {
   var script: ProjectScript?
   var assets: [ProjectAsset] = []
   var clips: [TimelineClip] = []
+  var tracks: [TimelineTrack] = []
   var groups: [ClipGroup] = []
   var assetFolders: [AssetFolder] = []
   var description: String = ""
@@ -648,10 +1035,10 @@ struct MovieProject: Codable {
 
   var isCameraOnly: Bool { recordingMode == "camera_only" }
   var isScreenOnly: Bool { recordingMode == "screen_only" }
-  var isEmptyV2Project: Bool { version == 2 && media.isEmpty && assets.isEmpty && clips.isEmpty }
+  var isEmptyV2Project: Bool { version >= 2 && media.isEmpty && assets.isEmpty && clips.isEmpty }
   var computedTimelineDurationMs: Int64 { clips.map(\.timelineEndMs).max() ?? 0 }
   var isEmptiedTimeline: Bool { sourcesAdopted && clips.isEmpty }
-  var allowsEmptyRanges: Bool { version == 2 && (media.isEmpty || !clips.isEmpty || sourcesAdopted) }
+  var allowsEmptyRanges: Bool { version >= 2 && (media.isEmpty || !clips.isEmpty || sourcesAdopted) }
   /// Length of the edited movie, or 0 when no clip is left to play.
   var editedLengthMs: Int64 {
     if !clips.isEmpty { return computedTimelineDurationMs }
@@ -662,11 +1049,11 @@ struct MovieProject: Codable {
     case version, id, name, created, modified, duration, editedDuration, media, flattened, status
     case width, height, fps, audioRate, channels, firstSampleOffsets, trackOffsets, trackIDs
     case initialLayout, edit, lastExport, exportedAt, legacy, thumbnail, recordingMode, script
-    case assets, clips, groups, assetFolders, description, tags, customThumbnailPath, sourcesAdopted
+    case assets, clips, tracks, groups, assetFolders, description, tags, customThumbnailPath, sourcesAdopted
   }
 
   init(
-    version: Int = 2,
+    version: Int = MovieProject.currentVersion,
     id: String = UUID().uuidString,
     name: String,
     created: Double = Date().timeIntervalSince1970,
@@ -694,6 +1081,7 @@ struct MovieProject: Codable {
     script: ProjectScript? = nil,
     assets: [ProjectAsset] = [],
     clips: [TimelineClip] = [],
+    tracks: [TimelineTrack] = [],
     groups: [ClipGroup] = [],
     assetFolders: [AssetFolder] = [],
     description: String = "",
@@ -728,6 +1116,7 @@ struct MovieProject: Codable {
     self.script = script
     self.assets = assets
     self.clips = clips
+    self.tracks = tracks
     self.groups = groups
     self.assetFolders = assetFolders
     self.description = description
@@ -737,7 +1126,7 @@ struct MovieProject: Codable {
 
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
-    version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 2
+    version = try c.decodeIfPresent(Int.self, forKey: .version) ?? MovieProject.currentVersion
     id = try c.decode(String.self, forKey: .id)
     name = try c.decode(String.self, forKey: .name)
     created = try c.decode(Double.self, forKey: .created)
@@ -765,6 +1154,7 @@ struct MovieProject: Codable {
     script = try c.decodeIfPresent(ProjectScript.self, forKey: .script)
     assets = try c.decodeIfPresent([ProjectAsset].self, forKey: .assets) ?? []
     clips = try c.decodeIfPresent([TimelineClip].self, forKey: .clips) ?? []
+    tracks = try c.decodeIfPresent([TimelineTrack].self, forKey: .tracks) ?? []
     groups = try c.decodeIfPresent([ClipGroup].self, forKey: .groups) ?? []
     assetFolders = try c.decodeIfPresent([AssetFolder].self, forKey: .assetFolders) ?? []
     description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
@@ -772,7 +1162,7 @@ struct MovieProject: Codable {
     customThumbnailPath = try c.decodeIfPresent(String.self, forKey: .customThumbnailPath)
     // Projects saved before this marker existed still hold their assets or clips.
     sourcesAdopted = try c.decodeIfPresent(Bool.self, forKey: .sourcesAdopted)
-      ?? (version == 2 && !(assets.isEmpty && clips.isEmpty))
+      ?? (version >= 2 && !(assets.isEmpty && clips.isEmpty))
   }
 
   func validateYouTubeMetadata() throws {
@@ -863,6 +1253,7 @@ struct MovieProject: Codable {
       assetByID[key] = asset
     }
 
+    try TrackRules.validate(tracks, clips)
     var clipByID: [String: TimelineClip] = [:]
     var clipsByTrack: [String: [TimelineClip]] = [:]
     for clip in clips {
@@ -878,10 +1269,11 @@ struct MovieProject: Codable {
         throw MediaFailure("Duplicate clip identifier: \(clip.id).")
       }
       clipByID[key] = clip
-      clipsByTrack[clip.track, default: []].append(clip)
+      clipsByTrack[clip.trackId.lowercased(), default: []].append(clip)
     }
 
-    for (track, trackClips) in clipsByTrack {
+    for track in tracks {
+      guard let trackClips = clipsByTrack[track.id.lowercased()] else { continue }
       let ordered = trackClips.sorted {
         if $0.timelineStartMs != $1.timelineStartMs {
           return $0.timelineStartMs < $1.timelineStartMs
@@ -890,7 +1282,7 @@ struct MovieProject: Codable {
       }
       for index in 1..<ordered.count {
         if ordered[index - 1].timelineEndMs > ordered[index].timelineStartMs {
-          throw MediaFailure("Overlapping clips on track '\(track)' are not allowed.")
+          throw MediaFailure("Overlapping clips on track '\(track.name)' are not allowed.")
         }
       }
     }
@@ -926,9 +1318,171 @@ struct MovieProject: Codable {
     }
   }
 
-  mutating func migrateToV2() {
+  /// Replaces the timeline with the one the primary recording and its edit
+  /// describe. Used for new recordings and for v0 and v1 projects.
+  mutating func rebuildTimelineFromRecording() {
+    let recording = recordingTimeline()
+    // The lanes come from `recordingTimeline`, so they are always valid.
+    guard let migrated = try? TrackMigration.migrate(recording.clips, projectId: id, layout: edit.layout) else { return }
+    version = Self.currentVersion
+    assets = recording.assets
+    clips = migrated.clips
+    tracks = migrated.tracks
+    groups = recording.groups
+    hideTracksHiddenByLayout()
+    sourcesAdopted = !assets.isEmpty
+    if !clips.isEmpty {
+      editedDuration = computedTimelineDurationMs
+    } else if media.isEmpty {
+      editedDuration = 0
+    }
+  }
+
+  /// `edit.ranges` rendering leaves out a screen or camera that the layout hides.
+  /// Hiding its track keeps that picture once the clips are rendered instead.
+  private mutating func hideTracksHiddenByLayout() {
+    var hiddenRoles = Set<String>()
+    if !edit.layout.screen.visible { hiddenRoles.insert("screen") }
+    if !edit.layout.camera.visible { hiddenRoles.insert("camera") }
+    let trackIDs = Set(clips.filter { hiddenRoles.contains($0.sourceRole) }.map { $0.trackId.lowercased() })
+    for i in tracks.indices where trackIDs.contains(tracks[i].id.lowercased()) {
+      tracks[i].hidden = true
+    }
+  }
+
+  /// The timeline is still exactly what the primary recording produced.
+  private var isUntouchedRecording: Bool {
+    guard !media.isEmpty, !clips.isEmpty else { return false }
+    var rebuilt = self
+    rebuilt.rebuildTimelineFromRecording()
+    return rebuilt.assets == assets && rebuilt.clips == clips
+      && rebuilt.tracks == tracks && rebuilt.groups == groups
+  }
+
+  /// Sets an edit that carries no clips. An untouched recording follows it.
+  mutating func setEditWithoutClips(_ next: EditState) {
+    let changesTimeline = edit.ranges != next.ranges || edit.visualClips != next.visualClips
+      || edit.layout != next.layout
+    let follows = changesTimeline && isUntouchedRecording
+    edit = next
+    if follows { rebuildTimelineFromRecording() }
+  }
+
+  /// The clips and tracks would play like the original recording, so `edit`
+  /// alone can be rendered with its exact frame boundaries. Names, colors and
+  /// ids do not matter.
+  var playsLikeRecording: Bool {
+    guard !media.isEmpty, !clips.isEmpty else { return false }
+    var rebuilt = self
+    rebuilt.rebuildTimelineFromRecording()
+    if rebuilt.hasSameRendering(as: self) { return true }
+    // The master volume can change without the clips.
+    rebuilt.edit.volume = 1
+    rebuilt.edit.muted = false
+    rebuilt.rebuildTimelineFromRecording()
+    if rebuilt.hasSameRendering(as: self) { return true }
+    // Range cuts and visual clips can also be stored in `edit` alone, with the
+    // clips still showing the whole take. `edit` then holds the real cut.
+    for volume in [(edit.volume, edit.muted), (1, false)] {
+      var whole = self
+      whole.edit.volume = volume.0
+      whole.edit.muted = volume.1
+      whole.edit.ranges = [[0, duration]]
+      whole.edit.visualClips = nil
+      whole.rebuildTimelineFromRecording()
+      if whole.hasSameRendering(as: self) { return true }
+    }
+    return false
+  }
+
+  private func hasSameRendering(as other: MovieProject) -> Bool {
+    guard clips.count == other.clips.count, tracks.count == other.tracks.count else { return false }
+    return renderedTracks == other.renderedTracks && renderedClips == other.renderedClips
+  }
+
+  private var renderedTracks: [TimelineTrack] {
+    tracks.map { track in
+      TimelineTrack(id: "", kind: track.kind, name: "", hidden: track.hidden, muted: track.muted,
+                    solo: track.solo, frame: track.frame)
+    }
+  }
+
+  /// Clips with ids replaced by what they point at.
+  private var renderedClips: [TimelineClip] {
+    let paths = Dictionary(assets.map { ($0.id.lowercased(), $0.relativeMediaPath ?? "") }) { first, _ in first }
+    let rows = Dictionary(tracks.enumerated().map { ($1.id.lowercased(), "\($0)") }) { first, _ in first }
+    return clips.map { clip in
+      var clip = clip
+      clip.id = ""
+      clip.label = nil
+      clip.groupId = nil
+      clip.assetId = paths[clip.assetId.lowercased()] ?? ""
+      clip.trackId = rows[clip.trackId.lowercased()] ?? ""
+      return clip
+    }
+  }
+
+  /// Keeps only the selected part, for exporting a selection. `ranges` is a slice
+  /// of `edit.ranges` without clips, and one timeline span with them.
+  mutating func select(_ ranges: [[Int64]]) throws {
+    guard !clips.isEmpty else {
+      edit.ranges = ranges
+      return
+    }
+    guard ranges.count == 1, ranges[0].count == 2, ranges[0][0] >= 0, ranges[0][0] < ranges[0][1] else {
+      throw MediaFailure("Empty selection")
+    }
+    let start = ranges[0][0]
+    let end = ranges[0][1]
+    if playsLikeRecording {
+      var offset: Int64 = 0
+      var kept: [[Int64]] = []
+      for pair in edit.ranges {
+        let from = max(start, offset)
+        let to = min(end, offset + pair[1] - pair[0])
+        if from < to { kept.append([pair[0] + from - offset, pair[0] + to - offset]) }
+        offset += pair[1] - pair[0]
+      }
+      guard !kept.isEmpty else { throw MediaFailure("Empty selection") }
+      edit.ranges = kept
+      rebuildTimelineFromRecording()
+      return
+    }
+    clips = clips.compactMap { clip in
+      let from = max(start, clip.timelineStartMs)
+      let to = min(end, clip.timelineEndMs)
+      guard from < to else { return nil }
+      var part = clip
+      part.sourceStartMs += from - clip.timelineStartMs
+      part.sourceEndMs = part.sourceStartMs + (to - from)
+      part.timelineStartMs = from - start
+      part.timelineEndMs = to - start
+      part.groupId = nil
+      return part
+    }
+    groups = []
+    guard !clips.isEmpty else { throw MediaFailure("Empty selection") }
+  }
+
+  /// Older Mac versions showed webcam-only takes full screen while the project
+  /// still had the default layout. Keep that picture.
+  private func fillCanvasWithCameraTakes(_ old: [ClipV2]) -> [ClipV2] {
+    guard media.isEmpty, edit.layout.camera == CanvasLayout().camera else { return old }
+    let takes = Set(assets.filter { $0.kind == "camera_only" }.map { $0.id.lowercased() })
+    return old.map { clip in
+      guard clip.track == "camera", clip.layerOverride == nil, takes.contains(clip.assetId.lowercased()) else {
+        return clip
+      }
+      var clip = clip
+      clip.layerOverride = .fullCanvas(edit.layout, fill: true)
+      clip.layerOverride?.shape = "rectangle"
+      return clip
+    }
+  }
+
+  private func recordingTimeline() -> (assets: [ProjectAsset], clips: [ClipV2], groups: [ClipGroup]) {
     var migratedAssets: [ProjectAsset] = []
-    var migratedClips: [TimelineClip] = []
+    var migratedClips: [ClipV2] = []
     var migratedGroups: [ClipGroup] = []
 
     if !media.isEmpty && duration > 0 {
@@ -1007,7 +1561,7 @@ struct MovieProject: Codable {
           case "screen", "main": fitMode = edit.layout.screen.fill ? "fill" : "fit"
           default: fitMode = "fit"
           }
-          migratedClips.append(TimelineClip(
+          migratedClips.append(ClipV2(
             id: clipId,
             assetId: primaryAssetId,
             track: trackRole,
@@ -1086,7 +1640,7 @@ struct MovieProject: Codable {
             let tlStart = rangeCursor + (segStart - rangeStart)
             let tlEnd = rangeCursor + (segEnd - rangeStart)
             let overlayId = SchemaV2.deterministicUuid("\(id):overlay:\(vc.id):\(rangeIndex):\(segStart)-\(segEnd)")
-            migratedClips.append(TimelineClip(
+            migratedClips.append(ClipV2(
               id: overlayId,
               assetId: assetId,
               track: "overlay",
@@ -1109,21 +1663,12 @@ struct MovieProject: Codable {
       }
     }
 
-    version = 2
-    assets = migratedAssets
-    clips = migratedClips
-    groups = migratedGroups
-    sourcesAdopted = !assets.isEmpty
-    if !clips.isEmpty {
-      editedDuration = computedTimelineDurationMs
-    } else if media.isEmpty {
-      editedDuration = 0
-    }
+    return (migratedAssets, migratedClips, migratedGroups)
   }
 
   static func decode(_ data: Data) throws -> Self {
     let header = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-    guard let rawVersion = header?["version"] as? Int, (0...2).contains(rawVersion) else {
+    guard let rawVersion = header?["version"] as? Int, (0...currentVersion).contains(rawVersion) else {
       throw MediaFailure("Unsupported project schema. Update RECedit before opening this project.")
     }
     var json = header!
@@ -1132,10 +1677,25 @@ struct MovieProject: Codable {
       json["thumbnail"] = "thumbnail.jpg"
       json["editedDuration"] = json["duration"]
     }
+    var oldClips: [ClipV2] = []
+    if rawVersion == 2, let list = json.removeValue(forKey: "clips"), !(list is NSNull) {
+      oldClips = try JSONDecoder().decode([ClipV2].self, from: JSONSerialization.data(withJSONObject: list))
+    }
     var project = try JSONDecoder().decode(Self.self, from: JSONSerialization.data(withJSONObject: json))
+    if rawVersion == 2 {
+      let migrated = try TrackMigration.migrate(
+        project.fillCanvasWithCameraTakes(oldClips), projectId: project.id, layout: project.edit.layout)
+      project.version = currentVersion
+      project.clips = migrated.clips
+      project.tracks = migrated.tracks
+      // Other v2 projects were drawn from their clips, which ignored this setting.
+      var hidden = project
+      hidden.hideTracksHiddenByLayout()
+      if !EditComposition.usesMultiAssetTimeline(hidden) { project = hidden }
+    }
     let validMedia: Bool
     if project.media.isEmpty {
-      validMedia = rawVersion == 2
+      validMedia = rawVersion >= 2
     } else {
       validMedia = project.media.hasPrefix("Media/")
         && project.media.split(separator: "/").count == 2
@@ -1156,12 +1716,12 @@ struct MovieProject: Codable {
     if project.status == "ready" {
       try project.edit.validate(project.duration, allowEmptyRanges: project.allowsEmptyRanges)
       if rawVersion < 2 {
-        project.migrateToV2()
+        project.rebuildTimelineFromRecording()
       }
       try project.validateV2()
       project.editedDuration = project.editedLengthMs
     } else if rawVersion < 2 {
-      project.migrateToV2()
+      project.rebuildTimelineFromRecording()
       try project.validateV2()
     } else {
       try project.validateV2()
@@ -1213,7 +1773,7 @@ struct MovieProject: Codable {
     }
     status = "ready"
     if assets.isEmpty && clips.isEmpty && !sourcesAdopted {
-      migrateToV2()
+      rebuildTimelineFromRecording()
     }
   }
 }

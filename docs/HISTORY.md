@@ -699,3 +699,61 @@ Executed: `flutter analyze`, `flutter test` (159 passed), `flutter build web`,
 Executed: `npm run build` in `landing/`; the built page viewed at 1280 px light and
 375 px dark, with category selection and search. Merged and
 deployed; the live landing page and app both load without console errors.
+
+## Dynamic tracks and preset templates (schema v3)
+
+Phases 1 and 2 of [TIMELINE_PROMPT.md](TIMELINE_PROMPT.md).
+
+- `project.version` is 3. `tracks` lists tracks top to bottom; index 0 is the front of
+  the picture and video tracks come before audio tracks. A clip has `trackId` and
+  `sourceRole`; `track` and `zIndex` are gone. `edit.tracks` and every undo step hold
+  their own copy, so undo restores the order.
+- A clip's frame is its own frame, else its track's, else the full canvas. Hiding a
+  track affects the picture only and muting the sound only. Solo on a video track
+  affects the picture only; solo on an audio track silences every other track.
+- The timeline has reorder (drag, menu, Alt+Up/Down), rename, hide, mute, solo, lock,
+  height, duplicate, add and delete. A locked track also stops moves of clips linked
+  to it. The limit is 50 tracks.
+- A layout preset is a template. It matches tracks by role, adds missing ones and sets
+  frames. It never removes, moves or restacks clips. With clips present, changing the
+  canvas or replacing frames set by hand is a separate, unticked choice.
+- Migration writes the old project once before upgrading: `Backups/v2-before-v3.json`
+  on Mac, the `backups` store under `<id>:v2-before-v3` on web. An older app refuses
+  to open a v3 project. The web migration keeps the look web had, which differed from
+  the Mac (web ignored `zIndex` between lanes and drew overlays on the full canvas).
+- MCP has `list_tracks`, `add_track`, `update_track`, `reorder_track` and
+  `delete_track` (210 tools). `apply_layout_preset` now keeps the canvas of a timeline
+  with clips unless `changeCanvas` is true. `zIndex` is refused with a pointer to
+  `reorder_track`.
+- The default timeline panel is 290 px high, enough for three tracks.
+- Web playback no longer restarts a seek that is still running, which kept slow
+  layers black.
+
+Known limits:
+
+- An old Mac project whose legacy overlay covers the camera may change which of the two
+  is in front after its first edit. Seen by reading the code, not reproduced.
+- Web playback uses one media element per clip. Twenty full layers at once were too
+  slow to play in the test browser; three at once among 200 clips were fine.
+- `select_timeline_track` still takes the old layer names.
+- A preset's background is applied only together with its canvas size.
+- Range cuts (silence removal, and in/out cuts with no clip selected) change
+  `edit.ranges` but not the clips, on Mac and web, so a timeline with clips does not
+  show them. This was so before tracks.
+- A v2 project whose clips would migrate to more than 50 tracks does not open; its file
+  is left as it was.
+- On web, restoring an MCP snapshot from before tracks uses the Mac order and frames.
+
+One reviewer read the whole change. Fixed from it: Mac preview and export after
+reopening ignored cuts held only in `edit.ranges`; Fit/Fill did nothing on a clip with
+its own frame; "Export selection" stopped at the end of the first recording; a preset
+on an empty timeline removed locked tracks; MCP layout commands did not reach track
+frames before there were clips. Also fixed, older than this change: Mac export could
+crash after a gap, because it added a frame while the encoder was not ready.
+
+Executed: `flutter analyze`; `flutter test` (251 passed); web engine tests (22 and 25);
+bridge test; Mac suite (11 and 27), with the gap export repeated 15 times. In a real
+browser: a v2 project upgraded with the same picture, reorder, undo, redo, hide, the
+Reels preset with and without clips, playback with 20 tracks and 200 clips, and a
+selected export whose frame matched the preview. Not checked by hand: the Mac app,
+Android, touch and trackpad gestures, a live MCP client, sound by ear.

@@ -4,6 +4,8 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../editor/track_model.dart';
+
 /// Identifies what kind of timeline/library selection an AI prompt describes.
 enum ClipPromptSelectionType { clip, group, asset }
 
@@ -228,6 +230,7 @@ String? _pickRelativeMediaPath(
 Map<String, dynamic> _sanitizeClip(
   Map<String, dynamic> clip,
   Map<String, Map<String, dynamic>> assetIndex,
+  List<Map<String, dynamic>> tracks,
 ) {
   final assetId = clip['assetId'] is String ? clip['assetId'] as String : null;
   final asset = assetId != null ? assetIndex[assetId] : null;
@@ -254,8 +257,9 @@ Map<String, dynamic> _sanitizeClip(
     'label': _scrubHostPaths(clip['label'] ?? clip['name'] ?? asset?['label']),
     'kind': _scrubHostPaths(clip['kind'] ?? asset?['kind']),
     'origin': _scrubHostPaths(clip['origin'] ?? asset?['origin']),
-    'track': _scrubHostPaths(clip['track']),
-    'zIndex': _asInt(clip['zIndex']),
+    'trackId': clip['trackId'],
+    'track': _scrubHostPaths(trackById(tracks, clip['trackId'])?['name']),
+    'sourceRole': clip['sourceRole'],
     'placeholder':
         _asBool(clip['placeholder']) ?? _asBool(asset?['placeholder']) ?? false,
     'relativeMediaPath': _pickRelativeMediaPath(clip, asset),
@@ -402,7 +406,8 @@ String buildClipPrompt({
   List<Map<String, dynamic>> allClips = const [],
   String? scriptText,
   String? transcriptExcerpt,
-  int schemaVersion = 2,
+  List<Map<String, dynamic>> tracks = const [],
+  int schemaVersion = 3,
   bool includeConnectionConfig = false,
   String? bearerToken,
   int maxNeighborClips = 3,
@@ -418,7 +423,7 @@ String buildClipPrompt({
   final safeProjectName = _scrubHostPaths(projectName) ?? projectName;
   final safeGroupName = _scrubHostPaths(groupName);
   final sanitizedSelectedClips = [
-    for (final clip in selectedClips) _sanitizeClip(clip, assetIndex),
+    for (final clip in selectedClips) _sanitizeClip(clip, assetIndex, tracks),
   ];
 
   // For pure asset selection (or when clips reference assets), include sanitized asset entries.
@@ -525,8 +530,8 @@ String buildClipPrompt({
   // Neighbor clips context window.
   if (neighbors.before.isNotEmpty || neighbors.after.isNotEmpty) {
     final neighborPayload = <String, dynamic>{
-      'before': [for (final c in neighbors.before) _sanitizeClip(c, assetIndex)],
-      'after': [for (final c in neighbors.after) _sanitizeClip(c, assetIndex)],
+      'before': [for (final c in neighbors.before) _sanitizeClip(c, assetIndex, tracks)],
+      'after': [for (final c in neighbors.after) _sanitizeClip(c, assetIndex, tracks)],
     };
     buffer.writeln(
       '## Neighbor Clips Context (max $maxNeighborClips per side)',
@@ -556,8 +561,8 @@ String buildClipPrompt({
   );
   buffer.writeln(
     '1. Inspect current project state before making changes: call '
-    '`list_project_assets`, `get_clip_details`, `list_timeline_clips`, and '
-    '`list_clip_groups`.',
+    '`list_project_assets`, `get_clip_details`, `list_timeline_clips`, '
+    '`list_tracks`, and `list_clip_groups`. Tracks are listed front to back.',
   );
   buffer.writeln(
     '2. To plan or replace generated visuals, use `create_ai_placeholder` '
@@ -569,7 +574,8 @@ String buildClipPrompt({
     '3. To edit timeline placement or grouping, use `add_clip_to_timeline`, '
     '`move_clip`, `update_clip`, `split_clip`, `remove_clip` (timeline-only, '
     'non-destructive), `replace_clip_asset`, `group_clips`, `ungroup_clips`, '
-    'and `update_group`.',
+    'and `update_group`. Pass `trackId` to choose a track, and change stacking '
+    'with `reorder_track`.',
   );
   buffer.writeln(
     '4. Always default mutating calls to `previewOnly: true` first to verify '

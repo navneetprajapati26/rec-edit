@@ -61,8 +61,15 @@ Json _makeAsset({
   };
 }
 
-Json _emptyV2Project({List<Json>? assets, List<Json>? clips, List<Json>? groups}) => {
-  'version': 2,
+Json _emptyV2Project({
+  int version = 3,
+  List<Json>? assets,
+  List<Json>? tracks,
+  List<Json>? clips,
+  List<Json>? groups,
+}) => {
+  'version': version,
+  'tracks': ?tracks,
   'id': _projectId,
   'name': 'Multi-Clip Demo',
   'media': '',
@@ -250,13 +257,13 @@ void main() {
       e.addClipFromAsset(_makeAsset(
         id: _assetCamOnly, kind: 'camera_only', label: 'Camera', channels: 0,
         durationMs: 2000,
-      ), track: 'camera');
+      ));
       e.addClipFromAsset(_makeAsset(
         id: _assetScreenCam, kind: 'screen_camera', label: 'Combined',
-      ), track: 'screen', startMs: 1000);
+      ), trackId: e.addTrack('video'), startMs: 1000);
 
       final take = e.clips.where((c) => c['assetId'] == _assetScreenCam);
-      expect(take.map((c) => c['track']).toSet(), {'screen', 'camera', 'audio'});
+      expect(take.map((c) => c['sourceRole']).toSet(), {'screen', 'camera', 'audio'});
       expect(take.map((c) => c['timelineStartMs']).toSet(), {2000});
       expect(take.map((c) => c['groupId']).toSet(), {e.groups.single['id']});
       e.undo(false);
@@ -277,12 +284,12 @@ void main() {
       e.addClipFromAsset(scAsset, startMs: 0);
 
       expect(e.clips.length, 3);
-      expect(e.clips.map((c) => c['track']).toSet(), {'screen', 'camera', 'audio'});
+      expect(e.clips.map((c) => c['sourceRole']).toSet(), {'screen', 'camera', 'audio'});
       expect(e.groups.length, 1);
       final group = e.groups.first;
       expect((group['clipIds'] as List).length, 3);
       expect(e.clips.every((c) => c['groupId'] == group['id']), isTrue);
-      expect(validateV2State(assets: e.assets, clips: e.clips, groups: e.groups), isNull);
+      expect(validateState(assets: e.assets, tracks: e.tracks, clips: e.clips, groups: e.groups), isNull);
 
       // Single undo removes all 3 clips + group atomically.
       expect(e.history.undoStack.length, 1);
@@ -304,15 +311,19 @@ void main() {
         durationMs: 3000,
         channels: 0,
       );
-      // First imported video on empty timeline lands on 'main'.
+      // The first imported video creates a track, unmuted.
       e.addClipFromAsset(imported, startMs: 0);
-      expect(e.clips.single['track'], 'main');
+      expect(e.trackOf(e.clips.single)!['name'], 'Video');
 
-      // Second imported video on non-empty timeline lands on 'overlay'.
+      expect(e.clips.single['muted'], isFalse);
+
+      // The next one plays after it on the same track.
       e.addClipFromAsset(imported, startMs: 500);
-      expect(e.clips.last['track'], 'overlay');
+      expect(e.clips.last['trackId'], e.clips.first['trackId']);
+      expect(e.clips.last['timelineStartMs'], 3000);
+      expect(e.clips.last['muted'], isFalse);
 
-      // Placeholder lands on 'overlay' with placeholder: true.
+      // A placeholder follows them with placeholder: true.
       final slot = _makeAsset(
         id: _assetPlaceholder,
         kind: 'ai_placeholder',
@@ -323,9 +334,10 @@ void main() {
         metadata: {'prompt': 'Show flow diagram'},
       );
       e.addClipFromAsset(slot, append: true);
-      expect(e.clips.last['track'], 'overlay');
+      expect(e.clips.last['sourceRole'], 'video');
+      expect(e.clips.last['muted'], isTrue);
       expect(e.clips.last['placeholder'], isTrue);
-      expect(e.clips.last['timelineStartMs'], 3500);
+      expect(e.clips.last['timelineStartMs'], 6000);
 
       // screen_only + audio auto-groups screen & audio.
       final screenOnly = _makeAsset(
@@ -336,7 +348,7 @@ void main() {
       );
       e.addClipFromAsset(screenOnly, append: true);
       expect(
-        e.clips.where((c) => c['assetId'] == _assetScreenOnly).map((c) => c['track']).toSet(),
+        e.clips.where((c) => c['assetId'] == _assetScreenOnly).map((c) => c['sourceRole']).toSet(),
         {'screen', 'audio'},
       );
 
@@ -349,9 +361,9 @@ void main() {
         channels: 0,
       );
       e.addClipFromAsset(camOnly, append: true);
-      expect(e.clips.last['track'], 'camera');
+      expect(e.clips.last['sourceRole'], 'camera');
 
-      // flattened_legacy lands on 'main'.
+      // flattened_legacy follows the other videos.
       final legacy = _makeAsset(
         id: _assetLegacy,
         kind: 'flattened_legacy',
@@ -360,8 +372,10 @@ void main() {
         channels: 2,
       );
       e.addClipFromAsset(legacy, append: true);
-      expect(e.clips.last['track'], 'main');
-      expect(validateV2State(assets: e.assets, clips: e.clips, groups: e.groups), isNull);
+      expect(e.clips.last['sourceRole'], 'video');
+      expect(e.clips.last['timelineStartMs'], 10000);
+      expect(e.tracks.map((t) => t['name']), ['Camera', 'Video', 'Screen', 'Microphone']);
+      expect(validateState(assets: e.assets, tracks: e.tracks, clips: e.clips, groups: e.groups), isNull);
     });
 
     test('moveClip moves entire group atomically and clamps start >= 0', () {
@@ -403,8 +417,8 @@ void main() {
         durationMs: 5000,
         channels: 0,
       );
-      final firstId = e.addClipFromAsset(a, startMs: 0, track: 'main')!;
-      final secondId = e.addClipFromAsset(a, startMs: 6000, track: 'main')!;
+      final firstId = e.addClipFromAsset(a, startMs: 0)!;
+      final secondId = e.addClipFromAsset(a, startMs: 6000)!;
 
       // Trim end past neighbor clamps at neighbor start (6000) and mediaDuration (5000).
       e.trimClip(firstId, newTimelineEndMs: 9000);
@@ -449,7 +463,7 @@ void main() {
       expect(e.history.undoStack.length, undoBefore + 1);
       expect(e.clips.length, 6);
       expect(e.groups.length, 2);
-      expect(validateV2State(assets: e.assets, clips: e.clips, groups: e.groups), isNull);
+      expect(validateState(assets: e.assets, tracks: e.tracks, clips: e.clips, groups: e.groups), isNull);
 
       final leftClips = e.clips.where((c) => c['timelineEndMs'] == 4000).toList();
       final rightClips = e.clips.where((c) => c['timelineStartMs'] == 4000).toList();
@@ -486,7 +500,7 @@ void main() {
         durationMs: 3000,
         channels: 0,
       );
-      final idA = e.addClipFromAsset(a, startMs: 0, track: 'main')!;
+      final idA = e.addClipFromAsset(a, startMs: 0)!;
       e.duplicateClip(idA);
       expect(e.clips.length, 2);
       final idCopy = e.selectedClipIds.single;
@@ -500,7 +514,7 @@ void main() {
       expect(e.clipById(idCopy)!['timelineEndMs'], 2000);
       expect(e.clipById(idA)!['timelineStartMs'], 2000);
       expect(e.clipById(idA)!['timelineEndMs'], 5000);
-      expect(validateV2State(assets: e.assets, clips: e.clips, groups: e.groups), isNull);
+      expect(validateState(assets: e.assets, tracks: e.tracks, clips: e.clips, groups: e.groups), isNull);
     });
 
     test('groupSelectedClips, renameGroup, updateGroupColor, and ungroupClips', () {
@@ -543,7 +557,7 @@ void main() {
       expect(e.groups, isEmpty);
       expect(e.clipById(c1)!['groupId'], isNull);
       expect(e.clipById(c2)!['groupId'], isNull);
-      expect(validateV2State(assets: e.assets, clips: e.clips, groups: e.groups), isNull);
+      expect(validateState(assets: e.assets, tracks: e.tracks, clips: e.clips, groups: e.groups), isNull);
     });
 
     test('removeClip preserves asset in assets[]; deleteAsset guards references', () async {
@@ -635,6 +649,7 @@ void main() {
       );
       const clipId = '33333333-3333-4333-8333-333333333001';
       final migrated = _emptyV2Project(
+        version: 2,
         assets: [asset],
         clips: [
           {
@@ -685,6 +700,395 @@ void main() {
     });
   });
 
+  group('tracks', () {
+    EditorController open([Json? project]) {
+      final e = EditorController(
+        _FakeMultiClipApi(),
+        project ?? _emptyV2Project(),
+      );
+      addTearDown(e.dispose);
+      return e;
+    }
+
+    Json take({String kind = 'screen_camera', int durationMs = 4000}) =>
+        _makeAsset(
+          id: switch (kind) {
+            'screen_camera' => _assetScreenCam,
+            'screen_only' => _assetScreenOnly,
+            'camera_only' => _assetCamOnly,
+            _ => _assetImported,
+          },
+          kind: kind,
+          label: kind,
+          durationMs: durationMs,
+          origin: kind == 'imported_video' ? 'imported' : 'recorded',
+        );
+    List<Object?> names(EditorController e) => [
+      for (final t in e.tracks) t['name'],
+    ];
+    String idOf(EditorController e, String name) =>
+        e.tracks.firstWhere((t) => t['name'] == name)['id'] as String;
+    Json roleClip(EditorController e, String role) =>
+        e.clips.firstWhere((c) => c['sourceRole'] == role);
+    void oneStep(EditorController e, bool Function() run) {
+      final before = clone(e.edit);
+      final steps = e.history.undoStack.length;
+      expect(run(), isTrue, reason: e.error);
+      expect(e.history.undoStack.length, steps + 1);
+      expect(e.project['tracks'], e.tracks);
+      expect(
+        validateState(
+          assets: e.assets,
+          tracks: e.tracks,
+          clips: e.clips,
+          groups: e.groups,
+        ),
+        isNull,
+      );
+      final after = clone(e.edit);
+      e.undo(false);
+      expect(e.edit, before);
+      e.undo(true);
+      expect(e.edit, after);
+    }
+
+    void refused(EditorController e, void Function() run, String message) {
+      final before = clone(e.edit);
+      e.error = null;
+      run();
+      expect(e.error, message);
+      expect(e.edit, before);
+    }
+
+    test('a v2 project opens as v3 without an undo step', () {
+      final v2 = _emptyV2Project(
+        version: 2,
+        assets: [take()],
+        clips: [
+          for (final (i, lane) in ['screen', 'camera', 'audio'].indexed)
+            {
+              'id': '33333333-3333-4333-8333-33333333300$i',
+              'assetId': _assetScreenCam,
+              'track': lane,
+              'sourceStartMs': 0,
+              'sourceEndMs': 4000,
+              'timelineStartMs': 0,
+              'timelineEndMs': 4000,
+              'label': null,
+              'groupId': null,
+              'muted': lane != 'audio',
+              'volume': lane == 'audio' ? 1.0 : 0.0,
+              'fitMode': 'fit',
+              'layerOverride': null,
+              'zIndex': i,
+              'placeholder': false,
+            },
+        ],
+      );
+      final e = open(v2);
+      expect(e.project['version'], 3);
+      expect(names(e), ['Camera', 'Screen', 'Audio']);
+      expect(e.history.undoStack, isEmpty);
+      expect(e.edit['tracks'], e.project['tracks']);
+      expect(e.duration, 4000);
+      expect(e.activeAudioClips, hasLength(1));
+      expect(e.effectiveClipLayerStyle(roleClip(e, 'camera'))['x'], 1646);
+      oneStep(e, () => e.renameTrack(idOf(e, 'Audio'), 'Voice'));
+    });
+
+    test('a take creates Camera, Screen and Microphone with frames', () {
+      final e = open();
+      oneStep(e, () => e.addClipFromAsset(take()) != null);
+      expect(names(e), ['Camera', 'Screen', 'Microphone']);
+      expect(e.clips.every((c) => c['layerOverride'] == null), isTrue);
+      expect(e.tracks[0]['frame']['x'], 1646);
+      expect(e.tracks[1]['frame']['width'], 1632);
+      expect(roleClip(e, 'camera')['fitMode'], 'fill');
+      expect(e.groups.single['clipIds'], hasLength(3));
+    });
+
+    test('a recording fills the tracks an empty preset set up', () {
+      final e = open();
+      oneStep(e, () => e.applyLayoutPreset(builtins()[tutorial]!));
+      expect(names(e), ['Camera', 'Screen', 'Microphone']);
+      final ids = [for (final t in e.tracks) t['id']];
+      e.addClipFromAsset(take());
+      expect([for (final t in e.tracks) t['id']], ids);
+      expect(e.clips.map((c) => c['trackId']).toSet(), ids.toSet());
+      expect(e.clips.every((c) => c['layerOverride'] == null), isTrue);
+      expect(e.effectivePreviewLayout['camera']['width'], 262);
+    });
+
+    test('append goes to the end of the target tracks only', () {
+      final e = open();
+      e.addClipFromAsset(take(durationMs: 4000), startMs: 0);
+      e.addClipFromAsset(
+        take(kind: 'imported_video', durationMs: 9000),
+        startMs: 0,
+      );
+      expect(names(e), ['Video', 'Camera', 'Screen', 'Microphone']);
+      e.addClipFromAsset(take(kind: 'screen_only'), append: true);
+      final added = e.clips.where((c) => c['assetId'] == _assetScreenOnly);
+      expect(added.map((c) => c['timelineStartMs']).toSet(), {4000});
+      expect(e.duration, 9000);
+    });
+
+    test('append that needs a new track starts after everything else', () {
+      final e = open();
+      e.addClipFromAsset(take(kind: 'imported_video'), append: true);
+      expect(e.clips.single['timelineStartMs'], 0);
+      e.addClipFromAsset(take(kind: 'screen_only'), append: true);
+      final added = e.clips.where((c) => c['assetId'] == _assetScreenOnly);
+      expect(added.map((c) => c['timelineStartMs']).toSet(), {4000});
+      // A locked track is not suitable, so this one also needs a new track.
+      e.updateTrack(idOf(e, 'Video'), {'locked': true});
+      e.addClipFromAsset(take(kind: 'imported_video'), append: true);
+      expect(e.clips.last['timelineStartMs'], 8000);
+    });
+
+    test('an asset never lands beside the track it was given', () {
+      final e = open();
+      final sound = e.addTrack('audio', name: 'Voice')!;
+      final video = e.addTrack('video')!;
+      refused(
+        e,
+        () => e.addClipFromAsset(take(kind: 'imported_video'), trackId: sound),
+        'Track "Voice" does not take this asset.',
+      );
+      e.updateTrack(video, {'locked': true});
+      refused(
+        e,
+        () => e.addClipFromAsset(take(kind: 'imported_video'), trackId: video),
+        'Track "Video" is locked.',
+      );
+    });
+
+    test('without clips the canvas boxes edit the preset tracks', () {
+      final e = open();
+      e.applyLayoutPreset(builtins()[tutorial]!);
+      expect(e.emptyTrackFrames.map((t) => t['name']), ['Screen', 'Camera']);
+      oneStep(e, () {
+        e.changeLayout((l) => l['camera']['x'] = 100.0);
+        return true;
+      });
+      expect(e.tracks[0]['frame']['x'], 100);
+      expect(e.canvasBoxes['camera']['x'], 100);
+      expect(e.currentPreset()['camera']['x'], 100);
+      e.updateTrack(idOf(e, 'Camera'), {'locked': true});
+      expect(e.canvasBoxes['camera']['visible'], isFalse);
+      e.addClipFromAsset(take(kind: 'screen_only'));
+      expect(e.emptyTrackFrames, isEmpty);
+    });
+
+    test('the requested track wins, then the selected one', () {
+      final e = open();
+      final a = e.addTrack('video', name: 'A')!;
+      final b = e.addTrack('video', name: 'B')!;
+      final sound = e.addTrack('audio')!;
+      final video = take(kind: 'imported_video');
+      e.selectTrack(a);
+      expect(e.selectedTrack!['name'], 'A');
+      e.addClipFromAsset(video);
+      e.addClipFromAsset(video, trackId: b);
+      expect(e.clips.map((c) => c['trackId']), [a, b]);
+      e.addClipFromAsset(take(kind: 'camera_only'), trackId: a, append: true);
+      expect(e.clipsOnTrack(a).last['sourceRole'], 'camera');
+      expect(e.clipsOnTrack(a).last['timelineStartMs'], 4000);
+      expect(e.clipsOnTrack(sound).single['sourceRole'], 'audio');
+      refused(
+        e,
+        () => e.addClipFromAsset(video, trackId: _projectId),
+        'Track not found.',
+      );
+      e.deleteTrack(a);
+      expect(e.selectedTrackId, isNull);
+      expect(e.assets, isNotEmpty);
+    });
+
+    test('moveClip changes track only within a kind', () {
+      final e = open();
+      final clip = e.addClipFromAsset(take(kind: 'imported_video'))!;
+      final top = e.addTrack('video', name: 'Top')!;
+      final sound = e.addTrack('audio')!;
+      oneStep(e, () {
+        e.moveClip(clip, 0, targetTrackId: top);
+        return e.clipById(clip)!['trackId'] == top;
+      });
+      expect(e.clipById(clip)!['sourceRole'], 'video');
+      refused(
+        e,
+        () => e.moveClip(clip, 0, targetTrackId: sound),
+        'Track "Audio" does not take this clip.',
+      );
+    });
+
+    test('track commands are one undo step each', () {
+      final e = open();
+      e.addClipFromAsset(take());
+      final camera = idOf(e, 'Camera'), screen = idOf(e, 'Screen');
+      oneStep(e, () => e.addTrack('video', name: 'Camera', index: 1) != null);
+      expect(names(e), ['Camera', 'Camera 2', 'Screen', 'Microphone']);
+      oneStep(e, () => e.addTrack('audio', index: 0) != null);
+      expect(names(e)[3], 'Audio');
+      oneStep(e, () => e.renameTrack(camera, ' Face '));
+      oneStep(
+        e,
+        () => e.updateTrack(camera, {
+          'hidden': true,
+          'height': 80,
+          'color': '#14B8A6',
+        }),
+      );
+      expect(e.trackOf(roleClip(e, 'camera'))!['hidden'], isTrue);
+      oneStep(e, () => e.moveTrackTo(camera, 99));
+      expect(names(e).sublist(0, 3), ['Camera 2', 'Screen', 'Face']);
+      oneStep(e, () => e.duplicateTrack(screen) != null);
+      expect(names(e).sublist(0, 3), ['Camera 2', 'Screen 2', 'Screen']);
+      final copy = e.clipsOnTrack(idOf(e, 'Screen 2')).single;
+      expect(copy['groupId'], isNull);
+      expect(copy['id'], isNot(e.clipsOnTrack(screen).single['id']));
+      oneStep(e, () => e.deleteEmptyTracks() == 2);
+      expect(e.deleteEmptyTracks(), 0);
+      oneStep(e, () => e.deleteTrack(camera));
+      expect(e.groups.single['clipIds'], hasLength(2));
+      expect(e.assets, hasLength(1));
+
+      refused(e, () => e.renameTrack(screen, ' '), 'Track name cannot be empty.');
+      refused(
+        e,
+        () => e.updateTrack(screen, {'kind': 'audio'}),
+        'Track field "kind" cannot be changed here.',
+      );
+      refused(
+        e,
+        () => e.updateTrack(screen, {'height': 5}),
+        'Track height must be between 32 and 160.',
+      );
+    });
+
+    test('a locked track refuses edits and says so', () {
+      final e = open();
+      e.addClipFromAsset(take());
+      final track = idOf(e, 'Camera');
+      final clip = roleClip(e, 'camera')['id'] as String;
+      final screenClip = roleClip(e, 'screen')['id'] as String;
+      e.updateTrack(track, {'locked': true});
+      e.position = 2000;
+      for (final edit in <void Function()>[
+        () => e.addClipFromAsset(take(kind: 'camera_only'), trackId: track),
+        () => e.moveClip(screenClip, 1000), // Linked to the locked clip.
+        () => e.trimClip(clip, newTimelineEndMs: 3000),
+        () => e.splitClipAtPlayhead(clipId: clip),
+        () => e.duplicateClip(clip),
+        () => e.removeClip(clip),
+        () => e.setClipVisibility(clip, false),
+        () => e.changeLayout((l) => l['camera']['x'] = 0.0),
+        () => e.updateClipProps(clip, (c) => c['volume'] = .5),
+        () => e.applyClipFrameToTrackFrame(clip),
+        () => e.deleteTrack(track),
+      ]) {
+        refused(e, edit, 'Track "Camera" is locked.');
+      }
+      // Automatic placement goes round it, and it can be unlocked again.
+      e.addClipFromAsset(take(kind: 'camera_only'), append: true);
+      expect(names(e), contains('Camera 2'));
+      expect(e.updateTrack(track, {'locked': false}), isTrue);
+      e.ungroupClips(e.groups.first['id'] as String);
+      e.trimClip(clip, newTimelineEndMs: 3000);
+      expect(e.clipById(clip)!['timelineEndMs'], 3000);
+    });
+
+    test('clip frames can return to, or become, the track frame', () {
+      final e = open();
+      e.addClipFromAsset(take(kind: 'camera_only'), startMs: 0);
+      e.addClipFromAsset(take(kind: 'camera_only'), append: true);
+      final track = idOf(e, 'Camera');
+      final [first, second] = [
+        for (final c in e.clipsOnTrack(track)) c['id'] as String,
+      ];
+      e.setClipVisibility(first, false);
+      expect(e.clipsWithOwnFrame, 0);
+      e.setClipVisibility(first, true);
+      expect(e.clipById(first)!['layerOverride'], isNull);
+
+      e.selectClip(first);
+      e.changeLayout((l) => l['camera']['width'] = 900.0);
+      e.setClipVisibility(first, false);
+      expect(e.clipsWithOwnFrame, 1);
+      oneStep(e, () => e.useTrackFrame(first));
+      expect(e.clipsWithOwnFrame, 0);
+      expect(EditorController.isClipHidden(e.clipById(first)!), isTrue);
+      expect(e.clipById(first)!['layerOverride']['width'], 1920);
+      e.undo(false);
+
+      oneStep(e, () => e.applyClipFrameToTrackFrame(first));
+      expect(e.trackOf(e.clipById(second)!)!['frame']['width'], 900);
+      expect(e.trackOf(e.clipById(second)!)!['frame']['visible'], isTrue);
+      expect(e.effectiveClipLayerStyle(e.clipById(second)!)['width'], 900);
+      expect(EditorController.isClipHidden(e.clipById(first)!), isTrue);
+
+      e.selectClip(second);
+      e.changeLayout((l) => l['camera']['width'] = 500.0);
+      oneStep(e, () => e.useTrackFrameForTrack(track));
+      expect(e.clipsWithOwnFrame, 0);
+    });
+
+    test('a preset over clips changes tracks, never clips or locked frames', () {
+      final e = open();
+      e.addClipFromAsset(take());
+      final preset = builtins().values.firstWhere(
+        (p) => p['width'] == 1080 && p['camera']['visible'] == true,
+      );
+      final clipsBefore = clone({'clips': e.clips});
+      oneStep(e, () => e.applyLayoutPreset(preset));
+      expect({'clips': e.clips}, clipsBefore);
+      expect(e.layout['width'], 1920);
+      expect(e.tracks[0]['frame']['x'], isNot(1646));
+
+      e.selectClip(roleClip(e, 'camera')['id'] as String);
+      e.changeLayout((l) => l['camera']['width'] = 300.0);
+      e.setClipVisibility(roleClip(e, 'camera')['id'] as String, false);
+      e.updateTrack(idOf(e, 'Screen'), {'locked': true});
+      final screen = clone(e.tracks[1]['frame'] as Json);
+      oneStep(e, () => e.applyLayoutPreset(builtins()[tutorial]!));
+      expect(roleClip(e, 'camera')['layerOverride']['width'], 300);
+      expect(e.tracks[1]['frame'], screen);
+      oneStep(
+        e,
+        () => e.applyLayoutPreset(
+          preset,
+          resetFrames: true,
+          changeCanvas: true,
+        ),
+      );
+      expect(e.layout['width'], 1080);
+      expect(e.clipsWithOwnFrame, 0);
+      expect(EditorController.isClipHidden(roleClip(e, 'camera')), isTrue);
+      // The locked frame only follows the canvas.
+      expect(
+        e.tracks[1]['frame']['x'],
+        closeTo((screen['x'] as num) * 1080 / 1920, .001),
+      );
+
+      final saved = e.currentPreset();
+      expect(saved['slots'].map((s) => s['name']), names(e));
+      final other = open();
+      other.applyClipPreset(saved);
+      expect(names(other), names(e));
+      expect(other.layout.containsKey('slots'), isFalse);
+      expect(other.layout['width'], 1080);
+    });
+
+    test('muted and soloed tracks decide which sound is analysed', () {
+      final e = open();
+      e.addClipFromAsset(take());
+      final mic = idOf(e, 'Microphone');
+      expect(e.activeAudioClips.single['trackId'], mic);
+      e.updateTrack(mic, {'muted': true});
+      expect(e.activeAudioClips, isEmpty);
+    });
+  });
+
   group('TimelineView v2 & ClipInspector widgets', () {
     testWidgets('renders empty container drop zone and toggles snap + Copy AI Prompt', (tester) async {
       final api = _FakeMultiClipApi();
@@ -708,17 +1112,13 @@ void main() {
         ),
       );
 
-      expect(
-        find.text(
-          'Drop an asset here, record a screen/camera clip, or add an AI Clip Slot',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Overlay'), findsOneWidget);
-      expect(find.text('Main'), findsOneWidget);
-      expect(find.text('Screen'), findsOneWidget);
-      expect(find.text('Cam'), findsOneWidget);
-      expect(find.text('Audio'), findsOneWidget);
+      // Without tracks there is a prompt instead of fixed lanes.
+      expect(find.text('Choose a layout or add a track'), findsOneWidget);
+      expect(find.text('Add video track'), findsOneWidget);
+      for (final name in builtins().keys) {
+        expect(find.text(name), findsOneWidget);
+      }
+      expect(find.text('Overlay'), findsNothing);
 
       // Toggle snap.
       expect(e.view.snap, isTrue);
@@ -833,13 +1233,25 @@ void main() {
         ),
         findsOneWidget,
       );
-      final backwardBtn = tester.widget<IconButton>(
-        find.ancestor(
-          of: find.byIcon(Icons.remove_rounded),
-          matching: find.byType(IconButton),
-        ),
-      );
-      expect(backwardBtn.onPressed, isNull);
+      // Stacking belongs to the track; this one has nowhere to go.
+      for (final icon in [
+        Icons.arrow_upward_rounded,
+        Icons.arrow_downward_rounded,
+      ]) {
+        expect(
+          tester.widget<IconButton>(find.widgetWithIcon(IconButton, icon))
+              .onPressed,
+          isNull,
+        );
+      }
+      for (final mode in ['Fit', 'Fill']) {
+        expect(
+          tester.widget<InkWell>(find.widgetWithText(InkWell, mode)).onTap,
+          isNull,
+        );
+      }
+      expect(find.text('Edit on canvas'), findsNothing);
+      expect(find.text('Apply frame to track'), findsNothing);
     });
 
     testWidgets('trackpad pinch (PointerPanZoom) zooms timeline smoothly and ignores plain pan', (tester) async {
@@ -1191,8 +1603,8 @@ void main() {
         durationMs: 6000,
       );
       e.addClipFromAsset(sc, startMs: 0);
-      final screenClip = e.clips.firstWhere((c) => c['track'] == 'screen');
-      final audioClip = e.clips.firstWhere((c) => c['track'] == 'audio');
+      final screenClip = e.clips.firstWhere((c) => c['sourceRole'] == 'screen');
+      final audioClip = e.clips.firstWhere((c) => c['sourceRole'] == 'audio');
 
       // Select audio-only clip: Hide button must NOT appear.
       e.selectClip(audioClip['id'] as String);
@@ -1335,7 +1747,8 @@ void main() {
 
       // Clip 1 owns the custom frame; project default and clip 2 stay untouched!
       expect(e.clipById(clip1Id)!['layerOverride']['x'], 1424.0);
-      expect(e.clipById(clip2Id)!['layerOverride']['x'], 0.0);
+      expect(e.clipById(clip2Id)!['layerOverride'], isNull);
+      expect(e.effectiveClipLayerStyle(e.clipById(clip2Id)!)['x'], 0.0);
       expect(e.layout['camera']['x'], 1646.0);
 
       // effectivePreviewLayout reflects clip 1 when selected...
@@ -1354,14 +1767,17 @@ void main() {
         id: _assetCamOnly, kind: 'camera_only', label: 'Intro', channels: 0,
       ))!;
       e.addClipFromAsset(_makeAsset(id: _assetScreenCam, kind: 'screen_camera', label: 'Demo'), append: true);
-      final combined = e.clips.firstWhere((c) => c['track'] == 'camera' && c['assetId'] == _assetScreenCam);
+      final combined = e.clips.firstWhere((c) => c['sourceRole'] == 'camera' && c['assetId'] == _assetScreenCam);
       expect(combined['layerOverride']['x'], 1646);
       final saved = clone(combined['layerOverride']);
       e.selectClip(first);
       e.applyClipPreset(builtins().values.firstWhere((p) => p['width'] != 1920 || p['height'] != 1080));
       expect(e.clipById(combined['id'])!['layerOverride'], saved);
       expect(e.layout['width'], 1920);
-      expect(e.clipById(first)!['layerOverride']['width'], isNot(1920));
+      expect(
+        e.effectiveClipLayerStyle(e.clipById(first)!)['width'],
+        isNot(1920),
+      );
     });
 
     test('deleting every clip and asset never brings the recording back', () async {
@@ -1373,6 +1789,7 @@ void main() {
         seed.addClipFromAsset(asset);
         final project = _emptyV2Project(
           assets: emptied ? [] : [asset],
+          tracks: seed.tracks,
           clips: emptied ? [] : seed.clips,
         );
         seed.dispose();
@@ -1407,10 +1824,12 @@ void main() {
         _makeAsset(id: _assetScreenCam, kind: 'screen_camera', label: 'Demo'),
         append: true,
       );
-      Json frame(String assetId, String track) => e.clips.firstWhere(
-        (c) => c['assetId'] == assetId && c['track'] == track,
-      )['layerOverride'];
-      final before = clone({'clips': e.clips});
+      Json frame(String assetId, String role) => e.effectiveClipLayerStyle(
+        e.clips.firstWhere(
+          (c) => c['assetId'] == assetId && c['sourceRole'] == role,
+        ),
+      );
+      final before = clone({'clips': e.clips, 'tracks': e.tracks});
       final undoSteps = e.history.undoStack.length;
 
       e.changeLayout((layout) => resizeCanvas(layout, 1080, 1920));
@@ -1428,15 +1847,15 @@ void main() {
       expect(e.layout['camera']['x'], closeTo(1646 * 1080 / 1920, .001));
 
       // A colour change leaves frames and project defaults alone.
-      final scaled = clone({'clips': e.clips});
+      final scaled = clone({'clips': e.clips, 'tracks': e.tracks});
       e.changeLayout((layout) => layout['color'] = 'FFFFFF');
       expect(e.layout['color'], 'FFFFFF');
-      expect({'clips': e.clips}, scaled);
+      expect({'clips': e.clips, 'tracks': e.tracks}, scaled);
 
       e.undo(false);
       e.undo(false);
       expect(e.layout['width'], 1920);
-      expect({'clips': e.clips}, before);
+      expect({'clips': e.clips, 'tracks': e.tracks}, before);
     });
 
     test('MCP layout commands scale clip frames to the new canvas', () {
@@ -1447,18 +1866,41 @@ void main() {
       ));
       final presets = builtins();
       final reels = presets['Mobile Reels / Shorts (9:16)']!;
-      for (final command in <Json>[
-        {'action': 'update_layout', 'changes': {
-          'canvas': {'width': 1080, 'height': 1920},
-        }},
-        {'action': 'apply_layout_preset', 'name': 'Mobile Reels / Shorts (9:16)'},
-      ]) {
+      Json run(Json command) {
         final state = clone(e.edit)..['ranges'] = [[0, 10000]];
         runEdit(state, command, 10000, presets);
-        final frame = state['clips'].first['layerOverride'];
-        expect(frame['width'], reels['width'], reason: command['action']);
-        expect(frame['height'], reels['height'], reason: command['action']);
+        return state;
       }
+
+      final resized = run({'action': 'update_layout', 'changes': {
+        'canvas': {'width': 1080, 'height': 1920},
+      }});
+      expect(resized['tracks'].single['frame']['width'], reels['width']);
+      expect(resized['tracks'].single['frame']['height'], reels['height']);
+
+      // A preset follows the editor's rule: with clips the canvas keeps its size
+      // and the preset's frames are scaled to it.
+      final preset = run({
+        'action': 'apply_layout_preset',
+        'name': 'Mobile Reels / Shorts (9:16)',
+      });
+      expect(preset['layout']['width'], 1920);
+      expect(e.applyLayoutPreset(reels), isTrue);
+      Json picture(Json state) => {
+        'layout': state['layout'],
+        'clips': state['clips'],
+        'tracks': [
+          for (final t in state['tracks']) {...t as Json}..remove('id'),
+        ],
+      };
+      expect(picture(preset), picture(e.edit));
+
+      // Webcam commands reach the camera track's frame.
+      final sized = run({'action': 'set_webcam_size', 'width': 400});
+      final camera = sized['tracks'].firstWhere(
+        (t) => t['suggestedRole'] == 'camera',
+      );
+      expect(camera['frame']['width'], 400);
     });
 
     test('the frame box always describes the clip in the picture', () {
@@ -1474,7 +1916,7 @@ void main() {
         append: true,
       );
       final second = e.clips.firstWhere(
-        (c) => c['assetId'] == _assetScreenCam && c['track'] == 'camera',
+        (c) => c['assetId'] == _assetScreenCam && c['sourceRole'] == 'camera',
       )['id'] as String;
 
       // Placing a take after the playhead brings the picture to it.
@@ -1544,21 +1986,22 @@ void main() {
       });
       final conflicts = e.detectGroupFrameConflicts([cam1Id, cam2Id]);
       expect(conflicts.length, 1);
-      expect(conflicts.first.track, 'camera');
+      expect(conflicts.first.track, e.clipById(cam1Id)!['trackId']);
+      expect(conflicts.first.trackName, 'Camera');
       expect(conflicts.first.options.length, 2);
 
       // Resolving with option 1 applies that frame to both clips in 1 undo step.
       final winner = conflicts.first.options[1].style;
       final groupId = e.groupSelectedClips(
         clipIds: [cam1Id, cam2Id],
-        resolvedTrackLayouts: {'camera': winner},
+        resolvedTrackLayouts: {conflicts.first.track: winner},
       );
       expect(groupId, isNotNull);
       expect(e.clipById(cam1Id)!['layerOverride']['x'], 1424.0);
       expect(e.clipById(cam2Id)!['layerOverride']['x'], 1424.0);
       e.undo(false);
       expect(e.groups, isEmpty);
-      expect(e.clipById(cam1Id)!['layerOverride']['width'], 1920.0);
+      expect(e.effectiveClipLayerStyle(e.clipById(cam1Id)!)['width'], 1920.0);
     });
 
     testWidgets('groupClipsWithConflictCheck opens conflict dialog and applies chosen framing', (tester) async {
@@ -1647,7 +2090,7 @@ void main() {
       };
       final clipId = e.addClipFromAsset(imgAsset, startMs: 0)!;
       final clip = e.clipById(clipId)!;
-      expect(clip['track'], 'main');
+      expect(clip['sourceRole'], 'video');
       expect(clip['timelineEndMs'], 5000);
       expect(clip['muted'], isTrue);
       expect(clip['volume'], 0.0);

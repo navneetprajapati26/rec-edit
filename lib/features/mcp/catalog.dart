@@ -1,4 +1,5 @@
 import '../editor/commands.dart';
+import '../editor/track_model.dart';
 
 typedef Spec = Map<String, dynamic>;
 const flag = {'type': 'boolean'};
@@ -63,7 +64,22 @@ final commands = <String, Spec>{
     {'alignment': choice(alignments), 'margin': time},
     ['alignment'],
   ),
-  'apply_layout_preset': fields({'name': string}, ['name']),
+  'apply_layout_preset': fields(
+    {
+      'name': string,
+      'resetFrames': {
+        ...flag,
+        'description':
+            'Also clear frames set by hand on clips, so they use the preset. Default false.',
+      },
+      'changeCanvas': {
+        ...flag,
+        'description':
+            'Also change the canvas of a timeline with clips to the preset size. Default false.',
+      },
+    },
+    ['name'],
+  ),
   for (final k in [
     'reset_layout',
     'reset_timeline_edits',
@@ -292,6 +308,7 @@ const visuals = <String>{
   'get_sync_preview',
 };
 const projectV2Reads = <String>{
+  'list_tracks',
   'list_project_assets',
   'get_clip_details',
   'list_timeline_clips',
@@ -304,7 +321,14 @@ const projectV2Assets = <String>{
   'batch_create_placeholders',
   'commit_asset_upload',
 };
+const trackEdits = <String>{
+  'add_track',
+  'update_track',
+  'reorder_track',
+  'delete_track',
+};
 const projectV2Edits = <String>{
+  ...trackEdits,
   'add_clip_to_timeline',
   'move_clip',
   'update_clip',
@@ -347,7 +371,17 @@ final folderOnNonEmpty = choice([
 ]);
 final visualOrigin = choice(['ai_generated', 'imported']);
 final visualFitMode = choice(['fit', 'fill']);
-final clipTrack = choice(['main', 'screen', 'camera', 'overlay', 'audio']);
+const trackIdField = {
+  ...string,
+  'description': 'Track id from list_tracks.',
+};
+const clipTrack = {
+  'type': 'string',
+  'minLength': 1,
+  'maxLength': 500,
+  'description':
+      'Deprecated, use trackId. A track name, or main, screen, camera, overlay or audio. Accepted only when exactly one track matches.',
+};
 const visualLabel = {'type': 'string', 'minLength': 1, 'maxLength': 120};
 const visualPrompt = {'type': 'string', 'minLength': 0, 'maxLength': 2000};
 const v2Label = {'type': 'string', 'minLength': 1, 'maxLength': 200};
@@ -617,7 +651,57 @@ Spec extendedSchema(String n) {
     });
   }
   if (n == 'get_clip_details') need('clipId', string);
-  if (n == 'list_timeline_clips') args['track'] = clipTrack;
+  if (n == 'list_timeline_clips') {
+    args.addAll({'trackId': trackIdField, 'track': clipTrack});
+  }
+  if (n == 'add_track') {
+    need('kind', choice(['video', 'audio']));
+    args.addAll({
+      'name': v2Label,
+      'index': {
+        ...intField(0, maxTracks),
+        'description':
+            'Place in the final top-to-bottom list, kept within tracks of its kind. Default: front for video, last for audio.',
+      },
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'update_track') {
+    need('trackId', trackIdField);
+    args.addAll({
+      'name': v2Label,
+      'color': {
+        ...v2Color,
+        'description': 'Hex color. An empty string clears it.',
+      },
+      for (final k in ['locked', 'hidden', 'muted', 'solo', 'syncLock'])
+        k: flag,
+      'height': intField(minTrackHeight, maxTrackHeight),
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'reorder_track') {
+    need('trackId', trackIdField);
+    need('index', {
+      ...intField(0, maxTracks),
+      'description':
+          'Place in the final top-to-bottom list. 0 is the front. Kept within tracks of the same kind.',
+    });
+    args.addAll({'previewOnly': flag, 'revision': time});
+  }
+  if (n == 'delete_track') {
+    need('trackId', trackIdField);
+    args.addAll({
+      'deleteClips': {
+        ...flag,
+        'description': 'Must be true when the track has clips.',
+      },
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
   if (n == 'create_ai_placeholder') {
     need('label', v2Label);
     need('durationMs', positive);
@@ -667,7 +751,13 @@ Spec extendedSchema(String n) {
   if (n == 'add_clip_to_timeline') {
     need('assetId', string);
     args.addAll({
+      'trackId': trackIdField,
       'track': clipTrack,
+      'sourceRole': {
+        ...choice(['screen', 'camera', 'audio', 'video']),
+        'description':
+            'Which stream of the asset to use. Default: the one that suits the track.',
+      },
       'timelineStartMs': time,
       'sourceStartMs': time,
       'sourceEndMs': positive,
@@ -676,7 +766,6 @@ Spec extendedSchema(String n) {
       'fitMode': visualFitMode,
       'muted': flag,
       'volume': number(0, 1),
-      'zIndex': intField(-100, 1000),
       'previewOnly': flag,
       'revision': time,
     });
@@ -685,6 +774,7 @@ Spec extendedSchema(String n) {
     need('clipId', string);
     need('timelineStartMs', time);
     args.addAll({
+      'trackId': trackIdField,
       'track': clipTrack,
       'moveGroup': flag,
       'previewOnly': flag,
@@ -698,7 +788,6 @@ Spec extendedSchema(String n) {
       'fitMode': visualFitMode,
       'muted': flag,
       'volume': number(0, 1),
-      'zIndex': intField(-100, 1000),
       'sourceStartMs': time,
       'sourceEndMs': positive,
       'timelineStartMs': time,

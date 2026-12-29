@@ -12,6 +12,11 @@ extension Plans on Integration {
       invalid('Stale revision');
     }
     final draft = existing != null ? clone(existing['edit']) : clone(before);
+    final isV2 = e.isMultiClipProject;
+    if (isV2) {
+      draft['tracks'] ??= e.tracks;
+      draft['clips'] ??= e.clips;
+    }
     Json? restoredExport = existing?["export"];
     final bool preview = !applying && (args['previewOnly'] ?? true);
     final rightsNeeded = <int>{};
@@ -65,6 +70,22 @@ extension Plans on Integration {
           draft
             ..clear()
             ..addAll(clone(saved['edit']));
+          if (isV2) {
+            draft['tracks'] ??= e.tracks;
+            draft['clips'] ??= e.clips;
+            // A snapshot may not unlock or restyle a track locked since.
+            for (final t in e.tracks.where((t) => t['locked'] == true)) {
+              final saved = (draft['tracks'] as List)
+                  .cast<Json>()
+                  .where((s) => _sameTrackId(s['id'], t['id']))
+                  .firstOrNull;
+              if (saved == null ||
+                  jsonEncode(saved['frame']) != jsonEncode(t['frame'])) {
+                invalid(_lockedTrackMessage(t));
+              }
+              saved['locked'] = true;
+            }
+          }
         } else if (op == 'set_background_image') {
           final key = await workspace.api.chooseBackground();
           if (key == null) invalid('Cancelled');
@@ -136,8 +157,26 @@ extension Plans on Integration {
       rightsNeeded.addAll([10, 4, 11]);
     }
     if (e.project['flattened'] != true) validateLayout(draft['layout']);
-    final isV2 = e.isMultiClipProject;
     final draftClips = draft.containsKey('clips') ? clipsOf(draft) : e.clips;
+    final draftTracks = draft.containsKey('tracks') ? tracksOf(draft) : e.tracks;
+    if (isV2) {
+      for (final t in e.tracks) {
+        if (t['locked'] == true && trackById(draftTracks, t['id']) == null) {
+          invalid(_lockedTrackMessage(t));
+        }
+      }
+      final error =
+          e.lockedTrackError(
+            clipsIgnoringCanvasSize({...before, 'clips': e.clips}, draft),
+          ) ??
+          validateState(
+            assets: draft.containsKey('assets') ? assetsOf(draft) : e.assets,
+            tracks: draftTracks,
+            clips: draftClips,
+            groups: draft.containsKey('groups') ? groupsOf(draft) : e.groups,
+          );
+      if (error != null) invalid(error);
+    }
     final beforeDurationMs = isV2
         ? (e.clips.isEmpty ? 0 : timelineDurationOf(e.clips))
         : Timeline(before['ranges']).duration;
@@ -164,7 +203,10 @@ extension Plans on Integration {
             ? List<Json>.from(args['commands'])
                 .every((c) => layoutOnlyOps.contains(c['action']))
             : layoutOnlyOps.contains(name));
-    if (!isLayoutOnly && afterDurationMs < 1) invalid('Empty timeline');
+    // A multi-clip timeline may be empty: it can hold only tracks.
+    if (!isLayoutOnly && !(isV2 && applying) && afterDurationMs < 1) {
+      invalid('Empty timeline');
+    }
     final key = uniqueId();
     final result = <String, dynamic>{
       'projectId': e.id,
@@ -175,6 +217,13 @@ extension Plans on Integration {
       'afterMs': afterDurationMs,
       'warnings': [],
       'commands': changes,
+      if (isV2)
+        'trackChanges': _trackChanges(
+          e.tracks,
+          draftTracks,
+          e.clips,
+          draftClips,
+        ),
     };
     if (args['includeImage'] == true && afterDurationMs > 0) {
       await authorize({6, if (!e.project['flattened']) 8}, name);
@@ -183,6 +232,7 @@ extension Plans on Integration {
               ...draft,
               'assets': e.assets,
               'clips': draftClips,
+              'tracks': draftTracks,
               'groups': e.groups,
             }
           : draft;
@@ -218,6 +268,7 @@ extension Plans on Integration {
       if (generation != epoch || editor != e || version != e.revision) {
         invalid('Stale project or permissions');
       }
+      if (draft.containsKey('tracks')) e.project['version'] = 3;
       await e.commitDraft(draft, version);
       if (restoredExport != null) {
         e.exportConfig
@@ -232,10 +283,151 @@ extension Plans on Integration {
 
   List<Json> snapshotsFor(EditorController e) =>
       List<Json>.from(workspace.prefs['snapshots-${e.id}'] ?? []);
-  Json snapshot(EditorController e, String id) =>
+  Json snapshot(EditorController e, String id) {
+    final item = clone(
       snapshotsFor(e).where((x) => x['id'] == id).firstOrNull ??
-      invalid('Unknown snapshot');
+          invalid('Unknown snapshot'),
+    );
+    final edit = item['edit'];
+    // Snapshots saved before tracks existed.
+    if (edit is Json &&
+        edit['clips'] is List &&
+        edit['layout'] is Map &&
+        !edit.containsKey('tracks')) {
+      final clips = clipsOf(edit);
+      edit['tracks'] = migrateClipsToTracks(
+        projectId: e.id,
+        clips: clips,
+        layout: edit['layout'] as Json,
+      );
+      edit['clips'] = clips;
+    }
+    return item;
+  }
 }
+
+bool _sameTrackId(Object? a, Object? b) =>
+    a is String && b is String && a.toLowerCase() == b.toLowerCase();
+
+String _lockedTrackMessage(Json track) => 'Track "${track['name']}" is locked.';
+
+const _trackPublicFields = [
+  'id',
+  'kind',
+  'name',
+  'suggestedRole',
+  'color',
+  'locked',
+  'hidden',
+  'muted',
+  'solo',
+  'syncLock',
+  'height',
+  'frame',
+];
+
+Json _publicTrack(Json track, List<Json> tracks, List<Json> clips) => {
+  for (final key in _trackPublicFields) key: track[key],
+  'index': tracks.indexWhere((t) => _sameTrackId(t['id'], track['id'])),
+  'clipCount': clips
+      .where((c) => _sameTrackId(c['trackId'], track['id']))
+      .length,
+};
+
+/// Tracks as clients see them, top to bottom. Index 0 is the front.
+List<Json> _publicTracks(List<Json> tracks, List<Json> clips) => [
+  for (final t in tracks) _publicTrack(t, tracks, clips),
+];
+
+Json _publicSlot(Json slot) => {
+  for (final key in ['name', 'kind', 'suggestedRole', 'frame']) key: slot[key],
+};
+
+Json _trackChanges(
+  List<Json> before,
+  List<Json> after,
+  List<Json> beforeClips,
+  List<Json> afterClips,
+) {
+  final kept = [
+    for (final t in after)
+      if (trackById(before, t['id']) case final old?) (old, t),
+  ];
+  final oldFrames = {
+    for (final c in beforeClips)
+      if (c['layerOverride'] != null) c['id'],
+  };
+  final beforeOrder = [
+    for (final t in before)
+      if (trackById(after, t['id']) != null) (t['id'] as String).toLowerCase(),
+  ];
+  return {
+    'added': [
+      for (final t in after)
+        if (trackById(before, t['id']) == null)
+          _publicTrack(t, after, afterClips),
+    ],
+    'removed': [
+      for (final t in before)
+        if (trackById(after, t['id']) == null)
+          {'id': t['id'], 'name': t['name']},
+    ],
+    'changed': [
+      for (final (old, t) in kept)
+        if ([
+              for (final key in _trackPublicFields)
+                if (jsonEncode(old[key]) != jsonEncode(t[key])) key,
+            ]
+            case final fields when fields.isNotEmpty)
+          {'id': t['id'], 'name': t['name'], 'fields': fields},
+    ],
+    'reordered':
+        beforeOrder.join() !=
+        [for (final (_, t) in kept) (t['id'] as String).toLowerCase()].join(),
+    'clipFramesReset': afterClips
+        .where((c) => c['layerOverride'] == null && oldFrames.contains(c['id']))
+        .length,
+  };
+}
+
+/// The track a client asked for, or null when it left the choice to the app.
+/// `track` is the old name-based input, kept for one release.
+Json? _requestedTrack(Json a, List<Json> tracks) {
+  final id = a['trackId'] as String?;
+  final name = (a['track'] as String?)?.trim();
+  final byId = trackById(tracks, id);
+  if (id != null && byId == null) {
+    invalid('Track not found: $id. ${_availableTracks(tracks)}');
+  }
+  if (name == null) return byId;
+  final key = name.toLowerCase();
+  var matches = [
+    for (final t in tracks)
+      if ((t['name'] as String).toLowerCase() == key) t,
+  ];
+  if (matches.isEmpty) {
+    final role = key == 'main' || key == 'overlay' ? 'video' : key;
+    matches = [
+      for (final t in tracks)
+        if (t['suggestedRole'] == role) t,
+    ];
+  }
+  if (byId != null) {
+    if (matches.any((t) => t['id'] == byId['id'])) return byId;
+    invalid('trackId and track name different tracks. Pass only trackId.');
+  }
+  if (matches.length == 1) return matches.single;
+  invalid(
+    '${matches.isEmpty ? 'No track matches' : 'More than one track matches'} '
+    '"$name". Pass trackId. ${_availableTracks(tracks)}',
+  );
+}
+
+String _availableTracks(List<Json> tracks) => tracks.isEmpty
+    ? 'The project has no tracks yet: use add_track.'
+    : 'Available tracks: ${[
+        for (final t in tracks) '"${t['name']}" (${t['kind']}, ${t['id']})',
+      ].join(', ')}.';
 
 const _visualPublicFields = {
   'id',
@@ -737,6 +929,7 @@ extension Visuals on Integration {
     if (isV2) {
       state['assets'] = e.assets;
       state['clips'] = e.clips;
+      state['tracks'] = e.tracks;
       state['groups'] = e.groups;
     }
     final timeline = Timeline(state['ranges']);
@@ -751,8 +944,7 @@ extension Visuals on Integration {
     final allClips = isV2 && e.clips.isNotEmpty
         ? [
             for (final c in e.clips)
-              if (c['track'] == 'overlay' || c['track'] == 'screen' || c['track'] == 'main')
-                c,
+              if (c['sourceRole'] == 'video' || c['sourceRole'] == 'screen') c,
           ]
         : visualClipsOf(state);
     final filterId = a['clipId'] as String?;
@@ -864,7 +1056,8 @@ const _assetMetadataPublicFields = {
 const _clipPublicFields = {
   'id',
   'assetId',
-  'track',
+  'trackId',
+  'sourceRole',
   'sourceStartMs',
   'sourceEndMs',
   'timelineStartMs',
@@ -875,7 +1068,6 @@ const _clipPublicFields = {
   'volume',
   'fitMode',
   'layerOverride',
-  'zIndex',
   'placeholder',
 };
 
@@ -888,17 +1080,6 @@ const _groupPublicFields = {
 };
 
 final _v2GroupColorPattern = RegExp(r'^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$');
-
-String _newV2Uuid() {
-  final random = Random.secure();
-  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
-  bytes[6] = (bytes[6] & 0x0F) | 0x40;
-  bytes[8] = (bytes[8] & 0x3F) | 0x80;
-  String h(int a, int b) => [
-    for (var i = a; i < b; i++) bytes[i].toRadixString(16).padLeft(2, '0'),
-  ].join();
-  return '${h(0, 4)}-${h(4, 6)}-${h(6, 8)}-${h(8, 10)}-${h(10, 16)}';
-}
 
 Json _sanitizeProjectAsset(Json raw, {int? usedCount}) {
   final out = <String, dynamic>{};
@@ -1012,36 +1193,75 @@ List<Json> _sortClipsByTimeline(List<Json> clips) {
       (b['timelineStartMs'] as int?) ?? 0,
     );
     if (startCmp != 0) return startCmp;
-    final trackCmp = ((a['track'] as String?) ?? '').compareTo(
-      (b['track'] as String?) ?? '',
+    final trackCmp = ((a['trackId'] as String?) ?? '').compareTo(
+      (b['trackId'] as String?) ?? '',
     );
     if (trackCmp != 0) return trackCmp;
-    return ((a['zIndex'] as int?) ?? 0).compareTo((b['zIndex'] as int?) ?? 0);
+    return ((a['id'] as String?) ?? '').compareTo((b['id'] as String?) ?? '');
   });
   return out;
 }
 
-String _defaultTrackForAsset(Json asset, List<Json> existingClips) {
-  final kind = asset['kind'] as String? ?? 'imported_video';
-  return switch (kind) {
-    'screen_camera' => 'screen',
-    'screen_only' => 'screen',
-    'camera_only' => 'camera',
-    'ai_placeholder' => 'overlay',
-    'flattened_legacy' => 'main',
-    _ => existingClips.isEmpty ? 'main' : 'overlay',
-  };
+/// Which stream of [asset] a new clip reads: the requested one, else the one
+/// that suits the requested track, else the asset's main picture.
+String _roleForClip(
+  Json asset,
+  String? requestedRole,
+  Json? track,
+  List<Json> clips,
+) {
+  final roles = clipRolesOf(asset);
+  final forCamera =
+      track != null &&
+      (track['suggestedRole'] == 'camera' ||
+          clips.any(
+            (c) =>
+                _sameTrackId(c['trackId'], track['id']) &&
+                c['sourceRole'] == 'camera',
+          ));
+  final role =
+      requestedRole ??
+      (track?['kind'] == 'audio'
+          ? 'audio'
+          : roles.contains('camera') && forCamera
+          ? 'camera'
+          : roles.first);
+  if (!roles.contains(role)) {
+    invalid(
+      role == 'audio' && requestedRole == null
+          ? 'Track "${track!['name']}" is an audio track and asset '
+                '"${asset['label']}" has no audio.'
+          : 'Asset "${asset['label']}" has no $role stream. '
+                'Available: ${roles.join(', ')}.',
+    );
+  }
+  if (track != null && (role == 'audio') != (track['kind'] == 'audio')) {
+    invalid(
+      'Track "${track['name']}" is ${track['kind'] == 'audio' ? 'an audio' : 'a video'} '
+      'track and cannot hold ${role == 'audio' ? 'an audio' : 'a $role'} clip.',
+    );
+  }
+  return role;
 }
 
-bool _defaultMutedForTrack(Json asset, String track) {
-  if (track == 'audio') return false;
-  if (track == 'main') {
-    final channels = (asset['channels'] as num?)?.toInt() ?? 0;
-    final tracks = asset['tracks'] is Map ? asset['tracks'] as Map : const {};
-    return !(channels > 0 || tracks.containsKey('audio'));
-  }
-  return true;
-}
+/// Whether a new clip is heard. Footage laid over other clips starts silent, and
+/// a recorded picture leaves the sound to its own audio clip.
+bool _carriesAudio(Json asset, String role, {required bool overOthers}) =>
+    switch (role) {
+      'audio' => true,
+      'video' =>
+        asset['kind'] != 'image' &&
+            asset['kind'] != 'ai_placeholder' &&
+            (asset['kind'] == 'flattened_legacy' || !overOthers),
+      _ => false,
+    };
+
+bool _coversCanvas(Json? frame, Json layout) =>
+    frame == null ||
+    (frame['x'] as num) <= 0 &&
+        (frame['y'] as num) <= 0 &&
+        (frame['width'] as num) >= (layout['width'] as num) &&
+        (frame['height'] as num) >= (layout['height'] as num);
 
 void _pruneEditorSelectionV2(EditorController e) {
   final validClipIds = {for (final c in e.clips) c['id'] as String};
@@ -1069,8 +1289,9 @@ void _upsertAssetInEditor(EditorController e, Json asset) {
   } else {
     nextAssets.add(clone(asset));
   }
-  e.project['version'] = 2;
+  e.project['version'] = 3;
   e.project['assets'] = [for (final a in nextAssets) clone(a)];
+  if (!e.project.containsKey('tracks')) e.project['tracks'] = e.tracks;
   if (!e.project.containsKey('clips')) e.project['clips'] = e.clips;
   if (!e.project.containsKey('groups')) e.project['groups'] = e.groups;
   e.syncV2FromProject();
@@ -1113,17 +1334,28 @@ extension ProjectV2Tools on Integration {
         };
 
       case 'list_timeline_clips':
-        final trackFilter = a['track'] as String?;
-        final filtered = trackFilter == null
+        final track = _requestedTrack(a, e.tracks);
+        final filtered = track == null
             ? clips
-            : clips.where((c) => c['track'] == trackFilter).toList();
+            : clips
+                  .where((c) => _sameTrackId(c['trackId'], track['id']))
+                  .toList();
         final ordered = _sortClipsByTimeline(filtered);
         return {
           'projectId': e.id,
           'revision': version,
           'clips': [for (final c in ordered) _sanitizeTimelineClip(c)],
           'count': ordered.length,
+          'tracks': _publicTracks(e.tracks, clips),
           'timelineDurationMs': timelineDurationOf(clips),
+        };
+
+      case 'list_tracks':
+        return {
+          'projectId': e.id,
+          'revision': version,
+          'tracks': _publicTracks(e.tracks, clips),
+          'count': e.tracks.length,
         };
 
       case 'list_clip_groups':
@@ -1154,9 +1386,11 @@ extension ProjectV2Tools on Integration {
             : groups
                   .where((g) => (g['id'] as String?)?.toLowerCase() == groupId)
                   .firstOrNull;
-        final track = clip['track'] as String?;
+        final track = trackById(e.tracks, clip['trackId']);
         final sameTrack = _sortClipsByTimeline(
-          clips.where((c) => c['track'] == track).toList(),
+          clips
+              .where((c) => _sameTrackId(c['trackId'], clip['trackId']))
+              .toList(),
         );
         final pos = sameTrack.indexWhere(
           (c) => (c['id'] as String?)?.toLowerCase() == key,
@@ -1169,6 +1403,7 @@ extension ProjectV2Tools on Integration {
           'projectId': e.id,
           'revision': version,
           'clip': _sanitizeTimelineClip(clip),
+          if (track != null) 'track': _publicTrack(track, e.tracks, clips),
           'asset': rawAsset == null
               ? null
               : _sanitizeProjectAsset(
@@ -1231,6 +1466,7 @@ extension ProjectV2Tools on Integration {
     final allAssets = e.assets;
     final allClips = e.clips;
     final allGroups = e.groups;
+    final allTracks = e.tracks;
     final canvasW = e.canvasWidth;
     final canvasH = e.canvasHeight;
     final canvasRatio = canvasW / max(1, canvasH);
@@ -1244,6 +1480,7 @@ extension ProjectV2Tools on Integration {
       String? clipId,
       String? assetId,
       String? groupId,
+      String? trackId,
       int? startMs,
       int? endMs,
       String? suggestion,
@@ -1255,6 +1492,7 @@ extension ProjectV2Tools on Integration {
         'clipId': ?clipId,
         'assetId': ?assetId,
         'groupId': ?groupId,
+        'trackId': ?trackId,
         'startMs': ?startMs,
         'endMs': ?endMs,
         'suggestion': ?suggestion,
@@ -1273,7 +1511,7 @@ extension ProjectV2Tools on Integration {
     if (!isV2) {
       return {
         'projectId': e.id,
-        'schemaVersion': 1,
+        'schemaVersion': e.project['version'] ?? 1,
         'revision': version,
         'valid': issues.every((i) => i['severity'] != 'error'),
         'timelineDurationMs': totalMs,
@@ -1327,8 +1565,18 @@ extension ProjectV2Tools on Integration {
     final byTrack = <String, List<Json>>{};
     for (final c in allClips) {
       final cid = c['id'] as String? ?? '';
-      final track = c['track'] as String? ?? '';
-      byTrack.putIfAbsent(track, () => []).add(c);
+      final trackId = c['trackId'] as String? ?? '';
+      byTrack.putIfAbsent(trackId.toLowerCase(), () => []).add(c);
+      if (trackById(allTracks, trackId) == null) {
+        addIssue(
+          'missing_track',
+          'error',
+          'Clip "${c['label']}" references a missing track.',
+          clipId: cid,
+          trackId: trackId,
+          suggestion: 'Move the clip to a track from list_tracks with move_clip.',
+        );
+      }
       final assetId = c['assetId'] as String? ?? '';
       final asset = assetById[assetId.toLowerCase()];
       if (asset == null) {
@@ -1394,7 +1642,7 @@ extension ProjectV2Tools on Integration {
       }
       final aw = (asset['width'] as num?)?.toDouble() ?? 0;
       final ah = (asset['height'] as num?)?.toDouble() ?? 0;
-      if (track != 'audio' && aw > 0 && ah > 0) {
+      if (!isAudioClip(c) && aw > 0 && ah > 0) {
         final assetRatio = aw / ah;
         final ratioDiff = (assetRatio - canvasRatio).abs() / max(canvasRatio, 0.01);
         if (ratioDiff > 0.35 && c['fitMode'] != 'fit') {
@@ -1422,8 +1670,9 @@ extension ProjectV2Tools on Integration {
           addIssue(
             'overlapping_clips',
             'error',
-            'Clips overlap on track "${entry.key}" between $currStart ms and $prevEnd ms.',
+            'Clips overlap on track "${trackById(allTracks, entry.key)?['name'] ?? entry.key}" between $currStart ms and $prevEnd ms.',
             clipId: curr['id'] as String?,
+            trackId: curr['trackId'] as String?,
             startMs: currStart,
             endMs: prevEnd,
             suggestion: 'Move or trim one of the overlapping clips.',
@@ -1488,7 +1737,7 @@ extension ProjectV2Tools on Integration {
     final infoCount = issues.where((i) => i['severity'] == 'info').length;
     return {
       'projectId': e.id,
-      'schemaVersion': 2,
+      'schemaVersion': e.project['version'] ?? 1,
       'revision': version,
       'valid': errorCount == 0,
       'timelineDurationMs': totalMs,
@@ -1501,6 +1750,7 @@ extension ProjectV2Tools on Integration {
         'assetCount': allAssets.length,
         'clipCount': allClips.length,
         'groupCount': allGroups.length,
+        'trackCount': allTracks.length,
       },
     };
   }
@@ -1555,7 +1805,7 @@ extension ProjectV2Tools on Integration {
 
     if (preview) {
       final proposed = <String, dynamic>{
-        'id': _newV2Uuid(),
+        'id': newUuid(),
         'kind': 'ai_placeholder',
         'label': label,
         'relativeMediaPath': null,
@@ -1575,8 +1825,9 @@ extension ProjectV2Tools on Integration {
             'transcriptRef': ?transcriptRef,
           },
       };
-      final validationError = validateV2State(
+      final validationError = validateState(
         assets: [...e.assets, proposed],
+        tracks: e.tracks,
         clips: e.clips,
         groups: e.groups,
       );
@@ -1588,6 +1839,7 @@ extension ProjectV2Tools on Integration {
       if (e.drafts.length >= 12) e.drafts.remove(e.drafts.keys.first);
       final draft = clone(e.edit);
       draft['assets'] = [...e.assets, proposed];
+      draft['tracks'] = e.tracks;
       draft['clips'] = e.clips;
       draft['groups'] = e.groups;
       e.drafts[proposalId] = {
@@ -1666,7 +1918,7 @@ extension ProjectV2Tools on Integration {
       final scriptBeatRef = _normalizeOptionalText(item['scriptBeatRef']);
       final transcriptRef = _normalizeOptionalText(item['transcriptRef']);
       proposed.add({
-        'id': _newV2Uuid(),
+        'id': newUuid(),
         'kind': 'ai_placeholder',
         'label': label,
         'relativeMediaPath': null,
@@ -1687,8 +1939,9 @@ extension ProjectV2Tools on Integration {
           },
       });
     }
-    final validationError = validateV2State(
+    final validationError = validateState(
       assets: [...e.assets, ...proposed],
+      tracks: e.tracks,
       clips: e.clips,
       groups: e.groups,
     );
@@ -1754,6 +2007,11 @@ extension ProjectV2Tools on Integration {
       invalid('Unknown or unauthorized uploadId');
     }
     final replaceClipId = _normalizeOptionalText(a['replaceClipId']);
+    final replacing = replaceClipId == null ? null : e.clipById(replaceClipId);
+    final replacingTrack = trackById(e.tracks, replacing?['trackId']);
+    if (replacingTrack?['locked'] == true) {
+      invalid(_lockedTrackMessage(replacingTrack!));
+    }
     await e.flush();
     if (generation != epoch || editor != e) {
       invalid('Access changed during operation');
@@ -1827,7 +2085,8 @@ extension ProjectV2Tools on Integration {
       }
     }
 
-    e.project['version'] = 2;
+    e.project['version'] = 3;
+    e.project['tracks'] = e.tracks;
     e.project['assets'] = [for (final x in nextAssets) clone(x)];
     e.project['clips'] = [for (final x in nextClips) clone(x)];
     e.project['groups'] = [for (final x in e.groups) clone(x)];
@@ -1877,7 +2136,15 @@ extension ProjectV2Tools on Integration {
     final nextAssets = e.assets;
     final nextClips = e.clips;
     final nextGroups = e.groups;
+    final nextTracks = e.tracks;
+    final previousTracks = _publicTracks(nextTracks, nextClips);
     final extra = <String, dynamic>{};
+    if (trackEdits.contains(name) && !e.isMultiClipProject) {
+      invalid('This project does not support tracks');
+    }
+
+    Json findTrack() =>
+        _requestedTrack({'trackId': a['trackId']}, nextTracks)!;
 
     Json findAsset(String assetId) {
       final key = assetId.toLowerCase();
@@ -1918,8 +2185,86 @@ extension ProjectV2Tools on Integration {
     }
 
     switch (name) {
+      case 'add_track':
+        final kind = a['kind'] as String;
+        final wanted = (a['name'] as String?)?.trim() ?? '';
+        final track = makeTrack(
+          id: newUuid(),
+          kind: kind,
+          name: uniqueTrackName(
+            nextTracks,
+            wanted.isNotEmpty ? wanted : (kind == 'audio' ? 'Audio' : 'Video'),
+          ),
+          suggestedRole: kind,
+        );
+        final at = (a['index'] as int?) ?? newTrackIndex(nextTracks, kind);
+        nextTracks.add(track);
+        moveTrack(nextTracks, track['id'] as String, at);
+        extra['trackId'] = track['id'];
+
+      case 'update_track':
+        final track = findTrack();
+        const settings = [
+          'name',
+          'color',
+          'locked',
+          'hidden',
+          'muted',
+          'solo',
+          'syncLock',
+          'height',
+        ];
+        if (!settings.any(a.containsKey)) {
+          invalid('Provide at least one of: ${settings.join(', ')}');
+        }
+        for (final key in settings) {
+          if (a.containsKey(key)) track[key] = a[key];
+        }
+        if (a.containsKey('name')) {
+          track['name'] = (a['name'] as String).trim();
+        }
+        if (a.containsKey('color')) {
+          final color = (a['color'] as String).trim();
+          track['color'] = color.isEmpty ? null : color;
+        }
+        extra['trackId'] = track['id'];
+
+      case 'reorder_track':
+        final track = findTrack();
+        moveTrack(nextTracks, track['id'] as String, a['index'] as int);
+        extra['trackId'] = track['id'];
+
+      case 'delete_track':
+        final track = findTrack();
+        if (track['locked'] == true) invalid(_lockedTrackMessage(track));
+        final removedIds = [
+          for (final c in nextClips)
+            if (_sameTrackId(c['trackId'], track['id'])) c['id'] as String,
+        ];
+        if (removedIds.isNotEmpty && a['deleteClips'] != true) {
+          invalid(
+            'Track "${track['name']}" has ${removedIds.length} clip(s). Pass '
+            'deleteClips: true to delete them with the track, or move them '
+            'first.',
+          );
+        }
+        nextTracks.remove(track);
+        nextClips.removeWhere((c) => removedIds.contains(c['id']));
+        detachFromGroups({for (final id in removedIds) id.toLowerCase()});
+        extra.addAll({
+          'trackId': track['id'],
+          'removedClipIds': removedIds,
+          'removedClipCount': removedIds.length,
+          'assetPreserved': true,
+        });
+
       case 'add_clip_to_timeline':
         final asset = findAsset(a['assetId'] as String);
+        if (isScriptAsset(asset)) {
+          invalid(
+            'Scripts are reference assets and cannot be placed on the timeline.',
+          );
+        }
         final mediaDuration = asset['mediaDurationMs'] as int;
         final sourceStart = (a['sourceStartMs'] as int?) ?? 0;
         final sourceEnd = (a['sourceEndMs'] as int?) ?? mediaDuration;
@@ -1929,29 +2274,66 @@ extension ProjectV2Tools on Integration {
           invalid('Invalid source range for asset');
         }
         final clipDuration = sourceEnd - sourceStart;
+        final requested = _requestedTrack(a, nextTracks);
+        final role = _roleForClip(
+          asset,
+          a['sourceRole'] as String?,
+          requested,
+          nextClips,
+        );
+        final usual = requested ?? trackForRole(nextTracks, nextClips, role);
         final track =
-            (a['track'] as String?) ?? _defaultTrackForAsset(asset, nextClips);
+            usual ?? addTrackForRole(role, asset, nextTracks, e.layout);
+        if (usual == null) extra['createdTrackId'] = track['id'];
+        if (requested?['locked'] == true) {
+          invalid(_lockedTrackMessage(requested!));
+        }
+        // A take's camera can live in its own file.
+        final takeCameraId = asset['metadata'] is Map
+            ? asset['metadata']['takeCameraId']
+            : null;
+        final cameraAsset =
+            role == 'camera' &&
+                asset['kind'] == 'screen_camera' &&
+                takeCameraId is String
+            ? e.assetById(takeCameraId)
+            : null;
         final timelineStart =
             (a['timelineStartMs'] as int?) ??
             resolveNonOverlappingStart(
               nextClips,
-              track,
+              track['id'] as String,
               e.position,
               clipDuration,
             );
         final timelineEnd =
             (a['timelineEndMs'] as int?) ?? (timelineStart + clipDuration);
-        final muted = (a['muted'] as bool?) ?? _defaultMutedForTrack(asset, track);
+        final overOthers = nextClips.any(
+          (c) =>
+              (c['timelineStartMs'] as int) < timelineEnd &&
+              (c['timelineEndMs'] as int) > timelineStart,
+        );
+        final muted =
+            (a['muted'] as bool?) ??
+            !_carriesAudio(asset, role, overOthers: overOthers);
         final volume =
             (a['volume'] as num?)?.toDouble() ?? (muted ? 0.0 : 1.0);
+        // A camera filling the canvas would hide the screen recorded with it.
+        final own =
+            role == 'camera' &&
+                asset['kind'] == 'screen_camera' &&
+                _coversCanvas(track['frame'] as Json?, e.layout)
+            ? recordedFrame(role, asset, e.layout)
+            : null;
+        final frame = own ?? track['frame'];
+        final fill = frame == null ? role == 'camera' : frame['fill'] == true;
         final fitMode =
-            (a['fitMode'] as String?) ?? (track == 'camera' ? 'fill' : 'fit');
-        final zIndex =
-            (a['zIndex'] as int?) ?? nextClipZIndex(nextClips, track);
+            (a['fitMode'] as String?) ?? (fill ? 'fill' : 'fit');
         final clip = <String, dynamic>{
-          'id': _newV2Uuid(),
-          'assetId': asset['id'],
-          'track': track,
+          'id': newUuid(),
+          'assetId': cameraAsset?['id'] ?? asset['id'],
+          'trackId': track['id'],
+          'sourceRole': role,
           'sourceStartMs': sourceStart,
           'sourceEndMs': sourceEnd,
           'timelineStartMs': timelineStart,
@@ -1961,8 +2343,9 @@ extension ProjectV2Tools on Integration {
           'muted': muted,
           'volume': volume,
           'fitMode': fitMode,
-          'layerOverride': null,
-          'zIndex': zIndex,
+          'layerOverride': own == null
+              ? null
+              : {...own, 'fill': fitMode == 'fill'},
           'placeholder': asset['kind'] == 'ai_placeholder',
         };
         nextClips.add(clip);
@@ -1973,7 +2356,23 @@ extension ProjectV2Tools on Integration {
         final target = nextClips[idx];
         final origStart = target['timelineStartMs'] as int;
         final newStart = a['timelineStartMs'] as int;
-        final requestedTrack = a['track'] as String?;
+        final requestedTrack = _requestedTrack(a, nextTracks);
+        final changesTrack =
+            requestedTrack != null &&
+            !_sameTrackId(requestedTrack['id'], target['trackId']);
+        if (changesTrack) {
+          if (requestedTrack['locked'] == true) {
+            invalid(_lockedTrackMessage(requestedTrack));
+          }
+          final audio = isAudioClip(target);
+          if (audio != (requestedTrack['kind'] == 'audio')) {
+            invalid(
+              'Track "${requestedTrack['name']}" is '
+              '${audio ? 'a video' : 'an audio'} track and cannot hold '
+              '${audio ? 'an audio' : 'a video'} clip.',
+            );
+          }
+        }
         final bool moveGroup = a['moveGroup'] ?? true;
         final groupId = target['groupId'] as String?;
 
@@ -1983,11 +2382,13 @@ extension ProjectV2Tools on Integration {
             for (final c in nextClips)
               if ((c['groupId'] as String?)?.toLowerCase() == groupKey) c,
           ];
-          if (requestedTrack != null &&
-              members.length > 1 &&
-              requestedTrack != target['track']) {
-            invalid('Cannot change track of a multi-clip group with moveGroup: true');
+          if (changesTrack && members.length > 1) {
+            invalid(
+              'Cannot change track of a multi-clip group with moveGroup: true. '
+              'Pass moveGroup: false to move only this clip.',
+            );
           }
+          if (changesTrack) target['trackId'] = requestedTrack['id'];
           final delta = newStart - origStart;
           for (final m in members) {
             final ms = (m['timelineStartMs'] as int) + delta;
@@ -1999,13 +2400,7 @@ extension ProjectV2Tools on Integration {
           }
         } else {
           final span = (target['timelineEndMs'] as int) - origStart;
-          if (requestedTrack != null && requestedTrack != target['track']) {
-            target['track'] = requestedTrack;
-            target['zIndex'] = nextClipZIndex(
-              [for (final c in nextClips) if (c['id'] != target['id']) c],
-              requestedTrack,
-            );
-          }
+          if (changesTrack) target['trackId'] = requestedTrack['id'];
           target['timelineStartMs'] = newStart;
           target['timelineEndMs'] = newStart + span;
         }
@@ -2018,7 +2413,6 @@ extension ProjectV2Tools on Integration {
           'label',
           'fitMode',
           'muted',
-          'zIndex',
           'sourceStartMs',
           'sourceEndMs',
           'timelineStartMs',
@@ -2033,6 +2427,8 @@ extension ProjectV2Tools on Integration {
           target['layerOverride'] = clone(
             Map<String, dynamic>.from(a['layerOverride'] as Map),
           );
+        } else if (a.containsKey('fitMode')) {
+          syncFrameFill(target);
         }
         extra['clip'] = _sanitizeTimelineClip(target);
 
@@ -2055,7 +2451,7 @@ extension ProjectV2Tools on Integration {
           );
           final leftIds = <String>[];
           final rightIds = <String>[];
-          final rightGroupId = _newV2Uuid();
+          final rightGroupId = newUuid();
           final members = [
             for (final c in nextClips)
               if ((c['groupId'] as String?)?.toLowerCase() == groupKey) c,
@@ -2068,7 +2464,7 @@ extension ProjectV2Tools on Integration {
             if (splitMs > ms && splitMs < me) {
               final offset = splitMs - ms;
               final right = clone(m);
-              final rightId = _newV2Uuid();
+              final rightId = newUuid();
               right['id'] = rightId;
               right['timelineStartMs'] = splitMs;
               right['sourceStartMs'] = ss + offset;
@@ -2112,7 +2508,7 @@ extension ProjectV2Tools on Integration {
           final offset = splitMs - tStart;
           final sStart = target['sourceStartMs'] as int;
           final right = clone(target);
-          final rightId = _newV2Uuid();
+          final rightId = newUuid();
           right['id'] = rightId;
           right['timelineStartMs'] = splitMs;
           right['sourceStartMs'] = sStart + offset;
@@ -2201,7 +2597,7 @@ extension ProjectV2Tools on Integration {
         }
         final idSetLower = {for (final id in canonicalIds) id.toLowerCase()};
         detachFromGroups(idSetLower);
-        final newGroupId = _newV2Uuid();
+        final newGroupId = newUuid();
         for (final c in nextClips) {
           if (idSetLower.contains((c['id'] as String).toLowerCase())) {
             c['groupId'] = newGroupId;
@@ -2258,11 +2654,12 @@ extension ProjectV2Tools on Integration {
         extra['group'] = _sanitizeClipGroup(target);
 
       default:
-        invalid('Unknown Schema v2 mutation');
+        invalid('Unknown timeline edit');
     }
 
-    final validationError = validateV2State(
+    final validationError = e.lockedTrackError(nextClips) ?? validateState(
       assets: nextAssets,
+      tracks: nextTracks,
       clips: nextClips,
       groups: nextGroups,
     );
@@ -2283,12 +2680,18 @@ extension ProjectV2Tools on Integration {
       for (final g in nextGroups) _sanitizeClipGroup(g),
     ];
     final timelineDurationMs = timelineDurationOf(nextClips);
+    final proposedTracks = _publicTracks(nextTracks, nextClips);
+    final changedTrack = trackById(nextTracks, extra['trackId']);
+    if (changedTrack != null) {
+      extra['track'] = _publicTrack(changedTrack, nextTracks, nextClips);
+    }
 
     if (preview) {
       final proposalId = uniqueId();
       if (e.drafts.length >= 12) e.drafts.remove(e.drafts.keys.first);
       final draft = clone(e.edit);
       draft['assets'] = [for (final x in nextAssets) clone(x)];
+      draft['tracks'] = [for (final x in nextTracks) clone(x)];
       draft['clips'] = [for (final x in nextClips) clone(x)];
       draft['groups'] = [for (final x in nextGroups) clone(x)];
       e.drafts[proposalId] = {
@@ -2305,14 +2708,17 @@ extension ProjectV2Tools on Integration {
         'proposedClips': proposedClips,
         'previousGroups': previousGroups,
         'proposedGroups': proposedGroups,
+        'previousTracks': previousTracks,
+        'proposedTracks': proposedTracks,
         'timelineDurationMs': timelineDurationMs,
         ...extra,
       };
     }
 
-    e.project['version'] = 2;
+    e.project['version'] = 3;
     e.change((state) {
       state['assets'] = [for (final x in nextAssets) clone(x)];
+      state['tracks'] = [for (final x in nextTracks) clone(x)];
       state['clips'] = [for (final x in nextClips) clone(x)];
       state['groups'] = [for (final x in nextGroups) clone(x)];
     });
@@ -2325,6 +2731,8 @@ extension ProjectV2Tools on Integration {
       'proposedClips': proposedClips,
       'previousGroups': previousGroups,
       'proposedGroups': proposedGroups,
+      'previousTracks': previousTracks,
+      'proposedTracks': proposedTracks,
       'timelineDurationMs': timelineDurationMs,
       ...extra,
     };
@@ -2414,7 +2822,7 @@ extension ProjectV2Tools on Integration {
           invalid('Too many asset folders (maximum $maxAssetFolders).');
         }
         final folder = <String, dynamic>{
-          'id': _newV2Uuid(),
+          'id': newUuid(),
           'name': trimmedName,
           'parentId': parentId,
           'createdAt': DateTime.now().millisecondsSinceEpoch / 1000.0,
@@ -2432,12 +2840,13 @@ extension ProjectV2Tools on Integration {
           invalid('Stale project or permissions');
         }
         if (!preview) {
-          e.project['version'] = 2;
+          e.project['version'] = 3;
           e.change((state) {
             state['assetFolders'] = [
               for (final f in candidateFolders) clone(f),
             ];
             if (!state.containsKey('assets')) state['assets'] = nextAssets;
+            if (!state.containsKey('tracks')) state['tracks'] = e.tracks;
             if (!state.containsKey('clips')) state['clips'] = nextClips;
             if (!state.containsKey('groups')) state['groups'] = e.groups;
           });
@@ -2497,10 +2906,11 @@ extension ProjectV2Tools on Integration {
           invalid('Stale project or permissions');
         }
         if (!preview) {
-          e.project['version'] = 2;
+          e.project['version'] = 3;
           e.change((state) {
             state['assetFolders'] = [for (final f in nextFolders) clone(f)];
             if (!state.containsKey('assets')) state['assets'] = nextAssets;
+            if (!state.containsKey('tracks')) state['tracks'] = e.tracks;
             if (!state.containsKey('clips')) state['clips'] = nextClips;
             if (!state.containsKey('groups')) state['groups'] = e.groups;
           });
@@ -2555,7 +2965,7 @@ extension ProjectV2Tools on Integration {
           final deletedLower = {
             for (final aid in result.deletedAssetIds) aid.toLowerCase(),
           };
-          e.project['version'] = 2;
+          e.project['version'] = 3;
           e.project['assetFolders'] = [
             for (final f in result.folders) clone(f),
           ];
@@ -2565,6 +2975,7 @@ extension ProjectV2Tools on Integration {
               for (final f in result.folders) clone(f),
             ];
             state['assets'] = [for (final x in result.assets) clone(x)];
+            if (!state.containsKey('tracks')) state['tracks'] = e.tracks;
             if (!state.containsKey('clips')) state['clips'] = nextClips;
             if (!state.containsKey('groups')) state['groups'] = e.groups;
           });
@@ -2683,6 +3094,7 @@ extension ProjectV2Tools on Integration {
             if (!state.containsKey('assetFolders')) {
               state['assetFolders'] = [for (final f in nextFolders) clone(f)];
             }
+            if (!state.containsKey('tracks')) state['tracks'] = e.tracks;
             if (!state.containsKey('clips')) state['clips'] = nextClips;
             if (!state.containsKey('groups')) state['groups'] = e.groups;
           });

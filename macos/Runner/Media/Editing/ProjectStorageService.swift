@@ -131,6 +131,12 @@ actor ProjectStorageService {
           try old.write(to: migrationBackup, options: .atomic)
         }
       }
+      if project.version >= 3 && oldVersion == 2 {
+        let migrationBackup = backupsDir.appendingPathComponent("v2-before-v3.json")
+        if !fm.fileExists(atPath: migrationBackup.path) {
+          try old.write(to: migrationBackup, options: .atomic)
+        }
+      }
       try old.write(to: backupsDir.appendingPathComponent("previous.json"), options: .atomic)
     }
     try encoded.write(to: url, options: .atomic)
@@ -155,7 +161,6 @@ actor ProjectStorageService {
       : trimmed
     let now = Date().timeIntervalSince1970
     var project = MovieProject(
-      version: 2,
       name: resolvedName,
       created: now,
       modified: now,
@@ -192,7 +197,7 @@ actor ProjectStorageService {
       throw MediaFailure("Project identity mismatch.")
     }
     var updated = project
-    updated.version = 2
+    updated.version = MovieProject.currentVersion
     try updated.validateV2()
     if !updated.assets.isEmpty || !updated.clips.isEmpty { updated.sourcesAdopted = true }
     updated.editedDuration = updated.editedLengthMs
@@ -241,17 +246,8 @@ actor ProjectStorageService {
 
   func load(_ id: String) throws -> (MovieProject, URL) {
     let folder = try location(id)
-    var project = try Self.read(folder)
-    if project.version == 2 && project.media.isEmpty {
-      let layout = project.edit.layout
-      if layout.camera == CanvasLayout().camera {
-        let cameraOnly = Set(project.assets.filter { $0.kind == "camera_only" }.map { $0.id.lowercased() })
-        for i in project.clips.indices where project.clips[i].track == "camera" &&
-            project.clips[i].layerOverride == nil && cameraOnly.contains(project.clips[i].assetId.lowercased()) {
-          project.clips[i].layerOverride = LayerStyle(x: 0, y: 0, width: layout.width, height: layout.height,
-            radius: 0, fill: true, shape: "rectangle")
-        }
-      }
+    let project = try Self.read(folder)
+    if project.media.isEmpty {
       return (project, folder)
     }
     let url = folder.appendingPathComponent(project.media)
@@ -291,7 +287,7 @@ actor ProjectStorageService {
           do {
             let project = try Self.read(folder)
             if let name = project.legacy { imported.insert(name) }
-            let missing = !(project.version == 2 && project.media.isEmpty)
+            let missing = !project.media.isEmpty
               && !fm.isReadableFile(atPath: folder.appendingPathComponent(project.media).path)
             result.append(try summary(project, trash, missing ? "missing" : project.status))
           } catch {
@@ -379,20 +375,11 @@ actor ProjectStorageService {
     try edit.validate(project.duration, allowEmptyRanges: project.allowsEmptyRanges)
     let folder = try location(id)
     let editChanged = project.edit != edit
-    let rangesOrVisualsChanged = project.edit.ranges != edit.ranges || project.edit.visualClips != edit.visualClips
-    let isUnmodifiedLegacyProjection: Bool = {
-      guard rangesOrVisualsChanged, !project.media.isEmpty, !project.clips.isEmpty else { return false }
-      var projected = project
-      projected.migrateToV2()
-      return projected.assets == project.assets
-        && projected.clips == project.clips
-        && projected.groups == project.groups
-    }()
-    project.edit = edit
-    let needsMigration = project.version < 2
-      || (project.assets.isEmpty && project.clips.isEmpty && !project.sourcesAdopted)
-    if editChanged && !project.media.isEmpty && (needsMigration || isUnmodifiedLegacyProjection) {
-      project.migrateToV2()
+    // An older recording that never got its clips.
+    let needsTimeline = project.assets.isEmpty && project.clips.isEmpty && !project.sourcesAdopted
+    project.setEditWithoutClips(edit)
+    if editChanged && !project.media.isEmpty && needsTimeline {
+      project.rebuildTimelineFromRecording()
     }
     project.editedDuration = project.editedLengthMs
     project.modified = Date().timeIntervalSince1970
@@ -412,7 +399,7 @@ actor ProjectStorageService {
     if action == .recover {
       if (try? Self.read(folder)) == nil {
         let current = try? JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("project.json"))) as? [String: Any]
-        if let version = current?["version"] as? Int, version > 2 { throw MediaFailure("Newer project version. Update RECedit.") }
+        if let version = current?["version"] as? Int, version > MovieProject.currentVersion { throw MediaFailure("Newer project version. Update RECedit.") }
         let data = try Data(contentsOf: folder.appendingPathComponent("Backups/previous.json"))
         let backup = try MovieProject.decode(data)
         guard backup.id == id else { throw MediaFailure("Backup does not match this project.") }

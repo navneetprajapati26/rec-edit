@@ -29,7 +29,8 @@ Flutter UI (`lib/`), state with Riverpod:
 | Shared library state, small widgets | `features/library/workspace.dart`; theme and cards in `desktop.dart` |
 | Editor state and commands | `features/editor/editor_controller.dart` |
 | Edit model: timeline, undo, canvas resize | `features/editor/edit_model.dart` |
-| Editor UI | `features/editor/` `editor_screen`, `timeline_view`, `assets_panel`, `panels`, `layout_controls`, `export_dialog` |
+| Tracks: order, frames, sound rules, presets, v3 migration | `features/editor/track_model.dart` (Swift and JS copies must match; shared cases in `test/fixtures/track_*.json`) |
+| Editor UI | `features/editor/` `editor_screen`, `timeline_view`, `track_header`, `preset_dialog`, `assets_panel`, `panels`, `layout_controls`, `export_dialog` |
 | Recording setup and studio | `features/setup/`, `features/studio/` |
 | Silence removal, speech | `features/silence/`, `features/editor/analysis.dart`, `speech.dart` |
 | MCP permissions and calls | `features/mcp/integration.dart`; tools in `catalog`, `tools`, `plans`, `inspect`, `control` |
@@ -56,7 +57,7 @@ Use `fvm` (Flutter 3.50.1).
 | Purpose | Command |
 | --- | --- |
 | Analyze, test | `fvm flutter analyze --no-pub`, `fvm flutter test --no-pub` |
-| Web engine tests | `node --test test/web/framecast_media_test.mjs` |
+| Web engine tests | `node --test test/web/framecast_media_test.mjs`, `node --test test/web/tracks_test.mjs` |
 | Mac tests (slow) | `xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug -destination 'platform=macOS,arch=arm64' -parallel-testing-enabled NO` |
 | Bridge test | `fvm dart run tools/framecast_mcp_bridge/test/bridge_test.dart` |
 | Run | `fvm flutter run -d macos` (or `-d chrome`) |

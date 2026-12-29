@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:recedit/features/editor/edit_model.dart';
 import 'package:recedit/features/editor/editor_controller.dart';
+import 'package:recedit/features/editor/track_model.dart';
 import 'package:recedit/features/editor/panels.dart';
 import 'package:recedit/features/library/workspace.dart';
 import 'package:recedit/features/mcp/catalog.dart';
@@ -14,6 +15,7 @@ import 'package:recedit/features/mcp/tools.dart';
 import 'package:recedit/generated/recorder.g.dart';
 
 const _projectId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const _trackId = '99999999-9999-4999-8999-999999999991';
 const _assetScreenId = '10000000-0000-4000-8000-000000000001';
 const _assetUnusedId = '10000000-0000-4000-8000-000000000002';
 const _assetNestedId = '10000000-0000-4000-8000-000000000003';
@@ -161,7 +163,8 @@ Json _makeAsset(
 Json _makeClip(String id, String assetId, {int start = 0, int end = 5000}) => {
   'id': id,
   'assetId': assetId,
-  'track': 'screen',
+  'trackId': _trackId,
+  'sourceRole': 'screen',
   'sourceStartMs': 0,
   'sourceEndMs': end - start,
   'timelineStartMs': start,
@@ -172,7 +175,6 @@ Json _makeClip(String id, String assetId, {int start = 0, int end = 5000}) => {
   'volume': 1.0,
   'fitMode': 'fit',
   'layerOverride': null,
-  'zIndex': 0,
   'placeholder': false,
 };
 
@@ -191,7 +193,10 @@ Json _makeProject({
   List<String> tags = const [],
   String? customThumbnailPath,
 }) => {
-  'version': 2,
+  'version': 3,
+  'tracks': [
+    makeTrack(id: _trackId, kind: 'video', name: 'Screen', suggestedRole: 'screen'),
+  ],
   'id': _projectId,
   'name': 'Phase 11 Tutorial',
   'created': 1700000000.0,
@@ -378,7 +383,7 @@ void main() {
       expect(isValidThumbnailRelativePath('Media/Thumbnails/a.exe'), isFalse);
     });
 
-    test('backward-compatible v1 -> v2 migration defaults folders, description, and tags', () {
+    test('backward-compatible v1 -> v3 migration defaults folders, description, and tags', () {
       final legacyV1 = {
         'version': 1,
         'id': _projectId,
@@ -404,12 +409,12 @@ void main() {
           'muted': false,
         },
       };
-      final migrated = migrateProjectToV2(legacyV1);
-      expect(migrated['version'], 2);
+      final migrated = migrateProjectToV3(legacyV1);
+      expect(migrated['version'], 3);
       expect(migrated['assetFolders'], isEmpty);
       expect(migrated['description'], '');
       expect(migrated['tags'], isEmpty);
-      expect(validateProjectV2(migrated), isNull);
+      expect(validateProject(migrated), isNull);
     });
   });
 

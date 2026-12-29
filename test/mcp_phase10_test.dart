@@ -4,8 +4,10 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:recedit/features/editor/commands.dart' show presetError;
 import 'package:recedit/features/editor/edit_model.dart';
 import 'package:recedit/features/editor/editor_controller.dart';
+import 'package:recedit/features/editor/track_model.dart';
 import 'package:recedit/features/library/workspace.dart';
 import 'package:recedit/features/mcp/catalog.dart';
 import 'package:recedit/features/mcp/integration.dart';
@@ -22,6 +24,10 @@ const _clipScreenId = '20000000-0000-4000-8000-000000000001';
 const _clipCameraId = '20000000-0000-4000-8000-000000000002';
 const _clipAudioId = '20000000-0000-4000-8000-000000000003';
 const _clipOverlayId = '20000000-0000-4000-8000-000000000004';
+const _trackOverlayId = '40000000-0000-4000-8000-000000000001';
+const _trackCameraId = '40000000-0000-4000-8000-000000000002';
+const _trackScreenId = '40000000-0000-4000-8000-000000000003';
+const _trackAudioId = '40000000-0000-4000-8000-000000000004';
 const _groupMainId = '30000000-0000-4000-8000-000000000001';
 
 class _FakeV2Api extends ProjectApi {
@@ -39,6 +45,9 @@ class _FakeV2Api extends ProjectApi {
   Future<void> saveProject() async {
     callOrder.add('saveProject');
   }
+
+  @override
+  Future<void> setPreferences(String json) async {}
 
   @override
   Future<void> previewRanges(String id, String? editJson) async {}
@@ -171,7 +180,8 @@ class _FakeV2Api extends ProjectApi {
         'replacedClip': {
           'id': replaceClipId,
           'assetId': _assetUploadedId,
-          'track': 'overlay',
+          'trackId': _trackOverlayId,
+          'sourceRole': 'video',
           'sourceStartMs': 0,
           'sourceEndMs': 3000,
           'timelineStartMs': 2000,
@@ -182,7 +192,6 @@ class _FakeV2Api extends ProjectApi {
           'volume': 0.0,
           'fitMode': 'fit',
           'layerOverride': null,
-          'zIndex': 10,
           'placeholder': false,
           if (leakHostPath) 'fullPath': '/Users/secret/clip.mp4',
         },
@@ -193,7 +202,7 @@ class _FakeV2Api extends ProjectApi {
 }
 
 Json _buildSeedProject() => {
-  'version': 2,
+  'version': 3,
   'id': _projectId,
   'name': 'Phase 10 Demo',
   'media': 'Media/sources.mov',
@@ -255,11 +264,40 @@ Json _buildSeedProject() => {
       'metadata': {'prompt': 'Show architecture diagram'},
     },
   ],
+  'tracks': [
+    makeTrack(
+      id: _trackOverlayId,
+      kind: 'video',
+      name: 'Overlay',
+      suggestedRole: 'video',
+    ),
+    makeTrack(
+      id: _trackCameraId,
+      kind: 'video',
+      name: 'Camera',
+      suggestedRole: 'camera',
+      frame: clone(builtins()[tutorial]!['camera'] as Json),
+    ),
+    makeTrack(
+      id: _trackScreenId,
+      kind: 'video',
+      name: 'Screen',
+      suggestedRole: 'screen',
+      frame: clone(builtins()[tutorial]!['screen'] as Json),
+    ),
+    makeTrack(
+      id: _trackAudioId,
+      kind: 'audio',
+      name: 'Audio',
+      suggestedRole: 'audio',
+    ),
+  ],
   'clips': [
     {
       'id': _clipScreenId,
       'assetId': _assetScreenId,
-      'track': 'screen',
+      'trackId': _trackScreenId,
+      'sourceRole': 'screen',
       'sourceStartMs': 0,
       'sourceEndMs': 10000,
       'timelineStartMs': 0,
@@ -270,14 +308,14 @@ Json _buildSeedProject() => {
       'volume': 0.0,
       'fitMode': 'fit',
       'layerOverride': null,
-      'zIndex': 0,
       'placeholder': false,
       'absolutePath': '/Users/secret/clip-leak.mov',
     },
     {
       'id': _clipCameraId,
       'assetId': _assetScreenId,
-      'track': 'camera',
+      'trackId': _trackCameraId,
+      'sourceRole': 'camera',
       'sourceStartMs': 0,
       'sourceEndMs': 10000,
       'timelineStartMs': 0,
@@ -288,13 +326,13 @@ Json _buildSeedProject() => {
       'volume': 0.0,
       'fitMode': 'fill',
       'layerOverride': null,
-      'zIndex': 1,
       'placeholder': false,
     },
     {
       'id': _clipAudioId,
       'assetId': _assetScreenId,
-      'track': 'audio',
+      'trackId': _trackAudioId,
+      'sourceRole': 'audio',
       'sourceStartMs': 0,
       'sourceEndMs': 10000,
       'timelineStartMs': 0,
@@ -305,13 +343,13 @@ Json _buildSeedProject() => {
       'volume': 1.0,
       'fitMode': 'fit',
       'layerOverride': null,
-      'zIndex': 0,
       'placeholder': false,
     },
     {
       'id': _clipOverlayId,
       'assetId': _assetBrollId,
-      'track': 'overlay',
+      'trackId': _trackOverlayId,
+      'sourceRole': 'video',
       'sourceStartMs': 0,
       'sourceEndMs': 3000,
       'timelineStartMs': 2000,
@@ -322,7 +360,6 @@ Json _buildSeedProject() => {
       'volume': 0.0,
       'fitMode': 'fit',
       'layerOverride': null,
-      'zIndex': 10,
       'placeholder': false,
     },
   ],
@@ -355,8 +392,8 @@ void main() {
     expect(Integration.defaultAllowed.contains(22), isFalse);
   });
 
-  test('All 23 Phase 10+ tools have valid describe, input schema, and response schema', () {
-    expect(projectV2.length, 23);
+  test('All 28 Phase 10+ tools have valid describe, input schema, and response schema', () {
+    expect(projectV2.length, 28);
     for (final name in projectV2) {
       expect(descriptions.containsKey(name), isTrue, reason: 'missing $name');
       expect(descriptions[name]!.isNotEmpty, isTrue);
@@ -480,7 +517,7 @@ void main() {
       final addPreview = await mcp.invoke('test', 'add_clip_to_timeline', {
         'projectId': _projectId,
         'assetId': _assetBrollId,
-        'track': 'overlay',
+        'trackId': _trackOverlayId,
         'timelineStartMs': 6000,
       });
       expect(addPreview['preview'], isTrue);
@@ -504,7 +541,7 @@ void main() {
         mcp.invoke('test', 'add_clip_to_timeline', {
           'projectId': _projectId,
           'assetId': _assetBrollId,
-          'track': 'overlay',
+          'trackId': _trackOverlayId,
           'timelineStartMs': 6000,
           'previewOnly': false,
         }),
@@ -613,7 +650,7 @@ void main() {
       final addRes = await mcp.invoke('test', 'add_clip_to_timeline', {
         'projectId': _projectId,
         'assetId': _assetBrollId,
-        'track': 'overlay',
+        'trackId': _trackOverlayId,
         'timelineStartMs': 6000,
         'previewOnly': false,
         'revision': revBeforeAdd,
@@ -775,7 +812,7 @@ void main() {
   );
 
   testWidgets(
-    'Schema v2 unified state, validate_timeline, portrait export config, and save metadata',
+    'Schema v3 unified state, validate_timeline, portrait export config, and save metadata',
     (tester) async {
       final api = _FakeV2Api();
       final container = ProviderContainer(
@@ -813,27 +850,27 @@ void main() {
 
       // 1. Unified state resolver reports canvas dims (1080x1920) and clip duration.
       final active = await mcp.invoke('test', 'get_active_project', {});
-      expect(active['project']['schemaVersion'], 2);
+      expect(active['project']['schemaVersion'], 3);
       expect(active['project']['duration'], 10000);
       expect(active['project']['width'], 1080);
       expect(active['project']['height'], 1920);
       expect(active['project']['savedRevision'], 0);
       expect(active['project']['dirty'], isFalse);
 
-      // 2. get_timeline reports non-empty retained ranges & mapping for Schema v2.
+      // 2. get_timeline reports non-empty retained ranges & mapping for Schema v3.
       final tl = await mcp.invoke('test', 'get_timeline', {
         'projectId': _projectId,
       });
-      expect(tl['schemaVersion'], 2);
+      expect(tl['schemaVersion'], 3);
       expect(tl['timelineDurationMs'], 10000);
       expect((tl['retained'] as List).isNotEmpty, isTrue);
       expect((tl['mapping'] as List).isNotEmpty, isTrue);
 
-      // 3. validate_timeline returns a structured Schema v2 report.
+      // 3. validate_timeline returns a structured Schema v3 report.
       final validation = await mcp.invoke('test', 'validate_timeline', {
         'projectId': _projectId,
       });
-      expect(validation['schemaVersion'], 2);
+      expect(validation['schemaVersion'], 3);
       expect(validation['timelineDurationMs'], 10000);
       expect(validation['valid'], isTrue);
       expect(validation['summary'], isA<Map>());
@@ -859,10 +896,18 @@ void main() {
       expect(saved['dirty'], isFalse);
       expect(saved['lastSavedAt'], isNotNull);
 
-      // 6. apply_layout_preset succeeds on Schema v2 with empty legacy ranges.
+      // 6. A preset is a template: a timeline with clips keeps its canvas
+      // unless changeCanvas is set.
+      final keptCanvas = await mcp.invoke('test', 'apply_layout_preset', {
+        'projectId': _projectId,
+        'name': 'Portrait Post (4:5)',
+      });
+      expect(keptCanvas['proposed']['layout']['width'], 1080.0);
+      expect(keptCanvas['proposed']['layout']['height'], 1920.0);
       final layoutRes = await mcp.invoke('test', 'apply_layout_preset', {
         'projectId': _projectId,
         'name': 'Portrait Post (4:5)',
+        'changeCanvas': true,
         'previewOnly': false,
       });
       expect(layoutRes['proposed']['layout']['width'], 1080.0);
@@ -875,4 +920,641 @@ void main() {
       expect(editor.effectivePreviewLayout['camera']['locked'], isTrue);
     },
   );
+
+  group('tracks', () {
+    late _FakeV2Api api;
+    late EditorController editor;
+    late Integration mcp;
+
+    Future<void> open(
+      WidgetTester tester, {
+      void Function(Json project)? seed,
+      Set<int> allowed = const {0, 2, 4, 10, 16, 22},
+    }) async {
+      api = _FakeV2Api();
+      final container = ProviderContainer(
+        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+      );
+      addTearDown(container.dispose);
+      final project = _buildSeedProject();
+      seed?.call(project);
+      editor = EditorController(api, project);
+      addTearDown(editor.dispose);
+      mcp = container.read(integrationProvider);
+      mcp.editor = editor;
+      addTearDown(() => mcp.editor = null);
+      mcp.allowed
+        ..clear()
+        ..addAll(allowed);
+      mcp.ask.clear();
+      mcp.automatic = true;
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+
+    Future<Json> call(String name, [Json args = const {}]) =>
+        mcp.invoke('test', name, {'projectId': _projectId, ...args});
+
+    Matcher refuses(String text) => throwsA(
+      isA<FormatException>().having((e) => e.message, 'message', contains(text)),
+    );
+    List<String> names() => [for (final t in editor.tracks) t['name'] as String];
+    void lock(Json project, String id) =>
+        trackById(List<Json>.from(project['tracks'] as List), id)!['locked'] =
+            true;
+
+    testWidgets('list_tracks and state outputs list tracks front first', (
+      tester,
+    ) async {
+      await open(tester, allowed: {0});
+      final res = await call('list_tracks');
+      final tracks = List<Json>.from(res['tracks'] as List);
+      expect(
+        [for (final t in tracks) (t['name'], t['index'], t['clipCount'])],
+        [('Overlay', 0, 1), ('Camera', 1, 1), ('Screen', 2, 1), ('Audio', 3, 1)],
+      );
+      expect(_containsForbiddenPath(res), isFalse);
+      for (final name in [
+        'get_timeline',
+        'get_timeline_tracks',
+        'get_current_layout',
+        'get_project_details',
+        'list_timeline_clips',
+      ]) {
+        expect((await call(name))['tracks'], res['tracks'], reason: name);
+      }
+      final details = await call('get_clip_details', {
+        'clipId': _clipCameraId,
+      });
+      expect(details['track']['name'], 'Camera');
+      expect(details['clip']['trackId'], _trackCameraId);
+      expect(details['clip']['sourceRole'], 'camera');
+    });
+
+    final edits = <String, (Json, void Function(EditorController))>{
+      'add_track': (
+        {'kind': 'video', 'name': 'Titles'},
+        (e) => expect(e.tracks.first['name'], 'Titles'),
+      ),
+      'update_track': (
+        {
+          'trackId': _trackCameraId,
+          'name': 'Face',
+          'color': '#38BDF8',
+          'locked': true,
+          'hidden': true,
+          'muted': true,
+          'solo': true,
+          'syncLock': false,
+          'height': 80,
+        },
+        (e) {
+          final t = trackById(e.tracks, _trackCameraId)!;
+          expect(t['name'], 'Face');
+          expect(t['color'], '#38BDF8');
+          for (final k in ['locked', 'hidden', 'muted', 'solo']) {
+            expect(t[k], isTrue, reason: k);
+          }
+          expect(t['syncLock'], isFalse);
+          expect(t['height'], 80);
+        },
+      ),
+      'reorder_track': (
+        {'trackId': _trackScreenId, 'index': 0},
+        (e) => expect(e.tracks.first['id'], _trackScreenId),
+      ),
+      'delete_track': (
+        {'trackId': _trackCameraId, 'deleteClips': true},
+        (e) {
+          expect(trackById(e.tracks, _trackCameraId), isNull);
+          expect(e.clipById(_clipCameraId), isNull);
+          expect(e.assetById(_assetScreenId), isNotNull);
+          expect(e.groups.single['clipIds'], [_clipScreenId, _clipAudioId]);
+        },
+      ),
+    };
+    for (final MapEntry(key: name, value: (args, check)) in edits.entries) {
+      testWidgets('$name previews, applies, undoes and checks access', (
+        tester,
+      ) async {
+        await open(tester);
+        final before = jsonEncode(editor.edit);
+
+        // Preview is the default and changes nothing.
+        final preview = await call(name, args);
+        expect(preview['preview'], isTrue);
+        expect(jsonEncode(editor.edit), before);
+        expect(editor.revision, 0);
+        expect(preview['previousTracks'], hasLength(4));
+        expect(preview['proposedTracks'], isNot(preview['previousTracks']));
+
+        await expectLater(
+          call(name, {...args, 'previewOnly': false, 'revision': 9}),
+          refuses('Stale revision'),
+        );
+
+        // Applying needs the same permission as clip edits.
+        mcp.allowed.remove(22);
+        await expectLater(
+          call(name, {...args, 'previewOnly': false}),
+          refuses('Permission denied'),
+        );
+        mcp.allowed.remove(2);
+        await expectLater(call(name, args), refuses('Permission denied'));
+        expect(jsonEncode(editor.edit), before);
+        mcp.allowed.addAll({2, 22});
+
+        final applied = await call(name, {
+          ...args,
+          'previewOnly': false,
+          'revision': 0,
+        });
+        expect(applied['preview'], isFalse);
+        expect(editor.revision, 1);
+        check(editor);
+        expect(editor.history.undoStack, hasLength(1));
+        editor.undo(false);
+        expect(jsonEncode(editor.edit), before);
+
+        // An applied proposal gives the previewed result, also in one step.
+        final proposal = await call(name, args);
+        await call('apply_edit_plan', {'proposalId': proposal['proposalId']});
+        check(editor);
+        expect(
+          [for (final t in editor.tracks) t['id']],
+          [for (final t in proposal['proposedTracks']) t['id']],
+        );
+        editor.undo(false);
+        expect(jsonEncode(editor.edit), before);
+      });
+    }
+
+    testWidgets('a proposal from an older revision is refused', (tester) async {
+      await open(tester);
+      final old = await call('reorder_track', {
+        'trackId': _trackScreenId,
+        'index': 0,
+      });
+      editor.updateTrack(_trackCameraId, {'hidden': true});
+      await expectLater(
+        call('apply_edit_plan', {'proposalId': old['proposalId']}),
+        refuses('Stale'),
+      );
+    });
+
+    testWidgets('track order stays video above audio', (tester) async {
+      await open(tester);
+      await call('add_track', {'kind': 'audio', 'index': 0, 'previewOnly': false});
+      expect(names(), ['Overlay', 'Camera', 'Screen', 'Audio 2', 'Audio']);
+      await call('reorder_track', {
+        'trackId': _trackOverlayId,
+        'index': 50,
+        'previewOnly': false,
+      });
+      expect(names(), ['Camera', 'Screen', 'Overlay', 'Audio 2', 'Audio']);
+      await expectLater(
+        call('update_track', {'trackId': _trackOverlayId}),
+        refuses('Provide at least one'),
+      );
+      await expectLater(
+        call('update_track', {'trackId': _trackOverlayId, 'color': 'red'}),
+        refuses('color'),
+      );
+      await expectLater(
+        call('reorder_track', {'trackId': _clipScreenId, 'index': 0}),
+        refuses('Available tracks'),
+      );
+    });
+
+    testWidgets('delete_track asks before removing clips', (tester) async {
+      await open(tester);
+      await expectLater(
+        call('delete_track', {'trackId': _trackOverlayId}),
+        refuses('has 1 clip(s). Pass deleteClips: true'),
+      );
+      final res = await call('delete_track', {
+        'trackId': _trackOverlayId,
+        'deleteClips': true,
+      });
+      expect(res['removedClipCount'], 1);
+      expect(res['removedClipIds'], [_clipOverlayId]);
+      final added = await call('add_track', {
+        'kind': 'video',
+        'previewOnly': false,
+      });
+      // An empty track needs no confirmation flag.
+      await call('delete_track', {
+        'trackId': added['trackId'],
+        'previewOnly': false,
+      });
+      expect(editor.tracks, hasLength(4));
+    });
+
+    testWidgets('locked tracks refuse every edit until unlocked', (
+      tester,
+    ) async {
+      await open(tester, seed: (p) => lock(p, _trackOverlayId));
+      final locked = refuses('Track "Overlay" is locked.');
+      for (final (name, args) in <(String, Json)>[
+        ('move_clip', {'clipId': _clipOverlayId, 'timelineStartMs': 0}),
+        ('update_clip', {'clipId': _clipOverlayId, 'label': 'X'}),
+        ('split_clip', {'clipId': _clipOverlayId, 'timestampMs': 3000}),
+        ('remove_clip', {'clipId': _clipOverlayId}),
+        ('replace_clip_asset', {
+          'clipId': _clipOverlayId,
+          'assetId': _assetScreenId,
+        }),
+        ('add_clip_to_timeline', {
+          'assetId': _assetBrollId,
+          'trackId': _trackOverlayId,
+          'timelineStartMs': 6000,
+        }),
+        ('move_clip', {
+          'clipId': _clipCameraId,
+          'timelineStartMs': 0,
+          'moveGroup': false,
+          'trackId': _trackOverlayId,
+        }),
+        ('delete_track', {'trackId': _trackOverlayId, 'deleteClips': true}),
+      ]) {
+        await expectLater(call(name, args), locked, reason: name);
+        await expectLater(
+          call(name, {...args, 'previewOnly': false}),
+          locked,
+          reason: '$name applied',
+        );
+      }
+      // The upload is refused before the native engine replaces anything.
+      mcp.activeUploads['u'] = _projectId;
+      await expectLater(
+        call('commit_asset_upload', {
+          'uploadId': 'u',
+          'replaceClipId': _clipOverlayId,
+        }),
+        locked,
+      );
+      expect(api.commitAssetCalls, 0);
+      expect(editor.revision, 0);
+
+      // Unlocking is an ordinary, previewed edit.
+      final unlock = await call('update_track', {
+        'trackId': _trackOverlayId,
+        'locked': false,
+      });
+      await expectLater(
+        call('remove_clip', {'clipId': _clipOverlayId}),
+        locked,
+      );
+      await call('apply_edit_plan', {'proposalId': unlock['proposalId']});
+      await call('remove_clip', {
+        'clipId': _clipOverlayId,
+        'previewOnly': false,
+      });
+      expect(editor.clipById(_clipOverlayId), isNull);
+    });
+
+    testWidgets('snapshots cannot get past a lock, and old ones migrate', (
+      tester,
+    ) async {
+      await open(tester, allowed: {0, 2, 4, 10, 11, 13, 22});
+      final v2 = clone(editor.edit)..remove('tracks');
+      for (final c in v2['clips'] as List) {
+        c['track'] = c['sourceRole'] == 'video' ? 'overlay' : c['sourceRole'];
+        c['zIndex'] = c['track'] == 'overlay' ? 10 : 0;
+        c
+          ..remove('trackId')
+          ..remove('sourceRole');
+      }
+      final empty = clone(editor.edit)
+        ..['clips'] = <Json>[]
+        ..['groups'] = <Json>[];
+      final export = clone(editor.exportConfig);
+      mcp.workspace.prefs['snapshots-$_projectId'] = [
+        {'id': 'old', 'name': 'v2', 'edit': v2, 'export': export},
+        {'id': 'empty', 'name': 'empty', 'edit': empty, 'export': export},
+      ];
+      await call('restore_project_snapshot', {
+        'snapshotId': 'old',
+        'previewOnly': false,
+      });
+      expect(names(), ['Overlay', 'Camera', 'Screen', 'Audio']);
+      expect(editor.clips.every((c) => c['trackId'] is String), isTrue);
+      expect(editor.clips.any((c) => c.containsKey('zIndex')), isFalse);
+      editor.undo(false);
+      editor.updateTrack(_trackOverlayId, {'locked': true});
+      await expectLater(
+        call('restore_project_snapshot', {'snapshotId': 'empty'}),
+        refuses('Track "Overlay" is locked.'),
+      );
+    });
+
+    testWidgets('the old track name works only when it is unambiguous', (
+      tester,
+    ) async {
+      await open(tester);
+      Future<Json> add(Json args) => call('add_clip_to_timeline', {
+        'assetId': _assetBrollId,
+        'timelineStartMs': 6000,
+        ...args,
+      });
+      // By name in any case, then by role.
+      for (final name in ['oVeRlAy', 'main']) {
+        final res = await add({'track': name});
+        expect(res['clip']['trackId'], _trackOverlayId, reason: name);
+      }
+      await expectLater(
+        add({'track': 'broll'}),
+        refuses('"Overlay" (video, $_trackOverlayId)'),
+      );
+      await expectLater(
+        add({'track': 'overlay', 'trackId': _trackScreenId}),
+        refuses('different tracks'),
+      );
+      expect(
+        (await add({'track': 'overlay', 'trackId': _trackOverlayId}))['preview'],
+        isTrue,
+      );
+
+      // Two tracks with the role and none with the name.
+      editor.renameTrack(_trackOverlayId, 'B-roll');
+      editor.addTrack('video');
+      await expectLater(add({'track': 'overlay'}), refuses('More than one track'));
+      final filtered = await call('list_timeline_clips', {
+        'trackId': _trackOverlayId,
+      });
+      expect(filtered['count'], 1);
+    });
+
+    testWidgets('zIndex points to reorder_track', (tester) async {
+      await open(tester);
+      await expectLater(
+        call('update_clip', {'clipId': _clipOverlayId, 'zIndex': 4}),
+        refuses('reorder_track'),
+      );
+      await expectLater(
+        call('add_clip_to_timeline', {'assetId': _assetBrollId, 'zIndex': 4}),
+        refuses('reorder_track'),
+      );
+      for (final n in ['add_clip_to_timeline', 'update_clip']) {
+        expect(schema(n)['properties'], isNot(contains('zIndex')));
+      }
+    });
+
+    testWidgets('clips only go to tracks of their kind', (tester) async {
+      await open(tester);
+      await expectLater(
+        call('move_clip', {
+          'clipId': _clipOverlayId,
+          'timelineStartMs': 0,
+          'trackId': _trackAudioId,
+        }),
+        refuses('Track "Audio" is an audio track and cannot hold a video clip.'),
+      );
+      await expectLater(
+        call('add_clip_to_timeline', {
+          'assetId': _assetBrollId,
+          'trackId': _trackAudioId,
+        }),
+        refuses('has no audio'),
+      );
+      await expectLater(
+        call('add_clip_to_timeline', {
+          'assetId': _assetScreenId,
+          'sourceRole': 'audio',
+          'trackId': _trackScreenId,
+        }),
+        refuses('cannot hold an audio clip'),
+      );
+      await call('move_clip', {
+        'clipId': _clipOverlayId,
+        'timelineStartMs': 12000,
+        'trackId': _trackScreenId,
+        'previewOnly': false,
+      });
+      final moved = editor.clipById(_clipOverlayId)!;
+      expect(moved['trackId'], _trackScreenId);
+      expect(moved['sourceRole'], 'video');
+    });
+
+    testWidgets('automatic placement uses or creates a suitable track', (
+      tester,
+    ) async {
+      await open(tester, seed: (p) => lock(p, _trackCameraId));
+      final screen = await call('add_clip_to_timeline', {
+        'assetId': _assetScreenId,
+        'timelineStartMs': 10000,
+      });
+      expect(screen['clip']['trackId'], _trackScreenId);
+      expect(screen['clip']['sourceRole'], 'screen');
+      expect(screen, isNot(contains('createdTrackId')));
+
+      // The camera track is locked, so a new one is added in the same step.
+      final camera = await call('add_clip_to_timeline', {
+        'assetId': _assetScreenId,
+        'sourceRole': 'camera',
+        'timelineStartMs': 10000,
+        'previewOnly': false,
+      });
+      expect(names().first, 'Camera 2');
+      expect(editor.tracks.first['id'], camera['createdTrackId']);
+      expect(camera['clip']['fitMode'], 'fill');
+      expect(editor.tracks.first['frame']['width'], 262);
+      editor.undo(false);
+      expect(editor.tracks, hasLength(4));
+      expect(editor.clips, hasLength(4));
+    });
+
+    testWidgets('presets are templates with optional reset and canvas', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        seed: (p) => p['clips'][0]['layerOverride'] = {
+          'x': 10.0,
+          'y': 10.0,
+          'width': 400.0,
+          'height': 300.0,
+          'fill': false,
+        },
+      );
+      final before = jsonEncode(editor.edit);
+      final squareLayout = builtins()[tutorial]!;
+      resizeCanvas(squareLayout, 1080, 1080);
+      mcp.workspace.prefs['presets'] = {
+        'Two cameras': {
+          ...squareLayout,
+          'slots': [
+            for (final (name, role) in [
+              ('Face', 'camera'),
+              ('Hands', 'camera'),
+              ('Desk', 'screen'),
+            ])
+              {
+                'name': name,
+                'kind': 'video',
+                'suggestedRole': role,
+                'frame': layer(0, 0, 540, 540),
+              },
+          ],
+        },
+      };
+      final preview = await call('apply_layout_preset', {'name': 'Two cameras'});
+      expect(jsonEncode(editor.edit), before);
+      final diff = preview['trackChanges'] as Json;
+      expect([for (final t in diff['added']) t['name']], ['Hands']);
+      expect(
+        [for (final t in diff['changed']) t['id']],
+        [_trackCameraId, _trackScreenId],
+      );
+      expect(diff['removed'], isEmpty);
+      expect(diff['clipFramesReset'], 0);
+      expect(preview['proposed']['layout']['width'], 1920);
+      expect(
+        preview['proposed']['clips'][0]['layerOverride']['width'],
+        400,
+      );
+
+      final reset = await call('apply_layout_preset', {
+        'name': 'Two cameras',
+        'resetFrames': true,
+        'changeCanvas': true,
+        'previewOnly': false,
+      });
+      expect(reset['trackChanges']['clipFramesReset'], 1);
+      expect(editor.layout['width'], 1080);
+      expect(editor.clipById(_clipScreenId)!['layerOverride'], isNull);
+      expect(editor.clips, hasLength(4));
+      editor.undo(false);
+      expect(jsonEncode(editor.edit), before);
+    });
+
+    testWidgets('layout commands change the track frame unless it is locked', (
+      tester,
+    ) async {
+      await open(tester);
+      const args = {
+        'changes': {
+          'webcam': {'x': 100, 'y': 100},
+        },
+        'previewOnly': false,
+      };
+      await call('update_layout', args);
+      expect(trackById(editor.tracks, _trackCameraId)!['frame']['x'], 100);
+      editor.updateTrack(_trackCameraId, {'locked': true});
+      await expectLater(
+        call('update_layout', args),
+        refuses('Track "Camera" is locked.'),
+      );
+    });
+
+    testWidgets('changing the canvas is allowed with a locked track', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        seed: (p) {
+          lock(p, _trackOverlayId);
+          p['clips'][3]['layerOverride'] = {
+            'x': 10.0,
+            'y': 10.0,
+            'width': 400.0,
+            'height': 300.0,
+          };
+        },
+      );
+      await call('apply_layout_preset', {
+        'name': 'Portrait Post (4:5)',
+        'resetFrames': true,
+        'changeCanvas': true,
+        'previewOnly': false,
+      });
+      expect(editor.layout['height'], 1350);
+      expect(editor.clipById(_clipOverlayId)!['layerOverride'], isNotNull);
+      expect(trackById(editor.tracks, _trackOverlayId)!['locked'], isTrue);
+    });
+
+    testWidgets('presets store slots and invalid ones are rejected', (
+      tester,
+    ) async {
+      await open(tester);
+      await call('save_current_layout_as_preset', {'name': 'Mine'});
+      final saved = mcp.workspace.presets['Mine']!;
+      expect(
+        [for (final s in saved['slots']) s['name']],
+        ['Overlay', 'Camera', 'Screen', 'Audio'],
+      );
+      expect(jsonEncode(saved), isNot(contains('Media/')));
+      final read = await mcp.invoke('test', 'get_layout_preset', {
+        'name': 'Mine',
+      });
+      expect(read['slots'], saved['slots']);
+      final list = await mcp.invoke('test', 'list_layout_presets', {});
+      final mine = (list['presets'] as List).lastWhere(
+        (p) => p['name'] == 'Mine',
+      );
+      expect(mine['slots'], hasLength(4));
+      expect(
+        [
+          for (final s in (list['presets'] as List).first['slots']) s['name'],
+        ],
+        ['Camera', 'Screen', 'Microphone'],
+      );
+
+      Json slot(String kind, {String name = 'A', Json? frame, String? role}) =>
+          {'name': name, 'kind': kind, 'suggestedRole': role, 'frame': frame};
+      final bad = <String, List<dynamic>>{
+        'Too many tracks': [for (var i = 0; i < 51; i++) slot('video')],
+        'above audio': [slot('audio'), slot('video')],
+        'track kind': [slot('text')],
+        'Track name': [slot('video', name: 'x' * 501)],
+        'track frame': [
+          slot('video', frame: {'x': -5, 'y': 0, 'width': 10, 'height': 10}),
+        ],
+        'role': [slot('video', role: 'audio')],
+        'slot 1': ['nonsense'],
+      };
+      final reached = <String>[];
+      for (final MapEntry(key: message, value: slots) in bad.entries) {
+        final preset = {...builtins()[tutorial]!, 'slots': slots};
+        expect(presetError(preset), contains(message));
+        // The preset list already leaves out slots it cannot read.
+        mcp.workspace.prefs['presets'] = {'Bad': preset};
+        final read = mcp.workspace.presets['Bad']!;
+        if (presetError(read) == null) continue;
+        reached.add(message);
+        final before = jsonEncode(editor.edit);
+        await expectLater(
+          call('duplicate_layout_preset', {'name': 'Bad', 'newName': 'Copy'}),
+          refuses(message),
+          reason: message,
+        );
+        await expectLater(
+          call('apply_layout_preset', {'name': 'Bad', 'previewOnly': false}),
+          refuses(message),
+          reason: message,
+        );
+        expect(mcp.workspace.presets, isNot(contains('Copy')));
+        expect(jsonEncode(editor.edit), before);
+      }
+      expect(reached, containsAll(['above audio', 'role']));
+    });
+
+    testWidgets('validation names tracks and keeps ids in fields', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        seed: (p) => (p['clips'] as List).add({
+          ...p['clips'][3] as Json,
+          'id': '20000000-0000-4000-8000-000000000009',
+        }),
+      );
+      final res = await call('validate_timeline');
+      final issue = (res['issues'] as List).firstWhere(
+        (i) => i['kind'] == 'overlapping_clips',
+      );
+      expect(issue['message'], contains('"Overlay"'));
+      expect(issue['trackId'], _trackOverlayId);
+      expect(res['valid'], isFalse);
+    });
+  });
 }

@@ -624,7 +624,8 @@ globalThis.framecast = (() => {
     const project = {
       id,
       name: `Recording ${new Date().toLocaleString()}`,
-      version: 2,
+      version: PROJECT_VERSION,
+      tracks: [],
       created: nowSec,
       modified: nowSec,
       duration: 0,
@@ -796,6 +797,171 @@ globalThis.framecast = (() => {
     return ranges.length ? ranges[ranges.length - 1][1] : editedMs;
   }
 
+  // ---- Timeline tracks (schema v3) ----
+  // Same rules as lib/features/editor/track_model.dart, checked by the shared cases
+  // in test/fixtures/track_stacking.json. The first video track is the front.
+  const PROJECT_VERSION = 3;
+
+  function makeTrack(id, kind, name, suggestedRole, frame) {
+    return { id, kind, name, suggestedRole, color: null, locked: false, hidden: false, muted: false,
+      solo: false, syncLock: true, height: 56, frame };
+  }
+
+  const idKey = id => String(id ?? '').toLowerCase();
+  const trackIndex = tracks => new Map(tracks.map(t => [idKey(t.id), t]));
+
+  // Clips that make the picture at `ms`, back to front.
+  function pictureClipsAt(tracks, clips, ms) {
+    const video = tracks.filter(t => t.kind === 'video');
+    const solo = video.some(t => t.solo === true);
+    return video.reverse().filter(t => t.hidden !== true && (!solo || t.solo === true)).flatMap(t =>
+      clips.filter(c => idKey(c.trackId) === idKey(t.id) && ms >= c.timelineStartMs && ms < c.timelineEndMs &&
+        (c.layerOverride || t.frame)?.visible !== false));
+  }
+
+  // Hiding a track does not silence it. While an audio track is soloed, only
+  // soloed tracks of either kind are heard.
+  function audibleClips(tracks, clips) {
+    const byId = trackIndex(tracks);
+    const solo = tracks.some(t => t.kind === 'audio' && t.solo === true);
+    return clips.filter(c => {
+      const track = byId.get(idKey(c.trackId));
+      return track && !c.muted && (c.volume ?? 0) > 0 && !track.muted && (!solo || track.solo === true);
+    });
+  }
+
+  function canvasFrame(layout) {
+    return { x: 0, y: 0, width: layout.width ?? 1920, height: layout.height ?? 1080, fill: false, radius: 0,
+      shape: 'rounded', visible: true, mirror: false, locked: true, matte: '0D1721', border: 0,
+      borderColor: 'FFFFFF', padding: 0 };
+  }
+
+  // The clip's own frame, else its track's, else the full canvas.
+  function resolveClipFrame(clip, track, layout) {
+    return clip.layerOverride || { ...(track?.frame || canvasFrame(layout)), fill: clip.fitMode === 'fill' };
+  }
+
+  // 32-bit FNV-1a, identical to deterministicUuid() in edit_model.dart.
+  function deterministicUuid(seed) {
+    const bytes = [seed, '1:' + seed, '2:' + seed, '3:' + seed].flatMap(input => {
+      let hash = 0x811c9dc5;
+      for (const byte of new TextEncoder().encode(input)) hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
+      return [hash >>> 24, (hash >>> 16) & 255, (hash >>> 8) & 255, hash & 255];
+    });
+    bytes[6] = (bytes[6] & 0x0f) | 0x50;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = bytes.map(b => b.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+  }
+
+  // v2 lanes, top to bottom.
+  const LANES = { overlay: 'Overlay', camera: 'Camera', screen: 'Screen', main: 'Main', audio: 'Audio' };
+  const roleOfLane = lane => lane === 'main' || lane === 'overlay' ? 'video' : lane;
+
+  function laneTrack(projectId, lane, frame) {
+    return makeTrack(deterministicUuid(`${projectId}:track:${lane}:1`), lane === 'audio' ? 'audio' : 'video',
+      LANES[lane], roleOfLane(lane), frame);
+  }
+
+  // Every style field with its default, so equal frames compare equal.
+  function normalizedFrame(f) {
+    return { x: f.x ?? 0, y: f.y ?? 0, width: f.width ?? 1, height: f.height ?? 1, radius: f.radius ?? 32,
+      border: f.border ?? 0, borderColor: f.borderColor ?? 'FFFFFF', matte: f.matte ?? '0D1721',
+      padding: f.padding ?? 0, fill: false, mirror: f.mirror ?? false, visible: f.visible ?? true,
+      locked: f.locked ?? true, shape: f.shape ?? 'rounded',
+      ...(f.opacity != null ? { opacity: f.opacity } : {}), ...(Array.isArray(f.crop) ? { crop: f.crop } : {}) };
+  }
+
+  // Gives the track the frame most of its clips use, so a preset can move them
+  // together. Clips that differ keep their own; the picture is unchanged.
+  function liftFrame(members, laneFrame, layout) {
+    const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+    const ordered = [...members].sort((a, b) => a.timelineStartMs - b.timelineStartMs || compare(a.id, b.id));
+    const uses = new Map(); // normalized frame -> { frame, count, fill }
+    const keys = ordered.map(clip => {
+      const own = clip.layerOverride;
+      const fill = clip.fitMode === 'fill';
+      if (own && (own.visible === false || !!own.fill !== fill)) return null;
+      const frame = own || laneFrame;
+      const key = frame ? JSON.stringify(normalizedFrame(frame)) : '';
+      if (!uses.has(key)) uses.set(key, { frame, count: 0, fill });
+      uses.get(key).count++;
+      return key;
+    });
+    if (!uses.size) return laneFrame;
+    const best = Math.max(...[...uses.values()].map(u => u.count));
+    const [winner, { frame, fill }] = [...uses].find(([, u]) => u.count === best);
+    ordered.forEach((clip, i) => {
+      if (keys[i] === winner) clip.layerOverride = null;
+      else if (!clip.layerOverride) {
+        clip.layerOverride = { ...structuredClone(laneFrame || canvasFrame(layout)), fill: clip.fitMode === 'fill' };
+      }
+    });
+    return frame ? { ...normalizedFrame(structuredClone(frame)), fill } : null;
+  }
+
+  // Rewrites v2 clips in place and returns their tracks, top to bottom.
+  //
+  // This differs from the Mac migration on purpose: a project must look the same
+  // after the upgrade as it did in the browser. The v2 web engine
+  //  - drew main, screen, camera, overlay in that order and ignored zIndex between
+  //    lanes, so there is always one track per lane in that fixed order;
+  //  - gave overlays without a frame the full canvas, not the screen frame;
+  //  - used layout.screen and layout.camera as they were, including visible: false;
+  //  - always took `fill` from fitMode, even for a clip with its own frame.
+  function migrateClipsToTracks(projectId, clips, layout) {
+    const tracks = [];
+    for (const lane of Object.keys(LANES)) {
+      const members = clips.filter(c => c.track === lane);
+      if (!members.length) continue;
+      for (const clip of members) {
+        if (clip.layerOverride) clip.layerOverride.fill = clip.fitMode === 'fill';
+        else clip.layerOverride = null;
+      }
+      const laneFrame = lane === 'screen' || lane === 'camera' ? layout[lane] || null : null;
+      const track = laneTrack(projectId, lane, lane === 'audio' ? null : liftFrame(members, laneFrame, layout));
+      for (const clip of members) {
+        delete clip.track;
+        delete clip.zIndex;
+        clip.trackId = track.id;
+        clip.sourceRole = roleOfLane(lane);
+      }
+      tracks.push(track);
+    }
+    return tracks;
+  }
+
+  // Upgrades a stored project in memory. Returns false when it is already current.
+  function upgradeProject(project) {
+    if ((project.version ?? 0) >= PROJECT_VERSION) return false;
+    const layout = project.edit?.layout || storage().defaultTutorialLayout();
+    const clips = structuredClone(project.clips || project.edit?.clips || []);
+    // Only replace the old default inset. Keep explicitly edited frames.
+    if (isDefaultInset(layout.camera)) {
+      const assets = project.assets || project.edit?.assets || [];
+      for (const clip of clips) {
+        if (clip.track === 'camera' && !clip.layerOverride && assets.find(a => a.id === clip.assetId)?.kind === 'camera_only') {
+          clip.layerOverride = fullCanvasFrame(layout);
+        }
+      }
+    }
+    project.version = PROJECT_VERSION;
+    project.tracks = migrateClipsToTracks(project.id, clips, layout);
+    project.clips = clips;
+    if (project.edit) {
+      if (project.edit.clips) project.edit.clips = clips;
+      project.edit.tracks = project.tracks;
+    }
+    return true;
+  }
+
+  // Reads a project that may not be open, e.g. for a library thumbnail, without saving it.
+  async function readProject(id) {
+    const project = await storage().getProject(id);
+    if (project) upgradeProject(project);
+    return project;
+  }
+
   // ---- Editor Playback Engine ----
 
   // Once a recording's sources are assets, clips own playback, audio and export.
@@ -882,20 +1048,26 @@ globalThis.framecast = (() => {
           tracks: {}, createdAt: created, origin: visual.origin || 'imported',
           metadata: { prompt: visual.prompt, transcriptRef: visual.transcriptRef } });
       }
+      const frames = {};
+      for (const role of Object.keys(files)) {
+        // The track holds the recorded frame, so a preset can move the whole take.
+        if (role === 'audio' || !layout[role]) continue;
+        frames[role] = kind === 'camera_only' && isDefaultInset(layout.camera) ? fullCanvasFrame(layout) : structuredClone(layout[role]);
+        frames[role].fill = !!layout[role].fill;
+      }
+      const lanes = Object.keys(LANES).filter(lane => lane === 'overlay' ? visuals.length : files[lane]);
+      project.tracks = lanes.map(lane => laneTrack(project.id, lane, frames[lane] || null));
+      const trackIds = Object.fromEntries(lanes.map((lane, i) => [lane, project.tracks[i].id]));
       const roles = flattened ? ['main'] : ['screen', 'camera', 'audio'].filter(role => files[role]);
       ranges.forEach(([start, end], index) => {
         const groupId = roles.length > 1 ? crypto.randomUUID() : null;
-        const members = roles.map(track => {
-          const sound = track === 'audio' || track === 'main';
-          return { id: crypto.randomUUID(), track,
-            assetId: track === 'camera' && asset.metadata.takeCameraId ? asset.metadata.takeCameraId : asset.id,
+        const members = roles.map(role => {
+          const sound = role === 'audio' || role === 'main';
+          return { id: crypto.randomUUID(), trackId: trackIds[role], sourceRole: roleOfLane(role),
+            assetId: role === 'camera' && asset.metadata.takeCameraId ? asset.metadata.takeCameraId : asset.id,
             sourceStartMs: start, sourceEndMs: end, timelineStartMs: cursor, timelineEndMs: cursor + end - start,
             label: null, groupId, muted: !sound, volume: sound ? 1 : 0, // the project's own volume and mute still apply
-            fitMode: layout[track]?.fill ? 'fill' : 'fit',
-            // Own the recorded frame, so other takes and presets cannot move it.
-            layerOverride: !layout[track] ? null
-              : kind === 'camera_only' && isDefaultInset(layout.camera) ? fullCanvasFrame(layout) : structuredClone(layout[track]),
-            zIndex: track === 'camera' ? 1 : 0, placeholder: false };
+            fitMode: layout[role]?.fill ? 'fill' : 'fit', layerOverride: null, placeholder: false };
         });
         clips.push(...members);
         if (groupId) groups.push({ id: groupId, name: `Segment ${index + 1}`, clipIds: members.map(c => c.id), color: null, createdAt: created });
@@ -904,11 +1076,11 @@ globalThis.framecast = (() => {
           const to = Math.min(visual.timelineEndMs, end);
           if (to <= from) continue;
           const sourceStart = visual.sourceStartMs + from - visual.timelineStartMs;
-          clips.push({ id: crypto.randomUUID(), assetId: visual.id, track: 'overlay',
+          clips.push({ id: crypto.randomUUID(), assetId: visual.id, trackId: trackIds.overlay, sourceRole: 'video',
             sourceStartMs: sourceStart, sourceEndMs: sourceStart + to - from,
             timelineStartMs: cursor + from - start, timelineEndMs: cursor + to - start,
             label: visual.label || null, groupId: null, muted: !!visual.muted, volume: visual.volume || 0,
-            fitMode: visual.fitMode || 'fit', layerOverride: null, zIndex: 10, placeholder: false });
+            fitMode: visual.fitMode || 'fit', layerOverride: null, placeholder: false });
         }
         cursor += end - start;
       });
@@ -931,7 +1103,11 @@ globalThis.framecast = (() => {
     await closeProject();
     const project = await storage().getProject(id);
     if (!project) throw new Error('Project not found.');
-    let migrated = await adoptSources(project);
+    if (project.version > PROJECT_VERSION) throw new Error('Newer project version. Update RECedit.');
+    // Kept outside the project, which is sent to Dart and rewritten on every save.
+    if ((project.version ?? 0) < PROJECT_VERSION) await storage().keepBeforeUpgrade(project);
+    let migrated = upgradeProject(project);
+    if (await adoptSources(project)) migrated = true;
     // Older web builds saved the two source files without Assets-panel entries.
     for (const asset of [...(project.assets || [])]) {
       if (asset.kind !== 'screen_camera' || !asset.webTrackFiles?.camera || asset.metadata?.takeCameraId ||
@@ -944,19 +1120,8 @@ globalThis.framecast = (() => {
       asset.label = 'Screen';
       migrated = true;
     }
-    const layout = project.edit?.layout;
-    // Only replace the old default inset. Keep explicitly edited frames.
-    if (isDefaultInset(layout?.camera)) {
-      for (const clip of project.clips || []) {
-        const asset = project.assets?.find(a => a.id === clip.assetId);
-        if (clip.track === 'camera' && !clip.layerOverride && asset?.kind === 'camera_only') {
-          clip.layerOverride = fullCanvasFrame(layout);
-          migrated = true;
-        }
-      }
-    }
     if (migrated) {
-      Object.assign(project.edit, { assets: project.assets, clips: project.clips || [], groups: project.groups || [], assetFolders: project.assetFolders || [] });
+      Object.assign(project.edit, { assets: project.assets, tracks: project.tracks || [], clips: project.clips || [], groups: project.groups || [], assetFolders: project.assetFolders || [] });
       await storage().saveProject(project);
     }
     editorProject = project;
@@ -1297,7 +1462,8 @@ globalThis.framecast = (() => {
     editorPendingRevision = revision;
     editorDirty = true;
     if (Array.isArray(editorEdit.clips)) {
-      for (const field of ['assets', 'clips', 'groups', 'assetFolders']) {
+      editorEdit.tracks ??= editorProject.tracks || [];
+      for (const field of ['assets', 'tracks', 'clips', 'groups', 'assetFolders']) {
         if (editorEdit[field]) editorProject[field] = editorEdit[field];
       }
       editorProject.duration = Math.max(0, ...editorEdit.clips.map(c => c.timelineEndMs));
@@ -1415,7 +1581,8 @@ globalThis.framecast = (() => {
     const project = {
       id,
       name: file.name.replace(/\.[^.]+$/, ''),
-      version: 2,
+      version: PROJECT_VERSION,
+      tracks: [],
       created: nowSec,
       modified: nowSec,
       duration: durMs,
@@ -1462,7 +1629,7 @@ globalThis.framecast = (() => {
 
   // ---- Audio Analysis & Silence Detection (Web Audio API) ----
   async function decodeAudioSamples(projectId) {
-    const project = editorProject?.id === projectId ? editorProject : await storage().getProject(projectId);
+    const project = editorProject?.id === projectId ? editorProject : await readProject(projectId);
     if (!project) return null;
     if (project.edit?.clips?.length) return mixClipAudio(project);
     const sources = legacySources(project);
@@ -1722,7 +1889,7 @@ globalThis.framecast = (() => {
   }
 
   async function runSampleFrames(id, editJson, source, timesJson, width, height, png, quality, measure) {
-    const project = await storage().getProject(id);
+    const project = await readProject(id);
     if (!project) return JSON.stringify([]);
     const edit = JSON.parse(editJson);
     const times = JSON.parse(timesJson);
@@ -1810,9 +1977,10 @@ globalThis.framecast = (() => {
     const bucket = timeMs < 0 ? -1 : Math.round(timeMs / 250);
     const cacheKey = `${id}:${bucket}`;
     if (thumbCache.has(cacheKey)) return thumbCache.get(cacheKey);
-    const project = await storage().getProject(id);
+    const project = await readProject(id);
     if (!project) return '';
     if (timeMs < 0 && project.customThumbnailPath) return await customThumbnail(id) || '';
+    if (project.version > PROJECT_VERSION) return ''; // listed, but this build cannot draw it
     const t = timeMs < 0 ? Math.min(500, Math.max(0, (project.duration || 1) - 1)) : timeMs;
     const raw = await sampleFrames(id, JSON.stringify(project.edit), 'composite', JSON.stringify([t]), 320, 180, false, 0.72, false);
     const list = JSON.parse(raw);
@@ -2090,11 +2258,11 @@ globalThis.framecast = (() => {
     const now = Date.now() / 1000;
     const id = crypto.randomUUID();
     await storage().saveProject({
-      id, name: name.trim() || 'Untitled project', trash: false, version: 2, created: now, modified: now,
+      id, name: name.trim() || 'Untitled project', trash: false, version: PROJECT_VERSION, created: now, modified: now,
       duration: 0, editedDuration: 0, media: '', flattened: false, status: 'ready',
       width: layout.width, height: layout.height, fps: 30, channels: 0, audioRate: 0,
-      initialLayout: layout, assets: [], clips: [], groups: [], sources: [],
-      edit: { layout, ranges: [], volume: 1, muted: false },
+      initialLayout: layout, assets: [], tracks: [], clips: [], groups: [], sources: [],
+      edit: { layout, tracks: [], ranges: [], volume: 1, muted: false },
       ...(scriptText?.trim() ? { script: { text: scriptText, version: 1, updatedAt: now } } : {}),
     });
     return id;
@@ -2339,8 +2507,9 @@ globalThis.framecast = (() => {
       const length = Math.min(target.timelineEndMs-target.timelineStartMs, asset.mediaDurationMs);
       replacedClip = { ...target, assetId: asset.id, placeholder: false, sourceStartMs: 0,
         sourceEndMs: length, timelineEndMs: target.timelineStartMs + length };
+      const tracks = editorEdit.tracks || editorProject.tracks || [];
       const clips = editorProject.clips.map(c => c.id === target.id ? replacedClip : c);
-      await updateMetadata(id, JSON.stringify({ clips, edit: { ...editorEdit, clips } }));
+      await updateMetadata(id, JSON.stringify({ tracks, clips, edit: { ...editorEdit, tracks, clips } }));
     }
     return JSON.stringify({ asset, replacedClip });
   }
@@ -2356,7 +2525,14 @@ globalThis.framecast = (() => {
 
   function renderClips(project, edit) {
     return [...(edit.clips || project.clips || []),
-      ...(edit.visualClips || []).map(clip => ({ ...clip, assetId: clip.id, track: 'overlay' }))];
+      ...(edit.visualClips || []).map(clip => ({ ...clip, assetId: clip.id, trackId: VISUALS_TRACK, sourceRole: 'video' }))];
+  }
+
+  // Legacy visual clips have no track of their own. They stay in front, on the full canvas.
+  const VISUALS_TRACK = 'legacy-visual-clips';
+  function renderTracks(project, edit) {
+    const tracks = edit.tracks || project.tracks || [];
+    return edit.visualClips?.length ? [makeTrack(VISUALS_TRACK, 'video', 'Overlay', 'video', null), ...tracks] : tracks;
   }
 
   async function prepareClips(project, edit, purpose) {
@@ -2373,7 +2549,7 @@ globalThis.framecast = (() => {
       if (clipElements.get(key)?.assetId === clip.assetId) continue;
       dropClip(key);
       if (!asset?.relativeMediaPath) continue;
-      const name = asset.webTrackFiles?.[clip.track] || asset.webTrackFiles?.screen || asset.webTrackFiles?.camera || asset.relativeMediaPath.split('/').pop();
+      const name = asset.webTrackFiles?.[clip.sourceRole] || asset.webTrackFiles?.screen || asset.webTrackFiles?.camera || asset.relativeMediaPath.split('/').pop();
       const blob = await storage().readMediaBlob(project.id, name, { fileName: name });
       if (!blob) throw new Error('Missing media for ' + asset.label);
       const url = URL.createObjectURL(blob);
@@ -2387,40 +2563,49 @@ globalThis.framecast = (() => {
           el.addEventListener('seeked', drawEditorFrame);
           el.addEventListener('loadeddata', drawEditorFrame);
         }
-        clipElements.set(key, { assetId: asset.id, el, url, offsetMs: (asset.tracks?.[clip.track]?.offsetSec || 0)*1000 });
+        clipElements.set(key, { assetId: asset.id, el, url, offsetMs: (asset.tracks?.[clip.sourceRole]?.offsetSec || 0)*1000 });
       } catch (error) { URL.revokeObjectURL(url); throw error; }
     }
   }
 
+  // Returns the picture at `time`, back to front, and in the preview keeps every
+  // seen or heard element in step.
   function clipLayers(project, edit, time, purpose, playing = false) {
-    const layers = [];
-    for (const clip of renderClips(project, edit)) {
+    const clips = renderClips(project, edit);
+    const tracks = renderTracks(project, edit);
+    const byId = trackIndex(tracks);
+    const layout = edit.layout || storage().defaultTutorialLayout();
+    const picture = pictureClipsAt(tracks, clips, time);
+    const shown = new Set(picture);
+    const heard = new Set(purpose === 'preview' ? audibleClips(tracks, clips) : []);
+    const layers = new Map();
+    for (const clip of clips) {
       const entry = clipElements.get(project.id + ':' + purpose + ':' + clip.id);
       const el = entry?.el;
       if (!el) continue;
-      if (time < clip.timelineStartMs || time >= clip.timelineEndMs) { el.pause?.(); continue; }
+      const current = time >= clip.timelineStartMs && time < clip.timelineEndMs;
+      // A hidden track can still be heard, so only stop what is neither.
+      if (!current || !(shown.has(clip) || heard.has(clip))) { el.pause?.(); continue; }
       const seconds = Math.max(0, clip.sourceStartMs + time - clip.timelineStartMs - entry.offsetMs) / 1000;
       if (el.tagName === 'VIDEO' && purpose === 'preview') {
-        if (Math.abs(el.currentTime - seconds) > (playing ? 0.15 : 0.01)) el.currentTime = seconds;
-        el.muted = editorMuted || !!edit.muted || !!clip.muted;
+        // Seeking again before a seek ends would keep a slow layer black while playing.
+        if (!(playing && el.seeking) && Math.abs(el.currentTime - seconds) > (playing ? 0.15 : 0.01)) el.currentTime = seconds;
+        el.muted = editorMuted || !!edit.muted || !heard.has(clip);
         el.volume = Math.min(1, Math.max(0, (edit.volume ?? 1) * (clip.volume ?? 1)));
         el.playbackRate = editorSpeed;
         if (playing && el.paused) el.play().catch(() => {});
         if (!playing) el.pause();
       }
-      if (clip.track !== 'audio') layers.push({ clip, el, seconds });
+      layers.set(clip, { clip, el, seconds, frame: resolveClipFrame(clip, byId.get(idKey(clip.trackId)), layout) });
     }
-    const order = { main: 0, screen: 1, camera: 2, overlay: 3 };
-    return layers.sort((a,b) => order[a.clip.track] - order[b.clip.track] || a.clip.zIndex - b.clip.zIndex);
+    return picture.map(clip => layers.get(clip)).filter(Boolean);
   }
 
   function drawClipLayers(ctx, width, height, layout, layers) {
     const scale = Math.min(width / layout.width, height / layout.height);
-    for (const { clip, el } of layers) {
+    for (const { el, frame } of layers) {
       if (el.tagName === 'VIDEO' && el.readyState < 2) continue;
-      const full = { x: 0, y: 0, width: layout.width, height: layout.height, visible: true, shape: 'rectangle' };
-      const frame = clip.layerOverride || layout[clip.track] || full;
-      drawLayerToCanvas(ctx, el, { ...frame, fill: clip.fitMode === 'fill' }, scale);
+      drawLayerToCanvas(ctx, el, { ...frame, visible: true }, scale); // hidden layers are already left out
     }
   }
 
@@ -2432,7 +2617,7 @@ globalThis.framecast = (() => {
 
   async function mixClipAudio(project) {
     const edit = project.edit;
-    const clips = (edit.clips || project.clips || []).filter(c => !c.muted && c.volume > 0);
+    const clips = audibleClips(edit.tracks || project.tracks || [], edit.clips || project.clips || []);
     const assets = edit.assets || project.assets || [];
     const duration = Math.max(0, ...(edit.clips || project.clips || []).map(c => c.timelineEndMs));
     if (!duration) return null;
@@ -2524,6 +2709,7 @@ globalThis.framecast = (() => {
   async function manage(id, action, name) {
     if (action === 'duplicate') {
       const copy = await storage().duplicateProject(id);
+      if (upgradeProject(copy)) await storage().saveProject(copy); // the original keeps the old version
       return copy.id;
     }
     if (action === 'deletePermanently') {
