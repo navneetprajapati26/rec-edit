@@ -666,3 +666,23 @@ in headless Chrome on a Mac from generated screen, camera and tone files: 720p,
 1080p landscape, portrait and 60 fps, 4K at 30 and 60 fps. Each played to the end in
 Chrome and decoded in ffmpeg with sound. Not checked: other browsers, Windows,
 Linux, and the export dialog itself.
+
+## Inter font and cream light theme
+
+- The app (`assets/fonts/Inter.ttf`, SIL OFL, licence beside it) and the landing
+  page (`next/font/google`, served from the site) both use Inter. Flutter web
+  cannot draw with the system font, so bundling is what makes the builds match.
+  Component text styles in `desktop.dart` name the family again, because they
+  replace the default style.
+- Landing heading letter spacing went from -0.075em to -0.05em; Inter's letters
+  collided at the old value.
+- Light theme changed backgrounds only (paper `#fffaf3` and warm surface shades).
+  The blue accent, text and borders are unchanged, as is dark mode.
+- Monospace labels and timecodes keep their monospace fonts.
+- The light selected color (`secondaryContainer`) is sand `#f3dfca`; the blue
+  tint clashed with cream.
+- Empty library and asset panel states show `BrandMark`, hidden from screen
+  readers, in place of the generic icon.
+
+Executed: `flutter analyze`, `flutter test` (159 passed), `flutter build web`,
+`npm run build` in `landing/`, and both viewed in light mode.

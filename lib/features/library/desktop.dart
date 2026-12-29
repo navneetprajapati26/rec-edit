@@ -15,6 +15,9 @@ const appBackground = Color(0xff191919),
     recordRed = Color(0xffff4757),
     warn = Color(0xfffbbf24);
 
+// Light theme backgrounds, from the landing page (landing/app/style.css).
+const paper = Color(0xfffffaf3);
+
 const timeStyle = TextStyle(
   fontFamily: 'Menlo',
   fontFamilyFallback: ['SF Mono', 'Roboto Mono', 'monospace'],
@@ -31,6 +34,8 @@ const panelTitle = TextStyle(
   color: textPrimary,
 );
 
+const appFont = 'Inter';
+
 const radius = BorderRadius.all(Radius.circular(12));
 const cardRadius = BorderRadius.all(Radius.circular(16));
 const pillRadius = BorderRadius.all(Radius.circular(999));
@@ -43,14 +48,15 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
   final dark = brightness == Brightness.dark;
   final colors = ColorScheme.fromSeed(seedColor: accent, brightness: brightness)
       .copyWith(
-        surface: dark ? panel : const Color(0xfff0f2f7),
-        surfaceContainerLowest: dark ? appBackground : const Color(0xfff6f7fa),
-        surfaceContainerLow: dark ? panel : const Color(0xfff0f2f7),
-        surfaceContainer: dark ? secondary : const Color(0xffe9edf4),
-        surfaceContainerHigh: dark ? elevated : const Color(0xffe0e6ef),
+        surface: dark ? panel : paper,
+        surfaceContainerLowest: dark ? appBackground : paper,
+        surfaceContainerLow: dark ? panel : const Color(0xfffdf4ea),
+        surfaceContainer: dark ? secondary : const Color(0xfffaeee1),
+        surfaceContainerHigh: dark ? elevated : const Color(0xfff5e4d4),
+        surfaceContainerHighest: dark ? null : const Color(0xffefdac7),
         primary: accent,
         secondary: accentSecondary,
-        secondaryContainer: dark ? accentSoft : const Color(0xffdee7ff),
+        secondaryContainer: dark ? accentSoft : const Color(0xfff3dfca),
         onSurface: dark ? textPrimary : const Color(0xff192332),
         onSurfaceVariant: dark ? muted : const Color(0xff526074),
         outline: dark ? line : const Color(0xff8792a3),
@@ -60,6 +66,7 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
   return ThemeData(
     useMaterial3: true,
     colorScheme: colors,
+    fontFamily: appFont,
     fontFamilyFallback: const [
       '.AppleSystemUIFont',
       'SF Pro Display',
@@ -150,6 +157,7 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
       surfaceTintColor: Colors.transparent,
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => TextStyle(
+          fontFamily: appFont,
           fontSize: 11,
           fontWeight: states.contains(WidgetState.selected)
               ? FontWeight.w600
@@ -173,8 +181,13 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
       indicatorColor: colors.secondaryContainer,
       selectedIconTheme: IconThemeData(color: accent),
       unselectedIconTheme: IconThemeData(color: colors.onSurfaceVariant),
-      selectedLabelTextStyle: TextStyle(color: accent, fontSize: 12),
+      selectedLabelTextStyle: TextStyle(
+        fontFamily: appFont,
+        color: accent,
+        fontSize: 12,
+      ),
       unselectedLabelTextStyle: TextStyle(
+        fontFamily: appFont,
         color: colors.onSurfaceVariant,
         fontSize: 12,
       ),
@@ -242,7 +255,11 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: colors.surfaceContainerHigh,
-      contentTextStyle: TextStyle(color: colors.onSurface, fontSize: 13),
+      contentTextStyle: TextStyle(
+        fontFamily: appFont,
+        color: colors.onSurface,
+        fontSize: 13,
+      ),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: radius),
     ),
@@ -263,7 +280,11 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: colors.outlineVariant),
       ),
-      textStyle: TextStyle(color: colors.onSurface, fontSize: 12),
+      textStyle: TextStyle(
+        fontFamily: appFont,
+        color: colors.onSurface,
+        fontSize: 12,
+      ),
     ),
     sliderTheme: SliderThemeData(
       trackHeight: 4,
