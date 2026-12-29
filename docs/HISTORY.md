@@ -697,5 +697,5 @@ Executed: `flutter analyze`, `flutter test` (159 passed), `flutter build web`,
   a tool in `tools.json` has no category.
 
 Executed: `npm run build` in `landing/`; the built page viewed at 1280 px light and
-375 px dark, with category selection and search. On `feat/landing-formats-mcp`,
-not merged or deployed yet.
+375 px dark, with category selection and search. Merged and
+deployed; the live landing page and app both load without console errors.

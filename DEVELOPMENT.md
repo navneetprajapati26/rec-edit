@@ -18,11 +18,11 @@ Also merged and live (December 2026):
 - App and landing page both use Inter. Light theme backgrounds use the landing
   page's cream and a sand selected color; accents and text are as before. Empty states
   show the logo.
+- Landing page formats section, floating platform logos, and MCP explanation with
+  tools grouped into 11 categories.
 
 ## Next
 
-- Landing page formats section, platform logos and MCP tool categories: on
-  `feat/landing-formats-mcp`, built and checked locally, not merged or live.
 - Delete the old `rec-edit-webpage` repository.
 - A custom domain comes later. Browser recordings do not follow to a new domain,
   so users must export them first.
