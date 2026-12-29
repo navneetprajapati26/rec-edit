@@ -938,3 +938,6 @@ SHA-256. All 6 projects opened and showed the right picture after a seek, and on
 Afterwards only new thumbnail and waveform cache files differed from the backup.
 Not checked: the move of a real library on Android, the Keychain rename, Safari,
 Firefox and Edge, and an export in a hidden tab.
+
+Released on 30 December 2026: merged to `master`, live on the web, and the bridge published as
+`mcp-bridge-v1.1.0`. The `v1.0.0` Mac and Android downloads were not rebuilt.

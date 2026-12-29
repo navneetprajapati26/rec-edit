@@ -31,10 +31,10 @@ Merged to `master` and released to web (December 2026): free clip dragging (exte
 passes other clips), the light theme surfaces, a compact Assets panel and a downloadable
 MCP bridge zip (release `mcp-bridge-v1.0.0`). Details at the end of HISTORY.
 
-On branch `perf/editor-smoothness`, not merged: smooth playhead, a faster editor with many
-clips, faster web export, and FrameCast renamed to RECedit (end of HISTORY). Before merging,
-publish the bridge zip (`tool/package_mcp_bridge.sh`) as release `mcp-bridge-v1.1.0`: the web
-setup guide links to it.
+Merged to `master` and released to web (30 December 2026): smooth playhead, a faster editor
+with many clips, faster web export, FrameCast renamed to RECedit, and the bridge zip as release
+`mcp-bridge-v1.1.0`. Release `v1.0.0` (Mac and Android downloads) does not have these yet.
+Details at the end of HISTORY.
 
 ## Next
 
