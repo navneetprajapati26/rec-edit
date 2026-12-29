@@ -214,8 +214,7 @@ final class EditorSession {
       try next.validateV2()
     }
 
-    let allowEmptyRanges = next.version == 2 && (next.media.isEmpty || !next.clips.isEmpty)
-    try edit.validate(next.duration, allowEmptyRanges: allowEmptyRanges)
+    try edit.validate(next.duration, allowEmptyRanges: next.allowsEmptyRanges)
     if next.flattened && edit.layout != next.edit.layout {
       throw MediaFailure("This movie is flattened.")
     }
@@ -230,13 +229,7 @@ final class EditorSession {
     let nextPreferClips = preferClips || clipsChanged || (hasV2Fields && !next.clips.isEmpty)
 
     next.edit = edit
-    if !next.clips.isEmpty {
-      next.editedDuration = next.computedTimelineDurationMs
-    } else if next.media.isEmpty {
-      next.editedDuration = 0
-    } else {
-      next.editedDuration = edit.duration
-    }
+    next.editedDuration = next.editedLengthMs
 
     let clipStructureChanged = clipsChanged && !Self.onlyClipStylesChanged(project.clips, next.clips)
     let clipStylesOnlyChanged = clipsChanged && !clipStructureChanged

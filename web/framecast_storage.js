@@ -98,7 +98,8 @@ globalThis.RECeditStorage = (() => {
     if (!root) return null;
     const fc = await root.getDirectoryHandle('FrameCast', { create });
     const projects = await fc.getDirectoryHandle('Projects', { create });
-    return projects.getDirectoryHandle(projectId, { create });
+    const record = await idbGet('projects', projectId);
+    return projects.getDirectoryHandle(record?.captureStorage === 'parent' ? record.captureParent : projectId, { create });
   }
 
   // Media paths are relative to this project's Media directory. Older projects
@@ -219,7 +220,9 @@ globalThis.RECeditStorage = (() => {
     try {
       const dir = await getOpfsProjectDir(project.id, true);
       if (dir) {
-        const fh = await dir.getFileHandle('project.json', { create: true });
+        const fh = project.captureStorage === 'parent'
+          ? await mediaHandle(dir, project.takeFolder + '/take.json', true)
+          : await dir.getFileHandle('project.json', { create: true });
         const writable = await fh.createWritable();
         await writable.write(JSON.stringify(project, null, 2));
         await writable.close();
@@ -227,7 +230,7 @@ globalThis.RECeditStorage = (() => {
     } catch {
       // IndexedDB remains authoritative if OPFS metadata mirror fails.
     }
-    if (customDirHandle) {
+    if (customDirHandle && project.captureStorage !== 'parent') {
       try {
         const projectsDir = await customDirHandle.getDirectoryHandle('Projects', { create: true });
         const pDir = await projectsDir.getDirectoryHandle(project.id, { create: true });
@@ -274,7 +277,10 @@ globalThis.RECeditStorage = (() => {
     } catch {
       // Ignore legacy migration errors cleanly.
     }
-    return list.sort((a, b) => (b.modified || b.created || 0) - (a.modified || a.created || 0));
+    const ids = new Set(list.map(project => project.id));
+    return list.filter(project => !project.captureParent || !ids.has(project.captureParent))
+      .map(project => ({ ...project, trash: project.trash === true }))
+      .sort((a, b) => (b.modified || b.created || 0) - (a.modified || a.created || 0));
   }
 
   function migrateLegacyProject(lp) {
@@ -321,6 +327,12 @@ globalThis.RECeditStorage = (() => {
   }
 
   async function deleteProjectPermanently(id) {
+    const captures = (await idbGetAll('projects')).filter(p => p.captureParent === id && p.id !== id);
+    for (const capture of captures) await removeProjectFiles(capture.id);
+    await removeProjectFiles(id);
+  }
+
+  async function removeProjectFiles(id) {
     await idbDelete('projects', id);
     await idbDelete('backups', id);
     await idbDelete('media', IDBKeyRange.bound(`${id}:`, `${id}:\uffff`));

@@ -29,6 +29,10 @@ String _newUuidV4() {
 class EditorController extends ChangeNotifier implements EditorLifecycle {
   EditorController(this.api, this.project)
     : history = EditHistory(_seedHistory(project)) {
+    _usesClips =
+        project['sourcesAdopted'] == true ||
+        assets.isNotEmpty ||
+        clips.isNotEmpty;
     if (!kIsWeb) EditorLifecycle.setUp(this);
     _timer = Timer.periodic(const Duration(milliseconds: 100), (_) => _poll());
     _waveform();
@@ -178,8 +182,14 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
           : null;
   bool get hasCustomThumbnail => customThumbnailPath != null;
   int thumbnailVersion = 0;
+
+  /// The project opened with clips or assets. `edit.ranges` then only records
+  /// the original cuts, so deleting everything must not bring them back.
+  late final bool _usesClips;
   bool get isEmptyContainer =>
-      clips.isEmpty && ((edit['ranges'] as List?)?.isEmpty ?? true);
+      clips.isEmpty &&
+      (_usesClips && assets.isEmpty ||
+          ((edit['ranges'] as List?)?.isEmpty ?? true));
   bool get isMultiClipProject =>
       (project['version'] ?? 1) >= 2 &&
       (assets.isNotEmpty || clips.isNotEmpty || isEmptyContainer);
@@ -483,6 +493,19 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if (before != edit) _updated();
   }
 
+  void applyClipPreset(Json preset) {
+    if (!isMultiClipProject || clips.isEmpty) {
+      change((state) => replaceLayout(state, preset));
+      return;
+    }
+    final scaled = clone(preset);
+    resizeCanvas(scaled, (layout['width'] as num).toDouble(), (layout['height'] as num).toDouble());
+    changeLayout((draft) {
+      draft['screen'] = scaled['screen'];
+      draft['camera'] = scaled['camera'];
+    });
+  }
+
   void changeLayout(void Function(Json) fn) {
     if (blocked) return;
     if (!isMultiClipProject) {
@@ -493,12 +516,41 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     final draft = clone(beforePreview);
     fn(draft);
 
-    final canvasChanged =
+    // The draft shows the visible clips' frames, so those must not leak into the
+    // project layout when only the canvas changes.
+    if (clips.isEmpty) {
+      change((state) => replaceLayout(state, draft));
+      return;
+    }
+    final sizeChanged =
         !_valuesClose(draft['width'], beforePreview['width']) ||
-        !_valuesClose(draft['height'], beforePreview['height']) ||
+        !_valuesClose(draft['height'], beforePreview['height']);
+    final canvasChanged =
+        sizeChanged ||
         draft['color'] != beforePreview['color'] ||
         draft['gradient'] != beforePreview['gradient'] ||
         draft['imageID'] != beforePreview['imageID'];
+    if (canvasChanged) {
+      change(
+        (state) => updateCanvas(state, (layout) {
+          if (sizeChanged) {
+            resizeCanvas(
+              layout,
+              (draft['width'] as num).toDouble(),
+              (draft['height'] as num).toDouble(),
+            );
+          }
+          for (final key in ['color', 'gradient', 'imageID']) {
+            if (draft[key] == null) {
+              layout.remove(key);
+            } else {
+              layout[key] = draft[key];
+            }
+          }
+        }),
+      );
+      return;
+    }
 
     final screenChanged = !_layerStylesMatch(
       Map<String, dynamic>.from(draft['screen'] as Map),
@@ -511,7 +563,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       includeVisible: true,
     );
 
-    if (!canvasChanged && (screenChanged || cameraChanged)) {
+    if (screenChanged || cameraChanged) {
       final targetScreen = screenChanged ? activeLayerClipFor('screen') : null;
       final targetCamera = cameraChanged ? activeLayerClipFor('camera') : null;
       final canApplyScreen =
@@ -549,11 +601,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
             nextGroups: groups,
           );
         }
-        return;
       }
     }
-
-    change((value) => value['layout'] = draft);
   }
 
   static bool _valuesClose(dynamic a, dynamic b, {double eps = 0.5}) {
@@ -634,28 +683,43 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     return _defaultLayerStyleForClip(clip);
   }
 
+  // Parked at the very end, the preview holds the last frame.
+  int get _shownMs => min(position, max(0, duration - 1));
+
+  static bool _isAt(Json clip, int ms) =>
+      ms >= (clip['timelineStartMs'] as num) &&
+      ms < (clip['timelineEndMs'] as num);
+
   /// Picks the clip currently governing the `'screen'` or `'camera'` canvas frame.
+  /// Only a clip under the playhead qualifies, because that is the picture shown.
   Json? activeLayerClipFor(String trackKey) {
     if (!isMultiClipProject) return null;
-    final currentClips = clips;
-    for (final c in selectedClips) {
-      if ((c['track'] as String?) == trackKey) return c;
+    bool onTrack(Json c) =>
+        c['track'] == trackKey ||
+        trackKey == 'screen' &&
+            (c['track'] == 'main' || c['track'] == 'overlay');
+    final visible = clips.where((c) => _isAt(c, _shownMs)).toList();
+    for (final c in visible) {
+      if (selectedClipIds.contains(c['id']) && onTrack(c)) return c;
     }
-    for (final c in currentClips) {
-      if ((c['track'] as String?) != trackKey) continue;
-      final start = (c['timelineStartMs'] as num?)?.toInt() ?? 0;
-      final end = (c['timelineEndMs'] as num?)?.toInt() ?? 0;
-      if (position >= start && position < end) return c;
+    for (final c in visible) {
+      if (c['track'] == trackKey) return c;
     }
-    // If playhead is at the exact end of a clip on this track, pick that clip.
-    Json? latest;
-    for (final c in currentClips) {
-      if ((c['track'] as String?) != trackKey) continue;
-      final start = (c['timelineStartMs'] as num?)?.toInt() ?? 0;
-      final end = (c['timelineEndMs'] as num?)?.toInt() ?? 0;
-      if (position == end && start <= end) latest = c;
-    }
-    return latest;
+    return null;
+  }
+
+  /// Moves a parked playhead to the selection when it lies outside it, so the
+  /// frame box, inspector and picture all describe the same clip.
+  void showSelection() {
+    final picked = selectedClips;
+    if (playing || blocked || picked.isEmpty) return;
+    if (picked.any((c) => _isAt(c, _shownMs))) return;
+    final start = picked
+        .map((c) => (c['timelineStartMs'] as num).toInt())
+        .reduce(min);
+    // Playhead positions sit on frames; take the first one inside the clip.
+    final frame = grid.index(start);
+    seek(grid.time(grid.time(frame) < start ? frame + 1 : frame));
   }
 
   /// Canvas layout merged with the active clip's per-clip `layerOverride` frames so
@@ -672,6 +736,17 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       merged['camera'] = effectiveClipLayerStyle(activeCamera);
     }
     return merged;
+  }
+
+  /// Layout for the canvas drag boxes. A track with no picture at the playhead
+  /// gets no box.
+  Json get canvasBoxes {
+    final boxes = effectivePreviewLayout;
+    if (!isMultiClipProject || clips.isEmpty) return boxes;
+    for (final key in ['screen', 'camera']) {
+      if (activeLayerClipFor(key) == null) boxes[key]['visible'] = false;
+    }
+    return boxes;
   }
 
   /// Resets a clip's custom frame override so it inherits the project layout default again.
@@ -1033,7 +1108,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   // Phase 10: Multi-Clip Selection, Timeline Mutations & Asset Pool Bridge
   // =========================================================================
 
-  void selectClip(String clipId, {bool additive = false}) {
+  /// Drags and context menus pass [show] false so the playhead stays put.
+  void selectClip(String clipId, {bool additive = false, bool show = true}) {
     if (clipById(clipId) == null) return;
     if (additive) {
       if (selectedClipIds.contains(clipId)) {
@@ -1061,6 +1137,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       selected = 'clip';
     }
     notifyListeners();
+    if (show && !additive) showSelection();
   }
 
   void selectGroup(String groupId) {
@@ -1077,6 +1154,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     selectedVisualClipId = null;
     selected = 'group';
     notifyListeners();
+    showSelection();
   }
 
   void clearClipSelection() {
@@ -1317,10 +1395,26 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
           ((t == 'screen' || t == 'camera') && !tracks.contains('audio') &&
               ((asset['channels'] as num?)?.toInt() ?? 0) > 0));
       final fitMode = t == 'camera' ? 'fill' : 'fit';
+      Json? frame;
+      if (t == 'screen' || t == 'camera') {
+        final sourceLayout = kind == 'screen_camera'
+            ? clone(builtins()[tutorial]!)
+            : clone(layout);
+        resizeCanvas(sourceLayout, (layout['width'] as num).toDouble(), (layout['height'] as num).toDouble());
+        frame = clone(sourceLayout[t] as Json);
+        frame['visible'] = true;
+        frame['fill'] = fitMode == 'fill';
+        if (kind == 'camera_only' && t == 'camera') {
+          frame.addAll({'x': 0.0, 'y': 0.0, 'width': layout['width'], 'height': layout['height'],
+            'shape': 'rectangle', 'radius': 0.0, 'border': 0.0, 'padding': 0.0});
+        }
+      }
       nextClips.add(
         _makeClip(
           id: clipId,
-          assetId: assetId,
+          assetId: t == 'camera' && kind == 'screen_camera' && asset['metadata']?['takeCameraId'] is String &&
+                  assetById(asset['metadata']['takeCameraId'] as String) != null
+              ? asset['metadata']['takeCameraId'] as String : assetId,
           track: t,
           sourceStartMs: 0,
           sourceEndMs: initialDuration,
@@ -1331,7 +1425,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
           muted: !carriesAudio,
           volume: carriesAudio ? 1.0 : 0.0,
           fitMode: fitMode,
-          layerOverride: null,
+          layerOverride: frame,
           zIndex: zByTrack[t] ?? 0,
           placeholder: isPlaceholder,
         ),
@@ -1365,6 +1459,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     selectedVisualClipId = null;
     selected = groupId != null ? 'group' : 'clip';
     notifyListeners();
+    showSelection();
     return createdClipIds.first;
   }
 
@@ -1719,6 +1814,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
         selectedGroupId = newGroupId;
         selected = 'group';
         notifyListeners();
+        showSelection();
       }
       return;
     }
@@ -1751,6 +1847,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       selectedGroupId = null;
       selected = 'clip';
       notifyListeners();
+      showSelection();
     }
   }
 
@@ -2675,8 +2772,21 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
         result.captureModeWire,
       );
       final asset = jsonDecode(raw) as Json;
+      final takeFolder = asset.remove('takeFolder') as Json?;
+      final takeCamera = asset.remove('takeCamera') as Json?;
+      if (takeFolder != null && takeCamera != null) {
+        void rememberFolder(Json snapshot) {
+          final folders = assetFoldersOf(snapshot);
+          if (!folders.any((f) => f['id'] == takeFolder['id'])) folders.add(clone(takeFolder));
+          snapshot['assetFolders'] = folders;
+        }
+        for (final snapshot in [project, history.value, ...history.undoStack, ...history.redoStack]) {
+          rememberFolder(snapshot);
+        }
+        _ensureAssetRegisteredLocally(takeCamera);
+      }
       final resolvedFolderId = _resolveFolderId(folderId);
-      if (resolvedFolderId != null) {
+      if (resolvedFolderId != null && takeFolder == null) {
         asset['folderId'] = resolvedFolderId;
       }
       error = null;

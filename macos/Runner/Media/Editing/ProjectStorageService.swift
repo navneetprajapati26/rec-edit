@@ -194,13 +194,8 @@ actor ProjectStorageService {
     var updated = project
     updated.version = 2
     try updated.validateV2()
-    if !updated.clips.isEmpty {
-      updated.editedDuration = updated.computedTimelineDurationMs
-    } else if updated.media.isEmpty {
-      updated.editedDuration = 0
-    } else {
-      updated.editedDuration = updated.edit.duration
-    }
+    if !updated.assets.isEmpty || !updated.clips.isEmpty { updated.sourcesAdopted = true }
+    updated.editedDuration = updated.editedLengthMs
     updated.modified = Date().timeIntervalSince1970
     let folder = try location(id)
     try Self.write(updated, to: folder)
@@ -246,8 +241,17 @@ actor ProjectStorageService {
 
   func load(_ id: String) throws -> (MovieProject, URL) {
     let folder = try location(id)
-    let project = try Self.read(folder)
+    var project = try Self.read(folder)
     if project.version == 2 && project.media.isEmpty {
+      let layout = project.edit.layout
+      if layout.camera == CanvasLayout().camera {
+        let cameraOnly = Set(project.assets.filter { $0.kind == "camera_only" }.map { $0.id.lowercased() })
+        for i in project.clips.indices where project.clips[i].track == "camera" &&
+            project.clips[i].layerOverride == nil && cameraOnly.contains(project.clips[i].assetId.lowercased()) {
+          project.clips[i].layerOverride = LayerStyle(x: 0, y: 0, width: layout.width, height: layout.height,
+            radius: 0, fill: true, shape: "rectangle")
+        }
+      }
       return (project, folder)
     }
     let url = folder.appendingPathComponent(project.media)
@@ -372,8 +376,7 @@ actor ProjectStorageService {
 
   func save(_ id: String, edit: EditState, exported: URL? = nil) throws {
     var (project, _) = try load(id)
-    let allowEmpty = project.version == 2 && (project.media.isEmpty || !project.clips.isEmpty)
-    try edit.validate(project.duration, allowEmptyRanges: allowEmpty)
+    try edit.validate(project.duration, allowEmptyRanges: project.allowsEmptyRanges)
     let folder = try location(id)
     let editChanged = project.edit != edit
     let rangesOrVisualsChanged = project.edit.ranges != edit.ranges || project.edit.visualClips != edit.visualClips
@@ -386,13 +389,12 @@ actor ProjectStorageService {
         && projected.groups == project.groups
     }()
     project.edit = edit
-    let needsMigration = project.version < 2 || (project.assets.isEmpty && project.clips.isEmpty)
+    let needsMigration = project.version < 2
+      || (project.assets.isEmpty && project.clips.isEmpty && !project.sourcesAdopted)
     if editChanged && !project.media.isEmpty && (needsMigration || isUnmodifiedLegacyProjection) {
       project.migrateToV2()
     }
-    project.editedDuration = !project.clips.isEmpty
-      ? project.computedTimelineDurationMs
-      : (project.media.isEmpty ? 0 : edit.duration)
+    project.editedDuration = project.editedLengthMs
     project.modified = Date().timeIntervalSince1970
     if let exported {
       project.lastExport = exported.path
@@ -591,6 +593,46 @@ actor ProjectStorageService {
       throw MediaFailure("Media asset file is missing, invalid, or outside Media/.")
     }
     return targetURL
+  }
+
+  /// Preserve the capture master and publish both source movies as one directory.
+  func splitRecordedTake(master: URL, directory: URL) async throws {
+    let names = ["screen.mov", "webcam.mov"]
+    if names.allSatisfy({ fm.fileExists(atPath: directory.appendingPathComponent($0).path) }) {
+      return
+    }
+    let source = AVURLAsset(url: master)
+    let videos = try await source.loadTracks(withMediaType: .video)
+    guard videos.count == 2 else { throw MediaFailure("The combined take is missing a video track.") }
+    let audio = try await source.loadTracks(withMediaType: .audio)
+    let staging = directory.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+    try fm.createDirectory(at: staging, withIntermediateDirectories: false)
+    defer { try? fm.removeItem(at: staging) }
+    for (index, name) in names.enumerated() {
+      let composition = AVMutableComposition()
+      for track in [videos[index]] + (index == 0 ? audio : []) {
+        guard let output = composition.addMutableTrack(withMediaType: track.mediaType,
+                preferredTrackID: kCMPersistentTrackID_Invalid) else {
+          throw MediaFailure("Could not create a source track.")
+        }
+        let range = try await track.load(.timeRange)
+        try output.insertTimeRange(range, of: track, at: range.start)
+        if track.mediaType == .video { output.preferredTransform = try await track.load(.preferredTransform) }
+      }
+      guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
+        throw MediaFailure("Could not separate the recorded source tracks.")
+      }
+      let destination = staging.appendingPathComponent(name)
+      export.outputURL = destination
+      export.outputFileType = .mov
+      await export.export()
+      guard export.status == .completed else { throw export.error ?? MediaFailure("Could not save " + name) }
+      let saved = AVURLAsset(url: destination)
+      guard try await saved.loadTracks(withMediaType: .video).count == 1 else {
+        throw MediaFailure("Source movie validation failed.")
+      }
+    }
+    try fm.moveItem(at: staging, to: directory)
   }
 
   func inspectAsset(

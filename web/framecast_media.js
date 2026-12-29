@@ -43,6 +43,9 @@ globalThis.framecast = (() => {
   let editorSaveError = '';
   let editorSavedRevision = 0;
   let editorPendingRevision = 0;
+  let editorDirty = false; // edits not yet written to storage
+  let autosaveTimer = null;
+  let editorWrite = Promise.resolve(); // keeps project writes in order
   let lastExportMeta = {};
   let exportProgress = 0;
   let exportCancelled = false;
@@ -55,6 +58,7 @@ globalThis.framecast = (() => {
   // Visibility & lifecycle warnings (never pause MediaRecorder on tab switch!).
   document.addEventListener('visibilitychange', () => {
     lastVisibilityState = document.visibilityState;
+    if (lastVisibilityState === 'hidden') flushEditor();
     if (session) {
       session.project.visibilityEvents = session.project.visibilityEvents || [];
       session.project.visibilityEvents.push({
@@ -72,8 +76,13 @@ globalThis.framecast = (() => {
     if (session) {
       e.preventDefault();
       e.returnValue = 'Recording is still active. Closing this tab will stop and may interrupt your recording.';
+    } else if (editorDirty) {
+      flushEditor();
+      e.preventDefault();
+      e.returnValue = 'Your latest edits are still being saved.';
     }
   });
+  window.addEventListener('pagehide', () => { flushEditor(); });
 
   // ---- Capabilities detection ----
   async function detectCapabilities() {
@@ -616,8 +625,8 @@ globalThis.framecast = (() => {
       },
     };
     const origin = performance.now();
-    if (captureParent) project.captureParent = captureParent;
-    if (isStreamLive('screen') && isStreamLive('camera')) project.takeFolder = 'Takes/' + id;
+    if (captureParent) { project.captureParent = captureParent; project.captureStorage = 'parent'; }
+    if (captureParent || (isStreamLive('screen') && isStreamLive('camera'))) project.takeFolder = 'Takes/' + id;
     const run = { project, origin, recorders: [], finished: [], interrupted: false, failure: null };
     session = run;
     previewState = 'recording';
@@ -764,10 +773,168 @@ globalThis.framecast = (() => {
   }
 
   // ---- Editor Playback Engine ----
+
+  // Once a recording's sources are assets, clips own playback, audio and export.
+  function legacySources(project) {
+    return project?.sourcesAdopted ? [] : project?.sources || [];
+  }
+
+  function isDefaultInset(frame) {
+    return frame?.x === 1646 && frame.y === 810 && frame.width === 262 && frame.height === 262;
+  }
+  function fullCanvasFrame(layout) {
+    return { ...layout.camera, x: 0, y: 0, width: layout.width, height: layout.height,
+      radius: 0, padding: 0, border: 0, shape: 'rectangle', fill: true };
+  }
+
+  // A recording made from Home stores only raw `sources`. Give it the same assets
+  // and clips as a take recorded inside a project, so later takes join it on the
+  // timeline. The source files stay untouched.
+  async function adoptSources(project) {
+    if (project.sourcesAdopted || project.captureParent || !project.sources?.length) return false;
+    if ((project.assets?.length || 0) > 198 || (project.assetFolders?.length || 0) > 99) return false;
+    const files = {};
+    const tracks = {};
+    const byRole = {};
+    for (const source of project.sources) {
+      const role = { microphone: 'audio', composite: 'main' }[source.kind] || source.kind;
+      const blob = await storage().readMediaBlob(project.id, source.kind, source);
+      if (!blob) continue;
+      const name = source.fileName || source.kind + (blob.type.includes('mp4') ? '.mp4' : '.webm');
+      // Clips look media up by file name; IndexedDB recordings are keyed by kind.
+      if (source.storage !== 'opfs') await storage().saveMediaBlob(project.id, name, blob, name);
+      files[role] = name;
+      byRole[role] = source;
+      if (role !== 'main') tracks[role] = { trackID: Object.keys(tracks).length + 1, offsetSec: (source.offsetMs || 0) / 1000 };
+    }
+    const flattened = !!files.main;
+    const primary = files.main || files.screen || files.camera;
+    if (!primary) return false;
+
+    const edit = project.edit;
+    const layout = edit.layout;
+    const ranges = (edit.ranges?.length ? edit.ranges : [[0, project.duration]]).filter(r => r[1] > r[0]);
+    const kind = flattened ? 'flattened_legacy'
+      : files.screen && files.camera ? 'screen_camera' : files.screen ? 'screen_only' : 'camera_only';
+    const picture = byRole.main || byRole.screen || byRole.camera;
+    const created = project.created || 0;
+    const hasAudio = flattened ? project.channels > 0 : !!files.audio;
+    // Folder names are limited to 128 UTF-8 bytes.
+    let label = (project.name || '').trim() || 'Recording';
+    while (new TextEncoder().encode(label).length > 128) label = Array.from(label).slice(0, -1).join('');
+    const asset = {
+      id: project.id, kind, label, relativeMediaPath: 'Media/' + primary, tracks,
+      ...(flattened ? {} : { webTrackFiles: files }),
+      channels: hasAudio ? 1 : 0, audioRate: hasAudio ? 48000 : 0,
+      width: Math.round(picture.width || project.width || 0), height: Math.round(picture.height || project.height || 0),
+      fps: project.fps || 30, mediaDurationMs: Math.max(project.duration || 0, ...ranges.map(r => r[1])),
+      createdAt: created, origin: flattened ? 'imported' : 'recorded',
+      ...(flattened ? {} : { metadata: { captureMode: kind, initialLayout: project.initialLayout || structuredClone(layout) } }),
+    };
+    const assets = [asset];
+    const folders = [];
+    if (kind === 'screen_camera') {
+      const camera = cameraSource(asset);
+      camera.width = Math.round(byRole.camera.width || asset.width);
+      camera.height = Math.round(byRole.camera.height || asset.height);
+      asset.metadata.takeCameraId = camera.id;
+      asset.folderId = asset.id;
+      asset.label = 'Screen';
+      assets.push(camera);
+      folders.push({ id: asset.id, name: label, createdAt: created });
+    }
+
+    const clips = [];
+    const groups = [];
+    let cursor = 0;
+    // A project that already has clips lost this take to an older build. Return it
+    // to Assets and leave the current timeline alone.
+    if (!project.clips?.length) {
+      const visuals = edit.visualClips || [];
+      for (const visual of visuals) {
+        assets.push({ id: visual.id, kind: visual.origin === 'ai_generated' ? 'ai_video' : 'imported_video',
+          label: visual.label || 'Visual Clip', relativeMediaPath: visual.relativeMediaPath,
+          mediaDurationMs: visual.mediaDurationMs, width: 0, height: 0, fps: 30, channels: 0, audioRate: 0,
+          tracks: {}, createdAt: created, origin: visual.origin || 'imported',
+          metadata: { prompt: visual.prompt, transcriptRef: visual.transcriptRef } });
+      }
+      const roles = flattened ? ['main'] : ['screen', 'camera', 'audio'].filter(role => files[role]);
+      ranges.forEach(([start, end], index) => {
+        const groupId = roles.length > 1 ? crypto.randomUUID() : null;
+        const members = roles.map(track => {
+          const sound = track === 'audio' || track === 'main';
+          return { id: crypto.randomUUID(), track,
+            assetId: track === 'camera' && asset.metadata.takeCameraId ? asset.metadata.takeCameraId : asset.id,
+            sourceStartMs: start, sourceEndMs: end, timelineStartMs: cursor, timelineEndMs: cursor + end - start,
+            label: null, groupId, muted: !sound, volume: sound ? 1 : 0, // the project's own volume and mute still apply
+            fitMode: layout[track]?.fill ? 'fill' : 'fit',
+            // Own the recorded frame, so other takes and presets cannot move it.
+            layerOverride: !layout[track] ? null
+              : kind === 'camera_only' && isDefaultInset(layout.camera) ? fullCanvasFrame(layout) : structuredClone(layout[track]),
+            zIndex: track === 'camera' ? 1 : 0, placeholder: false };
+        });
+        clips.push(...members);
+        if (groupId) groups.push({ id: groupId, name: `Segment ${index + 1}`, clipIds: members.map(c => c.id), color: null, createdAt: created });
+        for (const visual of visuals) {
+          const from = Math.max(visual.timelineStartMs, start);
+          const to = Math.min(visual.timelineEndMs, end);
+          if (to <= from) continue;
+          const sourceStart = visual.sourceStartMs + from - visual.timelineStartMs;
+          clips.push({ id: crypto.randomUUID(), assetId: visual.id, track: 'overlay',
+            sourceStartMs: sourceStart, sourceEndMs: sourceStart + to - from,
+            timelineStartMs: cursor + from - start, timelineEndMs: cursor + to - start,
+            label: visual.label || null, groupId: null, muted: !!visual.muted, volume: visual.volume || 0,
+            fitMode: visual.fitMode || 'fit', layerOverride: null, zIndex: 10, placeholder: false });
+        }
+        cursor += end - start;
+      });
+      delete edit.visualClips;
+    }
+
+    project.assets = [...assets, ...(project.assets || [])];
+    project.assetFolders = [...folders, ...(project.assetFolders || [])];
+    if (clips.length) {
+      project.clips = clips;
+      project.groups = groups;
+      project.duration = project.editedDuration = cursor;
+    }
+    project.flattened = flattened;
+    project.sourcesAdopted = true;
+    return true;
+  }
+
   async function openProject(id) {
     await closeProject();
     const project = await storage().getProject(id);
     if (!project) throw new Error('Project not found.');
+    let migrated = await adoptSources(project);
+    // Older web builds saved the two source files without Assets-panel entries.
+    for (const asset of [...(project.assets || [])]) {
+      if (asset.kind !== 'screen_camera' || !asset.webTrackFiles?.camera || asset.metadata?.takeCameraId ||
+          project.assetFolders?.some(f => f.id === asset.id)) continue;
+      (project.assetFolders ??= []).push({ id: asset.id, name: asset.label, parentId: asset.folderId || null, createdAt: asset.createdAt });
+      const camera = cameraSource(asset);
+      (asset.metadata ??= {}).takeCameraId = camera.id;
+      project.assets.push(camera);
+      asset.folderId = asset.id;
+      asset.label = 'Screen';
+      migrated = true;
+    }
+    const layout = project.edit?.layout;
+    // Only replace the old default inset. Keep explicitly edited frames.
+    if (isDefaultInset(layout?.camera)) {
+      for (const clip of project.clips || []) {
+        const asset = project.assets?.find(a => a.id === clip.assetId);
+        if (clip.track === 'camera' && !clip.layerOverride && asset?.kind === 'camera_only') {
+          clip.layerOverride = fullCanvasFrame(layout);
+          migrated = true;
+        }
+      }
+    }
+    if (migrated) {
+      Object.assign(project.edit, { assets: project.assets, clips: project.clips || [], groups: project.groups || [], assetFolders: project.assetFolders || [] });
+      await storage().saveProject(project);
+    }
     editorProject = project;
     editorEdit = structuredClone(editorPreviewOverride || project.edit);
     editorPositionMs = 0;
@@ -776,10 +943,11 @@ globalThis.framecast = (() => {
     editorSaveError = '';
     editorSavedRevision = 0;
     editorPendingRevision = 0;
+    editorDirty = false;
     editorMedia = {};
     editorUrls = [];
 
-    for (const s of project.sources || []) {
+    for (const s of legacySources(project)) {
       const blob = await storage().readMediaBlob(id, s.kind, s);
       if (!blob) continue;
       const url = URL.createObjectURL(blob);
@@ -850,13 +1018,20 @@ globalThis.framecast = (() => {
     }
   }
 
+  // Clips own the timeline length, including when all of them were removed.
+  function editorLengthMs(ranges) {
+    const clips = editorEdit?.clips || [];
+    return clips.length || editorProject?.sourcesAdopted
+      ? Math.max(0, ...clips.map(c => c.timelineEndMs)) : totalEditedMs(ranges);
+  }
+
   function seekEditorMedia(editedMs) {
     if (!editorEdit) return;
     const ranges = editorPreviewOverride?.ranges || editorEdit.ranges || [[0, editorProject?.duration || 1000]];
-    const dur = editorEdit?.clips?.length ? Math.max(...editorEdit.clips.map(c => c.timelineEndMs)) : totalEditedMs(ranges);
+    const dur = editorLengthMs(ranges);
     editorPositionMs = Math.max(0, Math.min(dur, editedMs));
     const srcMs = sourceAtEdited(ranges, editorPositionMs);
-    for (const s of editorProject?.sources || []) {
+    for (const s of legacySources(editorProject)) {
       const el = editorMedia[s.kind];
       if (!el) continue;
       const offset = s.offsetMs || 0;
@@ -997,7 +1172,9 @@ globalThis.framecast = (() => {
       editorCanvas.height = targetH;
     }
     renderComposition(editorCtx, targetW, targetH, layout, editorMedia, editorBgImage);
-    const layers = clipLayers(editorProject, editorEdit, editorPositionMs, 'preview', editorPlaying);
+    // Parked at the very end, hold the last frame instead of going black.
+    const last = Math.max(0, ...renderClips(editorProject, editorEdit).map(c => c.timelineEndMs - 1));
+    const layers = clipLayers(editorProject, editorEdit, Math.min(editorPositionMs, last), 'preview', editorPlaying);
     drawClipLayers(editorCtx, targetW, targetH, layout, layers);
   }
 
@@ -1010,7 +1187,7 @@ globalThis.framecast = (() => {
       const dt = (now - editorLastTick) * editorSpeed;
       editorLastTick = now;
       const ranges = editorPreviewOverride?.ranges || editorEdit.ranges || [[0, editorProject.duration]];
-      const dur = editorEdit?.clips?.length ? Math.max(...editorEdit.clips.map(c => c.timelineEndMs)) : totalEditedMs(ranges);
+      const dur = editorLengthMs(ranges);
       editorPositionMs = Math.min(dur, editorPositionMs + dt);
       if (editorPositionMs >= dur) {
         pauseEditor();
@@ -1020,7 +1197,7 @@ globalThis.framecast = (() => {
       }
       // Keep media elements synchronized across cuts!
       const srcMs = sourceAtEdited(ranges, editorPositionMs);
-      for (const s of editorProject.sources || []) {
+      for (const s of legacySources(editorProject)) {
         const el = editorMedia[s.kind];
         if (!el) continue;
         const target = Math.max(0, (srcMs - (s.offsetMs || 0)) / 1000);
@@ -1059,7 +1236,7 @@ globalThis.framecast = (() => {
       } else {
         editorPlaying = true;
         const ranges = editorPreviewOverride?.ranges || editorEdit?.ranges || [[0, editorProject?.duration || 1000]];
-        if (editorPositionMs >= (editorEdit?.clips?.length ? editorProject.duration : totalEditedMs(ranges))) seekEditorMedia(0);
+        if (editorPositionMs >= editorLengthMs(ranges)) seekEditorMedia(0);
         for (const el of Object.values(editorMedia)) {
           el.playbackRate = editorSpeed;
           if (el.tagName === 'AUDIO') {
@@ -1094,6 +1271,7 @@ globalThis.framecast = (() => {
     if (!editorProject || editorProject.id !== id) return;
     editorEdit = JSON.parse(editJson);
     editorPendingRevision = revision;
+    editorDirty = true;
     if (Array.isArray(editorEdit.clips)) {
       for (const field of ['assets', 'clips', 'groups', 'assetFolders']) {
         if (editorEdit[field]) editorProject[field] = editorEdit[field];
@@ -1104,25 +1282,51 @@ globalThis.framecast = (() => {
     }
     editorProject.edit = editorEdit;
     editorProject.modified = Date.now() / 1000;
+    // Same delay as the Mac editor, so a drag becomes one write.
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(flushEditor, 450);
     await prepareClips(editorProject, editorEdit, 'preview');
     await ensureBgImage();
     drawEditorFrame();
   }
 
-  async function saveProject() {
-    if (!editorProject) return;
-    try {
-      await storage().saveProject(editorProject);
-      editorSavedRevision = editorPendingRevision;
-      editorSaveError = '';
-    } catch (e) {
-      editorSaveError = e?.message || String(e);
-      throw e;
-    }
+  // Writes the open project. Queued so an older write never lands last.
+  function saveProject() {
+    clearTimeout(autosaveTimer);
+    const write = async () => {
+      const project = editorProject;
+      if (!project) return;
+      const revision = editorPendingRevision;
+      editorDirty = false;
+      try {
+        await storage().saveProject(project);
+        if (editorProject === project) {
+          editorSavedRevision = Math.max(editorSavedRevision, revision);
+          editorSaveError = '';
+        }
+      } catch (e) {
+        if (editorProject === project) {
+          editorDirty = true;
+          editorSaveError = e?.message || String(e);
+        }
+        throw e;
+      }
+    };
+    editorWrite = editorWrite.catch(() => {}).then(write);
+    return editorWrite;
+  }
+
+  // Background save. Failures reach the editor through editorStatus().
+  async function flushEditor() {
+    if (editorDirty) await saveProject().catch(() => {});
   }
 
   async function closeProject() {
     pauseEditor();
+    await flushEditor();
+    await editorWrite.catch(() => {});
+    clearTimeout(autosaveTimer);
+    editorDirty = false;
     for (const key of clipElements.keys()) dropClip(key);
     if (editorProject?.id) clearProjectHiddenMedia(editorProject.id);
     for (const url of editorUrls) {
@@ -1237,8 +1441,8 @@ globalThis.framecast = (() => {
     const project = editorProject?.id === projectId ? editorProject : await storage().getProject(projectId);
     if (!project) return null;
     if (project.edit?.clips?.length) return mixClipAudio(project);
-    const src = (project.sources || []).find(s => s.kind === 'microphone') ||
-      (project.sources || []).find(s => s.kind === 'composite');
+    const sources = legacySources(project);
+    const src = sources.find(s => s.kind === 'microphone') || sources.find(s => s.kind === 'composite');
     if (!src) return null;
     const blob = await storage().readMediaBlob(projectId, src.kind, src);
     if (!blob) return null;
@@ -1514,7 +1718,7 @@ globalThis.framecast = (() => {
     const canvas = sampleCanvas;
     const ctx = sampleCtx;
     const sourcesMap = {};
-    for (const s of project.sources || []) {
+    for (const s of source === 'composite' ? legacySources(project) : project.sources || []) {
       if (s.kind === 'microphone') continue;
       if (source === 'webcam' && s.kind !== 'camera') continue;
       if (source === 'screen' && s.kind !== 'screen' && s.kind !== 'composite') continue;
@@ -1601,7 +1805,7 @@ globalThis.framecast = (() => {
     exportProgress = 0;
     exportCancelled = false;
     await prepareClips(editorProject, editorEdit, 'export');
-    const ranges = opt.rangeJson ? JSON.parse(opt.rangeJson) : (editorEdit.clips?.length ? [[0, editorProject.duration]] : editorEdit.ranges || [[0, editorProject.duration]]);
+    const ranges = opt.rangeJson ? JSON.parse(opt.rangeJson) : (editorEdit.clips?.length || editorProject.sourcesAdopted ? [[0, editorProject.duration]] : editorEdit.ranges || [[0, editorProject.duration]]);
     const totalMs = totalEditedMs(ranges);
     if (totalMs <= 0) throw new Error('Nothing to export.');
 
@@ -1692,7 +1896,7 @@ globalThis.framecast = (() => {
     canvas.height = outH;
     const ctx = canvas.getContext('2d');
     const sourcesMap = {};
-    for (const s of editorProject.sources || []) {
+    for (const s of legacySources(editorProject)) {
       if (s.kind === 'microphone') continue;
       const el = await getHiddenMedia(editorProject.id, s.kind, s);
       if (el) sourcesMap[s.kind] = { el, offsetMs: s.offsetMs || 0 };
@@ -1789,7 +1993,7 @@ globalThis.framecast = (() => {
     canvas.height = outH;
     const ctx = canvas.getContext('2d');
     const sourcesMap = {};
-    for (const s of editorProject.sources || []) {
+    for (const s of legacySources(editorProject)) {
       if (s.kind === 'microphone') continue;
       const el = await getHiddenMedia(editorProject.id, s.kind, s);
       if (el) sourcesMap[s.kind] = { el, offsetMs: s.offsetMs || 0 };
@@ -1871,7 +2075,7 @@ globalThis.framecast = (() => {
     const now = Date.now() / 1000;
     const id = crypto.randomUUID();
     await storage().saveProject({
-      id, name: name.trim() || 'Untitled project', version: 2, created: now, modified: now,
+      id, name: name.trim() || 'Untitled project', trash: false, version: 2, created: now, modified: now,
       duration: 0, editedDuration: 0, media: '', flattened: false, status: 'ready',
       width: layout.width, height: layout.height, fps: 30, channels: 0, audioRate: 0,
       initialLayout: layout, assets: [], clips: [], groups: [], sources: [],
@@ -1896,7 +2100,7 @@ globalThis.framecast = (() => {
     }
     const parent = await storage().getProject(id);
     const existing = parent?.assets?.find(a => a.id === recordingId);
-    if (existing) return JSON.stringify(existing);
+    if (existing) return JSON.stringify(takeResponse(parent, existing));
     const files = {};
     const tracks = {};
     for (const source of recording.sources) {
@@ -1905,18 +2109,50 @@ globalThis.framecast = (() => {
       if (!blob) throw new Error('Missing recorded ' + role);
       const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
       const name = recording.takeFolder ? source.fileName : recordingId + '-' + role + '.' + ext;
-      await storage().saveMediaBlob(id, name, blob, name);
+      if (recording.captureStorage !== 'parent' || source.storage !== 'opfs') {
+        await storage().saveMediaBlob(id, name, blob, name);
+      }
       files[role] = name;
       tracks[role] = { trackID: Object.keys(tracks).length + 1, offsetSec: source.offsetMs / 1000 };
     }
     const primary = files.screen || files.camera;
     if (!primary) throw new Error('Recording has no video.');
-    return registerAsset(id, {
+    const asset = {
       id: recordingId, kind: mode, label, relativeMediaPath: (recording.takeFolder ? 'Media/' : 'Media/Assets/') + primary,
       webTrackFiles: files, tracks, channels: files.audio ? 1 : 0, audioRate: files.audio ? 48000 : 0,
       width: recording.width, height: recording.height, fps: recording.fps || 30,
       mediaDurationMs: recording.duration, createdAt: recording.created, origin: 'recorded',
-    });
+      metadata: { captureMode: mode, initialLayout: recording.initialLayout },
+    };
+    if (mode !== 'screen_camera' || !files.camera || !files.screen) return registerAsset(id, asset);
+    if ((parent.assets?.length || 0) + 2 > 200 || (parent.assetFolders?.length || 0) >= 100) {
+      throw new Error('The project has reached its asset or folder limit. The recorded source files are saved.');
+    }
+    const folder = { id: recordingId, name: label, createdAt: recording.created };
+    const camera = cameraSource(asset);
+    const cameraTrack = recording.sources.find(source => source.kind === 'camera');
+    camera.width = cameraTrack.width || asset.width;
+    camera.height = cameraTrack.height || asset.height;
+    asset.metadata.takeCameraId = camera.id;
+    asset.folderId = folder.id;
+    asset.label = 'Screen';
+    const assets = [...parent.assets, asset, camera];
+    const assetFolders = [...(parent.assetFolders || []), folder];
+    await updateMetadata(id, JSON.stringify({ assets, assetFolders }));
+    return JSON.stringify({ ...asset, takeCamera: camera, takeFolder: folder });
+  }
+
+  function cameraSource(asset) {
+    const name = asset.webTrackFiles.camera;
+    return { ...asset, id: crypto.randomUUID(), folderId: asset.id, label: 'Webcam',
+      kind: 'camera_only', relativeMediaPath: 'Media/' + name, channels: 0, audioRate: 0,
+      tracks: { camera: asset.tracks.camera }, webTrackFiles: { camera: name } };
+  }
+
+  function takeResponse(project, asset) {
+    const folder = project.assetFolders?.find(f => f.id === asset.id);
+    const camera = project.assets?.find(a => a.folderId === asset.id && a.kind === 'camera_only');
+    return folder && camera ? { ...asset, takeCamera: camera, takeFolder: folder } : asset;
   }
 
   let assetPlayer = null;
@@ -2128,10 +2364,14 @@ globalThis.framecast = (() => {
       const url = URL.createObjectURL(blob);
       const el = document.createElement(asset.kind === 'image' ? 'img' : 'video');
       try {
+        el.preload = 'auto'; // metadata alone leaves the first frame black
         el.src = url;
         if (asset.kind === 'image') await el.decode();
         else { el.playsInline = true; el.muted = true; await waitMetadata(el); }
-        if (purpose === 'preview' && el.tagName === 'VIDEO') el.addEventListener('seeked', drawEditorFrame);
+        if (purpose === 'preview' && el.tagName === 'VIDEO') {
+          el.addEventListener('seeked', drawEditorFrame);
+          el.addEventListener('loadeddata', drawEditorFrame);
+        }
         clipElements.set(key, { assetId: asset.id, el, url, offsetMs: (asset.tracks?.[clip.track]?.offsetSec || 0)*1000 });
       } catch (error) { URL.revokeObjectURL(url); throw error; }
     }
@@ -2197,7 +2437,12 @@ globalThis.framecast = (() => {
       const gain = context.createGain();
       gain.gain.value = clip.volume;
       source.connect(gain).connect(context.destination);
-      source.start(clip.timelineStartMs / 1000, clip.sourceStartMs / 1000, (clip.sourceEndMs - clip.sourceStartMs) / 1000);
+      // A separate microphone file starts slightly after the recording does.
+      const late = asset.webTrackFiles?.audio ? asset.tracks?.audio?.offsetSec || 0 : 0;
+      const from = clip.sourceStartMs / 1000 - late;
+      const wait = Math.max(0, -from);
+      const length = (clip.sourceEndMs - clip.sourceStartMs) / 1000 - wait;
+      if (length > 0) source.start(clip.timelineStartMs / 1000 + wait, from + wait, length);
     }
     return { buffer: await context.startRendering(), offsetMs: 0 };
   }
@@ -2289,6 +2534,8 @@ globalThis.framecast = (() => {
     }
     project.modified = Date.now() / 1000;
     await storage().saveProject(project);
+    // The open editor autosaves its own copy, so keep that copy's name current.
+    if (editorProject?.id === id) Object.assign(editorProject, { name: project.name, trash: project.trash });
     return id;
   }
 

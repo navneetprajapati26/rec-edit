@@ -102,7 +102,10 @@ class _CreateAiPlaceholderDialogState
       return;
     }
     final seconds = double.tryParse(_durationSec.text.trim());
-    if (seconds == null || !seconds.isFinite || seconds < 0.5 || seconds > 600) {
+    if (seconds == null ||
+        !seconds.isFinite ||
+        seconds < 0.5 ||
+        seconds > 600) {
       setState(() => _error = 'Duration must be between 0.5 and 600 seconds.');
       return;
     }
@@ -138,9 +141,13 @@ class _CreateAiPlaceholderDialogState
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 'Reserve a placeholder in the project pool until you generate or import media.',
-                style: TextStyle(fontSize: 12, color: muted, height: 1.35),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  height: 1.35,
+                ),
               ),
               const SizedBox(height: 14),
               TextField(
@@ -180,15 +187,17 @@ class _CreateAiPlaceholderDialogState
                       vertical: 11,
                     ),
                     decoration: BoxDecoration(
-                      color: elevated,
+                      color: Theme.of(context).colorScheme.surfaceContainerHigh,
                       borderRadius: radius,
-                      border: Border.all(color: line),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
                     ),
                     child: Text(
                       '${widget.defaultWidth}×${widget.defaultHeight}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: muted,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontWeight: FontWeight.w500,
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),
@@ -203,8 +212,7 @@ class _CreateAiPlaceholderDialogState
                 maxLines: 4,
                 decoration: const InputDecoration(
                   labelText: 'AI prompt (optional)',
-                  hintText:
-                      'Clean dark diagram animating client-server request flow…',
+                  hintText: 'Clean dark diagram animating client-server request flow…',
                 ),
               ),
               const SizedBox(height: 10),
@@ -315,7 +323,8 @@ class AssetsPanel extends StatefulWidget {
     String? transcriptRef,
   })?
   onUpdateAsset;
-  final String? Function(String assetId, String scriptText)? onUpdateScriptAsset;
+  final String? Function(String assetId, String scriptText)?
+  onUpdateScriptAsset;
 
   @override
   State<AssetsPanel> createState() => _AssetsPanelState();
@@ -335,11 +344,7 @@ enum _AssetMenuAction {
   delete,
 }
 
-enum _FolderMenuAction {
-  rename,
-  newSubfolder,
-  delete,
-}
+enum _FolderMenuAction { rename, newSubfolder, delete }
 
 class _KindStyle {
   const _KindStyle(this.label, this.color, this.icon);
@@ -348,7 +353,7 @@ class _KindStyle {
   final IconData icon;
 }
 
-_KindStyle _kindStyleFor(String? kind) => switch (kind) {
+_KindStyle _kindStyleFor(BuildContext context, String? kind) => switch (kind) {
   'ai_video' => const _KindStyle(
     'AI',
     accentSecondary,
@@ -364,11 +369,7 @@ _KindStyle _kindStyleFor(String? kind) => switch (kind) {
     accent,
     Icons.desktop_windows_rounded,
   ),
-  'camera_only' => const _KindStyle(
-    'Cam',
-    success,
-    Icons.videocam_rounded,
-  ),
+  'camera_only' => const _KindStyle('Cam', success, Icons.videocam_rounded),
   'screen_camera' => const _KindStyle(
     'Screen+Cam',
     accent,
@@ -379,22 +380,22 @@ _KindStyle _kindStyleFor(String? kind) => switch (kind) {
     Color(0xff60a5fa),
     Icons.file_upload_outlined,
   ),
-  'image' => const _KindStyle(
-    'Image',
-    Color(0xff22d3ee),
-    Icons.image_outlined,
-  ),
+  'image' => const _KindStyle('Image', Color(0xff22d3ee), Icons.image_outlined),
   'script' => const _KindStyle(
     'Script',
     Color(0xff2dd4bf),
     Icons.description_outlined,
   ),
-  'flattened_legacy' => const _KindStyle(
+  'flattened_legacy' => _KindStyle(
     'Legacy',
-    muted,
+    Theme.of(context).colorScheme.onSurfaceVariant,
     Icons.movie_outlined,
   ),
-  _ => const _KindStyle('Media', muted, Icons.video_file_outlined),
+  _ => _KindStyle(
+    'Media',
+    Theme.of(context).colorScheme.onSurfaceVariant,
+    Icons.video_file_outlined,
+  ),
 };
 
 class _AssetsPanelState extends State<AssetsPanel> {
@@ -463,14 +464,15 @@ class _AssetsPanelState extends State<AssetsPanel> {
     return chain.reversed.toList();
   }
 
-  List<Json> get _childFolders => [
-    for (final f in widget.folders)
-      if (_sameFolderId(f['parentId'] as String?, _currentFolderId)) f,
-  ]..sort(
-      (a, b) => (a['name'] as String? ?? '')
-          .toLowerCase()
-          .compareTo((b['name'] as String? ?? '').toLowerCase()),
-    );
+  List<Json> get _childFolders =>
+      [
+        for (final f in widget.folders)
+          if (_sameFolderId(f['parentId'] as String?, _currentFolderId)) f,
+      ]..sort(
+        (a, b) => (a['name'] as String? ?? '').toLowerCase().compareTo(
+          (b['name'] as String? ?? '').toLowerCase(),
+        ),
+      );
 
   int _directItemCount(String folderId) {
     var count = 0;
@@ -519,8 +521,10 @@ class _AssetsPanelState extends State<AssetsPanel> {
   bool _matchesQuery(Json asset, String q) {
     final label = (asset['label'] as String? ?? '').toLowerCase();
     final kind = (asset['kind'] as String? ?? '').toLowerCase();
-    final styleLabel = _kindStyleFor(asset['kind'] as String?).label
-        .toLowerCase();
+    final styleLabel = _kindStyleFor(
+      context,
+      asset['kind'] as String?,
+    ).label.toLowerCase();
     final meta = asset['metadata'] is Map ? asset['metadata'] as Map : null;
     final prompt = (meta?['prompt'] as String? ?? '').toLowerCase();
     final scriptText = _scriptTextFor(asset).toLowerCase();
@@ -637,9 +641,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
     final currentFolderId = asset['folderId'] as String?;
     final sortedFolders = [...widget.folders]
       ..sort(
-        (a, b) => (a['name'] as String? ?? '')
-            .toLowerCase()
-            .compareTo((b['name'] as String? ?? '').toLowerCase()),
+        (a, b) => (a['name'] as String? ?? '').toLowerCase().compareTo(
+          (b['name'] as String? ?? '').toLowerCase(),
+        ),
       );
 
     final selected = await showDialog<(bool, String?)>(
@@ -698,22 +702,23 @@ class _AssetsPanelState extends State<AssetsPanel> {
         ? Map<String, dynamic>.from(asset['metadata'] as Map)
         : const <String, dynamic>{};
 
-    final result = await showDialog<
-      ({
-        String label,
-        String prompt,
-        String scriptBeatRef,
-        String transcriptRef,
-      })
-    >(
-      context: context,
-      builder: (_) => _EditAssetDetailsDialog(
-        initialLabel: asset['label'] as String? ?? '',
-        initialPrompt: meta['prompt'] as String? ?? '',
-        initialScriptBeatRef: meta['scriptBeatRef'] as String? ?? '',
-        initialTranscriptRef: meta['transcriptRef'] as String? ?? '',
-      ),
-    );
+    final result =
+        await showDialog<
+          ({
+            String label,
+            String prompt,
+            String scriptBeatRef,
+            String transcriptRef,
+          })
+        >(
+          context: context,
+          builder: (_) => _EditAssetDetailsDialog(
+            initialLabel: asset['label'] as String? ?? '',
+            initialPrompt: meta['prompt'] as String? ?? '',
+            initialScriptBeatRef: meta['scriptBeatRef'] as String? ?? '',
+            initialTranscriptRef: meta['transcriptRef'] as String? ?? '',
+          ),
+        );
     if (result == null || !mounted) return;
     widget.onUpdateAsset!(
       assetId,
@@ -807,14 +812,17 @@ class _AssetsPanelState extends State<AssetsPanel> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         minimumSize: const Size(0, 32),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        side: const BorderSide(color: line),
-        backgroundColor: secondary,
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
       ),
       onPressed: onPressed,
       icon: Icon(
         icon,
         size: 14,
-        color: onPressed == null ? muted.withValues(alpha: 0.45) : iconColor,
+        color: onPressed == null
+            ? Theme.of(context).colorScheme.onSurfaceVariant
+                  .withValues(alpha: 0.45)
+            : iconColor,
       ),
       label: Text(
         label,
@@ -822,8 +830,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
           fontSize: 11,
           fontWeight: FontWeight.w600,
           color: onPressed == null
-              ? muted.withValues(alpha: 0.45)
-              : textPrimary,
+              ? Theme.of(context).colorScheme.onSurfaceVariant
+                    .withValues(alpha: 0.45)
+              : Theme.of(context).colorScheme.onSurface,
         ),
       ),
     );
@@ -1027,7 +1036,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
     final kind = asset['kind'] as String?;
     final durationMs = (asset['mediaDurationMs'] as num?)?.toInt() ?? 0;
     final relativePath = asset['relativeMediaPath'] as String?;
-    final style = _kindStyleFor(kind);
+    final style = _kindStyleFor(context, kind);
     final br = fillGrid
         ? const BorderRadius.vertical(top: Radius.circular(11))
         : BorderRadius.circular(8);
@@ -1042,7 +1051,8 @@ class _AssetsPanelState extends State<AssetsPanel> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
-          color: appBackground.withValues(alpha: 0.84),
+          color: Theme.of(context).colorScheme.surfaceContainerLowest
+              .withValues(alpha: 0.84),
           borderRadius: pillRadius,
           border: Border.all(color: style.color.withValues(alpha: 0.45)),
         ),
@@ -1115,15 +1125,18 @@ class _AssetsPanelState extends State<AssetsPanel> {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: appBackground.withValues(alpha: 0.85),
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerLowest
+                            .withValues(alpha: 0.85),
                         borderRadius: pillRadius,
                       ),
                       child: Text(
                         wordLabel,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 9,
                           fontWeight: FontWeight.w600,
-                          color: textPrimary,
+                          color: Theme.of(context).colorScheme.onSurface,
                           fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
@@ -1154,7 +1167,11 @@ class _AssetsPanelState extends State<AssetsPanel> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(style.icon, size: fillGrid ? 22 : 16, color: style.color),
+                    Icon(
+                      style.icon,
+                      size: fillGrid ? 22 : 16,
+                      color: style.color,
+                    ),
                     const SizedBox(height: 3),
                     Text(
                       formatShortMs(durationMs),
@@ -1208,7 +1225,10 @@ class _AssetsPanelState extends State<AssetsPanel> {
                       width: fillGrid ? 30 : 24,
                       height: fillGrid ? 30 : 24,
                       decoration: BoxDecoration(
-                        color: appBackground.withValues(alpha: 0.68),
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerLowest
+                            .withValues(alpha: 0.68),
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: Colors.white.withValues(alpha: 0.72),
@@ -1230,15 +1250,18 @@ class _AssetsPanelState extends State<AssetsPanel> {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: appBackground.withValues(alpha: 0.85),
+                      color: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerLowest
+                          .withValues(alpha: 0.85),
                       borderRadius: pillRadius,
                     ),
                     child: Text(
                       isImg ? 'IMG' : formatShortMs(durationMs),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 9,
                         fontWeight: FontWeight.w600,
-                        color: textPrimary,
+                        color: Theme.of(context).colorScheme.onSurface,
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -1253,9 +1276,13 @@ class _AssetsPanelState extends State<AssetsPanel> {
   }
 
   Widget _thumbFallback(_KindStyle style) => ColoredBox(
-    color: elevated,
+    color: Theme.of(context).colorScheme.surfaceContainerHigh,
     child: Center(
-      child: Icon(style.icon, size: 18, color: style.color.withValues(alpha: 0.85)),
+      child: Icon(
+        style.icon,
+        size: 18,
+        color: style.color.withValues(alpha: 0.85),
+      ),
     ),
   );
 
@@ -1270,7 +1297,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
     icon: Icon(
       Icons.more_horiz_rounded,
       size: iconSize,
-      color: muted,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
     ),
     padding: EdgeInsets.zero,
     constraints: const BoxConstraints(minWidth: 180),
@@ -1334,7 +1361,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
                   ? 'Remove from project (in use)'
                   : 'Remove from project',
               style: TextStyle(
-                color: usedCount > 0 ? muted : recordRed,
+                color: usedCount > 0
+                    ? Theme.of(context).colorScheme.onSurfaceVariant
+                    : recordRed,
               ),
             ),
           ),
@@ -1388,7 +1417,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
                 ? 'Remove from project (in use)'
                 : 'Remove from project',
             style: TextStyle(
-              color: usedCount > 0 ? muted : recordRed,
+              color: usedCount > 0
+                  ? Theme.of(context).colorScheme.onSurfaceVariant
+                  : recordRed,
             ),
           ),
         ),
@@ -1406,7 +1437,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
     icon: Icon(
       Icons.more_horiz_rounded,
       size: iconSize,
-      color: muted,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
     ),
     padding: EdgeInsets.zero,
     constraints: const BoxConstraints(minWidth: 160),
@@ -1440,10 +1471,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
         const PopupMenuDivider(),
         const PopupMenuItem(
           value: _FolderMenuAction.delete,
-          child: Text(
-            'Delete',
-            style: TextStyle(color: recordRed),
-          ),
+          child: Text('Delete', style: TextStyle(color: recordRed)),
         ),
       ],
     ],
@@ -1464,7 +1492,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: elevated,
+          color: Theme.of(context).colorScheme.surfaceContainerHigh,
           borderRadius: radius,
           border: Border.all(color: accent, width: 1.4),
           boxShadow: const [
@@ -1482,10 +1510,10 @@ class _AssetsPanelState extends State<AssetsPanel> {
             const SizedBox(width: 8),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: textPrimary,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(width: 6),
@@ -1493,7 +1521,10 @@ class _AssetsPanelState extends State<AssetsPanel> {
               _isScriptAsset(asset)
                   ? _wordCountLabel(_scriptWordCount(_scriptTextFor(asset)))
                   : formatShortMs(durationMs),
-              style: const TextStyle(fontSize: 11, color: muted),
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -1509,10 +1540,14 @@ class _AssetsPanelState extends State<AssetsPanel> {
       vertical: compact ? 1.5 : 2,
     ),
     decoration: BoxDecoration(
-      color: usedCount > 0 ? success.withValues(alpha: 0.12) : elevated,
+      color: usedCount > 0
+          ? success.withValues(alpha: 0.12)
+          : Theme.of(context).colorScheme.surfaceContainerHigh,
       borderRadius: pillRadius,
       border: Border.all(
-        color: usedCount > 0 ? success.withValues(alpha: 0.35) : line,
+        color: usedCount > 0
+            ? success.withValues(alpha: 0.35)
+            : Theme.of(context).colorScheme.outlineVariant,
       ),
     ),
     child: Text(
@@ -1520,7 +1555,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
       style: TextStyle(
         fontSize: compact ? 9.5 : 10,
         fontWeight: FontWeight.w600,
-        color: usedCount > 0 ? success : muted,
+        color: usedCount > 0
+            ? success
+            : Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     ),
   );
@@ -1535,9 +1572,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: pillRadius,
-        border: Border.all(
-          color: color.withValues(alpha: 0.35),
-        ),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Text(
         'Reference',
@@ -1556,16 +1591,14 @@ class _AssetsPanelState extends State<AssetsPanel> {
     final kind = asset['kind'] as String?;
     final isScript = _isScriptAsset(asset);
     final scriptText = isScript ? _scriptTextFor(asset) : '';
-    final style = _kindStyleFor(kind);
+    final style = _kindStyleFor(context, kind);
     final durationMs = (asset['mediaDurationMs'] as num?)?.toInt() ?? 0;
     final width = (asset['width'] as num?)?.toInt() ?? 0;
     final height = (asset['height'] as num?)?.toInt() ?? 0;
     final relativePath = asset['relativeMediaPath'] as String?;
     final usedCount = clipUsedCount(widget.clips, id);
     final canReveal =
-        !isScript &&
-        widget.supportsRevealInFileManager &&
-        relativePath != null;
+        !isScript && widget.supportsRevealInFileManager && relativePath != null;
     final hovering = _hoveredAssetId == id;
 
     final cardContent = MouseRegion(
@@ -1576,10 +1609,14 @@ class _AssetsPanelState extends State<AssetsPanel> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         decoration: BoxDecoration(
-          color: hovering ? elevated : secondary,
+          color: hovering
+              ? Theme.of(context).colorScheme.surfaceContainerHigh
+              : Theme.of(context).colorScheme.surfaceContainer,
           borderRadius: BorderRadius.circular(11),
           border: Border.all(
-            color: hovering ? accent.withValues(alpha: 0.55) : line,
+            color: hovering
+                ? accent.withValues(alpha: 0.55)
+                : Theme.of(context).colorScheme.outlineVariant,
           ),
         ),
         child: Column(
@@ -1601,10 +1638,10 @@ class _AssetsPanelState extends State<AssetsPanel> {
                           label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: textPrimary,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                       ),
@@ -1622,9 +1659,11 @@ class _AssetsPanelState extends State<AssetsPanel> {
                             padding: EdgeInsets.zero,
                             iconSize: 13.5,
                             onPressed: () => widget.onCopyAiPrompt(asset),
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.auto_awesome_outlined,
-                              color: muted,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                             ),
                           ),
                         ),
@@ -1655,9 +1694,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
                             : '${formatShortMs(durationMs)} · $width×$height',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 9.5,
-                          color: muted,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
@@ -1676,7 +1715,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
                         style: TextButton.styleFrom(
                           visualDensity: VisualDensity.compact,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          backgroundColor: elevated,
+                          backgroundColor: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHigh,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
                             vertical: 4,
@@ -1706,7 +1747,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
                           style: TextButton.styleFrom(
                             visualDensity: VisualDensity.compact,
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            backgroundColor: elevated,
+                            backgroundColor: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHigh,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 6,
                               vertical: 4,
@@ -1768,16 +1811,14 @@ class _AssetsPanelState extends State<AssetsPanel> {
     final isScript = _isScriptAsset(asset);
     final scriptText = isScript ? _scriptTextFor(asset) : '';
     final scriptWords = isScript ? _scriptWordCount(scriptText) : 0;
-    final style = _kindStyleFor(kind);
+    final style = _kindStyleFor(context, kind);
     final durationMs = (asset['mediaDurationMs'] as num?)?.toInt() ?? 0;
     final width = (asset['width'] as num?)?.toInt() ?? 0;
     final height = (asset['height'] as num?)?.toInt() ?? 0;
     final relativePath = asset['relativeMediaPath'] as String?;
     final usedCount = clipUsedCount(widget.clips, id);
     final canReveal =
-        !isScript &&
-        widget.supportsRevealInFileManager &&
-        relativePath != null;
+        !isScript && widget.supportsRevealInFileManager && relativePath != null;
     final hovering = _hoveredAssetId == id;
 
     final cardContent = MouseRegion(
@@ -1789,10 +1830,14 @@ class _AssetsPanelState extends State<AssetsPanel> {
         duration: const Duration(milliseconds: 120),
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: hovering ? elevated : secondary,
+          color: hovering
+              ? Theme.of(context).colorScheme.surfaceContainerHigh
+              : Theme.of(context).colorScheme.surfaceContainer,
           borderRadius: radius,
           border: Border.all(
-            color: hovering ? accent.withValues(alpha: 0.55) : line,
+            color: hovering
+                ? accent.withValues(alpha: 0.55)
+                : Theme.of(context).colorScheme.outlineVariant,
           ),
         ),
         child: Column(
@@ -1811,10 +1856,10 @@ class _AssetsPanelState extends State<AssetsPanel> {
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: textPrimary,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 5),
@@ -1859,9 +1904,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
                             : '${formatShortMs(durationMs)}  ·  $width×$height',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: muted,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
@@ -1879,7 +1924,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    backgroundColor: elevated,
+                    backgroundColor: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHigh,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 5,
@@ -1910,7 +1957,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
                     style: TextButton.styleFrom(
                       visualDensity: VisualDensity.compact,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      backgroundColor: elevated,
+                      backgroundColor: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerHigh,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 5,
@@ -1958,9 +2007,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
                       padding: EdgeInsets.zero,
                       iconSize: 15,
                       onPressed: () => widget.onCopyAiPrompt(asset),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.auto_awesome_outlined,
-                        color: muted,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -1992,7 +2041,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
               width: 52,
               height: 52,
               decoration: BoxDecoration(
-                color: accentSoft,
+                color: Theme.of(context).colorScheme.secondaryContainer,
                 borderRadius: BorderRadius.circular(16),
               ),
               child: const Icon(
@@ -2002,20 +2051,24 @@ class _AssetsPanelState extends State<AssetsPanel> {
               ),
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'No assets in this project yet',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: textPrimary,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Record a screen or camera take, reserve an AI clip slot, or import existing footage.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: muted, height: 1.35),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                height: 1.35,
+              ),
             ),
             const SizedBox(height: 16),
             Wrap(
@@ -2062,14 +2115,18 @@ class _AssetsPanelState extends State<AssetsPanel> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.search_off_rounded, color: muted, size: 28),
+          Icon(
+            Icons.search_off_rounded,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            size: 28,
+          ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'No matching assets',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: textPrimary,
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
           const SizedBox(height: 6),
@@ -2103,7 +2160,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
             style: TextStyle(
               fontSize: 11,
               fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w500,
-              color: isCurrent ? textPrimary : accent,
+              color: isCurrent
+                  ? Theme.of(context).colorScheme.onSurface
+                  : accent,
             ),
           ),
         ),
@@ -2129,9 +2188,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
                   ? accent.withValues(alpha: 0.2)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: hovering ? accent : Colors.transparent,
-              ),
+              border: Border.all(color: hovering ? accent : Colors.transparent),
             ),
             child: chip,
           );
@@ -2147,7 +2204,11 @@ class _AssetsPanelState extends State<AssetsPanel> {
           children: [
             segment('Root', null, false),
             for (var i = 0; i < chain.length; i++) ...[
-              const Icon(Icons.chevron_right_rounded, size: 14, color: muted),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 14,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
               segment(
                 chain[i]['name'] as String? ?? 'Folder',
                 chain[i]['id'] as String?,
@@ -2175,13 +2236,13 @@ class _AssetsPanelState extends State<AssetsPanel> {
       final fillColor = isDragOver
           ? accent.withValues(alpha: 0.16)
           : isHover
-          ? elevated
-          : secondary;
+          ? Theme.of(context).colorScheme.surfaceContainerHigh
+          : Theme.of(context).colorScheme.surfaceContainer;
       final borderColor = isDragOver
           ? accent
           : isHover
           ? accent.withValues(alpha: 0.55)
-          : line;
+          : Theme.of(context).colorScheme.outlineVariant;
       final iconColor = isDragOver ? accent : warn;
 
       return MouseRegion(
@@ -2239,10 +2300,10 @@ class _AssetsPanelState extends State<AssetsPanel> {
                           name,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                            color: textPrimary,
+                            color: Theme.of(context).colorScheme.onSurface,
                             height: 1.25,
                           ),
                         ),
@@ -2253,9 +2314,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
                       countLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10.5,
-                        color: muted,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -2306,15 +2367,15 @@ class _AssetsPanelState extends State<AssetsPanel> {
             color: isDragOver
                 ? accent.withValues(alpha: 0.14)
                 : isHover
-                ? elevated
-                : secondary,
+                ? Theme.of(context).colorScheme.surfaceContainerHigh
+                : Theme.of(context).colorScheme.surfaceContainer,
             borderRadius: radius,
             border: Border.all(
               color: isDragOver
                   ? accent
                   : isHover
                   ? accent.withValues(alpha: 0.5)
-                  : line,
+                  : Theme.of(context).colorScheme.outlineVariant,
               width: isDragOver ? 1.5 : 1,
             ),
           ),
@@ -2333,26 +2394,28 @@ class _AssetsPanelState extends State<AssetsPanel> {
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: textPrimary,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: elevated,
+                  color: Theme.of(context).colorScheme.surfaceContainerHigh,
                   borderRadius: pillRadius,
-                  border: Border.all(color: line),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
                 ),
                 child: Text(
                   '$count',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
-                    color: muted,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -2408,7 +2471,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
     }) => Tooltip(
       message: tooltip,
       child: Material(
-        color: active ? elevated : Colors.transparent,
+        color: active
+            ? Theme.of(context).colorScheme.surfaceContainerHigh
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(6),
         child: InkWell(
           borderRadius: BorderRadius.circular(6),
@@ -2419,7 +2484,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
             child: Icon(
               icon,
               size: 15,
-              color: active ? accent : muted,
+              color: active
+                  ? accent
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
         ),
@@ -2429,9 +2496,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: appBackground,
+        color: Theme.of(context).colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: line),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -2525,21 +2592,28 @@ class _AssetsPanelState extends State<AssetsPanel> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.folder_open_rounded, color: muted, size: 28),
+          Icon(
+            Icons.folder_open_rounded,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            size: 28,
+          ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'This folder is empty',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: textPrimary,
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Drag assets here or create a subfolder.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11, color: muted),
+            style: TextStyle(
+              fontSize: 11,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
           if (widget.onCreateFolder != null) ...[
             const SizedBox(height: 10),
@@ -2565,7 +2639,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
     final countText = total == 1 ? '1 asset' : '$total assets';
 
     return ColoredBox(
-      color: panel,
+      color: Theme.of(context).colorScheme.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2583,12 +2657,12 @@ class _AssetsPanelState extends State<AssetsPanel> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text(
+                        Text(
                           'Assets',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: textPrimary,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -2598,16 +2672,24 @@ class _AssetsPanelState extends State<AssetsPanel> {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: elevated,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHigh,
                             borderRadius: pillRadius,
-                            border: Border.all(color: line),
+                            border: Border.all(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .outlineVariant,
+                            ),
                           ),
                           child: Text(
                             countText,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: muted,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                             ),
                           ),
                         ),
@@ -2632,9 +2714,11 @@ class _AssetsPanelState extends State<AssetsPanel> {
                               onPressed: () => unawaited(
                                 _createFolderDialog(parentId: _currentFolderId),
                               ),
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.create_new_folder_outlined,
-                                color: muted,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                             ),
                           ),
@@ -2657,9 +2741,8 @@ class _AssetsPanelState extends State<AssetsPanel> {
                         : IconButton(
                             tooltip: 'Clear filter',
                             iconSize: 16,
-                            onPressed: () => setState(
-                              () => _searchController.clear(),
-                            ),
+                            onPressed: () =>
+                                setState(() => _searchController.clear()),
                             icon: const Icon(Icons.close_rounded),
                           ),
                     contentPadding: const EdgeInsets.symmetric(
@@ -2819,10 +2902,7 @@ class _EditAssetDetailsDialogState extends State<_EditAssetDetailsDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(
-          onPressed: _submit,
-          child: const Text('Save'),
-        ),
+        FilledButton(onPressed: _submit, child: const Text('Save')),
       ],
     );
   }
@@ -2871,12 +2951,7 @@ class _FolderShapePainter extends CustomPainter {
         inset + tabH,
       )
       ..lineTo(inset + w - r, inset + tabH)
-      ..quadraticBezierTo(
-        inset + w,
-        inset + tabH,
-        inset + w,
-        inset + tabH + r,
-      )
+      ..quadraticBezierTo(inset + w, inset + tabH, inset + w, inset + tabH + r)
       ..lineTo(inset + w, inset + h - r)
       ..quadraticBezierTo(inset + w, inset + h, inset + w - r, inset + h)
       ..lineTo(inset + r, inset + h)
@@ -3065,8 +3140,10 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
         if (d > 0) _durationMs = d;
         _playing = status['playing'] == true;
         _muted = status['muted'] == true;
-        _volume =
-            ((status['volume'] as num?)?.toDouble() ?? _volume).clamp(0.0, 1.0);
+        _volume = ((status['volume'] as num?)?.toDouble() ?? _volume).clamp(
+          0.0,
+          1.0,
+        );
         if (err.isNotEmpty) _error = err;
       });
     } catch (_) {}
@@ -3123,7 +3200,7 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
   Widget build(BuildContext context) {
     final label = (widget.asset['label'] as String?) ?? 'Video Asset';
     final kind = widget.asset['kind'] as String?;
-    final style = _kindStyleFor(kind);
+    final style = _kindStyleFor(context, kind);
     final fps = (widget.asset['fps'] as num?)?.toDouble() ?? 0;
     final relativePath = widget.asset['relativeMediaPath'] as String? ?? '';
     final maxSlider = _durationMs > 0 ? _durationMs.toDouble() : 1.0;
@@ -3132,7 +3209,7 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
         : 16 / 9;
 
     return AlertDialog(
-      backgroundColor: panel,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       title: Row(
         children: [
           Icon(style.icon, size: 18, color: style.color),
@@ -3148,7 +3225,11 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
           IconButton(
             tooltip: 'Close preview',
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.close_rounded, size: 18, color: muted),
+            icon: Icon(
+              Icons.close_rounded,
+              size: 18,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -3162,8 +3243,10 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
-                  height: (MediaQuery.sizeOf(context).height * 0.44)
-                      .clamp(180.0, 360.0),
+                  height: (MediaQuery.sizeOf(context).height * 0.44).clamp(
+                    180.0,
+                    360.0,
+                  ),
                   color: Colors.black,
                   alignment: Alignment.center,
                   child: _loading
@@ -3181,14 +3264,22 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(style.icon, size: 36, color: muted),
+                              Icon(
+                                style.icon,
+                                size: 36,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
                               const SizedBox(height: 8),
                               Text(
                                 _error ?? 'Video preview unavailable.',
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: muted,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                 ),
                               ),
                             ],
@@ -3207,7 +3298,9 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
                           ? Icons.pause_circle_filled_rounded
                           : Icons.play_circle_filled_rounded,
                       size: 34,
-                      color: _textureId != null ? accent : muted,
+                      color: _textureId != null
+                          ? accent
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                   Text(
@@ -3245,9 +3338,9 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
                   ),
                   Text(
                     _formatPreciseMs(_durationMs),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      color: muted,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -3261,7 +3354,9 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
                             ? Icons.volume_off_rounded
                             : Icons.volume_up_rounded,
                         size: 18,
-                        color: _muted ? warn : textPrimary,
+                        color: _muted
+                            ? warn
+                            : Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                     SizedBox(
@@ -3283,12 +3378,20 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
                 children: [
                   _metaChip(style.label, style.color),
                   if (_videoWidth > 0 && _videoHeight > 0)
-                    _metaChip('$_videoWidth×$_videoHeight', textPrimary),
+                    _metaChip(
+                      '$_videoWidth×$_videoHeight',
+                      Theme.of(context).colorScheme.onSurface,
+                    ),
                   if (fps > 0)
-                    _metaChip('${fps.round()} fps', textPrimary),
+                    _metaChip(
+                      '${fps.round()} fps',
+                      Theme.of(context).colorScheme.onSurface,
+                    ),
                   _metaChip(
                     _hasAudio ? 'Audio enabled' : 'No audio',
-                    _hasAudio ? success : muted,
+                    _hasAudio
+                        ? success
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ],
               ),
@@ -3298,7 +3401,10 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
                   relativePath,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: muted),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ],
@@ -3335,9 +3441,9 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
   Widget _metaChip(String text, Color color) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
     decoration: BoxDecoration(
-      color: elevated,
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
       borderRadius: pillRadius,
-      border: Border.all(color: line),
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
     ),
     child: Text(
       text,
@@ -3360,12 +3466,14 @@ Future<void> showAssetImagePreviewDialog(
   final width = (asset['width'] as num?)?.toInt() ?? 0;
   final height = (asset['height'] as num?)?.toInt() ?? 0;
   final relativePath = asset['relativeMediaPath'] as String? ?? '';
-  final future = api.getAssetThumbnail(projectId, id, -1).catchError((_) => null);
+  final future = api
+      .getAssetThumbnail(projectId, id, -1)
+      .catchError((_) => null);
 
   return showDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      backgroundColor: panel,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       title: Row(
         children: [
           const Icon(Icons.image_outlined, size: 18, color: Color(0xff22d3ee)),
@@ -3381,7 +3489,11 @@ Future<void> showAssetImagePreviewDialog(
           IconButton(
             tooltip: 'Close preview',
             onPressed: () => Navigator.of(dialogContext).pop(),
-            icon: const Icon(Icons.close_rounded, size: 18, color: muted),
+            icon: Icon(
+              Icons.close_rounded,
+              size: 18,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -3407,18 +3519,26 @@ Future<void> showAssetImagePreviewDialog(
                         return platformImage(
                           path,
                           fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const Text(
+                          errorBuilder: (_, _, _) => Text(
                             'Unable to render image preview.',
-                            style: TextStyle(fontSize: 12, color: muted),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
                           ),
                         );
                       }
                       if (snapshot.connectionState == ConnectionState.waiting) {
                         return const CircularProgressIndicator(strokeWidth: 2);
                       }
-                      return const Text(
+                      return Text(
                         'Image preview unavailable.',
-                        style: TextStyle(fontSize: 12, color: muted),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       );
                     },
                   ),
@@ -3435,9 +3555,11 @@ Future<void> showAssetImagePreviewDialog(
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: elevated,
+                      color: Theme.of(context).colorScheme.surfaceContainerHigh,
                       borderRadius: pillRadius,
-                      border: Border.all(color: line),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
                     ),
                     child: const Text(
                       'Image · Static',
@@ -3455,16 +3577,20 @@ Future<void> showAssetImagePreviewDialog(
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: elevated,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHigh,
                         borderRadius: pillRadius,
-                        border: Border.all(color: line),
+                        border: Border.all(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
                       ),
                       child: Text(
                         '$width×$height',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
-                          color: textPrimary,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                     ),
@@ -3476,7 +3602,10 @@ Future<void> showAssetImagePreviewDialog(
                   relativePath,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: muted),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ],
@@ -3606,16 +3735,16 @@ class _ScriptAssetDialogState extends State<_ScriptAssetDialog> {
   Widget _statChip(String label) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
     decoration: BoxDecoration(
-      color: elevated,
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
       borderRadius: pillRadius,
-      border: Border.all(color: line),
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
     ),
     child: Text(
       label,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 10.5,
         fontWeight: FontWeight.w600,
-        color: muted,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
         fontFeatures: [FontFeature.tabularFigures()],
       ),
     ),
@@ -3628,7 +3757,7 @@ class _ScriptAssetDialogState extends State<_ScriptAssetDialog> {
     final chars = text.length;
 
     return AlertDialog(
-      backgroundColor: panel,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       title: Row(
         children: [
           const Icon(
@@ -3648,7 +3777,11 @@ class _ScriptAssetDialogState extends State<_ScriptAssetDialog> {
           IconButton(
             tooltip: 'Close',
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.close_rounded, size: 18, color: muted),
+            icon: Icon(
+              Icons.close_rounded,
+              size: 18,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -3690,18 +3823,20 @@ class _ScriptAssetDialogState extends State<_ScriptAssetDialog> {
             ),
             const SizedBox(height: 12),
             SizedBox(
-              height: (MediaQuery.sizeOf(context).height * 0.44)
-                  .clamp(220.0, 380.0),
+              height: (MediaQuery.sizeOf(context).height * 0.44).clamp(
+                220.0,
+                380.0,
+              ),
               child: TextField(
                 controller: _controller,
                 readOnly: !_isEditable,
                 maxLines: null,
                 expands: true,
                 textAlignVertical: TextAlignVertical.top,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   height: 1.45,
-                  color: textPrimary,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
                 decoration: InputDecoration(
                   errorText: _saveError,
@@ -3709,15 +3844,21 @@ class _ScriptAssetDialogState extends State<_ScriptAssetDialog> {
                       ? 'Write or paste your script here…'
                       : 'No script text available.',
                   filled: true,
-                  fillColor: appBackground,
+                  fillColor: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerLowest,
                   contentPadding: const EdgeInsets.all(12),
                   border: OutlineInputBorder(
                     borderRadius: radius,
-                    borderSide: const BorderSide(color: line),
+                    borderSide: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: radius,
-                    borderSide: const BorderSide(color: line),
+                    borderSide: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: radius,
