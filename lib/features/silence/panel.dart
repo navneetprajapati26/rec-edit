@@ -221,11 +221,13 @@ class _SilencePanelState extends State<SilencePanel> {
                         ),
                       ),
                     if (op?.state == 'cancelled')
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 8),
                         child: Text(
                           'Analysis cancelled',
-                          style: TextStyle(color: warn),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.legible(warn),
+                          ),
                         ),
                       ),
                     if (op?.error != null)
@@ -254,7 +256,14 @@ class _SilencePanelState extends State<SilencePanel> {
                             const SizedBox(height: 4),
                             Text(
                               '${timestamp(p.base.duration, precise: true)} → ${timestamp(p.after, precise: true)}',
-                              style: timeStyle,
+                              // Blue is too faint on the light selected color.
+                              style: timeStyle.copyWith(
+                                color:
+                                    Theme.of(context).brightness ==
+                                        Brightness.light
+                                    ? Theme.of(context).colorScheme.onSurface
+                                    : null,
+                              ),
                             ),
                             const SizedBox(height: 4),
                             StatusPill(

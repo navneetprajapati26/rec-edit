@@ -353,7 +353,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         decoration: BoxDecoration(
           color: scheme.surfaceContainerHigh,
           borderRadius: radius,
-          border: Border.all(color: scheme.outlineVariant),
+          border: Border.all(color: scheme.outline),
         ),
         child: choices<T>(
           prefs[key] ?? fallback,
@@ -499,7 +499,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             caps.isWeb
                 ? 'Browser-managed recordings remain in OPFS/IndexedDB. Clearing browser site data removes them.'
                 : 'Existing projects stay in their original folders.',
-            style: caps.isWeb ? muted.copyWith(color: warn) : muted,
+            style: caps.isWeb
+                ? muted.copyWith(
+                    color: Theme.of(context).colorScheme.legible(warn),
+                  )
+                : muted,
           ),
         ]);
       case SettingsSection.mcp:

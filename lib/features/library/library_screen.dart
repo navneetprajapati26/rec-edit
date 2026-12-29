@@ -101,7 +101,7 @@ class _NewProjectDialogState extends State<_NewProjectDialog> {
         child: Material(
           color: selected && enabled
               ? Theme.of(context).colorScheme.secondaryContainer
-              : Theme.of(context).colorScheme.surfaceContainerHigh,
+              : Theme.of(context).colorScheme.surfaceBright,
           borderRadius: radius,
           child: InkWell(
             borderRadius: radius,
@@ -251,12 +251,19 @@ class _NewProjectDialogState extends State<_NewProjectDialog> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.info_outline, size: 16, color: warn),
+                      Icon(
+                        Icons.info_outline,
+                        size: 16,
+                        color: Theme.of(context).colorScheme.legible(warn),
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           disabledReason,
-                          style: const TextStyle(fontSize: 12, color: warn),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Theme.of(context).colorScheme.legible(warn),
+                          ),
                         ),
                       ),
                     ],
@@ -706,7 +713,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ColoredBox(
               color: Theme.of(context).colorScheme.surfaceContainerHigh,
               child: Center(
-                child: Icon(Icons.warning_amber_rounded, color: warn, size: 32),
+                child: Icon(
+                  Icons.warning_amber_rounded,
+                  color: Theme.of(context).colorScheme.legible(warn),
+                  size: 32,
+                ),
               ),
             ),
           if (showCountPill)
@@ -716,7 +727,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerLowest
+                  color: Theme.of(context).colorScheme.mediaBadge
                       .withValues(alpha: 0.85),
                   borderRadius: pillRadius,
                   border: Border.all(color: accent.withValues(alpha: 0.45)),
@@ -744,7 +755,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerLowest
+                color: Theme.of(context).colorScheme.mediaBadge
                     .withValues(alpha: 0.85),
                 borderRadius: pillRadius,
                 border: Border.all(color: Colors.white12),
@@ -801,7 +812,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 style: TextStyle(
                   color: ready
                       ? Theme.of(context).colorScheme.onSurfaceVariant
-                      : warn,
+                      : Theme.of(context).colorScheme.legible(warn),
                   fontSize: 12,
                 ),
               ),
@@ -815,7 +826,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             icon: Icon(
               isFav ? Icons.star_rounded : Icons.star_border_rounded,
               color: isFav
-                  ? warn
+                  ? Theme.of(context).colorScheme.legible(warn)
                   : Theme.of(context).colorScheme.onSurfaceVariant,
               size: 19,
             ),
@@ -1013,7 +1024,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   color: Theme.of(context).colorScheme.surfaceContainer,
                   borderRadius: radius,
                   border: Border.all(
-                    color: Theme.of(context).colorScheme.outlineVariant,
+                    color: Theme.of(context).colorScheme.outline,
                   ),
                 ),
                 child: choices(sort, {
@@ -1167,14 +1178,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       borderColor: warn.withValues(alpha: 0.4),
                       child: Row(
                         children: [
-                          const Icon(Icons.info_outline, color: warn, size: 18),
+                          Icon(
+                            Icons.info_outline,
+                            color: Theme.of(context).colorScheme.legible(warn),
+                            size: 18,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               model.error!,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 12, color: warn),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Theme.of(context).colorScheme
+                                    .legible(warn),
+                              ),
                             ),
                           ),
                         ],
@@ -1417,8 +1436,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               borderColor: warn.withValues(alpha: 0.45),
                               child: SelectableText(
                                 model.error!,
-                                style: const TextStyle(
-                                  color: warn,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme
+                                      .legible(warn),
                                   fontSize: 12,
                                 ),
                               ),

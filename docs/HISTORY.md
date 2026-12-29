@@ -781,4 +781,50 @@ position touching another clip was refused.
 - A move is only shown while dragging and is stored on drop, as one undo step.
 
 Executed: `flutter analyze`; `flutter test` (251 existing tests passed, and the 11 in
-`test/clip_move_test.dart`). Not checked by hand in the Mac or web app. Not merged.
+`test/clip_move_test.dart`). In the web app, with two imported videos: a drag past the
+end made the video longer, a clip pushed its neighbour aside, and both places were kept
+after a reload. Not checked by hand: the Mac app, touch. On branch
+`feat/free-clip-move`, not merged to `master`.
+
+## December 2026: light theme surfaces
+
+In light, the page and the panels were the same color (1.00:1) and cards were a slightly
+darker cream (1.10:1), so they blended. The light roles in `desktop.dart` now follow the
+order of the dark theme, darkest at the back:
+
+| Role | Use | Before | Now |
+| --- | --- | --- | --- |
+| `surfaceContainerLowest` | page, wells | `#fffaf3` | `#f1e6d7` |
+| `surface` | sidebar, panels, dialogs | `#fffaf3` | `#fbf6ee` |
+| `surfaceContainer` | cards, fields | `#faeee1` | `#ffffff` |
+| `surfaceContainerHigh` | badges, thumbnails, hover | `#f5e4d4` | `#f0e2d0` |
+| `surfaceBright` | menus, selected segment | seeded | `#ffffff` |
+| `secondaryContainer` | selected | `#f3dfca` | `#efd5b8` |
+| `outlineVariant` | card border | `#cdd3dd` | `#d2c1ab` |
+| `outline` | border of fields, outlined buttons, switches | `#8792a3` | `#83786b` |
+
+Contrast now: panel on page 1.15, card on page 1.23, card on panel 1.08 plus a border of
+1.6 to 1.8. Control borders are at least 3.4:1 (fields were 1.3 to 1.5). Main, secondary,
+blue and error text are at least 4.5:1 on page, panel, card and tint. Blue on the selected
+color is 4.2:1, so it is used for icons only.
+
+The model is a lighter surface on a darker page (Apple grouped backgrounds, Atlassian
+sunken and raised surfaces) with a border, and WCAG 2.2 1.4.11 for control edges. Material 3
+puts darker containers on a light page, which is what blended here.
+
+Widgets that changed role: selected segments and the New Project options use
+`surfaceBright`; labels over thumbnails use `mediaBadge`; some fields and dropdowns use
+`outline`; the play button and the clip badge text are dark in both themes. In light, slider
+thumbs are blue because white would vanish on a white card.
+
+Bright status colors were below 2:1 as text on light surfaces. `ColorScheme.legible(color)`
+darkens a color in light until it reaches 4.5:1 and returns it unchanged in dark. Green and
+yellow text and icons, `StatusPill`, and asset and clip badges use it. Fills, track colors,
+waveforms and icons drawn over video or clips keep the bright color.
+
+Known limit: red text drawn directly with `recordRed` (such as "Remove group from
+timeline") is about 3:1 in light. The landing page keeps its lighter cream.
+
+Executed: `flutter analyze`; `flutter test` (255 passed); 16 screens rendered in a widget
+test before and after: dark is byte-identical; the web build's home page in a browser. Not
+checked by hand: the Mac app, Android. Merged into `feat/free-clip-move`, not `master`.

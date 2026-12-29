@@ -15,8 +15,10 @@ Also merged and live (December 2026):
   `/rec-edit/app/`. One workflow publishes both on a push to `master`.
 - Web MP4 export above 720p; the H.264 level is chosen per export.
 - MIT licence.
-- App and landing page both use Inter. Light theme backgrounds use the landing
-  page's cream and a sand selected color; accents and text are as before. Empty states
+- App and landing page both use Inter. Light surfaces step up like the dark
+  ones: sand page, cream panel, white card, with a 3:1 border on controls (checked by
+  `test/theme_surface_test.dart`). The app page is darker than the landing page's cream.
+  Use `colorScheme.legible(color)` for colored text and icons. Empty states
   show the logo.
 - Landing page formats section, floating platform logos, and MCP explanation with
   tools grouped into 11 categories.

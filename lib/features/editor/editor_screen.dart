@@ -242,7 +242,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                       ? null
                       : () =>
                             running ? integration.stop() : integration.start(),
-                  color: running ? success : null,
+                  color: running ? Theme.of(context).colorScheme.legible(success) : null,
                 ),
               if (canEmbed)
                 pillIcon(
@@ -255,7 +255,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 'MCP Permissions (${integration.allowed.length}/${rights.length} allowed)',
                 Icons.verified_user_outlined,
                 () => showMcpPermissionsDialog(context),
-                color: integration.allPermissionsAllowed ? success : null,
+                color: integration.allPermissionsAllowed ? Theme.of(context).colorScheme.legible(success) : null,
               ),
               pillIcon(
                 'Copy AI Prompt',
@@ -870,8 +870,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                 failure,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: warn,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.legible(warn),
                                   fontSize: 11,
                                 ),
                               ),
@@ -1803,7 +1803,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                         Icon(
                           Icons.circle,
                           size: 7,
-                          color: e.saveError == null ? success : warn,
+                          color: e.saveError == null ? Theme.of(context).colorScheme.legible(success) : Theme.of(context).colorScheme.legible(warn),
                         ),
                         Expanded(
                           child: Text(
@@ -1824,7 +1824,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                 : 'MCP  off',
                             style: TextStyle(
                               color: integration.running
-                                  ? success
+                                  ? Theme.of(context).colorScheme.legible(success)
                                   : Theme.of(context)
                                         .colorScheme
                                         .onSurfaceVariant,

@@ -583,7 +583,7 @@ class LayoutControls extends ConsumerWidget {
             color: Theme.of(context).colorScheme.surfaceContainer,
             borderRadius: radius,
             border: Border.all(
-              color: Theme.of(context).colorScheme.outlineVariant,
+              color: Theme.of(context).colorScheme.outline,
             ),
           ),
           child: choices<String>(
@@ -626,7 +626,7 @@ class LayoutControls extends ConsumerWidget {
                 Expanded(
                   child: Material(
                     color: k == key
-                        ? Theme.of(context).colorScheme.surfaceContainerHigh
+                        ? Theme.of(context).colorScheme.surfaceBright
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(9),
                     child: InkWell(
@@ -911,7 +911,7 @@ class VisualClipInspector extends StatelessWidget {
                   Icon(
                     isAi ? Icons.auto_awesome_rounded : Icons.movie_outlined,
                     size: 16,
-                    color: badgeColor,
+                    color: Theme.of(context).colorScheme.legible(badgeColor),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -963,7 +963,7 @@ class VisualClipInspector extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
-                      color: badgeColor,
+                      color: Theme.of(context).colorScheme.legible(badgeColor),
                     ),
                   ),
                 ),
@@ -1023,7 +1023,7 @@ class VisualClipInspector extends StatelessWidget {
                           color: fitMode == mode
                               ? Theme.of(context)
                                     .colorScheme
-                                    .surfaceContainerHigh
+                                    .surfaceBright
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
                           child: InkWell(

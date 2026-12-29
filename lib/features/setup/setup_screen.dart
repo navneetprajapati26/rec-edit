@@ -91,7 +91,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                   color: pillColor.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, size: 17, color: pillColor),
+                child: Icon(
+                  icon,
+                  size: 17,
+                  color: Theme.of(context).colorScheme.legible(pillColor),
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -203,11 +207,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 ),
               ),
               if (setup.disconnected.contains(category))
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(bottom: 4),
                   child: Text(
                     'Previous selection disconnected.',
-                    style: TextStyle(fontSize: 11, color: warn),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Theme.of(context).colorScheme.legible(warn),
+                    ),
                   ),
                 ),
             ],
@@ -310,7 +317,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
                 msg,
-                style: const TextStyle(color: warn, fontSize: 12),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.legible(warn),
+                  fontSize: 12,
+                ),
               ),
             ),
           if (setup.error case final msg?)

@@ -108,7 +108,9 @@ class _ExportDialogState extends State<ExportDialog> {
               result == null
                   ? Icons.ios_share_rounded
                   : Icons.check_circle_rounded,
-              color: result == null ? accent : success,
+              color: result == null
+                  ? accent
+                  : Theme.of(context).colorScheme.legible(success),
               size: 22,
             ),
             const SizedBox(width: 10),

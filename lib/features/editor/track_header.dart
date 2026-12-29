@@ -361,12 +361,12 @@ class _TrackHeaderState extends State<TrackHeader> {
       'hidden' => (
         on ? 'Show $name' : 'Hide $name',
         on ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-        warn,
+        Theme.of(context).colorScheme.legible(warn),
       ),
       'muted' => (
         on ? 'Unmute $name' : 'Mute $name',
         on ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-        warn,
+        Theme.of(context).colorScheme.legible(warn),
       ),
       'solo' => (
         on ? 'Turn solo off for $name' : 'Solo $name',
@@ -376,7 +376,7 @@ class _TrackHeaderState extends State<TrackHeader> {
       _ => (
         on ? 'Unlock $name' : 'Lock $name',
         on ? Icons.lock_rounded : Icons.lock_open_rounded,
-        warn,
+        Theme.of(context).colorScheme.legible(warn),
       ),
     };
     return _button(label, icon, () => _toggle(flag), on: on ? color : null);
