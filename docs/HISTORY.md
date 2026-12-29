@@ -783,8 +783,7 @@ position touching another clip was refused.
 Executed: `flutter analyze`; `flutter test` (251 existing tests passed, and the 11 in
 `test/clip_move_test.dart`). In the web app, with two imported videos: a drag past the
 end made the video longer, a clip pushed its neighbour aside, and both places were kept
-after a reload. Not checked by hand: the Mac app, touch. On branch
-`feat/free-clip-move`, not merged to `master`.
+after a reload. Not checked by hand: the Mac app, touch. Merged to `master`.
 
 ## December 2026: light theme surfaces
 
@@ -827,7 +826,7 @@ timeline") is about 3:1 in light. The landing page keeps its lighter cream.
 
 Executed: `flutter analyze`; `flutter test` (255 passed); 16 screens rendered in a widget
 test before and after: dark is byte-identical; the web build's home page in a browser. Not
-checked by hand: the Mac app, Android. Merged into `feat/free-clip-move`, not `master`.
+checked by hand: the Mac app, Android. Merged to `master`.
 
 ## December 2026: compact Assets panel
 

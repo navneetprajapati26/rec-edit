@@ -27,7 +27,7 @@ Also merged and live (December 2026):
 - New app icon and favicons (the wordmark's orange REC circle), and release v1.0.0
   with a macOS zip (ad-hoc signed, not notarized) and an Android APK (debug key).
 
-On branch `feat/free-clip-move`, not merged: free clip dragging (extends the video,
+Merged to `master` and released to web (December 2026): free clip dragging (extends the video,
 passes other clips), the light theme surfaces, a compact Assets panel and a downloadable
 MCP bridge zip (release `mcp-bridge-v1.0.0`). Details at the end of HISTORY.
 
