@@ -20,11 +20,11 @@ Also merged and live (December 2026):
   show the logo.
 - Landing page formats section, floating platform logos, and MCP explanation with
   tools grouped into 11 categories.
+- Dynamic tracks and preset templates (project schema v3, phases 1 and 2). Details at
+  the end of HISTORY.
 
 ## Next
 
-- Dynamic tracks and preset templates (project schema v3): on
-  `feat/dynamic-tracks`, tested, not merged. Details at the end of HISTORY.
 - Make silence removal and in/out cuts change the clips (see Known limits), then
   phase 3 of [docs/TIMELINE_PROMPT.md](docs/TIMELINE_PROMPT.md): clip dragging.
 - Delete the old `rec-edit-webpage` repository.
@@ -55,5 +55,5 @@ Also merged and live (December 2026):
 Live site: both deploys passed, the landing page and app load without failed
 requests, and Start recording opens the app. Real Chrome exports from 720p to 4K
 played with sound.
-Tracks branch: `flutter analyze` clean, 251 Flutter, 47 web and 38 Mac tests passed,
+Tracks (merged, deploy passed): `flutter analyze` clean, 251 Flutter, 47 web and 38 Mac tests passed,
 and checked in a real browser. The Mac app was not run by hand.

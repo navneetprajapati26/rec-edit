@@ -1,6 +1,6 @@
 # Build prompt: dynamic multi-track timeline
 
-Status: phases 1 and 2 are built on `feat/dynamic-tracks` (not merged). Next, tell
+Status: phases 1 and 2 are merged and live on web. Next, tell
 Claude: "Build phase 3 of docs/TIMELINE_PROMPT.md". Do one phase at a time; each ends
 working and tested. The rules as built live in `lib/features/editor/track_model.dart`.
 

@@ -756,4 +756,5 @@ bridge test; Mac suite (11 and 27), with the gap export repeated 15 times. In a 
 browser: a v2 project upgraded with the same picture, reorder, undo, redo, hide, the
 Reels preset with and without clips, playback with 20 tracks and 200 clips, and a
 selected export whose frame matched the preview. Not checked by hand: the Mac app,
-Android, touch and trackpad gestures, a live MCP client, sound by ear.
+Android, touch and trackpad gestures, a live MCP client, sound by ear. Merged to `master`
+and released on web; the live app serves this engine.
