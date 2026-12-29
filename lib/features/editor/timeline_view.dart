@@ -75,8 +75,24 @@ class _TimelineViewState extends State<TimelineView> {
   String _clipDragMode = ''; // 'move', 'left', 'right'
   Json? _originClip;
   List<Json>? _originGroupMembers;
-  double _clipDragDx = 0;
   int? _snapGuideMs;
+
+  // While a clip is dragged the scale stays fixed, so that the clip follows the
+  // pointer, and the lanes grow to the right as needed.
+  double? _dragScale; // Pixels per millisecond.
+  int _dragContentMs = 0;
+  Offset _dragStart = Offset.zero, _dragPointer = Offset.zero;
+  double _dragStartScroll = 0;
+  Timer? _dragScroll;
+
+  // A move is only shown until the clip is dropped.
+  int _moveDelta = 0;
+  int _dragRevision = 0;
+  List<Json>? _placed;
+
+  /// Set for the one frame in which a drop is laid out, to animate it.
+  bool _settling = false;
+  static const _slide = Duration(milliseconds: 180);
   String? _hoveredDropTrack;
   Json? _hoveredAsset;
   bool _multiSelectMode = false;
@@ -151,46 +167,100 @@ class _TimelineViewState extends State<TimelineView> {
     return best != null ? (best, best) : (candidateMs, null);
   }
 
-  void _startClipDrag(EditorController e, Json clip, String mode) {
-    if (e.blocked) return;
+  void _startClipDrag(
+    EditorController e,
+    Json clip,
+    String mode,
+    Offset pointer,
+    double scale,
+    int contentDuration,
+  ) {
+    if (e.blocked || _draggingClipId != null) return;
     final clipId = clip['id'] as String;
     if (!e.selectedClipIds.contains(clipId)) {
       e.selectClip(clipId, show: false);
     }
     e.history.begin();
-    _draggingClipId = clipId;
-    _clipDragMode = mode;
-    _originClip = clone(clip);
-    _clipDragDx = 0;
-    _snapGuideMs = null;
-    final gid = clip['groupId'] as String?;
-    if (mode == 'move' && gid != null) {
+    final gid = mode == 'move' ? clip['groupId'] as String? : null;
+    setState(() {
+      _draggingClipId = clipId;
+      _clipDragMode = mode;
+      _originClip = clone(clip);
       _originGroupMembers = [
         for (final c in e.clips)
-          if (c['groupId'] == gid) clone(c),
+          if (c['id'] == clipId || (gid != null && c['groupId'] == gid)) c,
       ];
-    } else {
-      _originGroupMembers = [clone(clip)];
-    }
+      _snapGuideMs = null;
+      _dragScale = scale;
+      _dragContentMs = contentDuration;
+      _dragStart = _dragPointer = pointer;
+      _dragStartScroll = scroll.hasClients ? scroll.offset : 0;
+      _dragRevision = e.revision;
+      _moveDelta = 0;
+      _placed = null;
+    });
   }
 
-  void _updateClipDrag(
-    EditorController e,
-    double deltaDx,
-    double width,
-    int displayLength,
-  ) {
+  void _updateClipDrag(EditorController e, Offset pointer) {
+    if (_draggingClipId == null) return;
+    _dragPointer = pointer;
+    _applyClipDrag(e);
+    _autoScrollDrag(e);
+  }
+
+  /// Scrolls sideways while the pointer is held near an edge of the lanes.
+  void _autoScrollDrag(EditorController e) {
+    double speed() {
+      final box = scroll.hasClients
+          ? scroll.position.context.notificationContext?.findRenderObject()
+          : null;
+      if (box is! RenderBox) return 0;
+      const edge = 36.0;
+      final x = box.globalToLocal(_dragPointer).dx;
+      // Only in the direction of the drag, as a clip may be held at an edge.
+      if (_dragPointer.dx > _dragStart.dx && x > box.size.width - edge) {
+        return min(edge, x - box.size.width + edge) / 3;
+      }
+      if (_dragPointer.dx < _dragStart.dx && x < edge) {
+        return -min(edge, edge - x) / 3;
+      }
+      return 0;
+    }
+
+    if (speed() == 0) {
+      _dragScroll?.cancel();
+      _dragScroll = null;
+      return;
+    }
+    _dragScroll ??= Timer.periodic(const Duration(milliseconds: 16), (_) {
+      if (!mounted || _draggingClipId == null || !scroll.hasClients) return;
+      final target = (scroll.offset + speed()).clamp(
+        0.0,
+        scroll.position.maxScrollExtent,
+      );
+      if (target == scroll.offset) return;
+      scroll.jumpTo(target);
+      _applyClipDrag(e);
+    });
+  }
+
+  void _applyClipDrag(EditorController e) {
     final clipId = _draggingClipId;
     final origin = _originClip;
     final members = _originGroupMembers;
-    if (clipId == null || origin == null || members == null || width <= 0) {
+    final scale = _dragScale;
+    if (clipId == null || origin == null || members == null || scale == null) {
       return;
     }
-    _clipDragDx += deltaDx;
-    final rawDeltaMs = (_clipDragDx / width * displayLength).round();
+    final scrolled = scroll.hasClients ? scroll.offset - _dragStartScroll : 0;
+    final rawDeltaMs =
+        ((_dragPointer.dx - _dragStart.dx + scrolled) / scale).round();
     final origStart = origin['timelineStartMs'] as int;
     final origEnd = origin['timelineEndMs'] as int;
+    final width = _dragContentMs * scale;
 
+    int? guide;
+    int end;
     if (_clipDragMode == 'move') {
       final movingIds = {for (final m in members) m['id'] as String};
       final minOrigStart = members
@@ -201,17 +271,17 @@ class _TimelineViewState extends State<TimelineView> {
         e,
         origStart + desiredDelta,
         width,
-        displayLength,
+        _dragContentMs,
         excludeClipIds: movingIds,
       );
       desiredDelta = max(snapped.$1 - origStart, -minOrigStart);
-      var guide = snapped.$2;
+      guide = snapped.$2;
       if (guide == null) {
         final snappedEnd = _snapMs(
           e,
           origEnd + desiredDelta,
           width,
-          displayLength,
+          _dragContentMs,
           excludeClipIds: movingIds,
         );
         if (snappedEnd.$2 != null) {
@@ -219,75 +289,100 @@ class _TimelineViewState extends State<TimelineView> {
           guide = snappedEnd.$2;
         }
       }
-
-      // Apply directly from origin positions so drag stays drift-free.
-      final nextClips = e.clips;
-      for (final m in members) {
-        final mid = m['id'] as String;
-        final idx = nextClips.indexWhere((c) => c['id'] == mid);
-        if (idx < 0) continue;
-        final ms = m['timelineStartMs'] as int;
-        final me = m['timelineEndMs'] as int;
-        nextClips[idx]['timelineStartMs'] = ms + desiredDelta;
-        nextClips[idx]['timelineEndMs'] = me + desiredDelta;
+      _moveDelta = desiredDelta;
+      final clips = e.clips;
+      final moved = [
+        for (final c in clips)
+          movingIds.contains(c['id'])
+              ? {...c, 'timelineStartMs': (c['timelineStartMs'] as int) + 1}
+              : c,
+      ];
+      final locked = e.lockedTrackError(moved);
+      final placed = locked != null
+          ? null
+          : moveClipsPast(
+              clips,
+              movingIds,
+              desiredDelta,
+              lockedTrackIds: {
+                for (final t in e.tracks)
+                  if (t['locked'] == true) (t['id'] as String).toLowerCase(),
+              },
+            );
+      final problem =
+          locked ??
+          (placed == null ? 'A clip in the way is linked to a locked track.' : null);
+      if (locked != null) _moveDelta = 0;
+      if (placed != null) _placed = placed;
+      if (e.error != problem) {
+        e.error = problem;
+        e.refresh();
       }
-      final locked = e.lockedTrackError(nextClips);
-      if (locked != null) {
-        if (e.error != locked) {
-          e.error = locked;
-          e.refresh();
-        }
-      } else if (!hasSameTrackOverlap(nextClips)) {
-        final valid = validateState(
-          assets: e.assets,
-          tracks: e.tracks,
-          clips: nextClips,
-          groups: e.groups,
-        );
-        if (valid == null) {
-          e.error = null;
-          e.change((state) {
-            state['assets'] = e.assets;
-            state['clips'] = nextClips;
-            state['groups'] = e.groups;
-          });
-        }
-      }
-      if (_snapGuideMs != guide) setState(() => _snapGuideMs = guide);
-    } else if (_clipDragMode == 'left') {
+      end = max(
+        timelineDurationOf(_placed ?? clips),
+        members.map((m) => m['timelineEndMs'] as int).reduce(max) + _moveDelta,
+      );
+    } else {
+      final left = _clipDragMode == 'left';
       final snapped = _snapMs(
         e,
-        origStart + rawDeltaMs,
+        (left ? origStart : origEnd) + rawDeltaMs,
         width,
-        displayLength,
+        _dragContentMs,
         excludeClipIds: {clipId},
       );
-      e.trimClip(clipId, newTimelineStartMs: snapped.$1);
-      if (_snapGuideMs != snapped.$2) setState(() => _snapGuideMs = snapped.$2);
-    } else if (_clipDragMode == 'right') {
-      final snapped = _snapMs(
-        e,
-        origEnd + rawDeltaMs,
-        width,
-        displayLength,
-        excludeClipIds: {clipId},
+      guide = snapped.$2;
+      e.trimClip(
+        clipId,
+        newTimelineStartMs: left ? snapped.$1 : null,
+        newTimelineEndMs: left ? null : snapped.$1,
       );
-      e.trimClip(clipId, newTimelineEndMs: snapped.$1);
-      if (_snapGuideMs != snapped.$2) setState(() => _snapGuideMs = snapped.$2);
+      end = timelineDurationOf(e.clips);
     }
+    setState(() {
+      _snapGuideMs = guide;
+      // In large steps, so that the ruler does not slide all the time.
+      final step = max(1, (viewport / 2 / scale).round());
+      while (_dragContentMs < end + step ~/ 4) {
+        _dragContentMs += step;
+      }
+    });
   }
 
   void _endClipDrag(EditorController e) {
     if (_draggingClipId == null) return;
+    final scale = _dragScale!;
+    // An undo in the middle of a drag wins over the drop.
+    final placed = e.revision == _dragRevision ? _placed : null;
+    final moved = _clipDragMode == 'move';
+    if (moved && placed != null) e.placeClips(placed);
+    setState(() {
+      _clearClipDrag();
+      _settling = moved;
+      // Keep the scale, so that a clip dropped past the end stays in place.
+      zoom = max(1, _contentMs(e) * scale / viewport);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _settling = false);
+    e.history.end();
+    e.refresh();
+  }
+
+  void _clearClipDrag() {
+    _dragScroll?.cancel();
+    _dragScroll = null;
     _draggingClipId = null;
     _clipDragMode = '';
     _originClip = null;
     _originGroupMembers = null;
-    _clipDragDx = 0;
-    if (_snapGuideMs != null) setState(() => _snapGuideMs = null);
-    e.history.end();
-    e.refresh();
+    _snapGuideMs = null;
+    _dragScale = null;
+    _placed = null;
+    _moveDelta = 0;
   }
+
+  /// The time the lanes cover when nothing is dragged.
+  static int _contentMs(EditorController e) =>
+      max(10000, max(e.duration, timelineDurationOf(e.clips)));
 
   Future<void> _showClipMenu(
     BuildContext context,
@@ -646,7 +741,7 @@ class _TimelineViewState extends State<TimelineView> {
   }
 
   void _zoomAtViewportX(double value, double localX, {required double pad}) {
-    if (viewport <= 0 || maxZoom <= 1.0) return;
+    if (viewport <= 0 || maxZoom <= 1.0 || _dragScale != null) return;
     final currentZoom = zoom.clamp(1.0, maxZoom);
     final nextZoom = value.clamp(1.0, maxZoom);
     if ((nextZoom - currentZoom).abs() < 0.0001) return;
@@ -820,6 +915,8 @@ class _TimelineViewState extends State<TimelineView> {
     if (_reorderId != null) widget.editor.draggingTrack = false;
     _reorderId = null;
     _stopReorder();
+    if (_draggingClipId != null) widget.editor.history.end();
+    _dragScroll?.cancel();
     _headerScroll.dispose();
     _laneScroll.dispose();
     _window.dispose();
@@ -975,10 +1072,7 @@ class _TimelineViewState extends State<TimelineView> {
     final allClips = e.clips;
     final allGroups = e.groups;
     final tracks = e.tracks;
-    final contentDuration = max(
-      10000,
-      max(e.duration, timelineDurationOf(allClips)),
-    );
+    final contentDuration = _contentMs(e);
     final hasSelection = e.selectedClipIds.isNotEmpty;
     final selectedNonAudio = [
       for (final c in e.selectedClips)
@@ -1567,7 +1661,7 @@ class _TimelineViewState extends State<TimelineView> {
     EditorController e,
     _TrackRows rows,
     List<Json> allClips,
-    int contentDuration,
+    int clipsDuration,
   ) {
     final scheme = Theme.of(context).colorScheme;
     final selectingMultiple = _multiSelectMode && allClips.length >= 2;
@@ -1576,12 +1670,24 @@ class _TimelineViewState extends State<TimelineView> {
     return LayoutBuilder(
       builder: (context, constraints) {
         viewport = max(40.0, constraints.maxWidth - pad * 2);
-        maxZoom = max(
-          1.0,
-          contentDuration * e.grid.fps / 1000 * 12 / viewport,
-        );
-        zoom = min(zoom, maxZoom);
-        final width = viewport * zoom;
+        final dragScale = _dragScale;
+        final contentDuration = dragScale == null
+            ? clipsDuration
+            : max(clipsDuration, _dragContentMs);
+        if (dragScale == null) {
+          maxZoom = max(
+            1.0,
+            contentDuration * e.grid.fps / 1000 * 12 / viewport,
+          );
+          zoom = min(zoom, maxZoom);
+        }
+        final width = dragScale == null
+            ? viewport * zoom
+            : contentDuration * dragScale;
+        final movingIds = {
+          if (_clipDragMode == 'move')
+            for (final m in _originGroupMembers ?? const <Json>[]) m['id'],
+        };
         final lanesH = max(
           0.0,
           constraints.maxHeight - _rulerH - _lanesBottomPad,
@@ -1688,14 +1794,21 @@ class _TimelineViewState extends State<TimelineView> {
           final right = left + viewport + _windowStep * 3;
           final top = window.$2 * _windowStep - _windowStep;
           final bottom = top + lanesH + _windowStep * 3;
-          final built = <Widget>[];
+          final built = <Widget>[], held = <Widget>[];
+          final placedStart = {
+            for (final c in _placed ?? const <Json>[])
+              c['id']: c['timelineStartMs'] as int,
+          };
           for (final clip in allClips) {
             final i = rows.indexOf(clip['trackId']);
             if (i < 0) continue;
-            final start = x(clip['timelineStartMs'] as int);
+            final moving = movingIds.contains(clip['id']);
+            final startMs = clip['timelineStartMs'] as int;
+            final slotMs = placedStart[clip['id']] ?? startMs;
+            final start = x(moving ? startMs + _moveDelta : slotMs);
             final clipWidth = max(
               14.0,
-              x(clip['timelineEndMs'] as int) - start,
+              x((clip['timelineEndMs'] as int) - startMs),
             );
             final laneTop = rows.top(i);
             if (clip['id'] != _draggingClipId &&
@@ -1707,30 +1820,73 @@ class _TimelineViewState extends State<TimelineView> {
             }
             final track = rows.tracks[i];
             final inactive = isTrackInactive(rows.tracks, track);
-            built.add(
-              Positioned(
+            // Where the clip will land, when that is not under the pointer.
+            if (moving && _placed != null && slotMs != startMs + _moveDelta) {
+              built.add(
+                Positioned(
+                  key: ValueKey('slot-${clip['id']}'),
+                  left: pad + x(slotMs),
+                  width: clipWidth,
+                  top: laneTop + 2,
+                  height: rows.heights[i] - 4,
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _DashedClipPainter(
+                        color: trackColor(context, track),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+            (moving ? held : built).add(
+              AnimatedPositioned(
                 key: ValueKey('v2clip-${clip['id']}'),
+                duration: _settling || (movingIds.isNotEmpty && !moving)
+                    ? _slide
+                    : Duration.zero,
+                curve: Curves.easeOutCubic,
                 left: pad + start,
                 width: clipWidth,
                 top: laneTop + 2,
                 height: rows.heights[i] - 4,
                 child: Opacity(
                   opacity: inactive ? 0.4 : 1,
-                  child: _clipPill(
-                    e,
-                    clip: clip,
-                    track: track,
-                    groupById: groupById,
-                    clipWidth: clipWidth,
-                    width: width,
-                    contentDuration: contentDuration,
-                    selectingMultiple: selectingMultiple,
+                  child: AnimatedContainer(
+                    duration: _slide,
+                    decoration: BoxDecoration(
+                      color: scheme.surface.withValues(alpha: moving ? 0.85 : 0),
+                      borderRadius: BorderRadius.circular(8),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: moving ? 0.35 : 0,
+                          ),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: _clipPill(
+                      e,
+                      clip: clip,
+                      track: track,
+                      groupById: groupById,
+                      clipWidth: clipWidth,
+                      width: width,
+                      contentDuration: contentDuration,
+                      selectingMultiple: selectingMultiple,
+                    ),
                   ),
                 ),
               ),
             );
           }
-          return Stack(clipBehavior: Clip.none, children: built);
+          // The held clips are last, so that they pass in front of the others.
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [...built, ...held],
+          );
         }
 
         final lanes = SizedBox(
@@ -1862,6 +2018,45 @@ class _TimelineViewState extends State<TimelineView> {
                         ),
                       ),
 
+                      // Start time of the dragged clip
+                      if (movingIds.isNotEmpty)
+                        Positioned(
+                          key: const ValueKey('clip-drag-time'),
+                          left:
+                              pad +
+                              x(
+                                (_originClip!['timelineStartMs'] as int) +
+                                    _moveDelta,
+                              ),
+                          top: 1,
+                          child: IgnorePointer(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.inverseSurface,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(
+                                _dragTimeLabel(
+                                  (_originClip!['timelineStartMs'] as int) +
+                                      _moveDelta,
+                                ),
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: scheme.onInverseSurface,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+
                       // Magnetic snap guide line
                       if (_snapGuideMs != null)
                         Positioned(
@@ -1911,6 +2106,13 @@ class _TimelineViewState extends State<TimelineView> {
         );
       },
     );
+  }
+
+  static String _dragTimeLabel(int ms) {
+    final tenths = (ms / 100).round();
+    final seconds = tenths ~/ 10;
+    return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}'
+        '.${tenths % 10}';
   }
 
   Widget _emptyLanesHint(double pad, double width, double height) => Positioned(
@@ -2045,10 +2247,16 @@ class _TimelineViewState extends State<TimelineView> {
                   cursor: SystemMouseCursors.resizeLeftRight,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onHorizontalDragStart: (_) =>
-                        _startClipDrag(e, clip, 'left'),
+                    onHorizontalDragStart: (d) => _startClipDrag(
+                      e,
+                      clip,
+                      'left',
+                      d.globalPosition,
+                      width / contentDuration,
+                      contentDuration,
+                    ),
                     onHorizontalDragUpdate: (d) =>
-                        _updateClipDrag(e, d.delta.dx, width, contentDuration),
+                        _updateClipDrag(e, d.globalPosition),
                     onHorizontalDragEnd: (_) => _endClipDrag(e),
                     onHorizontalDragCancel: () => _endClipDrag(e),
                     child: SizedBox(
@@ -2082,15 +2290,17 @@ class _TimelineViewState extends State<TimelineView> {
                         _showClipMenu(context, d.globalPosition, e, clip),
                     onHorizontalDragStart: fixed
                         ? null
-                        : (_) => _startClipDrag(e, clip, 'move'),
-                    onHorizontalDragUpdate: fixed
-                        ? null
-                        : (d) => _updateClipDrag(
+                        : (d) => _startClipDrag(
                             e,
-                            d.delta.dx,
-                            width,
+                            clip,
+                            'move',
+                            d.globalPosition,
+                            width / contentDuration,
                             contentDuration,
                           ),
+                    onHorizontalDragUpdate: fixed
+                        ? null
+                        : (d) => _updateClipDrag(e, d.globalPosition),
                     onHorizontalDragEnd: fixed ? null : (_) => _endClipDrag(e),
                     onHorizontalDragCancel: fixed
                         ? null
@@ -2212,10 +2422,16 @@ class _TimelineViewState extends State<TimelineView> {
                   cursor: SystemMouseCursors.resizeLeftRight,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onHorizontalDragStart: (_) =>
-                        _startClipDrag(e, clip, 'right'),
+                    onHorizontalDragStart: (d) => _startClipDrag(
+                      e,
+                      clip,
+                      'right',
+                      d.globalPosition,
+                      width / contentDuration,
+                      contentDuration,
+                    ),
                     onHorizontalDragUpdate: (d) =>
-                        _updateClipDrag(e, d.delta.dx, width, contentDuration),
+                        _updateClipDrag(e, d.globalPosition),
                     onHorizontalDragEnd: (_) => _endClipDrag(e),
                     onHorizontalDragCancel: () => _endClipDrag(e),
                     child: SizedBox(

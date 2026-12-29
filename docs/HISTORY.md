@@ -766,3 +766,19 @@ circle with REC at its original size and position (low and right). macOS uses a 
 rounded tile; Android has an adaptive icon. v1.0.0 is the first GitHub release. The Mac
 app is ad-hoc signed and not notarized (no Developer ID certificate). The APK is signed
 with the debug keystore of the build machine, so updates need the same key.
+
+## December 2026: free clip dragging
+
+Dragging a clip in the timeline used to look stuck. The lanes always fitted the video
+length, so a clip dragged past the end rescaled the timeline under the pointer, and any
+position touching another clip was refused.
+
+- The scale is fixed during a drag (moves and trims) and the lanes grow to the right.
+  Holding the pointer at an edge scrolls. After the drop the scale is kept.
+- `moveClipsPast` in `edit_model.dart` places the clip. Clips in the way slide aside by
+  as little as possible and change sides once their middle is passed. Linked clips
+  shift together. A clip linked to a locked track is never pushed, but can be passed.
+- A move is only shown while dragging and is stored on drop, as one undo step.
+
+Executed: `flutter analyze`; `flutter test` (251 existing tests passed, and the 11 in
+`test/clip_move_test.dart`). Not checked by hand in the Mac or web app. Not merged.

@@ -26,6 +26,9 @@ Also merged and live (December 2026):
 - New app icon and favicons (the wordmark's orange REC circle), and release v1.0.0
   with a macOS zip (ad-hoc signed, not notarized) and an Android APK (debug key).
 
+On branch `feat/free-clip-move`, not merged: free clip dragging (extends the video,
+passes other clips). Details at the end of HISTORY.
+
 ## Next
 
 - Make silence removal and in/out cuts change the clips (see Known limits), then
@@ -36,6 +39,7 @@ Also merged and live (December 2026):
 
 ## Not verified by hand
 
+- Free clip dragging, on Mac and web.
 - A recording and 1080p export in the live web app.
 - Mac app: tracks and presets, the sources, emptied-timeline and Settings changes.
 - Real devices: recording with camera and screen on Mac, web and Android.

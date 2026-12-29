@@ -1016,6 +1016,132 @@ bool hasSameTrackOverlap(List<Json> clips) {
   return false;
 }
 
+/// Moves the clips [ids] by [deltaMs] and slides clips in the way aside, each by
+/// as little as possible. A clip changes sides once the moved clips pass its
+/// middle. Linked clips always shift together, so they stay in sync.
+///
+/// The move itself is pushed later when the clips before it need the room. Returns
+/// null when a clip in the way cannot shift, such as one on a locked track.
+List<Json>? moveClipsPast(
+  List<Json> clips,
+  Set<String> ids,
+  int deltaMs, {
+  Set<String> lockedTrackIds = const {},
+}) {
+  int start(Json c) => c['timelineStartMs'] as int;
+  int end(Json c) => c['timelineEndMs'] as int;
+  String track(Json c) => (c['trackId'] as String).toLowerCase();
+  final moving = [for (final c in clips) if (ids.contains(c['id'])) c];
+  if (moving.isEmpty) return null;
+  final from = moving.map(start).reduce(min);
+  final to = moving.map(end).reduce(max);
+  var delta = max(deltaMs, -from);
+
+  // Clips that shift as one: a linked group, or a single clip.
+  final units = <Object, List<Json>>{};
+  for (final c in clips) {
+    if (ids.contains(c['id'])) continue;
+    units.putIfAbsent(c['groupId'] ?? c['id'] as Object, () => []).add(c);
+  }
+  final shifts = {for (final key in units.keys) key: 0};
+
+  List<Json> result() => [
+    for (final c in clips)
+      () {
+        final by = ids.contains(c['id'])
+            ? delta
+            : shifts[c['groupId'] ?? c['id']]!;
+        return {
+          ...c,
+          'timelineStartMs': start(c) + by,
+          'timelineEndMs': end(c) + by,
+        };
+      }(),
+  ];
+
+  final free = result();
+  if (!hasSameTrackOverlap(free)) return free;
+
+  final before = <Object>{};
+  for (final MapEntry(:key, :value) in units.entries) {
+    final middle = (value.map(start).reduce(min) + value.map(end).reduce(max)) / 2;
+    final wasAfter = middle >= (from + to) / 2;
+    if (wasAfter ? to + delta > middle : from + delta >= middle) {
+      before.add(key);
+    }
+  }
+
+  // Pushes units on one side outwards until nothing touches. Gaps are never
+  // negative, so a push only gets smaller as it is passed on, and this ends.
+  void push(bool left) {
+    final side = [
+      for (final key in units.keys)
+        if (before.contains(key) == left) key,
+    ];
+    // Nearest first, so that one round is usually enough.
+    int edge(Object key) => left
+        ? -units[key]!.map(end).reduce(max)
+        : units[key]!.map(start).reduce(min);
+    side.sort((a, b) => edge(a).compareTo(edge(b)));
+    for (final key in side) {
+      shifts[key] = 0;
+    }
+    final sign = left ? -1 : 1;
+    // How far [c] must go so that it clears [other], moved by [by].
+    int needed(Json c, Json other, int by) => left
+        ? end(c) - (start(other) + by)
+        : end(other) + by - start(c);
+    for (var changed = true; changed;) {
+      changed = false;
+      for (final key in side) {
+        var distance = shifts[key]! * sign;
+        for (final c in units[key]!) {
+          for (final m in moving) {
+            if (track(m) == track(c)) {
+              distance = max(distance, needed(c, m, delta));
+            }
+          }
+          for (final other in side) {
+            if (other == key) continue;
+            for (final o in units[other]!) {
+              if (track(o) == track(c) &&
+                  (left ? start(o) >= end(c) : end(o) <= start(c))) {
+                distance = max(distance, needed(c, o, shifts[other]!));
+              }
+            }
+          }
+        }
+        if (distance != shifts[key]! * sign) {
+          shifts[key] = distance * sign;
+          changed = true;
+        }
+      }
+    }
+  }
+
+  push(true);
+  var short = 0;
+  for (final key in before) {
+    short = max(short, -(units[key]!.map(start).reduce(min) + shifts[key]!));
+  }
+  if (short > 0) {
+    delta += short;
+    push(true);
+  }
+  push(false);
+
+  for (final MapEntry(:key, :value) in units.entries) {
+    if (shifts[key] != 0 &&
+        value.any((c) => lockedTrackIds.contains(track(c)))) {
+      return null;
+    }
+  }
+  final placed = result();
+  return hasSameTrackOverlap(placed) || placed.any((c) => start(c) < 0)
+      ? null
+      : placed;
+}
+
 int resolveNonOverlappingStart(
   List<Json> clips,
   String trackId,

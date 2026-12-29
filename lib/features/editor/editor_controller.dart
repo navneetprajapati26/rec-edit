@@ -1741,6 +1741,11 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     _commit(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
   }
 
+  /// Puts clips where a drag left them, in one undo step.
+  bool placeClips(List<Json> nextClips) =>
+      !blocked &&
+      _commit(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
+
   /// Atomically shifts all selected clips (and any linked group-mates) by [deltaMs].
   void moveSelectedClips(int deltaMs) {
     if (blocked || selectedClipIds.isEmpty || deltaMs == 0) return;
