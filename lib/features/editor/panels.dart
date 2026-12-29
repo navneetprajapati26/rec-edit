@@ -583,7 +583,10 @@ class _SourceBrowserState extends State<SourceBrowser> {
             const SizedBox(height: 6),
             Text(
               _thumbStatus!,
-              style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.legible(success)),
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(context).colorScheme.legible(success),
+              ),
             ),
           ],
         ],
@@ -879,37 +882,48 @@ class _SourceBrowserState extends State<SourceBrowser> {
     _syncFromEditor();
     final hasAssetsTab = widget.assetsPanel != null;
     final showAssets = hasAssetsTab && _tab == 0;
+    final collapse = tool('Collapse sources', Icons.chevron_left, () {
+      e.view.browser = false;
+      e.refresh();
+    });
     return Material(
       color: Theme.of(context).colorScheme.surface,
       child: Column(
         children: [
-          PanelBar(
-            showAssets ? 'Assets' : 'Project',
-            actions: [
-              tool('Collapse sources', Icons.chevron_left, () {
-                e.view.browser = false;
-                e.refresh();
-              }),
-            ],
-          ),
-          if (hasAssetsTab)
+          if (!hasAssetsTab)
+            PanelBar('Project', actions: [collapse])
+          else
+            // The tabs name the panel, so they need no title bar above them.
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-              child: Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerLowest,
-                  borderRadius: radius,
-                  border: Border.all(
-                    color: Theme.of(context).colorScheme.outlineVariant,
+              padding: const EdgeInsets.fromLTRB(8, 6, 4, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerLowest,
+                        borderRadius: radius,
+                        border: Border.all(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          _tabButton(0, Icons.video_library_outlined, 'Assets'),
+                          _tabButton(
+                            1,
+                            Icons.video_settings_outlined,
+                            'Project',
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-                child: Row(
-                  children: [
-                    _tabButton(0, Icons.video_library_outlined, 'Assets'),
-                    _tabButton(1, Icons.video_settings_outlined, 'Project'),
-                  ],
-                ),
+                  collapse,
+                ],
               ),
             ),
           Expanded(
@@ -1159,7 +1173,11 @@ class _GroupFrameConflictDialogState extends State<_GroupFrameConflictDialog> {
       backgroundColor: Theme.of(context).colorScheme.surface,
       title: Row(
         children: [
-          Icon(Icons.compare_arrows_rounded, size: 18, color: Theme.of(context).colorScheme.legible(warn)),
+          Icon(
+            Icons.compare_arrows_rounded,
+            size: 18,
+            color: Theme.of(context).colorScheme.legible(warn),
+          ),
           SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -1754,7 +1772,8 @@ class ClipInspector extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
-                        color: Theme.of(context).colorScheme.legible(badgeColor),
+                        color: Theme.of(context).colorScheme
+                            .legible(badgeColor),
                       ),
                     ),
                   ),
@@ -1858,9 +1877,7 @@ class ClipInspector extends StatelessWidget {
                         Expanded(
                           child: Material(
                             color: fitMode == mode
-                                ? Theme.of(context)
-                                      .colorScheme
-                                      .surfaceBright
+                                ? Theme.of(context).colorScheme.surfaceBright
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(8),
                             child: InkWell(
@@ -2057,8 +2074,7 @@ class ClipInspector extends StatelessWidget {
                                   ),
                                   minimumSize: const Size(0, 26),
                                 ),
-                                onPressed: () =>
-                                    editor.useTrackFrame(clipId),
+                                onPressed: () => editor.useTrackFrame(clipId),
                                 child: Text(
                                   'Use track frame',
                                   style: TextStyle(

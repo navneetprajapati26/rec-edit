@@ -1289,12 +1289,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                         ),
                         const SizedBox(width: 4),
                         const BrandMark(size: 24),
-                        tool(
-                          'New Recording',
-                          Icons.fiber_manual_record,
-                          e.blocked ? null : () => leaveFor('@record'),
-                          color: recordRed,
-                        ),
+                        const SizedBox(width: 4),
                         Expanded(
                           child: Row(
                             children: [

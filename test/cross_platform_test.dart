@@ -338,6 +338,42 @@ void main() {
     Size(2560, 1440),
   ];
 
+  testWidgets('the row above the recordings has one height', (tester) async {
+    tester.view.physicalSize = const Size(1213, 906);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          platformBundleProvider.overrideWithValue(_bundle(PlatformKind.web)),
+        ],
+        child: MaterialApp(theme: desktopTheme(), home: const LibraryScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final sort = find.byKey(const ValueKey('sort-recordings'));
+    final row = [
+      find.byType(TextField),
+      sort,
+      find.widgetWithIcon(IconButton, Icons.view_list_rounded),
+      find.widgetWithIcon(IconButton, Icons.refresh_rounded),
+    ];
+    for (final item in row) {
+      expect(tester.getSize(item).height, 40);
+      expect(tester.getCenter(item).dy, tester.getCenter(sort).dy);
+    }
+    await tester.tap(sort);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Newest')).dy,
+      greaterThan(tester.getBottomLeft(sort).dy),
+    );
+    await tester.tap(find.text('Oldest'));
+    await tester.pumpAndSettle();
+    expect(find.text('Oldest'), findsOneWidget);
+    expect(find.text('Last modified'), findsNothing);
+  });
+
   for (final size in viewports) {
     testWidgets(
       'LibraryScreen renders without overflow at ${size.width.toInt()}x${size.height.toInt()}',

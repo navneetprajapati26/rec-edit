@@ -221,7 +221,7 @@ void main() {
       );
 
       expect(find.text('No assets in this project yet'), findsOneWidget);
-      expect(find.text('0 assets'), findsOneWidget);
+      expect(find.byTooltip('Filter 0 assets'), findsOneWidget);
 
       await tester.tap(find.widgetWithText(FilledButton, '+ Record Screen'));
       await tester.pump();
@@ -278,7 +278,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('7 assets'), findsOneWidget);
+      expect(find.byTooltip('Filter 7 assets'), findsOneWidget);
       expect(find.text('AI'), findsOneWidget);
       expect(find.text('AI Slot'), findsOneWidget);
       expect(find.text('Screen'), findsOneWidget);
@@ -354,6 +354,42 @@ void main() {
       expect(find.text('Diagram Slot'), findsOneWidget);
     });
 
+    testWidgets('the controls leave the room to the assets', (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 230,
+              height: 260,
+              child: AssetsPanel(
+                projectId: 'proj-1',
+                api: _FakeProjectApi(),
+                assets: [_asset(id: 'a', kind: 'screen_only', label: 'Take')],
+                clips: const [],
+                supportsMultiClip: true,
+                supportsRevealInFileManager: true,
+                onAddAtPlayhead: (_) {},
+                onAppendToEnd: (_) {},
+                onRenameAsset: (_, _) {},
+                onDeleteAsset: (_) async {},
+                onCopyAiPrompt: (_) {},
+                onCreateAiSlot: () {},
+                onRecordScreen: (_) async {},
+                onRecordCamera: () async {},
+                onImportMedia: () async {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final top = tester.getTopLeft(find.byType(AssetsPanel)).dy;
+      expect(tester.getTopLeft(find.byType(ListView)).dy - top, lessThan(56));
+      expect(find.byTooltip('Filter 1 asset'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('disables creation actions honestly when unsupported', (
       tester,
     ) async {
@@ -390,6 +426,9 @@ void main() {
         find.widgetWithText(OutlinedButton, '+ AI Clip Slot').first,
       );
       expect(aiBtn.onPressed, isNull);
+      await tester.tap(find.byKey(const ValueKey('add-asset-menu')));
+      await tester.pumpAndSettle();
+      expect(find.text('Import media'), findsNothing);
     });
 
     testWidgets('invokes card, record menu, rename, reveal, and delete flows', (
@@ -441,10 +480,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Record Screen popup offers Screen Only.
-      await tester.tap(find.byType(PopupMenuButton<CaptureMode>));
+      // The Add menu records the screen alone.
+      await tester.tap(find.byKey(const ValueKey('add-asset-menu')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Screen Only'));
+      await tester.tap(find.text('Record screen only'));
       await tester.pumpAndSettle();
       expect(recordedScreenMode, CaptureMode.screenOnly);
 

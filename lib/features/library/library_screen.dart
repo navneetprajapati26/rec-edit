@@ -432,11 +432,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
     final next = await closed;
     if (!mounted || next == null) return;
-    if (next == '@record') {
-      await recordFlow();
-    } else {
-      await edit(next);
-    }
+    await edit(next);
   }
 
   void record() => run(recordFlow);
@@ -956,6 +952,84 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
+  /// One height for everything in the row above the recordings.
+  static const _toolbarHeight = 40.0;
+
+  Widget _toolbarButton(String tip, IconData icon, VoidCallback onPressed) =>
+      IconButton.outlined(
+        tooltip: tip,
+        onPressed: onPressed,
+        style: IconButton.styleFrom(
+          fixedSize: const Size.square(_toolbarHeight),
+          minimumSize: const Size.square(_toolbarHeight),
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+          side: BorderSide(color: Theme.of(context).colorScheme.outline),
+          shape: RoundedRectangleBorder(borderRadius: radius),
+        ),
+        icon: Icon(icon, size: 19),
+      );
+
+  Widget _sortMenu() {
+    final colors = Theme.of(context).colorScheme;
+    const width = 160.0;
+    return PopupMenuButton<String>(
+      key: const ValueKey('sort-recordings'),
+      tooltip: 'Sort recordings',
+      initialValue: sort,
+      position: PopupMenuPosition.under,
+      offset: const Offset(0, 4),
+      constraints: const BoxConstraints.tightFor(width: width),
+      borderRadius: radius,
+      onSelected: (value) => setState(() => sort = value),
+      itemBuilder: (_) => [
+        for (final s in ['Last modified', 'Newest', 'Oldest', 'Name'])
+          PopupMenuItem(
+            value: s,
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(
+              children: [
+                Expanded(child: Text(s, overflow: TextOverflow.ellipsis)),
+                if (s == sort)
+                  const Icon(Icons.check_rounded, size: 17, color: accent),
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        width: width,
+        padding: const EdgeInsets.only(left: 14, right: 8),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainer,
+          borderRadius: radius,
+          border: Border.all(color: colors.outline),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                sort,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface,
+                ),
+              ),
+            ),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 19,
+              color: colors.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget library(Workspace model, {bool compact = false}) {
     final entries = _visible(model, filter)
         .where(
@@ -1002,52 +1076,45 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ],
           ),
         ] else
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  onChanged: (value) => setState(() => query = value),
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search_rounded, size: 19),
-                    hintText: 'Search recordings…',
+          SizedBox(
+            height: _toolbarHeight,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: TextField(
+                    onChanged: (value) => setState(() => query = value),
+                    textAlignVertical: TextAlignVertical.center,
+                    decoration: const InputDecoration(
+                      constraints: BoxConstraints.tightFor(
+                        height: _toolbarHeight,
+                      ),
+                      contentPadding: EdgeInsets.only(right: 14),
+                      prefixIcon: Icon(Icons.search_rounded, size: 19),
+                      prefixIconConstraints: BoxConstraints.tightFor(
+                        width: 42,
+                        height: _toolbarHeight,
+                      ),
+                      hintText: 'Search recordings…',
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                width: 152,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainer,
-                  borderRadius: radius,
-                  border: Border.all(
-                    color: Theme.of(context).colorScheme.outline,
-                  ),
-                ),
-                child: choices(sort, {
-                  for (final s in ['Last modified', 'Newest', 'Oldest', 'Name'])
-                    s: s,
-                }, (v) => setState(() => sort = v)),
-              ),
-              const SizedBox(width: 8),
-              IconButton.outlined(
-                tooltip: grid ? 'List view' : 'Grid view',
-                onPressed: () => setState(() => grid = !grid),
-                icon: Icon(
+                const SizedBox(width: 8),
+                _sortMenu(),
+                const SizedBox(width: 8),
+                _toolbarButton(
+                  grid ? 'List view' : 'Grid view',
                   grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
-                  size: 19,
+                  () => setState(() => grid = !grid),
                 ),
-              ),
-              const SizedBox(width: 6),
-              IconButton.outlined(
-                tooltip: 'Refresh library',
-                onPressed: model.reload,
-                icon: const Icon(Icons.refresh_rounded, size: 19),
-              ),
-            ],
+                const SizedBox(width: 8),
+                _toolbarButton(
+                  'Refresh library',
+                  Icons.refresh_rounded,
+                  model.reload,
+                ),
+              ],
+            ),
           ),
         if (!compact && page == allPage) ...[
           const SizedBox(height: 12),

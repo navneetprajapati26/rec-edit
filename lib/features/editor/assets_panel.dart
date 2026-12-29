@@ -129,7 +129,11 @@ class _CreateAiPlaceholderDialogState
     return AlertDialog(
       title: Row(
         children: [
-          Icon(Icons.auto_awesome_outlined, size: 20, color: Theme.of(context).colorScheme.legible(warn)),
+          Icon(
+            Icons.auto_awesome_outlined,
+            size: 20,
+            color: Theme.of(context).colorScheme.legible(warn),
+          ),
           SizedBox(width: 8),
           Text('New AI Clip Slot'),
         ],
@@ -822,7 +826,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
         color: onPressed == null
             ? Theme.of(context).colorScheme.onSurfaceVariant
                   .withValues(alpha: 0.45)
-            : (iconColor == null ? null : Theme.of(context).colorScheme.legible(iconColor)),
+            : (iconColor == null
+                  ? null
+                  : Theme.of(context).colorScheme.legible(iconColor)),
       ),
       label: Text(
         label,
@@ -839,132 +845,119 @@ class _AssetsPanelState extends State<AssetsPanel> {
     return tooltip == null ? btn : Tooltip(message: tooltip, child: btn);
   }
 
-  Widget _recordScreenButton() {
-    const disabledTip =
-        'Multi-clip asset creation is currently available on macOS.';
-    if (!widget.supportsMultiClip) {
-      return _actionButton(
-        icon: Icons.screen_share_rounded,
-        label: '+ Record Screen',
-        tooltip: disabledTip,
-        onPressed: null,
-      );
-    }
-    return Tooltip(
-      message: 'Record screen directly into this project',
-      child: PopupMenuButton<CaptureMode>(
-        onSelected: (mode) {
-          unawaited(widget.onRecordScreen(mode));
-        },
-        itemBuilder: (_) => const [
-          PopupMenuItem(
-            value: CaptureMode.screenCamera,
-            child: Row(
-              children: [
-                Icon(Icons.screen_share_rounded, size: 17, color: accent),
-                SizedBox(width: 8),
-                Text('Screen + Cam'),
-              ],
-            ),
+  /// Every way to add something, in one menu so that the assets keep the room.
+  Widget _addMenu() {
+    final enabled = widget.supportsMultiClip;
+    PopupMenuItem<VoidCallback> item(
+      IconData icon,
+      String label,
+      Color color,
+      VoidCallback action,
+    ) => PopupMenuItem(
+      value: action,
+      height: 40,
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            size: 17,
+            color: Theme.of(context).colorScheme.legible(color),
           ),
-          PopupMenuItem(
-            value: CaptureMode.screenOnly,
-            child: Row(
-              children: [
-                Icon(Icons.desktop_windows_rounded, size: 17, color: accent),
-                SizedBox(width: 8),
-                Text('Screen Only'),
-              ],
-            ),
+          const SizedBox(width: 10),
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+        ],
+      ),
+    );
+    return PopupMenuButton<VoidCallback>(
+      key: const ValueKey('add-asset-menu'),
+      tooltip: enabled
+          ? 'Record, import or create an asset'
+          : 'Adding assets is currently available on macOS.',
+      enabled: enabled || widget.onCreateFolder != null,
+      position: PopupMenuPosition.under,
+      onSelected: (action) => action(),
+      itemBuilder: (_) => [
+        if (enabled) ...[
+          item(
+            Icons.file_upload_outlined,
+            'Import media',
+            const Color(0xff60a5fa),
+            () => unawaited(widget.onImportMedia()),
+          ),
+          item(
+            Icons.screen_share_rounded,
+            'Record screen + camera',
+            accent,
+            () => unawaited(widget.onRecordScreen(CaptureMode.screenCamera)),
+          ),
+          item(
+            Icons.desktop_windows_rounded,
+            'Record screen only',
+            accent,
+            () => unawaited(widget.onRecordScreen(CaptureMode.screenOnly)),
+          ),
+          item(
+            Icons.videocam_rounded,
+            'Record camera',
+            success,
+            () => unawaited(widget.onRecordCamera()),
+          ),
+          item(
+            Icons.auto_awesome_outlined,
+            'AI clip slot',
+            warn,
+            widget.onCreateAiSlot,
           ),
         ],
-        child: IgnorePointer(
-          child: _actionButton(
-            icon: Icons.screen_share_rounded,
-            label: '+ Record Screen',
-            iconColor: accent,
-            onPressed: () {},
+        if (widget.onCreateFolder != null) ...[
+          if (enabled) const PopupMenuDivider(),
+          item(
+            Icons.create_new_folder_outlined,
+            'New folder',
+            Theme.of(context).colorScheme.onSurfaceVariant,
+            () => unawaited(_createFolderDialog(parentId: _currentFolderId)),
           ),
+        ],
+      ],
+      child: IgnorePointer(
+        child: _actionButton(
+          icon: Icons.add_rounded,
+          label: 'Add',
+          iconColor: accent,
+          onPressed: enabled || widget.onCreateFolder != null ? () {} : null,
         ),
       ),
     );
   }
 
-  Widget _creationBar() {
-    const disabledTip =
-        'Multi-clip asset creation is currently available on macOS.';
-    final enabled = widget.supportsMultiClip;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _unsupportedNote() => Container(
+    margin: const EdgeInsets.only(top: 8),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+    decoration: BoxDecoration(
+      color: warn.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: warn.withValues(alpha: 0.3)),
+    ),
+    child: Row(
       children: [
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            _actionButton(
-              icon: Icons.auto_awesome_outlined,
-              label: '+ AI Clip Slot',
-              iconColor: warn,
-              tooltip: enabled
-                  ? 'Create an AI visual placeholder slot'
-                  : disabledTip,
-              onPressed: enabled ? widget.onCreateAiSlot : null,
-            ),
-            _recordScreenButton(),
-            _actionButton(
-              icon: Icons.videocam_rounded,
-              label: '+ Record Camera',
-              iconColor: success,
-              tooltip: enabled
-                  ? 'Record camera-only clip into this project'
-                  : disabledTip,
-              onPressed: enabled
-                  ? () {
-                      unawaited(widget.onRecordCamera());
-                    }
-                  : null,
-            ),
-            _actionButton(
-              icon: Icons.file_upload_outlined,
-              label: '+ Import Media',
-              iconColor: const Color(0xff60a5fa),
-              tooltip: enabled
-                  ? 'Import MP4/MOV/M4V into this project'
-                  : disabledTip,
-              onPressed: enabled
-                  ? () {
-                      unawaited(widget.onImportMedia());
-                    }
-                  : null,
-            ),
-          ],
+        Icon(
+          Icons.info_outline,
+          size: 14,
+          color: Theme.of(context).colorScheme.legible(warn),
         ),
-        if (!enabled) ...[
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: warn.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: warn.withValues(alpha: 0.3)),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.info_outline, size: 14, color: Theme.of(context).colorScheme.legible(warn)),
-                SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Multi-clip creation is available on macOS. You can still inspect existing assets.',
-                    style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.legible(warn)),
-                  ),
-                ),
-              ],
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            'Multi-clip creation is available on macOS. You can still inspect existing assets.',
+            style: TextStyle(
+              fontSize: 11,
+              color: Theme.of(context).colorScheme.legible(warn),
             ),
           ),
-        ],
+        ),
       ],
-    );
-  }
+    ),
+  );
 
   bool _isScriptAsset(Json asset) => asset['kind'] == 'script';
 
@@ -1095,7 +1088,8 @@ class _AssetsPanelState extends State<AssetsPanel> {
                       Icon(
                         style.icon,
                         size: fillGrid ? 28 : 18,
-                        color: Theme.of(context).colorScheme.legible(style.color),
+                        color: Theme.of(context).colorScheme
+                            .legible(style.color),
                       ),
                       if (!fillGrid) ...[
                         const SizedBox(height: 3),
@@ -1106,7 +1100,8 @@ class _AssetsPanelState extends State<AssetsPanel> {
                           style: TextStyle(
                             fontSize: 9.5,
                             fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.legible(style.color),
+                            color: Theme.of(context).colorScheme
+                                .legible(style.color),
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -1125,9 +1120,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .mediaBadge
+                        color: Theme.of(context).colorScheme.mediaBadge
                             .withValues(alpha: 0.85),
                         borderRadius: pillRadius,
                       ),
@@ -1178,7 +1171,8 @@ class _AssetsPanelState extends State<AssetsPanel> {
                       style: TextStyle(
                         fontSize: fillGrid ? 10.5 : 10,
                         fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.legible(style.color),
+                        color: Theme.of(context).colorScheme
+                            .legible(style.color),
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -1247,9 +1241,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .mediaBadge
+                      color: Theme.of(context).colorScheme.mediaBadge
                           .withValues(alpha: 0.85),
                       borderRadius: pillRadius,
                     ),
@@ -1503,7 +1495,11 @@ class _AssetsPanelState extends State<AssetsPanel> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(style.icon, size: 15, color: Theme.of(context).colorScheme.legible(style.color)),
+            Icon(
+              style.icon,
+              size: 15,
+              color: Theme.of(context).colorScheme.legible(style.color),
+            ),
             const SizedBox(width: 8),
             Text(
               label,
@@ -1882,7 +1878,8 @@ class _AssetsPanelState extends State<AssetsPanel> {
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
-                                color: Theme.of(context).colorScheme.legible(style.color),
+                                color: Theme.of(context).colorScheme
+                                    .legible(style.color),
                               ),
                             ),
                           ),
@@ -2228,7 +2225,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
           : isHover
           ? accent.withValues(alpha: 0.55)
           : Theme.of(context).colorScheme.outlineVariant;
-      final iconColor = isDragOver ? accent : Theme.of(context).colorScheme.legible(warn);
+      final iconColor = isDragOver
+          ? accent
+          : Theme.of(context).colorScheme.legible(warn);
 
       return MouseRegion(
         onEnter: (_) => setState(() => _hoveredFolderId = folderId),
@@ -2371,7 +2370,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
                     ? Icons.folder_open_rounded
                     : Icons.folder_rounded,
                 size: 18,
-                color: isDragOver ? accent : Theme.of(context).colorScheme.legible(warn),
+                color: isDragOver
+                    ? accent
+                    : Theme.of(context).colorScheme.legible(warn),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -2447,68 +2448,21 @@ class _AssetsPanelState extends State<AssetsPanel> {
     );
   }
 
-  Widget _viewModeToggle() {
-    Widget btn({
-      required bool active,
-      required IconData icon,
-      required String tooltip,
-      required VoidCallback onTap,
-    }) => Tooltip(
-      message: tooltip,
-      child: Material(
-        color: active
-            ? Theme.of(context).colorScheme.surfaceBright
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(6),
-          onTap: onTap,
-          child: SizedBox(
-            width: 26,
-            height: 24,
-            child: Icon(
-              icon,
-              size: 15,
-              color: active
-                  ? accent
-                  : Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ),
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          btn(
-            active: _isGridView,
-            icon: Icons.grid_view_rounded,
-            tooltip: 'Grid view',
-            onTap: () {
-              if (!_isGridView) setState(() => _isGridView = true);
-            },
-          ),
-          const SizedBox(width: 2),
-          btn(
-            active: !_isGridView,
-            icon: Icons.view_list_rounded,
-            tooltip: 'List view',
-            onTap: () {
-              if (_isGridView) setState(() => _isGridView = false);
-            },
-          ),
-        ],
-      ),
-    );
-  }
+  /// Shows the view it switches to.
+  Widget _viewModeToggle() => IconButton(
+    tooltip: _isGridView ? 'List view' : 'Grid view',
+    onPressed: () => setState(() => _isGridView = !_isGridView),
+    constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+    padding: EdgeInsets.zero,
+    iconSize: 17,
+    style: IconButton.styleFrom(
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    icon: Icon(
+      _isGridView ? Icons.view_list_rounded : Icons.grid_view_rounded,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
 
   Widget _buildGridList(List<Json> childFolders, List<Json> filtered) {
     return LayoutBuilder(
@@ -2629,115 +2583,64 @@ class _AssetsPanelState extends State<AssetsPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+            padding: const EdgeInsets.fromLTRB(12, 6, 8, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 6,
-                  runSpacing: 6,
+                Row(
                   children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Assets',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.onSurface,
+                    _addMenu(),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Tooltip(
+                        message: 'Filter $countText',
+                        child: TextField(
+                          controller: _searchController,
+                          onChanged: (_) => setState(() {}),
+                          style: const TextStyle(fontSize: 12),
+                          textAlignVertical: TextAlignVertical.center,
+                          decoration: InputDecoration(
+                            isDense: true,
+                            hintText: 'Filter',
+                            hintStyle: const TextStyle(fontSize: 12),
+                            constraints: const BoxConstraints.tightFor(
+                              height: 32,
+                            ),
+                            prefixIcon: const Icon(
+                              Icons.search_rounded,
+                              size: 16,
+                            ),
+                            prefixIconConstraints:
+                                const BoxConstraints.tightFor(
+                                  width: 28,
+                                  height: 32,
+                                ),
+                            suffixIcon: _effectiveQuery.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Clear filter',
+                                    iconSize: 14,
+                                    padding: EdgeInsets.zero,
+                                    onPressed: () => setState(
+                                      () => _searchController.clear(),
+                                    ),
+                                    icon: const Icon(Icons.close_rounded),
+                                  ),
+                            suffixIconConstraints:
+                                const BoxConstraints.tightFor(
+                                  width: 28,
+                                  height: 32,
+                                ),
+                            contentPadding: const EdgeInsets.only(right: 8),
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerHigh,
-                            borderRadius: pillRadius,
-                            border: Border.all(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .outlineVariant,
-                            ),
-                          ),
-                          child: Text(
-                            countText,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (widget.onCreateFolder != null) ...[
-                          Tooltip(
-                            message: 'New folder',
-                            child: IconButton(
-                              style: IconButton.styleFrom(
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              constraints: const BoxConstraints.tightFor(
-                                width: 28,
-                                height: 28,
-                              ),
-                              padding: EdgeInsets.zero,
-                              iconSize: 17,
-                              onPressed: () => unawaited(
-                                _createFolderDialog(parentId: _currentFolderId),
-                              ),
-                              icon: Icon(
-                                Icons.create_new_folder_outlined,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                        ],
-                        _viewModeToggle(),
-                      ],
-                    ),
+                    const SizedBox(width: 2),
+                    _viewModeToggle(),
                   ],
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _searchController,
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    hintText: 'Filter assets…',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 17),
-                    suffixIcon: _effectiveQuery.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Clear filter',
-                            iconSize: 16,
-                            onPressed: () =>
-                                setState(() => _searchController.clear()),
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                _creationBar(),
+                if (!widget.supportsMultiClip) _unsupportedNote(),
               ],
             ),
           ),
@@ -3197,7 +3100,11 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
       backgroundColor: Theme.of(context).colorScheme.surface,
       title: Row(
         children: [
-          Icon(style.icon, size: 18, color: Theme.of(context).colorScheme.legible(style.color)),
+          Icon(
+            style.icon,
+            size: 18,
+            color: Theme.of(context).colorScheme.legible(style.color),
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -3432,7 +3339,11 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
     ),
     child: Text(
       text,
-      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.legible(color)),
+      style: TextStyle(
+        fontSize: 10,
+        fontWeight: FontWeight.w600,
+        color: Theme.of(context).colorScheme.legible(color),
+      ),
     ),
   );
 }
@@ -3861,11 +3772,17 @@ class _ScriptAssetDialogState extends State<_ScriptAssetDialog> {
           icon: Icon(
             _copied ? Icons.check_rounded : Icons.copy_rounded,
             size: 15,
-            color: _copied ? Theme.of(context).colorScheme.legible(success) : null,
+            color: _copied
+                ? Theme.of(context).colorScheme.legible(success)
+                : null,
           ),
           label: Text(
             _copied ? 'Copied' : 'Copy',
-            style: TextStyle(color: _copied ? Theme.of(context).colorScheme.legible(success) : null),
+            style: TextStyle(
+              color: _copied
+                  ? Theme.of(context).colorScheme.legible(success)
+                  : null,
+            ),
           ),
         ),
         if (_isEditable)
