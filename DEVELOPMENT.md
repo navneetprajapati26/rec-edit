@@ -600,3 +600,15 @@ recording, second take, 9:16, refresh, reselect, and an MP4 export decoded for
 picture and sound. Manual: the same flow on the Mac app with a real camera and
 screen, and on web with real devices.
 
+## Library navigation and Settings page
+
+- The sidebar has three destinations: All Recordings, Trash and Settings. Recent
+  (12 last modified) and Favorites are filters of All Recordings.
+- Settings is one responsive page with General, Recording, Export, Layout presets,
+  Storage, MCP integration and About: a side list when wide, chips when narrow.
+  The editor's Settings button opens the same page.
+- MCP integration has step-by-step setup with live progress, per-app
+  configuration (Claude Code, Cursor, VS Code, other) and troubleshooting.
+- Checks: `fvm flutter analyze` (no issues), `fvm flutter test` (159 passed), web
+  release build, and screenshots in headless Chrome at 1440 and 390 wide. Not
+  checked in the Mac app, and no real AI app was connected with the new snippets.
