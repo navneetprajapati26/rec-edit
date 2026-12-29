@@ -1,6 +1,9 @@
 // RECedit Web Storage — OPFS for large media/chunks + IndexedDB for metadata & index.
 // Optional File System Access API directory handle for user-chosen local folders.
 globalThis.RECeditStorage = (() => {
+  // The browser cannot rename a database or folder, and copying every recording could run
+  // out of space. These hidden names stay so that saved projects are still found.
+  const FOLDER = 'FrameCast';
   const DB_NAME = 'framecast-db-v2';
   const DB_VERSION = 2;
   const LEGACY_DB_NAME = 'framecast-projects';
@@ -96,7 +99,7 @@ globalThis.RECeditStorage = (() => {
   async function getOpfsProjectDir(projectId, create = true) {
     const root = await getOpfsRoot();
     if (!root) return null;
-    const fc = await root.getDirectoryHandle('FrameCast', { create });
+    const fc = await root.getDirectoryHandle(FOLDER, { create });
     const projects = await fc.getDirectoryHandle('Projects', { create });
     const record = await idbGet('projects', projectId);
     return projects.getDirectoryHandle(record?.captureStorage === 'parent' ? record.captureParent : projectId, { create });
@@ -360,7 +363,7 @@ globalThis.RECeditStorage = (() => {
     try {
       const root = await getOpfsRoot();
       if (root) {
-        const fc = await root.getDirectoryHandle('FrameCast', { create: false });
+        const fc = await root.getDirectoryHandle(FOLDER, { create: false });
         const projects = await fc.getDirectoryHandle('Projects', { create: false });
         await projects.removeEntry(id, { recursive: true });
       }
@@ -441,7 +444,7 @@ globalThis.RECeditStorage = (() => {
 
   function getPreferences() {
     try {
-      const raw = localStorage.getItem('framecast_preferences');
+      const raw = localStorage.getItem('recedit_preferences') ?? localStorage.getItem('framecast_preferences');
       return raw ? JSON.parse(raw) : {};
     } catch {
       return {};
@@ -450,7 +453,7 @@ globalThis.RECeditStorage = (() => {
 
   function setPreferences(prefs) {
     try {
-      localStorage.setItem('framecast_preferences', JSON.stringify(prefs));
+      localStorage.setItem('recedit_preferences', JSON.stringify(prefs));
     } catch {
       // Ignore quota errors on tiny preferences.
     }
@@ -517,7 +520,7 @@ globalThis.RECeditStorage = (() => {
     try {
       const root = await getOpfsRoot();
       if (root) {
-        const fc = await root.getDirectoryHandle('FrameCast', { create: false });
+        const fc = await root.getDirectoryHandle(FOLDER, { create: false });
         const projects = await fc.getDirectoryHandle('Projects', { create: false });
         for await (const [, entry] of projects.entries()) {
           if (entry.kind === 'directory') {

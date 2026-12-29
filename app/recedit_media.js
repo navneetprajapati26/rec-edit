@@ -2,7 +2,7 @@
 // Provides browser-native capture, independent MediaRecorder streams, background-safe recording,
 // live composited preview, synchronized multi-source editor playback, Web Audio analysis &
 // silence detection, arbitrary-timestamp frame extraction, and WebCodecs MP4 (or WebM) export.
-globalThis.framecast = (() => {
+globalThis.recedit = (() => {
   const storage = () => globalThis.RECeditStorage;
   const DEFAULT_FPS = 30;
 
@@ -1241,8 +1241,8 @@ globalThis.framecast = (() => {
 
   function drawLayerToCanvas(ctx, mediaEl, frame, scale) {
     if (!frame || !frame.visible || !mediaEl) return;
-    const vw = mediaEl.videoWidth || mediaEl.width || 0;
-    const vh = mediaEl.videoHeight || mediaEl.height || 0;
+    const vw = mediaEl.videoWidth || mediaEl.displayWidth || mediaEl.width || 0;
+    const vh = mediaEl.videoHeight || mediaEl.displayHeight || mediaEl.height || 0;
     if (!vw || !vh) return;
     const x = frame.x * scale;
     const y = frame.y * scale;
@@ -2075,6 +2075,27 @@ globalThis.framecast = (() => {
     return savedLocation;
   }
 
+  // Lets the page respond. Unlike a timer, it is not slowed down in a background tab.
+  function nextTask() {
+    if (!globalThis.MessageChannel) return new Promise(r => setTimeout(r, 0));
+    return new Promise(resolve => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => { channel.port1.close(); resolve(); };
+      channel.port2.postMessage(0);
+    });
+  }
+
+  async function openExportFiles(reader, sourcesMap) {
+    for (const s of legacySources(editorProject)) {
+      if (sourcesMap[s.kind]) await reader.add(s.kind, () => storage().readMediaBlob(editorProject.id, s.kind, s));
+    }
+    for (const [key, { el, file }] of clipElements) {
+      if (key.startsWith(editorProject.id + ':export:') && el.tagName === 'VIDEO') {
+        await reader.add(file, () => storage().readMediaBlob(editorProject.id, file, { fileName: file }));
+      }
+    }
+  }
+
   async function exportWithWebCodecs({ videoConfig, ranges, totalMs, layout, includeAudio }) {
     const { width: outW, height: outH, framerate: fps } = videoConfig;
     const muxer = globalThis.RECeditMp4Muxer.createMuxer({
@@ -2090,6 +2111,9 @@ globalThis.framecast = (() => {
       const el = await getHiddenMedia(editorProject.id, s.kind, s);
       if (el) sourcesMap[s.kind] = { el, offsetMs: s.offsetMs || 0 };
     }
+    // Reading the files in order is several times faster than seeking for each frame.
+    const reader = globalThis.RECeditFrames?.createSession();
+    if (reader) await openExportFiles(reader, sourcesMap);
     const videoEncoder = new VideoEncoder({
       output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
       error: (err) => { editorError = err?.message || String(err); },
@@ -2098,6 +2122,7 @@ globalThis.framecast = (() => {
 
     const totalFrames = Math.max(1, Math.ceil((totalMs / 1000) * fps));
     const frameDurUs = Math.round(1e6 / fps);
+    try {
     for (let i = 0; i < totalFrames; i++) {
       if (exportCancelled) {
         try { videoEncoder.close(); } catch {}
@@ -2107,19 +2132,25 @@ globalThis.framecast = (() => {
       const srcMs = sourceAtEdited(ranges, editedMs);
       const map = {};
       for (const [k, info] of Object.entries(sourcesMap)) {
-        await seekAndWait(info.el, Math.max(0, (srcMs - info.offsetMs) / 1000));
+        const seconds = Math.max(0, (srcMs - info.offsetMs) / 1000);
+        map[k] = await reader?.frameAt(k, k, seconds);
+        if (map[k]) continue;
+        await seekAndWait(info.el, seconds);
         map[k] = info.el;
       }
       renderComposition(ctx, outW, outH, layout, map, editorBgImage);
-      await drawExportClips(ctx, outW, outH, layout, srcMs);
+      await drawExportClips(ctx, outW, outH, layout, srcMs, reader, Object.keys(sourcesMap));
       const vf = new VideoFrame(canvas, { timestamp: i * frameDurUs, duration: frameDurUs });
       videoEncoder.encode(vf, { keyFrame: i % (fps * 2) === 0 });
       vf.close();
       exportProgress = (i + 1) / (totalFrames * (includeAudio ? 1.15 : 1.0));
-      if (i % 8 === 0) await new Promise(r => setTimeout(r, 0));
+      do { await nextTask(); } while (videoEncoder.encodeQueueSize > 8);
     }
     await videoEncoder.flush();
     videoEncoder.close();
+    } finally {
+      reader?.close();
+    }
 
     if (includeAudio) {
       const decoded = await decodeAudioSamples(editorProject.id);
@@ -2535,19 +2566,36 @@ globalThis.framecast = (() => {
     return edit.visualClips?.length ? [makeTrack(VISUALS_TRACK, 'video', 'Overlay', 'video', null), ...tracks] : tracks;
   }
 
+  // Clips cut from one file on one track share an element, as only one of them plays at
+  // a time. Clips that overlap on a track each get their own.
+  function elementKeys(clips, prefix) {
+    const keys = new Map();
+    const ends = new Map();
+    for (const clip of [...clips].sort((a, b) => a.timelineStartMs - b.timelineStartMs)) {
+      const base = [idKey(clip.trackId), clip.assetId, clip.sourceRole].join(':');
+      const lanes = ends.get(base) || [];
+      let lane = lanes.findIndex(end => end <= clip.timelineStartMs);
+      if (lane < 0) lane = lanes.length;
+      lanes[lane] = clip.timelineEndMs;
+      ends.set(base, lanes);
+      keys.set(clip, prefix + base + ':' + lane);
+    }
+    return keys;
+  }
+
   async function prepareClips(project, edit, purpose) {
     const clips = renderClips(project, edit);
     const assets = [...(edit.assets || project.assets || []), ...(edit.visualClips || [])];
     const prefix = project.id + ':' + purpose + ':';
-    const keys = new Set(clips.map(c => prefix + c.id));
+    const keys = elementKeys(clips, prefix);
+    const used = new Set(keys.values());
     for (const key of clipElements.keys()) {
-      if (key.startsWith(prefix) && !keys.has(key)) dropClip(key);
+      if (key.startsWith(prefix) && !used.has(key)) dropClip(key);
     }
     for (const clip of clips) {
-      const key = prefix + clip.id;
+      const key = keys.get(clip);
+      if (clipElements.has(key)) continue;
       const asset = assets.find(a => a.id === clip.assetId);
-      if (clipElements.get(key)?.assetId === clip.assetId) continue;
-      dropClip(key);
       if (!asset?.relativeMediaPath) continue;
       const name = asset.webTrackFiles?.[clip.sourceRole] || asset.webTrackFiles?.screen || asset.webTrackFiles?.camera || asset.relativeMediaPath.split('/').pop();
       const blob = await storage().readMediaBlob(project.id, name, { fileName: name });
@@ -2563,7 +2611,7 @@ globalThis.framecast = (() => {
           el.addEventListener('seeked', drawEditorFrame);
           el.addEventListener('loadeddata', drawEditorFrame);
         }
-        clipElements.set(key, { assetId: asset.id, el, url, offsetMs: (asset.tracks?.[clip.sourceRole]?.offsetSec || 0)*1000 });
+        clipElements.set(key, { el, url, file: name, offsetMs: (asset.tracks?.[clip.sourceRole]?.offsetSec || 0)*1000 });
       } catch (error) { URL.revokeObjectURL(url); throw error; }
     }
   }
@@ -2579,13 +2627,16 @@ globalThis.framecast = (() => {
     const shown = new Set(picture);
     const heard = new Set(purpose === 'preview' ? audibleClips(tracks, clips) : []);
     const layers = new Map();
+    const keys = elementKeys(clips, project.id + ':' + purpose + ':');
+    const active = new Set();
     for (const clip of clips) {
-      const entry = clipElements.get(project.id + ':' + purpose + ':' + clip.id);
+      const entry = clipElements.get(keys.get(clip));
       const el = entry?.el;
       if (!el) continue;
       const current = time >= clip.timelineStartMs && time < clip.timelineEndMs;
       // A hidden track can still be heard, so only stop what is neither.
-      if (!current || !(shown.has(clip) || heard.has(clip))) { el.pause?.(); continue; }
+      if (!current || !(shown.has(clip) || heard.has(clip))) continue;
+      active.add(el);
       const seconds = Math.max(0, clip.sourceStartMs + time - clip.timelineStartMs - entry.offsetMs) / 1000;
       if (el.tagName === 'VIDEO' && purpose === 'preview') {
         // Seeking again before a seek ends would keep a slow layer black while playing.
@@ -2596,7 +2647,11 @@ globalThis.framecast = (() => {
         if (playing && el.paused) el.play().catch(() => {});
         if (!playing) el.pause();
       }
-      layers.set(clip, { clip, el, seconds, frame: resolveClipFrame(clip, byId.get(idKey(clip.trackId)), layout) });
+      layers.set(clip, { clip, el, file: entry.file, seconds, frame: resolveClipFrame(clip, byId.get(idKey(clip.trackId)), layout) });
+    }
+    for (const key of new Set(keys.values())) {
+      const el = clipElements.get(key)?.el;
+      if (el && !active.has(el)) el.pause?.();
     }
     return picture.map(clip => layers.get(clip)).filter(Boolean);
   }
@@ -2609,9 +2664,15 @@ globalThis.framecast = (() => {
     }
   }
 
-  async function drawExportClips(ctx, width, height, layout, time) {
+  // `reader` decodes the files in order. Without it, or for a file it cannot read, elements seek.
+  async function drawExportClips(ctx, width, height, layout, time, reader, sourceIds = []) {
     const layers = clipLayers(editorProject, editorEdit, time, 'export');
-    await Promise.all(layers.filter(l => l.el.tagName === 'VIDEO').map(l => seekAndWait(l.el, l.seconds)));
+    reader?.keep(new Set([...sourceIds, ...layers.map(l => l.clip.id)]));
+    await Promise.all(layers.filter(l => l.el.tagName === 'VIDEO').map(async l => {
+      const frame = await reader?.frameAt(l.clip.id, l.file, l.seconds);
+      if (frame) l.el = frame;
+      else await seekAndWait(l.el, l.seconds);
+    }));
     drawClipLayers(ctx, width, height, layout, layers);
   }
 
