@@ -11,7 +11,6 @@ import '../../generated/recorder.g.dart';
 import '../editor/edit_model.dart';
 import '../editor/editor_screen.dart';
 import '../mcp/integration.dart';
-import '../mcp/settings.dart';
 import '../studio/studio_screen.dart';
 import 'settings.dart';
 import 'workspace.dart';
@@ -100,7 +99,9 @@ class _NewProjectDialogState extends State<_NewProjectDialog> {
       return Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Material(
-          color: selected && enabled ? accentSoft : elevated,
+          color: selected && enabled
+              ? Theme.of(context).colorScheme.secondaryContainer
+              : Theme.of(context).colorScheme.surfaceContainerHigh,
           borderRadius: radius,
           child: InkWell(
             borderRadius: radius,
@@ -110,7 +111,9 @@ class _NewProjectDialogState extends State<_NewProjectDialog> {
               decoration: BoxDecoration(
                 borderRadius: radius,
                 border: Border.all(
-                  color: selected && enabled ? accent : line,
+                  color: selected && enabled
+                      ? accent
+                      : Theme.of(context).colorScheme.outlineVariant,
                   width: selected && enabled ? 1.4 : 1,
                 ),
               ),
@@ -125,8 +128,13 @@ class _NewProjectDialogState extends State<_NewProjectDialog> {
                           : Icons.radio_button_off_rounded,
                       size: 18,
                       color: !enabled
-                          ? muted.withValues(alpha: 0.45)
-                          : (selected ? accent : muted),
+                          ? Theme.of(context).colorScheme.onSurfaceVariant
+                                .withValues(alpha: 0.45)
+                          : (selected
+                                ? accent
+                                : Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -134,8 +142,11 @@ class _NewProjectDialogState extends State<_NewProjectDialog> {
                     icon,
                     size: 19,
                     color: !enabled
-                        ? muted.withValues(alpha: 0.45)
-                        : (selected ? accent : textPrimary),
+                        ? Theme.of(context).colorScheme.onSurfaceVariant
+                              .withValues(alpha: 0.45)
+                        : (selected
+                              ? accent
+                              : Theme.of(context).colorScheme.onSurface),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -148,8 +159,9 @@ class _NewProjectDialogState extends State<_NewProjectDialog> {
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: enabled
-                                ? textPrimary
-                                : muted.withValues(alpha: 0.6),
+                                ? Theme.of(context).colorScheme.onSurface
+                                : Theme.of(context).colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.6),
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -158,8 +170,9 @@ class _NewProjectDialogState extends State<_NewProjectDialog> {
                           style: TextStyle(
                             fontSize: 12,
                             color: enabled
-                                ? muted
-                                : muted.withValues(alpha: 0.5),
+                                ? Theme.of(context).colorScheme.onSurfaceVariant
+                                : Theme.of(context).colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.5),
                             height: 1.3,
                           ),
                         ),
@@ -183,12 +196,12 @@ class _NewProjectDialogState extends State<_NewProjectDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 'Project name',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: muted,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: 6),
@@ -196,18 +209,16 @@ class _NewProjectDialogState extends State<_NewProjectDialog> {
                 controller: _nameController,
                 autofocus: true,
                 enabled: widget.supportsMultiClip,
-                decoration: const InputDecoration(
-                  hintText: 'Untitled Project',
-                ),
+                decoration: const InputDecoration(hintText: 'Untitled Project'),
                 onSubmitted: (_) => _submit(),
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Quick start',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: muted,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: 8),
@@ -215,22 +226,19 @@ class _NewProjectDialogState extends State<_NewProjectDialog> {
                 value: NewProjectQuickStart.empty,
                 icon: Icons.folder_open_rounded,
                 title: 'Empty Project',
-                description:
-                    'Open a blank multi-clip project container and add recordings, imports, or AI slots later.',
+                description: 'Open a blank multi-clip project container and add recordings, imports, or AI slots later.',
               ),
               optionCard(
                 value: NewProjectQuickStart.recordScreenCamera,
                 icon: Icons.screen_share_rounded,
                 title: 'Start with Screen + Camera Recording',
-                description:
-                    'Record directly into this project’s media pool and open it in the editor.',
+                description: 'Record directly into this project’s media pool and open it in the editor.',
               ),
               optionCard(
                 value: NewProjectQuickStart.aiPlaceholder,
                 icon: Icons.auto_awesome_outlined,
                 title: 'Start with AI Placeholder',
-                description:
-                    'Create a 5-second AI visual slot inside the project so you can plan or generate media via MCP.',
+                description: 'Create a 5-second AI visual slot inside the project so you can plan or generate media via MCP.',
               ),
               if (!widget.supportsMultiClip) ...[
                 const SizedBox(height: 6),
@@ -271,6 +279,17 @@ class _NewProjectDialogState extends State<_NewProjectDialog> {
       ],
     );
   }
+}
+
+/// Views of "All Recordings".
+enum RecordingFilter {
+  all('All', Icons.video_library_outlined),
+  recent('Recent', Icons.schedule_rounded),
+  favorites('Favorites', Icons.star_outline_rounded);
+
+  const RecordingFilter(this.label, this.icon);
+  final String label;
+  final IconData icon;
 }
 
 class LibraryScreen extends ConsumerStatefulWidget {
@@ -315,24 +334,51 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   bool grid = true;
   String query = '', sort = 'Last modified';
   bool busy = false;
-  static const sections = [
-    'All Recordings',
-    'Recent',
-    'Layout Presets',
-    'Trash',
-    'Settings',
-    'Favorites',
-    'MCP Integration',
-  ];
+  RecordingFilter filter = RecordingFilter.all;
+  static const allPage = 0, trashPage = 1, settingsPage = 2;
+  static const sections = ['All Recordings', 'Trash', 'Settings'];
   static const icons = [
     Icons.video_library_rounded,
-    Icons.schedule_rounded,
-    Icons.dashboard_rounded,
     Icons.delete_outline_rounded,
     Icons.settings_rounded,
-    Icons.star_rounded,
-    Icons.hub_rounded,
   ];
+
+  void go(int next) => setState(() {
+    page = next;
+    query = '';
+    sort = 'Last modified';
+    filter = RecordingFilter.all;
+  });
+
+  /// Projects for the current page. "Recent" is the 12 last modified.
+  List<Json> _visible(Workspace model, RecordingFilter filter) {
+    var entries = model.projects
+        .where((p) => p['trash'] == (page == trashPage))
+        .toList();
+    if (page == allPage && filter == RecordingFilter.recent) {
+      entries.sort((a, b) => b['modified'].compareTo(a['modified']) as int);
+      entries = entries.take(12).toList();
+    } else if (page == allPage && filter == RecordingFilter.favorites) {
+      entries = entries.where((p) => model.favorite(p['id'])).toList();
+    }
+    return entries;
+  }
+
+  Widget _filters(Workspace model) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final value in RecordingFilter.values)
+        ChoiceChip(
+          avatar: Icon(value.icon, size: 16),
+          showCheckmark: false,
+          label: Text('${value.label}  ${_visible(model, value).length}'),
+          selected: filter == value,
+          onSelected: (_) => setState(() => filter = value),
+        ),
+    ],
+  );
+
   Workspace get workspace => ref.read(workspaceProvider);
 
   Future<void> run(Future<void> Function() work) async {
@@ -353,6 +399,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Future<void> edit(
     String id, {
     bool export = false,
+    String? firstTakeId,
     Completer<void>? opened,
   }) async {
     final api = workspace.api;
@@ -365,7 +412,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final closed = Navigator.push(
       context,
       MaterialPageRoute<String>(
-        builder: (_) => EditorScreen({...data, 'export': export}),
+        builder: (_) => EditorScreen({
+          ...data,
+          'export': export,
+          'firstTakeId': ?firstTakeId,
+        }),
       ),
     );
     if (opened != null) {
@@ -433,7 +484,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             'Screen + Camera Recording',
             captured.captureModeWire,
           );
-          if (mounted) await edit(projectId);
+          if (mounted) await edit(projectId, firstTakeId: captured.assetId);
         }
       case NewProjectQuickStart.aiPlaceholder:
         await api.createAiPlaceholder(
@@ -504,11 +555,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         icon: Icon(
           Icons.create_new_folder_outlined,
           size: 18,
-          color: supported ? textPrimary : muted,
+          color: supported
+              ? Theme.of(context).colorScheme.onSurface
+              : Theme.of(context).colorScheme.onSurfaceVariant,
         ),
         label: Text(
           label,
-          style: TextStyle(color: supported ? textPrimary : muted),
+          style: TextStyle(
+            color: supported
+                ? Theme.of(context).colorScheme.onSurface
+                : Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
     );
@@ -516,10 +573,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _primaryRecordButton({String label = 'New Recording'}) {
     return Container(
-      decoration: const BoxDecoration(
-        color: accent,
-        borderRadius: radius,
-      ),
+      decoration: const BoxDecoration(color: accent, borderRadius: radius),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -531,7 +585,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.fiber_manual_record, color: Colors.white, size: 14),
+                const Icon(
+                  Icons.fiber_manual_record,
+                  color: Colors.white,
+                  size: 14,
+                ),
                 const SizedBox(width: 8),
                 Text(
                   label,
@@ -645,8 +703,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               key: ValueKey('$id-${item['modified']}'),
             )
           else
-            const ColoredBox(
-              color: elevated,
+            ColoredBox(
+              color: Theme.of(context).colorScheme.surfaceContainerHigh,
               child: Center(
                 child: Icon(Icons.warning_amber_rounded, color: warn, size: 32),
               ),
@@ -658,25 +716,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: appBackground.withValues(alpha: 0.85),
+                  color: Theme.of(context).colorScheme.surfaceContainerLowest
+                      .withValues(alpha: 0.85),
                   borderRadius: pillRadius,
                   border: Border.all(color: accent.withValues(alpha: 0.45)),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
-                      Icons.layers_outlined,
-                      size: 11,
-                      color: accent,
-                    ),
+                    const Icon(Icons.layers_outlined, size: 11, color: accent),
                     const SizedBox(width: 4),
                     Text(
                       countLabel,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
-                        color: textPrimary,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                   ],
@@ -689,16 +744,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: appBackground.withValues(alpha: 0.85),
+                color: Theme.of(context).colorScheme.surfaceContainerLowest
+                    .withValues(alpha: 0.85),
                 borderRadius: pillRadius,
                 border: Border.all(color: Colors.white12),
               ),
               child: Text(
                 timestamp(item['duration']),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  color: textPrimary,
+                  color: Theme.of(context).colorScheme.onSurface,
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
@@ -729,10 +785,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 item['name'],
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w600,
                   fontSize: 14,
-                  color: textPrimary,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 4),
@@ -743,7 +799,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: ready ? muted : warn,
+                  color: ready
+                      ? Theme.of(context).colorScheme.onSurfaceVariant
+                      : warn,
                   fontSize: 12,
                 ),
               ),
@@ -756,13 +814,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             onPressed: () => workspace.star(id, !isFav),
             icon: Icon(
               isFav ? Icons.star_rounded : Icons.star_border_rounded,
-              color: isFav ? warn : muted,
+              color: isFav
+                  ? warn
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
               size: 19,
             ),
           ),
         PopupMenuButton<Object>(
           tooltip: 'More actions',
-          icon: const Icon(Icons.more_horiz_rounded, color: muted),
+          icon: Icon(
+            Icons.more_horiz_rounded,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
           onSelected: dispatch,
           itemBuilder: (_) => [
             for (final e in options.entries)
@@ -789,14 +852,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         if (selection != null && mounted) dispatch(selection);
       },
       child: Material(
-        color: secondary,
+        color: Theme.of(context).colorScheme.surfaceContainer,
         shape: RoundedRectangleBorder(
           borderRadius: cardRadius,
-          side: const BorderSide(color: line),
+          side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
         ),
         child: InkWell(
           borderRadius: cardRadius,
-          hoverColor: elevated.withValues(alpha: 0.6),
+          hoverColor: Theme.of(context).colorScheme.surfaceContainerHigh
+              .withValues(alpha: 0.6),
           onTap: open,
           child: Padding(
             padding: const EdgeInsets.all(10),
@@ -810,10 +874,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   )
                 : Row(
                     children: [
-                      SizedBox(
-                        width: isCompact ? 116 : 148,
-                        child: thumbnail,
-                      ),
+                      SizedBox(width: isCompact ? 116 : 148, child: thumbnail),
                       const SizedBox(width: 14),
                       Expanded(child: info),
                     ],
@@ -825,12 +886,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Widget _emptyState(BuildContext context) {
-    final isTrash = page == 3;
+    final isTrash = page == trashPage;
+    final isFavorites = filter == RecordingFilter.favorites;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: ModernCard(
-          color: panel,
+          color: Theme.of(context).colorScheme.surface,
           padding: const EdgeInsets.all(32),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -839,7 +901,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: accentSoft,
+                  color: Theme.of(context).colorScheme.secondaryContainer,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Icon(
@@ -847,7 +909,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       ? Icons.delete_outline_rounded
                       : Icons.videocam_rounded,
                   size: 30,
-                  color: isTrash ? muted : accent,
+                  color: isTrash
+                      ? Theme.of(context).colorScheme.onSurfaceVariant
+                      : accent,
                 ),
               ),
               const SizedBox(height: 20),
@@ -856,6 +920,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ? 'No matching recordings'
                     : isTrash
                     ? 'Trash is empty'
+                    : isFavorites
+                    ? 'No favorites yet'
                     : 'Ready to record?',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge,
@@ -864,13 +930,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               Text(
                 query.isNotEmpty
                     ? 'Try a different keyword or clear the search filter.'
+                    : isFavorites
+                    ? 'Use a recording’s menu to add it to Favorites.'
                     : isTrash
                     ? 'Deleted projects stay here until you permanently remove them.'
                     : 'Capture your screen, webcam, and microphone — or import an existing video.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: muted, fontSize: 13, height: 1.4),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
               ),
-              if (!isTrash && query.isEmpty) ...[
+              if (!isTrash && !isFavorites && query.isEmpty) ...[
                 const SizedBox(height: 24),
                 Wrap(
                   spacing: 10,
@@ -890,11 +962,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Widget library(Workspace model, {bool compact = false}) {
-    final entries = model.projects
+    final entries = _visible(model, filter)
         .where(
           (p) =>
-              p['trash'] == (page == 3) &&
-              (page != 5 || model.favorite(p['id'])) &&
               (p['name'] as String).toLowerCase().contains(query.toLowerCase()),
         )
         .toList();
@@ -907,9 +977,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         _ => b['modified'].compareTo(a['modified']) as int,
       },
     );
-    if (page == 1 && entries.length > 12) {
-      entries.removeRange(12, entries.length);
-    }
 
     return Column(
       children: [
@@ -922,36 +989,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (final chip in const [
-                  (0, 'All'),
-                  (1, 'Recent'),
-                  (5, 'Favorites'),
-                  (3, 'Trash'),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(chip.$2),
-                      selected: page == chip.$1,
-                      onSelected: (_) => setState(() => page = chip.$1),
-                    ),
-                  ),
-                const SizedBox(width: 4),
-                ActionChip(
-                  avatar: Icon(
-                    grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
-                    size: 16,
-                  ),
-                  label: Text(grid ? 'List' : 'Grid'),
-                  onPressed: () => setState(() => grid = !grid),
+          Row(
+            children: [
+              Expanded(
+                child: page == allPage
+                    ? _filters(model)
+                    : const SizedBox.shrink(),
+              ),
+              IconButton(
+                tooltip: grid ? 'List view' : 'Grid view',
+                onPressed: () => setState(() => grid = !grid),
+                icon: Icon(
+                  grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
+                  size: 19,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ] else
           Row(
@@ -968,11 +1021,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               const SizedBox(width: 12),
               Container(
                 width: 152,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
-                  color: secondary,
+                  color: Theme.of(context).colorScheme.surfaceContainer,
                   borderRadius: radius,
-                  border: Border.all(color: line),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
                 ),
                 child: choices(sort, {
                   for (final s in ['Last modified', 'Newest', 'Oldest', 'Name'])
@@ -996,6 +1054,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             ],
           ),
+        if (!compact && page == allPage) ...[
+          const SizedBox(height: 12),
+          Align(alignment: Alignment.centerLeft, child: _filters(model)),
+        ],
         SizedBox(height: compact ? 14 : 20),
         Expanded(
           child: entries.isEmpty
@@ -1035,11 +1097,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
     final bodyContent = busy || model.loading
         ? const Center(child: CircularProgressIndicator())
-        : page == 2
-        ? const PresetsScreen()
-        : page == 6
-        ? const SingleChildScrollView(child: McpSettings())
-        : page == 4
+        : page == settingsPage
         ? const SettingsScreen()
         : KeyedSubtree(
             key: ValueKey(page),
@@ -1047,9 +1105,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           );
 
     if (isCompact) {
-      const mobileDestinations = [0, 2, 6, 4];
-      const mobileLabels = ['Library', 'Presets', 'MCP', 'Settings'];
-      final selectedIndex = mobileDestinations.indexOf(page);
       return Scaffold(
         appBar: AppBar(
           titleSpacing: 16,
@@ -1082,16 +1137,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           Icons.create_new_folder_outlined,
                           size: 18,
                           color: caps.supportsMultiClipProjects
-                              ? textPrimary
-                              : muted,
+                              ? Theme.of(context).colorScheme.onSurface
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                         const SizedBox(width: 10),
                         Text(
                           'New Project',
                           style: TextStyle(
                             color: caps.supportsMultiClipProjects
-                                ? textPrimary
-                                : muted,
+                                ? Theme.of(context).colorScheme.onSurface
+                                : Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -1145,34 +1202,36 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
           ),
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          elevation: 2,
-          backgroundColor: accent,
-          foregroundColor: Colors.white,
-          onPressed: busy || model.loading ? null : record,
-          icon: const Icon(Icons.fiber_manual_record, size: 14),
-          label: const Text(
-            'Record',
-            style: TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
+        floatingActionButton: page == settingsPage
+            ? null
+            : FloatingActionButton.extended(
+                elevation: 2,
+                backgroundColor: accent,
+                foregroundColor: Colors.white,
+                onPressed: busy || model.loading ? null : record,
+                icon: const Icon(Icons.fiber_manual_record, size: 14),
+                label: const Text(
+                  'Record',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
         bottomNavigationBar: Container(
-          decoration: const BoxDecoration(
-            color: panel,
-            border: Border(top: BorderSide(color: line)),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            border: Border(
+              top: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
+            ),
           ),
           child: NavigationBar(
-            selectedIndex: selectedIndex >= 0 ? selectedIndex : 0,
-            onDestinationSelected: (i) => setState(() {
-              page = mobileDestinations[i];
-              query = '';
-              sort = 'Last modified';
-            }),
+            selectedIndex: page,
+            onDestinationSelected: go,
             destinations: [
-              for (var i = 0; i < mobileDestinations.length; i++)
+              for (var i = 0; i < sections.length; i++)
                 NavigationDestination(
-                  icon: Icon(icons[mobileDestinations[i]]),
-                  label: mobileLabels[i],
+                  icon: Icon(icons[i]),
+                  label: i == allPage ? 'Library' : sections[i],
                 ),
             ],
           ),
@@ -1189,192 +1248,214 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         child: Scaffold(
           body: SafeArea(
             child: Row(
-            children: [
-              if (showRail)
-                Container(
-                  decoration: const BoxDecoration(
-                    color: panel,
-                    border: Border(right: BorderSide(color: line)),
-                  ),
-                  child: NavigationRail(
-                    selectedIndex: page,
-                    onDestinationSelected: (i) => setState(() {
-                      page = i;
-                      query = '';
-                      sort = 'Last modified';
-                    }),
-                    leading: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      child: BrandMark(size: 34),
-                    ),
-                    labelType: NavigationRailLabelType.none,
-                    destinations: [
-                      for (var i = 0; i < sections.length; i++)
-                        NavigationRailDestination(
-                          icon: Tooltip(
-                            message: sections[i],
-                            child: Icon(icons[i]),
-                          ),
-                          label: Text(sections[i]),
-                        ),
-                    ],
-                  ),
-                )
-              else
-                Container(
-                  width: 224,
-                  decoration: const BoxDecoration(
-                    color: panel,
-                    border: Border(right: BorderSide(color: line)),
-                  ),
-                  padding: const EdgeInsets.fromLTRB(14, 20, 14, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Padding(
-                        padding: EdgeInsets.only(left: 8, bottom: 24),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: BrandMark(size: 32),
+              children: [
+                if (showRail)
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      border: Border(
+                        right: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
                         ),
                       ),
-                      for (var i = 0; i < sections.length; i++) ...[
-                        if (i == 4)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 12),
-                            child: Divider(),
+                    ),
+                    child: NavigationRail(
+                      selectedIndex: page,
+                      onDestinationSelected: go,
+                      leading: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: BrandMark(size: 34),
+                      ),
+                      labelType: NavigationRailLabelType.none,
+                      destinations: [
+                        for (var i = 0; i < sections.length; i++)
+                          NavigationRailDestination(
+                            icon: Tooltip(
+                              message: sections[i],
+                              child: Icon(icons[i]),
+                            ),
+                            label: Text(sections[i]),
                           ),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 2),
-                          child: Material(
-                            color: i == page ? accentSoft : Colors.transparent,
-                            borderRadius: radius,
-                            child: InkWell(
+                      ],
+                    ),
+                  )
+                else
+                  Container(
+                    width: 224,
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      border: Border(
+                        right: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                      ),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(14, 20, 14, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.only(left: 8, bottom: 24),
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: BrandMark(size: 32),
+                          ),
+                        ),
+                        for (var i = 0; i < sections.length; i++) ...[
+                          if (i == settingsPage)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: Divider(),
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: Material(
+                              color: i == page
+                                  ? Theme.of(context)
+                                        .colorScheme
+                                        .secondaryContainer
+                                  : Colors.transparent,
                               borderRadius: radius,
-                              onTap: () => setState(() {
-                                page = i;
-                                query = '';
-                                sort = 'Last modified';
-                              }),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      icons[i],
-                                      size: 19,
-                                      color: i == page ? accent : muted,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        sections[i],
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: i == page
-                                              ? FontWeight.w600
-                                              : FontWeight.w500,
-                                          color: i == page
-                                              ? textPrimary
-                                              : muted,
+                              child: InkWell(
+                                borderRadius: radius,
+                                onTap: () => go(i),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        icons[i],
+                                        size: 19,
+                                        color: i == page
+                                            ? accent
+                                            : Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Text(
+                                          sections[i],
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: i == page
+                                                ? FontWeight.w600
+                                                : FontWeight.w500,
+                                            color: i == page
+                                                ? Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurface
+                                                : Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.all(metrics.pagePadding),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  sections[page],
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.headlineSmall,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  page == 4
-                                      ? 'Defaults, storage, capabilities & shortcuts'
-                                      : page == 6
-                                      ? 'Connect AI assistants locally & securely'
-                                      : '${model.projects.where((p) => p['trash'] != true).length} ${model.projects.where((p) => p['trash'] != true).length == 1 ? "recording" : "recordings"} in your local library',
-                                  style: const TextStyle(
-                                    color: muted,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: busy
-                                ? null
-                                : () => run(() async {
-                                    final id = await model.api.importMovie();
-                                    if (id != null && mounted) await edit(id);
-                                  }),
-                            icon: const Icon(
-                              Icons.file_upload_outlined,
-                              size: 18,
-                            ),
-                            label: const Text('Import'),
-                          ),
-                          const SizedBox(width: 8),
-                          _newProjectButton(),
-                          const SizedBox(width: 10),
-                          _primaryRecordButton(),
                         ],
-                      ),
-                      const SizedBox(height: 22),
-                      if (model.error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: ModernCard(
-                            padding: const EdgeInsets.all(12),
-                            borderColor: warn.withValues(alpha: 0.45),
-                            child: SelectableText(
-                              model.error!,
-                              style: const TextStyle(color: warn, fontSize: 12),
+                      ],
+                    ),
+                  ),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.all(metrics.pagePadding),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    sections[page],
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .headlineSmall,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    page == settingsPage
+                                        ? 'Defaults, layouts, storage and AI assistants'
+                                        : page == trashPage
+                                        ? 'Restore or permanently delete projects'
+                                        : '${model.projects.where((p) => p['trash'] != true).length} ${model.projects.where((p) => p['trash'] != true).length == 1 ? "recording" : "recordings"} in your local library',
+                                    style: TextStyle(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (page != settingsPage) ...[
+                              OutlinedButton.icon(
+                                onPressed: busy
+                                    ? null
+                                    : () => run(() async {
+                                        final id = await model.api
+                                            .importMovie();
+                                        if (id != null && mounted) {
+                                          await edit(id);
+                                        }
+                                      }),
+                                icon: const Icon(
+                                  Icons.file_upload_outlined,
+                                  size: 18,
+                                ),
+                                label: const Text('Import'),
+                              ),
+                              const SizedBox(width: 8),
+                              _newProjectButton(),
+                              const SizedBox(width: 10),
+                              _primaryRecordButton(),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 22),
+                        if (model.error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: ModernCard(
+                              padding: const EdgeInsets.all(12),
+                              borderColor: warn.withValues(alpha: 0.45),
+                              child: SelectableText(
+                                model.error!,
+                                style: const TextStyle(
+                                  color: warn,
+                                  fontSize: 12,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      if ((model.storage['offline'] as List?)?.isNotEmpty ==
-                          true)
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 12),
-                          child: StatusPill(
-                            label: 'A library folder is offline',
-                            color: warn,
-                            icon: Icons.folder_off_outlined,
+                        if ((model.storage['offline'] as List?)?.isNotEmpty ==
+                            true)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 12),
+                            child: StatusPill(
+                              label: 'A library folder is offline',
+                              color: warn,
+                              icon: Icons.folder_off_outlined,
+                            ),
                           ),
-                        ),
-                      Expanded(child: bodyContent),
-                    ],
+                        Expanded(child: bodyContent),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
             ),
           ),
         ),

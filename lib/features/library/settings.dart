@@ -28,13 +28,13 @@ Future<void> savePreset(
   await model.preset(name, layout, previous: rename);
 }
 
-class PresetsScreen extends ConsumerWidget {
-  const PresetsScreen({super.key});
+class PresetsSection extends ConsumerWidget {
+  const PresetsSection({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final model = ref.watch(workspaceProvider);
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 88),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final entry in model.presets.entries)
           Padding(
@@ -74,15 +74,20 @@ class PresetsScreen extends ConsumerWidget {
                                   : 'Custom',
                               color: entry.key == model.defaultPreset
                                   ? accent
-                                  : muted,
+                                  : Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                             ),
                             StatusPill(
                               label:
                                   '${(entry.value['width'] as num).round()}×${(entry.value['height'] as num).round()}',
-                              color: (entry.value['height'] as num) >
+                              color:
+                                  (entry.value['height'] as num) >
                                       (entry.value['width'] as num)
                                   ? success
-                                  : muted,
+                                  : Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                             ),
                           ],
                         ),
@@ -153,34 +158,173 @@ class PresetsScreen extends ConsumerWidget {
   }
 }
 
-class SettingsScreen extends ConsumerWidget {
+/// Categories of the Settings page, in the order they are listed.
+enum SettingsSection {
+  general('General', Icons.tune_rounded, 'Appearance and keyboard shortcuts'),
+  recording(
+    'Recording',
+    Icons.videocam_rounded,
+    'Devices and layout a new recording starts with',
+  ),
+  export('Export', Icons.ios_share_rounded, 'Defaults for exported videos'),
+  presets(
+    'Layout presets',
+    Icons.dashboard_rounded,
+    'Saved arrangements of screen and camera',
+  ),
+  storage('Storage', Icons.folder_rounded, 'Where projects are kept'),
+  mcp(
+    'MCP integration',
+    Icons.hub_rounded,
+    'Connect AI assistants to your editor, locally',
+  ),
+  about('About', Icons.info_outline_rounded, 'Version and device support');
+
+  const SettingsSection(this.title, this.icon, this.description);
+  final String title;
+  final IconData icon;
+  final String description;
+}
+
+/// Category list beside the content when wide, a chip row above it when narrow.
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final workspace = ref.watch(workspaceProvider);
-    final setup = ref.watch(setupProvider);
-    final caps = ref.watch(platformCapabilitiesProvider).asData?.value ??
-        ref.read(platformBundleProvider).capabilities;
-    final prefs = workspace.prefs;
-    final storage = workspace.storage;
-    String gb(dynamic value) => value == null || value < 0
-        ? 'Unavailable'
-        : '${(value / 1e9).toStringAsFixed(2)} GB';
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
 
-    Widget sectionTitle(String label, IconData icon) => Padding(
-      padding: const EdgeInsets.only(bottom: 10, top: 6),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: accent),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: const TextStyle(
-              color: textPrimary,
-              fontWeight: FontWeight.w600,
-              fontSize: 14,
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  var section = SettingsSection.general;
+
+  void open(SettingsSection next) => setState(() => section = next);
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final wide = constraints.maxWidth >= 720;
+      final scheme = Theme.of(context).colorScheme;
+      final content = SingleChildScrollView(
+        // A new key starts every category at the top.
+        key: ValueKey(section),
+        padding: const EdgeInsets.only(bottom: 88),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  section.title,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  section.description,
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _body(context),
+              ],
             ),
           ),
+        ),
+      );
+
+      if (!wide) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final item in SettingsSection.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        avatar: Icon(item.icon, size: 16),
+                        showCheckmark: false,
+                        label: Text(item.title),
+                        selected: item == section,
+                        onSelected: (_) => open(item),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Expanded(child: content),
+          ],
+        );
+      }
+
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 220,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final item in SettingsSection.values)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: ListTile(
+                        dense: true,
+                        selected: item == section,
+                        selectedTileColor: scheme.secondaryContainer,
+                        selectedColor: scheme.onSurface,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: radius,
+                        ),
+                        leading: Icon(
+                          item.icon,
+                          size: 19,
+                          color: item == section
+                              ? accent
+                              : scheme.onSurfaceVariant,
+                        ),
+                        title: Text(item.title),
+                        onTap: () => open(item),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 24),
+          Expanded(child: content),
+        ],
+      );
+    },
+  );
+
+  Widget _body(BuildContext context) {
+    final workspace = ref.watch(workspaceProvider);
+    final caps =
+        ref.watch(platformCapabilitiesProvider).asData?.value ??
+        ref.read(platformBundleProvider).capabilities;
+    final scheme = Theme.of(context).colorScheme;
+    final muted = TextStyle(color: scheme.onSurfaceVariant, fontSize: 12);
+    final prefs = workspace.prefs;
+
+    Widget card(List<Widget> children, {String? title}) => ModernCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (title != null) ...[
+            Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+            ),
+            const SizedBox(height: 10),
+          ],
+          ...children,
         ],
       ),
     );
@@ -189,203 +333,219 @@ class SettingsScreen extends ConsumerWidget {
       String label,
       String key,
       T fallback,
-      Map<T, String> values,
-    ) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
+      Map<T, String> values, {
+      String? hint,
+    }) {
+      final text = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Text(label, style: const TextStyle(fontSize: 13)),
-          ),
-          const SizedBox(width: 12),
-          Flexible(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: elevated,
-                borderRadius: radius,
-                border: Border.all(color: line),
-              ),
-              child: choices<T>(
-                prefs[key] ?? fallback,
-                values,
-                (v) => workspace.setting(key, v),
-              ),
-            ),
-          ),
+          Text(label, style: const TextStyle(fontSize: 13)),
+          if (hint != null) ...[
+            const SizedBox(height: 2),
+            Text(hint, style: muted),
+          ],
         ],
-      ),
-    );
-
-    Future<void> folder(FolderAction action) async {
-      try {
-        await workspace.api.storage(action);
-        if (action != FolderAction.reveal) await workspace.reload();
-      } catch (e) {
-        if (context.mounted) message(context, e);
-      }
+      );
+      final control = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHigh,
+          borderRadius: radius,
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: choices<T>(
+          prefs[key] ?? fallback,
+          values,
+          (v) => workspace.setting(key, v),
+        ),
+      );
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: LayoutBuilder(
+          builder: (context, constraints) => constraints.maxWidth < 420
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [text, const SizedBox(height: 6), control],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: text),
+                    const SizedBox(width: 16),
+                    SizedBox(width: 260, child: control),
+                  ],
+                ),
+        ),
+      );
     }
 
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 88),
-      children: [
-        const McpSettings(),
-        const SizedBox(height: 16),
-        ModernCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              sectionTitle('Recording defaults', Icons.videocam_rounded),
-              option('Camera', 'camera', '', {
-                '': 'Choose at recording',
-                for (final d in setup.inventory?.cameras ?? <CameraDevice>[])
-                  d.id: d.name,
-              }),
-              option('Microphone', 'mic', '', {
-                '': 'Choose at recording',
-                for (final d
-                    in setup.inventory?.microphones ?? <MicrophoneDevice>[])
-                  d.id: d.name,
-              }),
-              option('Screen limit', 'capture', 2160, resolutions),
-              option('Layout preset', 'preset', tutorial, {
-                for (final name in workspace.presets.keys) name: name,
-              }),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        ModernCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              sectionTitle('Export defaults', Icons.ios_share_rounded),
-              option('Resolution', 'height', 1080, resolutions),
-              option('Codec', 'codec', 'H.264', {
-                'H.264': 'H.264',
-                'HEVC': 'HEVC',
-              }),
-              option('Quality', 'quality', 'High', {
-                'Standard': 'Standard',
-                'High': 'High',
-              }),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        ModernCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              sectionTitle('Platform capabilities', Icons.memory_rounded),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _capChip('Screen', caps.screenCapture),
-                  _capChip('Camera', caps.cameraCapture),
-                  _capChip('Mic', caps.microphoneCapture),
-                  _capChip('H.264', caps.h264Encoding),
-                  _capChip('HEVC', caps.hevcEncoding),
-                  _capChip('WebCodecs', caps.webCodecsAvailable),
-                  _capChip('OPFS', caps.supportsOpfs),
-                  _capChip('Embedded MCP', caps.embeddedMcpServer),
-                  _capChip('MCP Bridge', caps.mcpBridgeAvailable),
-                ],
-              ),
-              if (caps.backgroundRecordingNote.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Text(
-                  caps.backgroundRecordingNote,
-                  style: const TextStyle(color: muted, fontSize: 12),
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        ModernCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              sectionTitle('Project storage', Icons.folder_rounded),
-              SelectableText(
-                storage['path'] ?? caps.storageLabel,
-                style: const TextStyle(fontSize: 12, color: textPrimary),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${gb(storage['used'])} used  ·  ${gb(storage['free'])} available',
-                style: const TextStyle(color: muted, fontSize: 12),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (caps.supportsFileSystemPicker)
-                    OutlinedButton(
-                      onPressed: () => folder(FolderAction.choose),
-                      child: const Text('Choose folder…'),
-                    ),
-                  if (caps.supportsRevealInFileManager)
-                    OutlinedButton(
-                      onPressed: () => folder(FolderAction.reveal),
-                      child: Text(caps.fileManagerLabel),
-                    ),
-                  TextButton(
-                    onPressed: () => folder(FolderAction.useDefault),
-                    child: const Text('Restore default'),
+    switch (section) {
+      case SettingsSection.general:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            card([
+              option<String>('Appearance', 'appearance', 'system', {
+                'system': 'System',
+                'light': 'Light',
+                'dark': 'Dark',
+              }, hint: 'System follows your device'),
+            ]),
+            const SizedBox(height: 14),
+            card(title: 'Keyboard shortcuts', [
+              for (final (keys, action) in const [
+                ('⌘/Ctrl + N', 'New recording'),
+                ('⌘/Ctrl + S', 'Save'),
+                ('⌘/Ctrl + E', 'Export'),
+                ('⌘/Ctrl + Z', 'Undo'),
+                ('Space', 'Play or pause'),
+                ('I / O', 'Mark in or out'),
+                ('⌘/Ctrl + B', 'Split'),
+                ('Delete', 'Remove range'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(action, style: muted)),
+                      StatusPill(label: keys, color: scheme.onSurfaceVariant),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                caps.isWeb
-                    ? 'Browser-managed recordings remain in OPFS/IndexedDB. Clearing browser site data removes them.'
-                    : 'Existing projects stay in their original folders.',
-                style: TextStyle(
-                  color: caps.isWeb ? warn : muted,
-                  fontSize: 12,
                 ),
-              ),
-            ],
+            ]),
+          ],
+        );
+      case SettingsSection.recording:
+        final setup = ref.watch(setupProvider);
+        return card([
+          option('Camera', 'camera', '', {
+            '': 'Choose at recording',
+            for (final d in setup.inventory?.cameras ?? <CameraDevice>[])
+              d.id: d.name,
+          }),
+          option('Microphone', 'mic', '', {
+            '': 'Choose at recording',
+            for (final d
+                in setup.inventory?.microphones ?? <MicrophoneDevice>[])
+              d.id: d.name,
+          }),
+          option('Screen limit', 'capture', 2160, resolutions),
+          option('Layout preset', 'preset', tutorial, {
+            for (final name in workspace.presets.keys) name: name,
+          }),
+        ]);
+      case SettingsSection.export:
+        return card([
+          option('Resolution', 'height', 1080, resolutions),
+          option('Codec', 'codec', 'H.264', {
+            'H.264': 'H.264',
+            'HEVC': 'HEVC',
+          }, hint: 'H.264 plays almost everywhere'),
+          option('Quality', 'quality', 'High', {
+            'Standard': 'Standard',
+            'High': 'High',
+          }),
+        ]);
+      case SettingsSection.presets:
+        return const PresetsSection();
+      case SettingsSection.storage:
+        final storage = workspace.storage;
+        String gb(dynamic value) => value == null || value < 0
+            ? 'Unavailable'
+            : '${(value / 1e9).toStringAsFixed(2)} GB';
+        Future<void> folder(FolderAction action) async {
+          try {
+            await workspace.api.storage(action);
+            if (action != FolderAction.reveal) await workspace.reload();
+          } catch (e) {
+            if (context.mounted) message(context, e);
+          }
+        }
+
+        return card(title: 'Project folder', [
+          SelectableText(
+            storage['path'] ?? caps.storageLabel,
+            style: TextStyle(fontSize: 12, color: scheme.onSurface),
           ),
-        ),
-        const SizedBox(height: 14),
-        ModernCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: 4),
+          Text(
+            '${gb(storage['used'])} used  ·  ${gb(storage['free'])} available',
+            style: muted,
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              sectionTitle('Keyboard shortcuts', Icons.keyboard_rounded),
-              const Text(
-                '⌘/Ctrl+N  New recording    ·    ⌘/Ctrl+S  Save\n⌘/Ctrl+E  Export    ·    ⌘/Ctrl+Z  Undo\nSpace  Play/pause    ·    I / O  Mark in/out\n⌘/Ctrl+B  Split    ·    Delete  Remove range',
-                style: TextStyle(color: muted, fontSize: 12, height: 1.6),
+              if (caps.supportsFileSystemPicker)
+                OutlinedButton(
+                  onPressed: () => folder(FolderAction.choose),
+                  child: const Text('Choose folder…'),
+                ),
+              if (caps.supportsRevealInFileManager)
+                OutlinedButton(
+                  onPressed: () => folder(FolderAction.reveal),
+                  child: Text(caps.fileManagerLabel),
+                ),
+              TextButton(
+                onPressed: () => folder(FolderAction.useDefault),
+                child: const Text('Restore default'),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 16),
-        Center(
-          child: FutureBuilder<String>(
+          const SizedBox(height: 8),
+          Text(
+            caps.isWeb
+                ? 'Browser-managed recordings remain in OPFS/IndexedDB. Clearing browser site data removes them.'
+                : 'Existing projects stay in their original folders.',
+            style: caps.isWeb ? muted.copyWith(color: warn) : muted,
+          ),
+        ]);
+      case SettingsSection.mcp:
+        return const McpSettings();
+      case SettingsSection.about:
+        return card(title: 'This device', [
+          FutureBuilder<String>(
             future: ref
                 .read(platformBundleProvider)
                 .recorderApi
                 .getNativeVersion(),
             builder: (_, snapshot) => Text(
               'RECedit ${snapshot.data ?? ''}  ·  ${caps.displayName}',
-              style: const TextStyle(color: muted, fontSize: 12),
+              style: muted,
             ),
           ),
-        ),
-      ],
-    );
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _capChip(context, 'Screen', caps.screenCapture),
+              _capChip(context, 'Camera', caps.cameraCapture),
+              _capChip(context, 'Mic', caps.microphoneCapture),
+              _capChip(context, 'H.264', caps.h264Encoding),
+              _capChip(context, 'HEVC', caps.hevcEncoding),
+              _capChip(context, 'WebCodecs', caps.webCodecsAvailable),
+              _capChip(context, 'OPFS', caps.supportsOpfs),
+              _capChip(context, 'Embedded MCP', caps.embeddedMcpServer),
+              _capChip(context, 'MCP Bridge', caps.mcpBridgeAvailable),
+            ],
+          ),
+          if (caps.backgroundRecordingNote.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(caps.backgroundRecordingNote, style: muted),
+          ],
+        ]);
+    }
   }
 }
 
-Widget _capChip(String label, bool available) => StatusPill(
+Widget _capChip(
+  BuildContext context,
+  String label,
+  bool available,
+) => StatusPill(
   label: label,
-  color: available ? success : muted,
+  color: available ? success : Theme.of(context).colorScheme.onSurfaceVariant,
   icon: available ? Icons.check_circle_rounded : Icons.remove_circle_outline,
 );
 
@@ -435,10 +595,12 @@ class _PresetPreviewBadge extends StatelessWidget {
           width: drawW,
           height: drawH,
           decoration: BoxDecoration(
-            color: appBackground,
+            color: Theme.of(context).colorScheme.surfaceContainerLowest,
             borderRadius: BorderRadius.circular(5),
             border: Border.all(
-              color: active ? accent : line,
+              color: active
+                  ? accent
+                  : Theme.of(context).colorScheme.outlineVariant,
               width: active ? 1.5 : 1,
             ),
           ),

@@ -366,6 +366,81 @@ void main() {
     );
   }
 
+  for (final size in const [
+    Size(360, 800),
+    Size(768, 1024),
+    Size(1440, 900),
+  ]) {
+    for (final kind in [PlatformKind.web, PlatformKind.macos]) {
+      testWidgets(
+        'Settings and recording filters on ${kind.name} at ${size.width.toInt()}',
+        (tester) async {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                platformBundleProvider.overrideWithValue(_bundle(kind)),
+              ],
+              child: MaterialApp(
+                theme: desktopTheme(),
+                home: const LibraryScreen(),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Recent and Favorites are filters of All Recordings now.
+          await tester.tap(find.textContaining('Favorites'));
+          await tester.pumpAndSettle();
+          expect(find.text('No favorites yet'), findsOneWidget);
+          await tester.tap(find.textContaining('Recent'));
+          await tester.pumpAndSettle();
+          expect(find.text('Cross-Platform Demo'), findsOneWidget);
+          expect(find.text('Layout Presets'), findsNothing);
+          expect(find.text('MCP Integration'), findsNothing);
+
+          await tester.tap(
+            find.byIcon(Icons.settings_rounded).first,
+          );
+          await tester.pumpAndSettle();
+          for (final title in [
+            'Recording',
+            'Export',
+            'Layout presets',
+            'Storage',
+            'MCP integration',
+            'About',
+            'General',
+          ]) {
+            final entry = find.text(title).first;
+            await tester.ensureVisible(entry);
+            await tester.pumpAndSettle();
+            await tester.tap(entry);
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull, reason: title);
+            if (title == 'MCP integration') {
+              expect(find.text('Connect an AI assistant'), findsOneWidget);
+              final other = find.text('Add RECedit to your AI app');
+              await tester.ensureVisible(other);
+              await tester.tap(other);
+              await tester.pumpAndSettle();
+              final cursor = find.text('Cursor');
+              await tester.ensureVisible(cursor);
+              await tester.tap(cursor);
+              await tester.pumpAndSettle();
+              expect(find.textContaining('mcpServers'), findsOneWidget);
+              expect(tester.takeException(), isNull);
+            }
+          }
+        },
+      );
+    }
+  }
+
   for (final size in [
     const Size(360, 800),
     const Size(390, 844),

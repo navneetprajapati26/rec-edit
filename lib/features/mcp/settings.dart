@@ -66,7 +66,10 @@ class McpPermissionsDialogBody extends ConsumerWidget {
             ),
             Text(
               '${m.allowed.length}/${rights.length} allowed',
-              style: const TextStyle(color: muted, fontSize: 12),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
             ),
             IconButton(
               tooltip: 'Close',
@@ -217,13 +220,17 @@ class McpTopBarControls extends ConsumerWidget {
                     ? Icons.stop_circle_outlined
                     : Icons.power_settings_new_rounded,
                 size: 16,
-                color: running ? success : muted,
+                color: running
+                    ? success
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
               label: Text(
                 m.changing ? 'MCP…' : (running ? 'MCP On' : 'MCP Off'),
                 style: TextStyle(
                   fontSize: 12,
-                  color: running ? success : textPrimary,
+                  color: running
+                      ? success
+                      : Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               onPressed: m.changing || !m.validPort
@@ -273,6 +280,8 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
   String bridgeUrl = 'ws://127.0.0.1:8788/ws';
   String pairingCode = '';
   bool pairing = false;
+  McpClientApp client = McpClientApp.claudeCode;
+
   @override
   Widget build(BuildContext context) {
     final m = ref.watch(integrationProvider);
@@ -280,7 +289,17 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
     final caps =
         ref.watch(platformCapabilitiesProvider).asData?.value ??
         ref.read(platformBundleProvider).capabilities;
-    final canEmbedServer = caps.embeddedMcpServer;
+    final embedded = caps.embeddedMcpServer;
+    final scheme = Theme.of(context).colorScheme;
+    final muted = TextStyle(
+      color: scheme.onSurfaceVariant,
+      fontSize: 12,
+      height: 1.4,
+    );
+    final live = embedded ? m.running : m.bridge.connected;
+    final endpoint = embedded ? m.endpoint : bridgeHttpEndpoint(bridgeUrl);
+    // Calls from the built-in tool explorer do not prove an app is connected.
+    final called = m.activity.any((line) => !line.contains('Local explorer'));
 
     Future<void> pairBridge() async {
       if (pairing || pairingCode.trim().isEmpty) return;
@@ -299,36 +318,14 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
       }
     }
 
-    Future<void> copy(bool config) async {
+    Future<void> copyToken() async {
       try {
-        final value = config
-            ? const JsonEncoder.withIndent('  ').convert({
-                'servers': {
-                  'recedit': {
-                    'type': 'http',
-                    'url': m.endpoint,
-                    'headers': {
-                      'Authorization': r'Bearer ${input:recedit-token}',
-                    },
-                  },
-                },
-                'inputs': [
-                  {
-                    'type': 'promptString',
-                    'id': 'recedit-token',
-                    'description': 'RECedit token',
-                    'password': true,
-                  },
-                ],
-              })
-            : await w.api.mcpCredential(false);
-        await Clipboard.setData(ClipboardData(text: value));
+        final token = await w.api.mcpCredential(false);
+        await Clipboard.setData(ClipboardData(text: token));
         if (context.mounted) {
           message(
             context,
-            config
-                ? 'VS Code configuration copied'
-                : 'Private token copied. Clear your clipboard after use.',
+            'Private token copied. Clear your clipboard after use.',
           );
         }
       } catch (_) {
@@ -336,124 +333,196 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
       }
     }
 
-    final isLive = canEmbedServer ? m.running : m.bridge.connected;
+    Widget card(Widget child) => ModernCard(
+      child: Material(type: MaterialType.transparency, child: child),
+    );
 
-    return Container(
-      decoration: BoxDecoration(
-        color: secondary,
-        borderRadius: cardRadius,
-        border: Border.all(color: line),
-      ),
-      child: ExpansionTile(
-        initiallyExpanded: !canEmbedServer || m.running,
-        leading: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: (isLive ? success : accent).withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(
-            Icons.hub_rounded,
-            color: isLive ? success : accent,
-            size: 19,
-          ),
-        ),
-        title: const Text(
-          'MCP Integration',
-          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-        ),
-        subtitle: Text(
-          canEmbedServer
-              ? (m.problem ??
-                    '${m.running ? "Listening" : "Off"} · ${m.endpoint}')
-              : 'Bridge · ${m.bridge.status}',
-          style: const TextStyle(color: muted, fontSize: 12),
-        ),
+    Widget toggle(
+      String title,
+      String subtitle,
+      bool value,
+      ValueChanged<bool>? change,
+    ) => SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(title, style: const TextStyle(fontSize: 13)),
+      subtitle: Text(subtitle, style: muted),
+      value: value,
+      onChanged: change,
+    );
+
+    final status = card(
+      Row(
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              canEmbedServer
-                  ? 'Session only. Authorized clients can read project names and requested editing metadata. Audio stays local.'
-                  : 'Browsers cannot host a local TCP server. Run the standalone Dart MCP bridge locally and pair with its short-lived code.',
-              style: const TextStyle(color: muted, fontSize: 12, height: 1.4),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: (live ? success : accent).withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
             ),
+            child: Icon(Icons.hub_rounded, color: live ? success : accent),
           ),
-          const SizedBox(height: 12),
-          if (!canEmbedServer) ...[
-            if (kIsWeb) const WebConnectionGuide(),
-            TextFormField(
-              initialValue: bridgeUrl,
-              enabled: !m.bridge.connected && !pairing,
-              decoration: const InputDecoration(
-                labelText: 'Loopback bridge WebSocket URL',
-              ),
-              onChanged: (v) => bridgeUrl = v,
-            ),
-            const SizedBox(height: 10),
-            TextFormField(
-              initialValue: pairingCode,
-              enabled: !m.bridge.connected && !pairing,
-              decoration: const InputDecoration(
-                labelText: 'One-time pairing code',
-              ),
-              onChanged: (v) => pairingCode = v,
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FilledButton.icon(
-                  icon: Icon(
-                    m.bridge.connected
-                        ? Icons.link_off_rounded
-                        : Icons.link_rounded,
-                    size: 17,
-                  ),
-                  onPressed: pairing
-                      ? null
-                      : m.bridge.connected
-                      ? () => m.bridge.disconnect()
-                      : pairBridge,
-                  label: Text(
-                    m.bridge.connected
-                        ? 'Disconnect bridge'
-                        : 'Pair with bridge',
-                  ),
+                Text(
+                  embedded
+                      ? (m.running ? 'Server is on' : 'Server is off')
+                      : 'Bridge · ${m.bridge.status}',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.copy_rounded, size: 15),
-                  onPressed: () async {
-                    await Clipboard.setData(
-                      ClipboardData(
-                        text: kIsWeb ? webBridgeCommand : 'dart run tools/framecast_mcp_bridge/bin/framecast_mcp_bridge.dart',
-                      ),
-                    );
-                    if (context.mounted) {
-                      message(context, 'Bridge start command copied');
-                    }
-                  },
-                  label: const Text('Copy command'),
+                Text(
+                  embedded
+                      ? (m.problem ?? m.endpoint)
+                      : m.bridge.connectedClients.isEmpty
+                      ? 'Clients: none'
+                      : 'Clients: ${m.bridge.connectedClients.join(", ")}',
+                  style: embedded && m.problem != null
+                      ? muted.copyWith(color: warn)
+                      : muted,
                 ),
               ],
             ),
-            if (m.bridge.lastError != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  m.bridge.lastError!,
-                  style: const TextStyle(color: warn, fontSize: 12),
-                ),
+          ),
+          const SizedBox(width: 8),
+          StatusPill(
+            label: live ? 'Ready' : 'Not connected',
+            color: live ? success : scheme.onSurfaceVariant,
+          ),
+        ],
+      ),
+    );
+
+    final about = Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.08),
+        borderRadius: cardRadius,
+        border: Border.all(color: accent.withValues(alpha: 0.25)),
+      ),
+      child: Text(
+        'MCP lets an AI assistant on this computer read your timeline and suggest edits. '
+        'Try asking it to “remove the long pauses” or “describe my timeline”.\n'
+        '${embedded ? 'The server is session only and listens on this computer only. Audio stays local.' : 'Browsers cannot host a server, so a small Dart bridge on this computer passes requests to this tab.'} '
+        'A cloud-connected assistant may send the images and editing data it receives to its provider.',
+        style: muted,
+      ),
+    );
+
+    final addApp = McpGuideStep(
+      title: 'Add RECedit to your AI app',
+      summary: 'Choose your app and copy its setup',
+      done: called,
+      body: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final app in McpClientApp.values)
+              ChoiceChip(
+                label: Text(app.label),
+                selected: client == app,
+                onSelected: (_) => setState(() => client = app),
               ),
-            const SizedBox(height: 10),
-            StatusPill(
-              label:
-                  'Clients: ${m.bridge.connectedClients.isEmpty ? "none" : m.bridge.connectedClients.join(", ")}',
-              color: m.bridge.connected ? success : muted,
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(client.instruction, style: muted),
+        McpCodeBlock(client.snippet(endpoint)),
+        if (embedded) ...[
+          Text(
+            client == McpClientApp.vsCode
+                ? 'Paste the token when VS Code asks for it.'
+                : 'Replace YOUR_TOKEN with your private token.',
+            style: muted,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.key_rounded, size: 16),
+                onPressed: m.running ? copyToken : null,
+                label: const Text('Copy token'),
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.auto_awesome_outlined, size: 15),
+                onPressed: () => copyMcpConnectionPrompt(context, m, w),
+                label: const Text('Copy prompt with token'),
+              ),
+            ],
+          ),
+        ] else ...[
+          Text(
+            client == McpClientApp.vsCode
+                ? 'Use the MCP Bearer token printed in the bridge terminal.'
+                : 'Replace YOUR_TOKEN with the MCP Bearer token printed in the bridge terminal.',
+            style: muted,
+          ),
+          if (client == McpClientApp.other) ...[
+            const SizedBox(height: 8),
+            Text(
+              'For a stdio-only app, stop the terminal bridge and let the app start it instead: '
+              'command dart, arguments run, the full path to $bridgeProgram, --stdio'
+              '${kIsWeb ? ', --allow-origin, $bridgeOrigin' : ''}. '
+              'The pairing code appears in the app’s server log.',
+              style: muted,
             ),
-          ] else ...[
+          ],
+        ],
+      ],
+    );
+
+    final verify = McpGuideStep(
+      title: 'Check that it works',
+      summary: called
+          ? 'Your assistant has called RECedit'
+          : 'Ask your assistant something',
+      done: called,
+      body: [
+        Text('Refresh the tools in your app, then send this:', style: muted),
+        const McpCodeBlock(
+          'Use RECedit: call get_available_capabilities and tell me what you can do with my project.',
+        ),
+        Text(
+          'Open a project first if you want edits. Its first call shows up in Recent activity below.',
+          style: muted,
+        ),
+        if (embedded) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.network_check_rounded, size: 16),
+              onPressed: m.running
+                  ? () async {
+                      try {
+                        final response = await m.server.testConnection();
+                        if (context.mounted) message(context, response);
+                      } catch (_) {
+                        if (context.mounted) {
+                          message(context, 'MCP handshake failed');
+                        }
+                      }
+                    }
+                  : null,
+              label: const Text('Test connection'),
+            ),
+          ),
+        ],
+      ],
+    );
+
+    final steps = <McpGuideStep>[
+      if (embedded)
+        McpGuideStep(
+          title: 'Turn on the server',
+          summary: m.running ? 'Listening on port ${m.port}' : 'One switch',
+          done: m.running,
+          body: [
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Enable MCP server'),
@@ -462,10 +531,10 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
                   ? null
                   : (v) => v ? m.start() : m.stop(),
             ),
-            const SizedBox(height: 6),
             TextFormField(
               initialValue: m.port.toString(),
               enabled: !m.running && !m.changing,
+              keyboardType: TextInputType.number,
               decoration: InputDecoration(
                 errorText: m.validPort
                     ? null
@@ -481,126 +550,133 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
                 m.update();
               },
             ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OutlinedButton(
-                  onPressed: m.running && !m.changing ? m.stop : null,
-                  child: const Text('Stop server'),
-                ),
-                OutlinedButton(
-                  onPressed: m.running && !m.changing ? () => m.start() : null,
-                  child: const Text('Restart'),
-                ),
-                OutlinedButton(
-                  onPressed: m.running && !m.changing
-                      ? () => m.start(rotate: true)
-                      : null,
-                  child: const Text('Rotate token'),
-                ),
-                TextButton(
-                  onPressed: () => copy(true),
-                  child: const Text('Copy config'),
-                ),
-                TextButton(
-                  onPressed: m.running ? () => copy(false) : null,
-                  child: const Text('Copy token'),
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.auto_awesome_outlined, size: 15),
-                  onPressed: () => copyMcpConnectionPrompt(context, m, w),
-                  label: const Text('Copy prompt'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'A cloud-connected client may send returned video, webcam and timeline images to its provider.',
-              style: TextStyle(color: warn, fontSize: 12),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                TextButton(
-                  onPressed: m.running
-                      ? () async {
-                          try {
-                            final response = await m.server.testConnection();
-                            if (context.mounted) message(context, response);
-                          } catch (_) {
-                            if (context.mounted) {
-                              message(context, 'MCP handshake failed');
-                            }
-                          }
-                        }
-                      : null,
-                  child: const Text('Test connection'),
-                ),
-                TextButton(
-                  onPressed: m.running
-                      ? () {
-                          m.server.disconnect();
-                          m.update();
-                        }
-                      : null,
-                  child: const Text('Disconnect clients'),
-                ),
-              ],
-            ),
           ],
-          const Divider(height: 20),
-          ExpansionTile(
-            title: Text(
-              'Permissions (${m.allowed.length}/${rights.length} allowed)',
+        )
+      else ...[
+        McpGuideStep(
+          title: 'Start the local bridge',
+          summary: 'Two commands in a terminal',
+          done: m.bridge.connected,
+          body: [
+            Text(
+              'On this computer, install Git and Dart 3.10 or newer. Get the bridge once:',
+              style: muted,
             ),
-            children: const [McpPermissionsList()],
+            const McpCodeBlock(bridgeSetupCommands),
+            Text('Then start it and keep the terminal open:', style: muted),
+            McpCodeBlock(webBridgeCommand, label: 'Copy command'),
+          ],
+        ),
+        McpGuideStep(
+          title: 'Pair this tab',
+          summary: m.bridge.connected
+              ? 'Paired'
+              : 'Enter the code the terminal shows',
+          done: m.bridge.connected,
+          body: [
+            TextFormField(
+              initialValue: bridgeUrl,
+              enabled: !m.bridge.connected && !pairing,
+              decoration: const InputDecoration(
+                labelText: 'Loopback bridge WebSocket URL',
+              ),
+              onChanged: (v) => setState(() => bridgeUrl = v),
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              initialValue: pairingCode,
+              enabled: !m.bridge.connected && !pairing,
+              decoration: const InputDecoration(
+                labelText: 'One-time pairing code',
+                helperText: 'The code lasts five minutes.',
+              ),
+              onChanged: (v) => pairingCode = v,
+              onFieldSubmitted: (_) => pairBridge(),
+            ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                icon: Icon(
+                  m.bridge.connected
+                      ? Icons.link_off_rounded
+                      : Icons.link_rounded,
+                  size: 17,
+                ),
+                onPressed: pairing
+                    ? null
+                    : m.bridge.connected
+                    ? () => m.bridge.disconnect()
+                    : pairBridge,
+                label: Text(
+                  m.bridge.connected ? 'Disconnect bridge' : 'Pair with bridge',
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Allow local network access if your browser asks, and leave this tab open.',
+              style: muted,
+            ),
+            if (m.bridge.lastError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  m.bridge.lastError!,
+                  style: const TextStyle(color: warn, fontSize: 12),
+                ),
+              ),
+          ],
+        ),
+      ],
+      addApp,
+      verify,
+    ];
+
+    final access = card(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'What assistants can access',
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text(
-              'Include active project',
-              style: TextStyle(fontSize: 13),
-            ),
-            value: m.activeScope,
-            onChanged: (v) {
+          toggle(
+            'Include active project',
+            'The project open in the editor',
+            m.activeScope,
+            (v) {
               m.activeScope = v;
               m.update();
             },
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text(
-              'Auto-apply edits without asking',
-              style: TextStyle(fontSize: 13),
-            ),
-            value: m.automatic,
-            onChanged: !m.allowed.contains(4)
+          toggle(
+            'Allow entire recording library',
+            'Every project, not only the ones you pick',
+            m.library,
+            (v) {
+              m.library = v;
+              m.update();
+            },
+          ),
+          toggle(
+            'Auto-apply edits without asking',
+            'Needs the editing permission set to Allowed',
+            m.automatic,
+            !m.allowed.contains(4)
                 ? null
                 : (v) {
                     m.automatic = v;
                     m.update();
                   },
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text(
-              'Allow entire recording library',
-              style: TextStyle(fontSize: 13),
-            ),
-            value: m.library,
-            onChanged: (v) {
-              m.library = v;
-              m.update();
-            },
-          ),
           if (!m.library)
             ExpansionTile(
+              tilePadding: EdgeInsets.zero,
               title: const Text('Authorized projects'),
               children: [
+                if (w.projects.every((p) => p['trash'] == true))
+                  Text('No projects yet.', style: muted),
                 for (final p in w.projects.where((p) => p['trash'] != true))
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
@@ -620,6 +696,62 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
               ],
             ),
           ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text(
+              'Permissions (${m.allowed.length}/${rights.length} allowed)',
+            ),
+            children: const [McpPermissionsList()],
+          ),
+        ],
+      ),
+    );
+
+    final advanced = card(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Help and advanced',
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+          ),
+          McpTroubleshooting(bridge: !embedded),
+          if (embedded)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              expandedAlignment: Alignment.centerLeft,
+              title: const Text('Server actions'),
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton(
+                      onPressed: m.running && !m.changing
+                          ? () => m.start()
+                          : null,
+                      child: const Text('Restart'),
+                    ),
+                    OutlinedButton(
+                      onPressed: m.running && !m.changing
+                          ? () => m.start(rotate: true)
+                          : null,
+                      child: const Text('Rotate token'),
+                    ),
+                    OutlinedButton(
+                      onPressed: m.running
+                          ? () {
+                              m.server.disconnect();
+                              m.update();
+                            }
+                          : null,
+                      child: const Text('Disconnect clients'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
             title: Text('Tool explorer · ${descriptions.length}'),
             children: [
               TextField(
@@ -639,7 +771,10 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
                     t.value,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, color: muted),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   onTap: () async {
                     var raw = jsonEncode({
@@ -701,12 +836,16 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
             ],
           ),
           ExpansionTile(
+            tilePadding: EdgeInsets.zero,
             title: const Text('Recent activity'),
             children: [
               if (m.activity.isEmpty)
-                const Text(
+                Text(
                   'No tool calls yet.',
-                  style: TextStyle(color: muted, fontSize: 12),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
                 ),
               for (final line in m.activity)
                 ListTile(
@@ -717,6 +856,22 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
           ),
         ],
       ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        status,
+        const SizedBox(height: 12),
+        about,
+        const SizedBox(height: 12),
+        card(McpConnectGuide(steps: steps)),
+        const SizedBox(height: 12),
+        access,
+        const SizedBox(height: 12),
+        advanced,
+      ],
     );
   }
 }
