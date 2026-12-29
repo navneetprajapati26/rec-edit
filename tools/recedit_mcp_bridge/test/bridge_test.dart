@@ -11,7 +11,7 @@ void expect(bool cond, String message) {
 
 Future<void> main() async {
   final bridge = RECeditBridgeServer(
-    allowedOrigins: {'https://framecast.example'},
+    allowedOrigins: {'https://recedit.example'},
   );
   await bridge.start(port: 0);
   final port = bridge.port!;
@@ -20,7 +20,7 @@ Future<void> main() async {
     expect(bridge.isAllowedOrigin('http://localhost:8080'), 'localhost allowed');
     expect(bridge.isAllowedOrigin('http://127.0.0.1:3000'), 'loopback allowed');
     expect(
-      bridge.isAllowedOrigin('https://framecast.example'),
+      bridge.isAllowedOrigin('https://recedit.example'),
       'explicit origin allowed',
     );
     expect(

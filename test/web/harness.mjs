@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const source = readFileSync(new URL('../../web/framecast_media.js', import.meta.url), 'utf8');
-export const muxerSource = readFileSync(new URL('../../web/framecast_mp4.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../../web/recedit_media.js', import.meta.url), 'utf8');
+export const muxerSource = readFileSync(new URL('../../web/recedit_mp4.js', import.meta.url), 'utf8');
 export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 export const plain = value => JSON.parse(JSON.stringify(value));
 
@@ -42,7 +42,7 @@ export function engine(projects, media) {
     },
   });
   vm.runInContext(source, context);
-  return { framecast: context.framecast, db, state, context };
+  return { recedit: context.recedit, db, state, context };
 }
 
 export const id = '11111111-1111-4111-8111-111111111111';

@@ -2,6 +2,43 @@ import AppKit
 import AVFoundation
 import ImageIO
 
+/// The app's own folder. It was called FrameCast before the app became RECedit.
+enum AppFolder {
+  static let url: URL = {
+    // Tests run inside the app. They must never move or change the user's library.
+    if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+      return FileManager.default.temporaryDirectory.appendingPathComponent("RECeditTests-" + UUID().uuidString)
+    }
+    return adopt(in: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
+  }()
+
+  /// New projects go to the first. The second still holds what older versions put there.
+  static let trashNames = [".RECeditTrash", ".FrameCastTrash"]
+
+  /// Moves the old folder to the new name and returns the one to use.
+  static func adopt(in support: URL) -> URL {
+    let old = support.appendingPathComponent("FrameCast")
+    let new = support.appendingPathComponent("RECedit")
+    guard FileManager.default.fileExists(atPath: old.path) else { return new }
+    merge(old, into: new)
+    return FileManager.default.fileExists(atPath: new.path) ? new : old
+  }
+
+  /// Moves whatever is missing at the destination. Anything found in both places stays
+  /// where it is, so nothing is ever replaced or deleted.
+  private static func merge(_ old: URL, into new: URL) {
+    let fm = FileManager.default
+    guard fm.fileExists(atPath: new.path) else {
+      try? fm.moveItem(at: old, to: new)
+      return
+    }
+    guard UUID(uuidString: old.lastPathComponent) == nil,
+          let items = try? fm.contentsOfDirectory(at: old, includingPropertiesForKeys: nil) else { return }
+    for item in items { merge(item, into: new.appendingPathComponent(item.lastPathComponent)) }
+    rmdir(old.path) // only succeeds when it is empty
+  }
+}
+
 actor ProjectStorageService {
   static let shared = ProjectStorageService()
   static let visualExtensions = Set(["mp4", "mov", "m4v"])
@@ -27,8 +64,7 @@ actor ProjectStorageService {
   private var bookmarks: [String: Data] { defaults.dictionary(forKey: "libraries") as? [String: Data] ?? [:] }
 
   init(base: URL? = nil, defaults: UserDefaults = .standard) {
-    support = base ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("FrameCast")
+    support = base ?? AppFolder.url
     self.defaults = defaults
   }
 
@@ -83,7 +119,7 @@ actor ProjectStorageService {
       .volumeAvailableCapacityForImportantUsage
     var used: Int64 = 0
     if let root {
-      for folder in folders(root) + folders(root.appendingPathComponent(".FrameCastTrash")) {
+      for folder in folders(root) + trashed(root) {
         guard let files = fm.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey]) else { continue }
         for case let url as URL in files {
           used += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
@@ -97,6 +133,10 @@ actor ProjectStorageService {
     let data: [String: Any] = ["path": root?.path ?? active, "used": used, "free": free ?? -1,
                                "offline": Array(missing), "available": (try? activeRoot()) != nil]
     return String(decoding: try JSONSerialization.data(withJSONObject: data), as: UTF8.self)
+  }
+
+  private func trashed(_ root: URL) -> [URL] {
+    AppFolder.trashNames.flatMap { folders(root.appendingPathComponent($0)) }
   }
 
   private func folders(_ root: URL) -> [URL] {
@@ -280,7 +320,7 @@ actor ProjectStorageService {
     var visited = Set<String>()
     for root in roots.values {
       for trash in [false, true] {
-        for folder in folders(trash ? root.appendingPathComponent(".FrameCastTrash") : root) {
+        for folder in (trash ? trashed(root) : folders(root)) {
           let id = folder.lastPathComponent
           guard visited.insert(id).inserted else { continue }
           locations[id] = folder
@@ -393,7 +433,7 @@ actor ProjectStorageService {
 
   func manage(_ id: String, action: LibraryAction, name: String) async throws -> String {
     let folder = try location(id)
-    let trashed = folder.deletingLastPathComponent().lastPathComponent == ".FrameCastTrash"
+    let trashed = AppFolder.trashNames.contains(folder.deletingLastPathComponent().lastPathComponent)
     let root = trashed ? folder.deletingLastPathComponent().deletingLastPathComponent() : folder.deletingLastPathComponent()
     if action == .reveal { return folder.path }
     if action == .recover {
@@ -444,7 +484,7 @@ actor ProjectStorageService {
       locations[project.id] = destination
     case .trash, .restore:
       guard trashed == (action == .restore) else { throw MediaFailure("Refresh the library first.") }
-      let parent = trashed ? root : root.appendingPathComponent(".FrameCastTrash")
+      let parent = trashed ? root : root.appendingPathComponent(AppFolder.trashNames[0])
       try fm.createDirectory(at: parent, withIntermediateDirectories: true)
       let target = parent.appendingPathComponent(id)
       try fm.moveItem(at: folder, to: target)

@@ -52,12 +52,44 @@ struct AudioTrackSpec {
   let slices: [AudioSliceSpec]
 }
 
+/// An asset with the track details a timeline build needs.
+struct EditAssetInfo {
+  let asset: AVURLAsset
+  let videoTracks: [AVAssetTrack]
+  let audioTracks: [AVAssetTrack]
+  let videoTimeRanges: [CMPersistentTrackID: CMTimeRange]
+  let videoTransforms: [CMPersistentTrackID: CGAffineTransform]
+  let audioTimeRanges: [CMPersistentTrackID: CMTimeRange]
+
+  init(loading asset: AVURLAsset) async throws {
+    let videoTracks = try await asset.loadTracks(withMediaType: .video)
+    let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+    var videoTimeRanges: [CMPersistentTrackID: CMTimeRange] = [:]
+    var videoTransforms: [CMPersistentTrackID: CGAffineTransform] = [:]
+    for track in videoTracks {
+      videoTimeRanges[track.trackID] = try await track.load(.timeRange)
+      videoTransforms[track.trackID] = try await track.load(.preferredTransform)
+    }
+    var audioTimeRanges: [CMPersistentTrackID: CMTimeRange] = [:]
+    for track in audioTracks {
+      audioTimeRanges[track.trackID] = try await track.load(.timeRange)
+    }
+    self.asset = asset
+    self.videoTracks = videoTracks
+    self.audioTracks = audioTracks
+    self.videoTimeRanges = videoTimeRanges
+    self.videoTransforms = videoTransforms
+    self.audioTimeRanges = audioTimeRanges
+  }
+}
+
 /// Bounded LRU cache of `AVURLAsset` instances so multiple clips referencing the
-/// same media file share one asset without unbounded memory growth.
+/// same media file share one asset without unbounded memory growth. A file whose
+/// date or size changed is loaded again.
 actor EditAssetCache {
   static let shared = EditAssetCache()
   private let limit = 24
-  private var entries: [String: (modified: Date?, size: Int64?, asset: AVURLAsset)] = [:]
+  private var entries: [String: (modified: Date?, size: Int64?, asset: AVURLAsset, info: EditAssetInfo?)] = [:]
   private var order: [String] = []
 
   func asset(for url: URL) -> AVURLAsset {
@@ -74,7 +106,7 @@ actor EditAssetCache {
       return existing.asset
     }
     let fresh = AVURLAsset(url: resolved)
-    entries[key] = (modified, size, fresh)
+    entries[key] = (modified, size, fresh, nil)
     order.removeAll { $0 == key }
     order.append(key)
     while order.count > limit {
@@ -82,6 +114,17 @@ actor EditAssetCache {
       entries.removeValue(forKey: evicted)
     }
     return fresh
+  }
+
+  /// The asset's track details, loaded once for each version of the file.
+  func info(for url: URL) async throws -> EditAssetInfo {
+    let asset = self.asset(for: url)
+    let key = url.resolvingSymlinksInPath().path
+    if let info = entries[key]?.info { return info }
+    let info = try await EditAssetInfo(loading: asset)
+    // Another call may have replaced or evicted the entry during the load.
+    if entries[key]?.asset === asset { entries[key]?.info = info }
+    return info
   }
 
   func clear() {
@@ -617,6 +660,7 @@ struct EditComposition {
   let isCameraOnly: Bool
   let isMultiAsset: Bool
   let isEmpty: Bool
+  private var preparedMix: (volume: Double, muted: Bool, mix: AVAudioMix?)? = nil
 
   var hasNoVideoTracks: Bool {
     isEmpty || (isMultiAsset && sources.isEmpty)
@@ -668,14 +712,29 @@ struct EditComposition {
       return PlacedPicture(range: picture.range, layer: layer)
     }
     let times = boundaries.sorted()
-    return zip(times, times.dropFirst()).map { startMs, endMs in
-      let middle = CMTime(value: startMs + endMs, timescale: 2000)
+    let middles = zip(times, times.dropFirst()).map { CMTime(value: $0 + $1, timescale: 2000) }
+    // Each picture goes only to the parts it covers, found by binary search.
+    var layers = [[MultiAssetLayerSpec]](repeating: [], count: middles.count)
+    for picture in ordered {
+      var index = 0
+      var high = middles.count
+      while index < high {
+        let probe = (index + high) / 2
+        if middles[probe] < picture.range.start { index = probe + 1 } else { high = probe }
+      }
+      while index < middles.count, middles[index] < picture.range.end {
+        layers[index].append(picture.layer)
+        index += 1
+      }
+    }
+    return zip(zip(times, times.dropFirst()), layers).map { part, layers in
+      let (startMs, endMs) = part
       return MultiAssetSegmentSpec(
         range: CMTimeRange(
           start: CMTime(value: startMs, timescale: 1000),
           end: CMTime(value: endMs, timescale: 1000)
         ),
-        layers: ordered.filter { $0.range.start <= middle && $0.range.end > middle }.map(\.layer)
+        layers: layers
       )
     }
   }
@@ -773,49 +832,22 @@ struct EditComposition {
 
     let assetsById = Dictionary(uniqueKeysWithValues: project.assets.map { ($0.id.lowercased(), $0) })
 
-    // Cache loaded track metadata per relativeMediaPath inside this build call, backed by EditAssetCache.
-    struct LoadedAssetInfo {
-      let asset: AVURLAsset
-      let videoTracks: [AVAssetTrack]
-      let audioTracks: [AVAssetTrack]
-      let videoTimeRanges: [CMPersistentTrackID: CMTimeRange]
-      let videoTransforms: [CMPersistentTrackID: CGAffineTransform]
-      let audioTimeRanges: [CMPersistentTrackID: CMTimeRange]
-    }
-    var loadedAssets: [String: LoadedAssetInfo] = [:]
+    // Each file is checked once per build; EditAssetCache keeps track details between builds.
+    var loadedAssets: [String: EditAssetInfo] = [:]
+    var imageURLs: [String: URL] = [:]
 
-    func loadAssetInfo(for projectAsset: ProjectAsset) async throws -> LoadedAssetInfo {
+    func loadAssetInfo(for projectAsset: ProjectAsset) async throws -> EditAssetInfo {
       guard let relPath = projectAsset.relativeMediaPath else {
         throw MediaFailure("Asset '\(projectAsset.label)' has no media file.")
       }
       if let cached = loadedAssets[relPath] { return cached }
       let fileURL = try validateAssetURL(relative: relPath, in: folder)
-      let avAsset = await EditAssetCache.shared.asset(for: fileURL)
-      let videoTracks = try await avAsset.loadTracks(withMediaType: .video)
-      let audioTracks = try await avAsset.loadTracks(withMediaType: .audio)
-      var vRanges: [CMPersistentTrackID: CMTimeRange] = [:]
-      var vTransforms: [CMPersistentTrackID: CGAffineTransform] = [:]
-      for track in videoTracks {
-        vRanges[track.trackID] = try await track.load(.timeRange)
-        vTransforms[track.trackID] = try await track.load(.preferredTransform)
-      }
-      var aRanges: [CMPersistentTrackID: CMTimeRange] = [:]
-      for track in audioTracks {
-        aRanges[track.trackID] = try await track.load(.timeRange)
-      }
-      let info = LoadedAssetInfo(
-        asset: avAsset,
-        videoTracks: videoTracks,
-        audioTracks: audioTracks,
-        videoTimeRanges: vRanges,
-        videoTransforms: vTransforms,
-        audioTimeRanges: aRanges
-      )
+      let info = try await EditAssetCache.shared.info(for: fileURL)
       loadedAssets[relPath] = info
       return info
     }
 
-    func resolveVideoTrack(for clip: TimelineClip, asset: ProjectAsset, info: LoadedAssetInfo) -> AVAssetTrack? {
+    func resolveVideoTrack(for clip: TimelineClip, asset: ProjectAsset, info: EditAssetInfo) -> AVAssetTrack? {
       if let mapped = asset.tracks[clip.sourceRole],
          let exact = info.videoTracks.first(where: { $0.trackID == mapped.trackID }) {
         return exact
@@ -834,7 +866,7 @@ struct EditComposition {
       return info.videoTracks.first
     }
 
-    func resolveAudioTrack(for asset: ProjectAsset, info: LoadedAssetInfo) -> AVAssetTrack? {
+    func resolveAudioTrack(for asset: ProjectAsset, info: EditAssetInfo) -> AVAssetTrack? {
       if let mapped = asset.tracks["audio"],
          let exact = info.audioTracks.first(where: { $0.trackID == mapped.trackID }) {
         return exact
@@ -883,10 +915,16 @@ struct EditComposition {
 
       if projectAsset.kind == "image" {
         if !clip.isAudio, let rel = projectAsset.relativeMediaPath {
-          let fileURL = try await ProjectStorageService.shared.validateMediaAssetPath(
-            relative: rel,
-            in: folder
-          )
+          let fileURL: URL
+          if let known = imageURLs[rel] {
+            fileURL = known
+          } else {
+            fileURL = try await ProjectStorageService.shared.validateMediaAssetPath(
+              relative: rel,
+              in: folder
+            )
+            imageURLs[rel] = fileURL
+          }
           pictures.append(PlacedPicture(
             range: clipRange,
             layer: MultiAssetLayerSpec(
@@ -1341,7 +1379,18 @@ struct EditComposition {
     return video
   }
 
+  /// Builds the sound mix now, so a later `mix` for the same volume is free. The
+  /// cost grows quickly with the number of clips: call this off the main thread.
+  func preparingMix(for edit: EditState) -> EditComposition {
+    var copy = self
+    copy.preparedMix = (edit.volume, edit.muted, mix(edit))
+    return copy
+  }
+
   func mix(_ edit: EditState) -> AVAudioMix? {
+    if let preparedMix, preparedMix.volume == edit.volume, preparedMix.muted == edit.muted {
+      return preparedMix.mix
+    }
     if isMultiAsset {
       guard !audioTracks.isEmpty else { return nil }
       let mix = AVMutableAudioMix()
@@ -1350,12 +1399,19 @@ struct EditComposition {
       for spec in audioTracks {
         let params = AVMutableAudioMixInputParameters(track: spec.track)
         let ordered = spec.slices.sorted { $0.range.start < $1.range.start }
-        params.setVolume(0, at: .zero)
+        // Every point makes the next one slower to add, so repeated volumes are left out.
+        var current: Float?
+        func set(_ volume: Float, at time: CMTime) {
+          guard volume != current else { return }
+          params.setVolume(volume, at: time)
+          current = volume
+        }
+        set(0, at: .zero)
         for (idx, slice) in ordered.enumerated() {
-          params.setVolume(master * slice.volume, at: slice.range.start)
+          set(master * slice.volume, at: slice.range.start)
           let nextStartsImmediately = idx + 1 < ordered.count && ordered[idx + 1].range.start <= slice.range.end
           if !nextStartsImmediately && slice.range.end < duration {
-            params.setVolume(0, at: slice.range.end)
+            set(0, at: slice.range.end)
           }
         }
         parameters.append(params)

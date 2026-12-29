@@ -11,6 +11,7 @@ import '../library/workspace.dart';
 import 'edit_model.dart';
 import 'editor_controller.dart';
 import 'panels.dart';
+import 'playhead.dart';
 import 'preset_dialog.dart';
 import 'track_header.dart';
 import 'track_model.dart';
@@ -54,7 +55,6 @@ class TimelineView extends StatefulWidget {
 class _TimelineViewState extends State<TimelineView> {
   final scroll = ScrollController();
   double zoom = 1;
-  int? lastPosition;
   double dragX = 0;
   double viewport = 1;
   double maxZoom = 1;
@@ -118,7 +118,7 @@ class _TimelineViewState extends State<TimelineView> {
   double? _touchStartDistance;
   double? _touchStartZoom;
   double? _pendingScrollOffset;
-  bool _scrollSyncScheduled = false;
+  bool _scrollSyncScheduled = false, _followScheduled = false;
 
   bool get _isPinching => _panZoomActive || _touchPointers.length >= 2;
 
@@ -600,7 +600,7 @@ class _TimelineViewState extends State<TimelineView> {
     final projectDuration = (e.project['duration'] as int?) ?? e.duration;
     var minStart = 0;
     var maxEnd = projectDuration;
-    for (final other in visualClipsOf(e.edit)) {
+    for (final other in e.visualClips) {
       if (other['id'] == clipId) continue;
       final otherStart = other['timelineStartMs'] as int;
       final otherEnd = other['timelineEndMs'] as int;
@@ -896,6 +896,33 @@ class _TimelineViewState extends State<TimelineView> {
       _updateWindow();
     });
     scroll.addListener(_updateWindow);
+    widget.editor.playhead.addListener(_followPlayhead);
+  }
+
+  @override
+  void didUpdateWidget(TimelineView old) {
+    super.didUpdateWidget(old);
+    if (old.editor == widget.editor) return;
+    old.editor.playhead.removeListener(_followPlayhead);
+    widget.editor.playhead.addListener(_followPlayhead);
+  }
+
+  /// Keeps the playhead in view in projects without clips.
+  void _followPlayhead() {
+    final e = widget.editor;
+    if (_followScheduled || e.scrubbing || e.isMultiClipProject) return;
+    _followScheduled = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        _followScheduled = false;
+        if (!mounted || !scroll.hasClients) return;
+        final x = e.position / max(1, e.duration) * viewport * zoom;
+        if (x >= scroll.offset && x <= scroll.offset + viewport) return;
+        scroll.jumpTo(
+          (x - viewport * .25).clamp(0, scroll.position.maxScrollExtent),
+        );
+      })
+      ..ensureVisualUpdate();
   }
 
   static void _follow(ScrollController from, ScrollController to) {
@@ -912,6 +939,7 @@ class _TimelineViewState extends State<TimelineView> {
 
   @override
   void dispose() {
+    widget.editor.playhead.removeListener(_followPlayhead);
     if (_reorderId != null) widget.editor.draggingTrack = false;
     _reorderId = null;
     _stopReorder();
@@ -2072,29 +2100,14 @@ class _TimelineViewState extends State<TimelineView> {
                         ),
 
                       // Playhead needle + shield cap
-                      Positioned(
-                        left: pad + x(e.position) - 1,
-                        top: 10,
-                        bottom: _lanesBottomPad,
-                        child: IgnorePointer(
-                          child: Container(width: 2.2, color: scheme.onSurface),
-                        ),
-                      ),
-                      Positioned(
-                        left: pad + x(e.position) - 7,
-                        top: 2,
-                        child: IgnorePointer(
-                          child: Container(
-                            width: 14,
-                            height: 13,
-                            decoration: BoxDecoration(
-                              color: scheme.onSurface,
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(4),
-                                bottom: Radius.circular(8),
-                              ),
-                            ),
-                          ),
+                      Positioned.fill(
+                        child: PlayheadNeedle(
+                          e,
+                          left: pad,
+                          pxPerMs: width / contentDuration,
+                          capTop: 2,
+                          bottom: _lanesBottomPad,
+                          color: scheme.onSurface,
                         ),
                       ),
                     ],
@@ -2691,25 +2704,6 @@ class _TimelineViewState extends State<TimelineView> {
                       final count = max(1, (width / 110).ceil());
                       double x(int ms) => ms / length * width;
 
-                      if (lastPosition != e.position &&
-                          !e.scrubbing &&
-                          scroll.hasClients) {
-                        final playhead = x(e.position);
-                        if (playhead < scroll.offset ||
-                            playhead > scroll.offset + viewport) {
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (!mounted || !scroll.hasClients) return;
-                            scroll.jumpTo(
-                              (playhead - viewport * .25).clamp(
-                                0,
-                                scroll.position.maxScrollExtent,
-                              ),
-                            );
-                          });
-                        }
-                      }
-                      lastPosition = e.position;
-
                       int time(double localX) =>
                           ((localX - pad) / width * length).round().clamp(
                             0,
@@ -2797,7 +2791,7 @@ class _TimelineViewState extends State<TimelineView> {
 
                       final hasCamera = e.project['flattened'] != true;
                       final cameraOnly = isCameraOnlyProject(e.project);
-                      final visualClips = visualClipsOf(e.edit);
+                      final visualClips = e.visualClips;
                       final visibleVisuals = visualClipsOverlappingEditedRange(
                         visualClips,
                         e.timeline,
@@ -3738,32 +3732,14 @@ class _TimelineViewState extends State<TimelineView> {
                                   pillHandle(false, visible: hasMarks),
 
                                   // Crisp Clipchamp-style playhead needle + shield cap
-                                  Positioned(
-                                    left: pad + x(e.position) - 1,
-                                    top: 12,
-                                    bottom: 8,
-                                    child: IgnorePointer(
-                                      child: Container(
-                                        width: 2.2,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    left: pad + x(e.position) - 7,
-                                    top: 4,
-                                    child: IgnorePointer(
-                                      child: Container(
-                                        width: 14,
-                                        height: 13,
-                                        decoration: const BoxDecoration(
-                                          color: Colors.white,
-                                          borderRadius: BorderRadius.vertical(
-                                            top: Radius.circular(4),
-                                            bottom: Radius.circular(8),
-                                          ),
-                                        ),
-                                      ),
+                                  Positioned.fill(
+                                    child: PlayheadNeedle(
+                                      e,
+                                      left: pad,
+                                      pxPerMs: width / length,
+                                      capTop: 4,
+                                      bottom: 8,
+                                      color: Colors.white,
                                     ),
                                   ),
                                 ],

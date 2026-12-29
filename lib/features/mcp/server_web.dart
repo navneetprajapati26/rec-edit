@@ -2,7 +2,7 @@ import 'tools.dart';
 
 /// Web implementation of McpServerService.
 /// Browsers cannot bind local TCP sockets; external AI clients connect via
-/// the standalone local Dart MCP bridge (tools/framecast_mcp_bridge/) paired
+/// the standalone local Dart MCP bridge (tools/recedit_mcp_bridge/) paired
 /// through an authenticated WebSocket session.
 class McpServerService {
   McpServerService(this.invoke);

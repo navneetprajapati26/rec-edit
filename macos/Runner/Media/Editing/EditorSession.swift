@@ -162,6 +162,18 @@ final class EditorSession {
     try await preview(payload: candidate.map { EditPayload(edit: $0, assets: nil, clips: nil, tracks: nil, groups: nil, assetFolders: nil) })
   }
 
+  /// Builds a timeline and its sound mix off the main thread.
+  private nonisolated static func build(
+    _ project: MovieProject,
+    _ url: URL,
+    folder: URL,
+    preferClips: Bool,
+    sound: EditState
+  ) async throws -> EditComposition {
+    try await EditComposition.make(project, url, projectFolder: folder, preferClips: preferClips)
+      .preparingMix(for: sound)
+  }
+
   func preview(payload candidate: EditPayload?) async throws {
     guard export == nil else { throw MediaFailure("Export in progress.") }
     player.pause()
@@ -183,11 +195,12 @@ final class EditorSession {
       if let tracks = candidate.tracks { draft.tracks = tracks }
       if let groups = candidate.groups { draft.groups = groups }
       if let assetFolders = candidate.assetFolders { draft.assetFolders = assetFolders }
-      let temporary = try await EditComposition.make(
+      let temporary = try await Self.build(
         draft,
         url,
-        projectFolder: folder,
-        preferClips: candidate.clips != nil || preferClips
+        folder: folder,
+        preferClips: candidate.clips != nil || preferClips,
+        sound: candidate.edit
       )
       guard revision == version, export == nil else { throw MediaFailure("Stale preview.") }
       if original == nil { original = timeline }
@@ -253,11 +266,12 @@ final class EditorSession {
     let shouldRebuild = rangesChanged || visualClipsChanged || clipStructureChanged || assetsChanged
       || soundChanged || leavesRecording
     if shouldRebuild {
-      let updated = try await EditComposition.make(
+      let updated = try await Self.build(
         next,
         url,
-        projectFolder: folder,
-        preferClips: nextPreferClips
+        folder: folder,
+        preferClips: nextPreferClips,
+        sound: next.edit
       )
       guard number > revision else { return }
       timeline = updated
@@ -333,11 +347,12 @@ final class EditorSession {
     guard export == nil else { return }
     let position = currentPosition()
     let nextPreferClips = preferClips || updated.media.isEmpty || EditComposition.usesMultiAssetTimeline(updated)
-    let rebuilt = try await EditComposition.make(
+    let rebuilt = try await Self.build(
       updated,
       url,
-      projectFolder: folder,
-      preferClips: nextPreferClips
+      folder: folder,
+      preferClips: nextPreferClips,
+      sound: updated.edit
     )
     project = updated
     timeline = rebuilt

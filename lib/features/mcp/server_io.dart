@@ -108,7 +108,7 @@ final class _Protocol extends MCPServer with ToolsSupport, ResourcesSupport {
       'get_current_layout',
       'get_export_configuration',
     ]) {
-      addResource(Resource(uri: 'framecast://$name', name: name), (
+      addResource(Resource(uri: 'recedit://$name', name: name), (
         request,
       ) async {
         final args = <String, dynamic>{};

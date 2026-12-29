@@ -122,7 +122,7 @@ class PortableProjectManifest {
   final String? backgroundAsset;
 
   Json toJson() => {
-    'format': 'framecast-portable-project',
+    'format': 'recedit-portable-project',
     'formatVersion': formatVersion,
     'projectId': projectId,
     'name': name,
@@ -151,7 +151,9 @@ class PortableProjectManifest {
   }
 
   static PortableProjectManifest fromJson(Json json) {
-    if (json['format'] != 'framecast-portable-project') {
+    // The second name is from before the app was called RECedit.
+    if (json['format'] != 'recedit-portable-project' &&
+        json['format'] != 'framecast-portable-project') {
       throw const FormatException('Unrecognized RECedit project format.');
     }
     final version = (json['formatVersion'] as num?)?.toInt() ?? 0;

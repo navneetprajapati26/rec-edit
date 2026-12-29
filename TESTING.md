@@ -9,7 +9,7 @@ Clearly distinguishes **automated checks executed in this environment** from **m
 | Pigeon codegen (Dart + Swift + Kotlin) | `fvm dart run pigeon --input pigeons/recorder.dart` | Executed — see final report |
 | Static analysis | `fvm flutter analyze --no-pub` | Executed — 0 issues |
 | Flutter unit & responsive widget tests (31 tests across 10 viewports) | `fvm flutter test --no-pub` | Executed — 31/31 passed |
-| Standalone Dart MCP bridge test (origin, auth, pairing, tools/list, tools/call + image) | `fvm dart run tools/framecast_mcp_bridge/test/bridge_test.dart` | Executed — passed |
+| Standalone Dart MCP bridge test (origin, auth, pairing, tools/list, tools/call + image) | `fvm dart run tools/recedit_mcp_bridge/test/bridge_test.dart` | Executed — passed |
 | Flutter Web release build + Wasm dry run | `fvm flutter build web --release --no-pub` | Executed — passed (Wasm dry run succeeded) |
 | macOS release build | `fvm flutter build macos --release --no-pub` | Executed — see final report |
 | Android debug/release APK builds | `fvm flutter build apk --debug --no-pub` / `--release` | Executed — see final report |
@@ -50,7 +50,7 @@ Clearly distinguishes **automated checks executed in this environment** from **m
 ### D. Web MCP Bridge Test
 1. Start the standalone local Dart bridge:
    ```sh
-   dart run tools/framecast_mcp_bridge/bin/framecast_mcp_bridge.dart
+   dart run tools/recedit_mcp_bridge/bin/recedit_mcp_bridge.dart
    ```
 2. Copy the printed one-time pairing code and Bearer token.
 3. Open RECedit Web → **MCP Integration**, confirm `ws://127.0.0.1:8788/ws`, paste the pairing code, and click **Pair with bridge**.

@@ -530,7 +530,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   }
 
   bool get _screenLayerDisabled =>
-      isCameraOnlyProject(e.project) && visualClipsOf(e.edit).isEmpty;
+      isCameraOnlyProject(e.project) && e.visualClips.isEmpty;
 
   String get _effectiveSelectedLayer {
     if (e.selected == 'screen' || e.selected == 'camera') return e.selected;
@@ -998,11 +998,14 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                               ),
                             ),
                             Expanded(
-                              child: Text(
-                                '${timestamp(e.position)}  /  ${timestamp(e.duration)}',
-                                textAlign: TextAlign.center,
-                                style: timeStyle,
-                                overflow: TextOverflow.ellipsis,
+                              child: ValueListenableBuilder(
+                                valueListenable: e.playhead,
+                                builder: (_, ms, _) => Text(
+                                  '${timestamp(ms)}  /  ${timestamp(e.duration)}',
+                                  textAlign: TextAlign.center,
+                                  style: timeStyle,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ),
                             IconButton(
@@ -1607,9 +1610,12 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                         Icons.forward_5,
                                         () => e.seek(e.position + 5000),
                                       ),
-                                      Text(
-                                        '${timestamp(e.position, precise: true)}  /  ${timestamp(e.duration, precise: true)}',
-                                        style: timeStyle,
+                                      ValueListenableBuilder(
+                                        valueListenable: e.playhead,
+                                        builder: (_, ms, _) => Text(
+                                          '${timestamp(ms, precise: true)}  /  ${timestamp(e.duration, precise: true)}',
+                                          style: timeStyle,
+                                        ),
                                       ),
                                       const SizedBox(width: 12),
                                       SizedBox(

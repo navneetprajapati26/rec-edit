@@ -25,7 +25,7 @@ When finished, a user can:
 | --- | --- |
 | The lane list is written in code | `_buildMultiClipTimeline`, `timeline_view.dart` |
 | Only five track names are valid | `validClipTracks` in `edit_model.dart` and `Project.swift`; `clipTrack` in `mcp/catalog.dart` |
-| Stacking differs by platform: Mac sorts by `zIndex`, then lane; web sorts by lane, then `zIndex` | `EditComposition.swift`; `clipLayers` in `framecast_media.js` |
+| Stacking differs by platform: Mac sorts by `zIndex`, then lane; web sorts by lane, then `zIndex` | `EditComposition.swift`; `clipLayers` in `recedit_media.js` |
 | Stacking is a number on each clip that grows as clips are added, and the lane order does not show it | `nextClipZIndex`, `edit_model.dart` |
 | Existing clips drag sideways only. `moveClip` accepts `targetTrack`, but the UI never passes it, and it is ignored for grouped clips | `_updateClipDrag`; `editor_controller.dart` |
 | Append uses the end of the whole timeline, not the end of the track | `addClipFromAsset` |

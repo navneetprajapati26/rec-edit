@@ -1,6 +1,6 @@
 # 05 — Browser Media Capture
 
-Implemented in [framecast_media.js](file:///Users/navneetprajapati/experiment/me/sr_tool/web/framecast_media.js).
+Implemented in [recedit_media.js](file:///Users/navneetprajapati/experiment/me/sr_tool/web/recedit_media.js).
 
 - **Screen**: `navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30 }, cursor: 'always' }, audio: includeSystemAudio })`. Always requires a direct user gesture and shows the browser's native picker (display / window / tab).
 - **Camera**: `navigator.mediaDevices.getUserMedia({ video: { height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false })`.

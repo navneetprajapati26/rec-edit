@@ -202,7 +202,8 @@ class RECeditBridgeServer {
         final reply = await handleJsonRpc(
           packet,
           clientName: req.headers.value('x-mcp-client') ?? 'HTTP MCP Client',
-          targetSessionId: req.headers.value('x-framecast-session'),
+          targetSessionId: req.headers.value('x-recedit-session') ??
+              req.headers.value('x-framecast-session'),
         );
         res.headers.contentType = ContentType.json;
         res.write(jsonEncode(reply));

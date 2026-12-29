@@ -45,15 +45,15 @@ async function open(p) {
     createBufferSource() { return { connect: gain => gain, start() {} }; }
     async startRendering() { return { getChannelData: () => new Float32Array(1) }; }
   };
-  const opened = JSON.parse(await run.framecast.openProject(p.id)).project;
+  const opened = JSON.parse(await run.recedit.openProject(p.id)).project;
   const surface = { style: {}, replaceChildren() {} };
-  run.framecast.attachPreview(surface, 'editor');
+  run.recedit.attachPreview(surface, 'editor');
   const el = clipId => elements.find(e => e.src === clipId);
   return { ...run, opened, elements, el,
     take() { const list = drawn; drawn = []; return list; },
     async sample(time) {
       drawn = [];
-      await run.framecast.sampleFrames(p.id, JSON.stringify(opened.edit), 'composite', `[${time}]`, 320, 180, false, 0.8, false);
+      await run.recedit.sampleFrames(p.id, JSON.stringify(opened.edit), 'composite', `[${time}]`, 320, 180, false, 0.8, false);
       return this.take();
     } };
 }
@@ -64,7 +64,7 @@ async function mixed(run) {
   const store = run.context.RECeditStorage;
   const original = store.readMediaBlob;
   store.readMediaBlob = async (...args) => { read.push(args[1]); return original(...args); };
-  await run.framecast.waveform(id);
+  await run.recedit.waveform(id);
   store.readMediaBlob = original;
   return read;
 }
@@ -78,19 +78,19 @@ for (const c of fixture('track_stacking')) {
     }
     for (const { timeMs, backToFront } of c.expect) {
       if (timeMs > last) continue; // the preview holds its last frame at the end
-      await run.framecast.editorCommand('seek', timeMs);
+      await run.recedit.editorCommand('seek', timeMs);
       run.take();
-      run.framecast.previewQuality(720);
+      run.recedit.previewQuality(720);
       assert.deepEqual(run.take(), backToFront, `preview at ${timeMs}`);
     }
     assert.deepEqual((await mixed(run)).sort(), [...c.audible].sort(), 'export mix');
-    await run.framecast.editorCommand('seek', 0);
-    await run.framecast.editorCommand('playPause', 0);
-    run.framecast.previewQuality(720);
+    await run.recedit.editorCommand('seek', 0);
+    await run.recedit.editorCommand('playPause', 0);
+    run.recedit.previewQuality(720);
     const now = c.clips.filter(k => k.timelineStartMs === 0).map(k => k.id);
     assert.deepEqual(now.filter(k => !run.el(k).paused && !run.el(k).muted).sort(),
       now.filter(k => c.audible.includes(k)).sort(), 'preview sound');
-    await run.framecast.closeProject();
+    await run.recedit.closeProject();
   });
 }
 
@@ -153,12 +153,12 @@ test('an old camera-only clip in the default inset fills the canvas', async () =
 
 test('the upgrade is saved once, with the original kept outside the project', async () => {
   const p = v2([v2Clip(1, 'screen', 0, 1000, 0)]);
-  const { framecast, state, db, opened } = await open(p);
+  const { recedit, state, db, opened } = await open(p);
   assert.deepEqual(plain(state.originals), [plain(p)]);
   assert.equal(db.get(id).version, 3);
   assert.deepEqual(db.get(id).edit.tracks, db.get(id).tracks);
   const saves = state.saves;
-  assert.deepEqual(JSON.parse(await framecast.openProject(id)).project, opened);
+  assert.deepEqual(JSON.parse(await recedit.openProject(id)).project, opened);
   assert.deepEqual([state.originals.length, state.saves], [1, saves]);
 });
 
@@ -168,30 +168,30 @@ test('a thumbnail of an old project does not save it', async () => {
   run.db.set(id, structuredClone(p));
   run.state.media[uuid(1)] = Object.assign(webm(), { clip: uuid(1) });
   run.take();
-  assert.match(await run.framecast.thumbnail(id, 0), /^data:/);
+  assert.match(await run.recedit.thumbnail(id, 0), /^data:/);
   assert.deepEqual(run.take(), [uuid(1)]);
   assert.equal(run.db.get(id).version, 2);
 });
 
 test('a newer project is refused and left alone', async () => {
   const p = { ...project([], []), version: 4, future: true };
-  const { framecast, state, db } = engine([p], {});
-  await assert.rejects(framecast.openProject(id), /Newer project version\. Update RECedit\./);
-  assert.equal(await framecast.thumbnail(id, -1), '');
+  const { recedit, state, db } = engine([p], {});
+  await assert.rejects(recedit.openProject(id), /Newer project version\. Update RECedit\./);
+  assert.equal(await recedit.thumbnail(id, -1), '');
   assert.equal(state.saves, 0);
   assert.deepEqual(plain(db.get(id)), plain(p));
 });
 
 test('new and legacy visual projects start on v3', async () => {
-  const { framecast, db } = engine([], {});
-  const created = db.get(await framecast.createContainer('New', '', ''));
+  const { recedit, db } = engine([], {});
+  const created = db.get(await recedit.createContainer('New', '', ''));
   assert.deepEqual(plain([created.version, created.tracks, created.edit.tracks]), [3, [], []]);
 
   const p = recording(['screen'], { version: 2 });
   p.edit.visualClips = [{ id: uuid(7), label: 'B-roll', relativeMediaPath: 'Media/Visuals/v.mp4', mediaDurationMs: 2000,
     sourceStartMs: 0, sourceEndMs: 2000, timelineStartMs: 1000, timelineEndMs: 3000 }];
   const run = engine([p], { ...opfs(p), 'v.mp4': webm() });
-  const { project: opened } = JSON.parse(await run.framecast.openProject(id));
+  const { project: opened } = JSON.parse(await run.recedit.openProject(id));
   assert.deepEqual(opened.tracks.map(t => [t.name, t.suggestedRole, t.frame?.x ?? null]), [['Overlay', 'video', null], ['Screen', 'screen', 6]]);
   assert.deepEqual(opened.clips.map(c => [c.sourceRole, c.trackId]),
     [['screen', opened.tracks[1].id], ['video', opened.tracks[0].id]]);
@@ -205,7 +205,7 @@ test('track edits reuse media, repaint a paused preview and are saved', async ()
   let revision = 0;
   const edit = async (tracks, expected) => {
     run.take();
-    await run.framecast.updateEdit(id, JSON.stringify({ ...run.opened.edit, tracks }), ++revision);
+    await run.recedit.updateEdit(id, JSON.stringify({ ...run.opened.edit, tracks }), ++revision);
     assert.deepEqual(run.take(), expected);
     assert.equal(run.elements.length, count, 'no media was loaded again');
   };
@@ -217,7 +217,7 @@ test('track edits reuse media, repaint a paused preview and are saved', async ()
   const saved = run.db.get(id);
   assert.equal(saved.tracks[1].name, 'Renamed');
   assert.deepEqual(plain(saved.edit.tracks), plain(saved.tracks));
-  assert.equal(run.framecast.editorStatus().includes('"saved":3'), true);
+  assert.equal(run.recedit.editorStatus().includes('"saved":3'), true);
 });
 
 test('replacing a placeholder keeps the tracks', async () => {
@@ -225,7 +225,7 @@ test('replacing a placeholder keeps the tracks', async () => {
   const run = await open(project(c.clips, c.tracks));
   run.context.File = File;
   run.context.AudioContext = class { async decodeAudioData() { throw new Error('No audio.'); } async close() {} };
-  const result = JSON.parse(await run.framecast.finishUpload(id, 'video/mp4', new Uint8Array(16),
+  const result = JSON.parse(await run.recedit.finishUpload(id, 'video/mp4', new Uint8Array(16),
     JSON.stringify({ replaceClipId: c.clips[0].id, label: 'New' })));
   assert.equal(result.replacedClip.trackId, c.tracks[0].id);
   const saved = run.db.get(id);
@@ -250,7 +250,7 @@ function realStorage() {
   const context = vm.createContext({ console, crypto, structuredClone, Blob, setTimeout, navigator: {},
     IDBKeyRange: { bound: (...range) => range },
     indexedDB: { open() { return Object.defineProperty(request(db), 'onupgradeneeded', { set(fn) { queueMicrotask(fn); } }); } } });
-  vm.runInContext(readFileSync(new URL('../../web/framecast_storage.js', import.meta.url), 'utf8'), context);
+  vm.runInContext(readFileSync(new URL('../../web/recedit_storage.js', import.meta.url), 'utf8'), context);
   return { storage: context.RECeditStorage, stores };
 }
 

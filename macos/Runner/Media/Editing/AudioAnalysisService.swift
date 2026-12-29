@@ -189,7 +189,12 @@ final class AudioAnalysisService {
 enum LocalCredential {
   static func token(rotate: Bool) throws -> String {
     let query: [String:Any] = [kSecClass as String:kSecClassGenericPassword,
-      kSecAttrService as String:"FrameCast.MCP", kSecAttrAccount as String:"loopback"]
+      kSecAttrService as String:"RECedit.MCP", kSecAttrAccount as String:"loopback"]
+    if SecItemCopyMatching(query as CFDictionary,nil) == errSecItemNotFound {
+      // Saved under the app's old name. Renaming it keeps connected clients signed in.
+      let old = query.merging([kSecAttrService as String:"FrameCast.MCP"]) { _,b in b }
+      SecItemUpdate(old as CFDictionary,[kSecAttrService as String:"RECedit.MCP"] as CFDictionary)
+    }
     var read = query
     read[kSecReturnData as String] = true
     var data: CFTypeRef?

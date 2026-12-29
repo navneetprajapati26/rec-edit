@@ -11,7 +11,7 @@ final class RecorderBridge: RecorderHostApi {
   @MainActor init(messenger: FlutterBinaryMessenger, registrar: FlutterPluginRegistrar) {
     callbacks = RecorderFlutterApi(binaryMessenger: messenger)
     recorder = RecordingManager(callbacks, registrar.textures)
-    registrar.register(recorder.player, withId: "framecast/player")
+    registrar.register(recorder.player, withId: "recedit/player")
   }
 
   func startPreview(configuration: RecordingConfiguration) async throws -> Int64 {

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _viewMetaChannel = MethodChannel('framecast/view_meta');
+const _viewMetaChannel = MethodChannel('recedit/view_meta');
 
 Widget platformImage(
   String path, {

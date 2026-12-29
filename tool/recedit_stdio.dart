@@ -3,13 +3,17 @@ import 'dart:convert';
 import 'dart:io';
 
 Future<void> main() async {
-  final token = Platform.environment['FRAMECAST_TOKEN'];
+  // The FRAMECAST_ names keep client setups from before the rename working.
+  final env = Platform.environment;
+  final token = env['RECEDIT_TOKEN'] ?? env['FRAMECAST_TOKEN'];
   if (token == null || token.isEmpty) {
-    stderr.writeln('Set FRAMECAST_TOKEN.');
+    stderr.writeln('Set RECEDIT_TOKEN.');
     exitCode = 1;
     return;
   }
-  final port = int.parse(Platform.environment['FRAMECAST_PORT'] ?? '8787');
+  final port = int.parse(
+    env['RECEDIT_PORT'] ?? env['FRAMECAST_PORT'] ?? '8787',
+  );
   final uri = Uri(scheme: 'http', host: '127.0.0.1', port: port, path: '/mcp');
   final client = HttpClient()..findProxy = (_) => 'DIRECT';
   String? session, version;

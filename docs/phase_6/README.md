@@ -42,8 +42,8 @@ For a local process client such as VS Code with stdio input variables, adapt the
     "recedit": {
       "type":"stdio",
       "command":"/absolute/path/to/dart",
-      "args":["/absolute/path/to/sr_tool/tool/framecast_stdio.dart"],
-      "env":{"FRAMECAST_TOKEN":"${input:recedit-token}","FRAMECAST_PORT":"8787"}
+      "args":["/absolute/path/to/sr_tool/tool/recedit_stdio.dart"],
+      "env":{"RECEDIT_TOKEN":"${input:recedit-token}","RECEDIT_PORT":"8787"}
     }
   },
   "inputs":[{"id":"recedit-token","type":"promptString","description":"RECedit token","password":true}]
@@ -123,7 +123,7 @@ A proposal snapshots the committed source intervals and editor revision. The Dar
 1. Start with lib/features/silence/proposal.dart for range merging and settings. Then read lib/features/editor/analysis.dart and editor_controller.dart for cancellation and revision guards.
 2. Follow pigeons/recorder.dart into macos/Runner/Media/Editing/ProjectBridge.swift and AudioAnalysisService.swift. EditorSession.swift demonstrates optional storage of the original composition and restoration.
 3. Inspect lib/features/silence/panel.dart, editor/editor_screen.dart and editor/timeline_view.dart for local controls and highlights. library/library_screen.dart opens the same editor for either entry point.
-4. Read lib/features/mcp/tools.dart, integration.dart, server.dart and settings.dart for schemas, permissions and editor dispatch, HTTP adaptation and preferences. tool/framecast_stdio.dart is a standalone Dart client transport.
+4. Read lib/features/mcp/tools.dart, integration.dart, server.dart and settings.dart for schemas, permissions and editor dispatch, HTTP adaptation and preferences. tool/recedit_stdio.dart is a standalone Dart client transport.
 5. Compare test/mcp_test.dart, test/silence_editor_test.dart and macos/RunnerTests/RunnerTests.swift with the workflow above.
 
 For 401, recopy the token after rotation. For 403, check the exact Host and Origin. For 404 after restart, initialize again. For 405 on GET, use Streamable HTTP POST. For a busy editor, finish the dialog, export or analysis. For stale proposals, request a new analysis. If silence is missed, inspect audio availability and shorten the minimum or raise the threshold carefully. If words are clipped, lower the threshold or enlarge the padding. Test exports in an external player.

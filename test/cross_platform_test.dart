@@ -293,6 +293,9 @@ void main() {
       platform: 'web',
     );
     final decoded = PortableProjectManifest.decode(manifest.encode());
+    expect(manifest.toJson()['format'], 'recedit-portable-project');
+    final older = {...manifest.toJson(), 'format': 'framecast-portable-project'};
+    expect(PortableProjectManifest.fromJson(older).name, manifest.name);
     expect(decoded.projectId, 'proj-123');
     expect(decoded.createdPlatform, 'web');
     expect(decoded.sources.length, 2);

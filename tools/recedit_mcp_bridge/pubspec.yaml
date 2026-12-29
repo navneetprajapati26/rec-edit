@@ -1,6 +1,6 @@
-name: framecast_mcp_bridge
+name: recedit_mcp_bridge
 description: Standalone loopback-only MCP bridge connecting external AI clients to RECedit Web and Android via authenticated WebSocket pairing.
-version: 1.0.0
+version: 1.1.0
 publish_to: none
 
 environment:

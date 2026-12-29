@@ -13,7 +13,7 @@ sequenceDiagram
   BR-->>AI: JSON-RPC 2.0 CallToolResult (text + image blocks)
 ```
 
-- Standalone pure-Dart package at [tools/framecast_mcp_bridge/](file:///Users/navneetprajapati/experiment/me/sr_tool/tools/framecast_mcp_bridge/lib/bridge_server.dart).
+- Standalone pure-Dart package at [tools/recedit_mcp_bridge/](file:///Users/navneetprajapati/experiment/me/sr_tool/tools/recedit_mcp_bridge/lib/bridge_server.dart).
 - Loopback-only (`127.0.0.1`), short-lived one-time pairing code (5 min TTL), Origin validation, constant-time Bearer token comparison, 16 MB max payload limit, and multi-session IDs.
 - Client code lives in `lib/features/mcp/bridge_client_io.dart` and `bridge_client_web.dart`.
 - Existing macOS embedded `HttpServer` remains untouched inside `lib/features/mcp/server_io.dart`.

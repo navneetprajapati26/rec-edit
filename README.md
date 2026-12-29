@@ -41,8 +41,8 @@ The landing page's app link gives a 404 locally, because the two are only combin
 - [Multi-clip projects, assets & AI clip workflow](docs/phase_10/README.md)
 - [Workspace and native pipeline](docs/phase_7/README.md)
 - [Local MCP client setup and silence analysis](docs/phase_6/README.md)
-- [MCP bridge for the web app](tools/framecast_mcp_bridge/README.md): download the
-  zip from the `mcp-bridge-v1.0.0` release, no clone needed
+- [MCP bridge for the web app](tools/recedit_mcp_bridge/README.md): download the
+  zip from the `mcp-bridge-v1.1.0` release, no clone needed
 - [Tool schemas and permission requirements](MCP_TOOLS.md)
 - [Editing prompts and batch example](MCP_EXAMPLES.md)
 

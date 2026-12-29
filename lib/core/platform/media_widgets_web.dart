@@ -3,7 +3,7 @@ import 'dart:js_interop';
 
 import 'package:material_ui/material_ui.dart';
 
-@JS('framecast.attachPreview')
+@JS('recedit.attachPreview')
 external void _attachPreview(JSObject element, String kind);
 
 Widget platformImage(
@@ -48,7 +48,7 @@ Widget platformPreviewSurface({
   Map<String, dynamic>? layout,
 }) {
   return HtmlElementView.fromTagName(
-    key: ValueKey('framecast-surface-$surfaceKind-${textureId ?? 0}'),
+    key: ValueKey('recedit-surface-$surfaceKind-${textureId ?? 0}'),
     tagName: 'div',
     onElementCreated: (element) {
       _attachPreview(element as JSObject, surfaceKind);

@@ -17,9 +17,25 @@ import java.util.UUID
  * library CRUD, preferences, and MediaStore gallery export.
  */
 class ProjectStorageService(private val context: Context) {
-    private val prefs = context.getSharedPreferences("framecast_prefs", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("recedit_prefs", Context.MODE_PRIVATE)
+
+    init { adoptOldNames() }
+
+    // The app was called FrameCast before. Projects found in both folders stay where they are.
+    private fun adoptOldNames() {
+        val old = File(context.filesDir, "FrameCast")
+        if (old.exists() && !old.renameTo(File(context.filesDir, "RECedit"))) {
+            File(old, "Projects").listFiles()?.forEach { project ->
+                val target = File(rootDir, project.name)
+                if (!target.exists()) project.renameTo(target)
+            }
+        }
+        val saved = context.getSharedPreferences("framecast_prefs", Context.MODE_PRIVATE).getString("json", null)
+        if (saved != null && !prefs.contains("json")) setPreferences(saved)
+    }
+
     val rootDir: File
-        get() = File(context.filesDir, "FrameCast/Projects").apply { mkdirs() }
+        get() = File(context.filesDir, "RECedit/Projects").apply { mkdirs() }
 
     fun projectDir(id: String): File = File(rootDir, id)
     fun mediaDir(id: String): File = File(projectDir(id), "Media").apply { mkdirs() }

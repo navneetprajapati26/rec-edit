@@ -14,8 +14,8 @@ extension Plans on Integration {
     final draft = existing != null ? clone(existing['edit']) : clone(before);
     final isV2 = e.isMultiClipProject;
     if (isV2) {
-      draft['tracks'] ??= e.tracks;
-      draft['clips'] ??= e.clips;
+      draft['tracks'] ??= copyItems(e.tracks);
+      draft['clips'] ??= copyItems(e.clips);
     }
     Json? restoredExport = existing?["export"];
     final bool preview = !applying && (args['previewOnly'] ?? true);
@@ -71,8 +71,8 @@ extension Plans on Integration {
             ..clear()
             ..addAll(clone(saved['edit']));
           if (isV2) {
-            draft['tracks'] ??= e.tracks;
-            draft['clips'] ??= e.clips;
+            draft['tracks'] ??= copyItems(e.tracks);
+            draft['clips'] ??= copyItems(e.clips);
             // A snapshot may not unlock or restyle a track locked since.
             for (final t in e.tracks.where((t) => t['locked'] == true)) {
               final saved = (draft['tracks'] as List)
@@ -1280,7 +1280,7 @@ void _pruneEditorSelectionV2(EditorController e) {
 
 void _upsertAssetInEditor(EditorController e, Json asset) {
   final key = (asset['id'] as String).toLowerCase();
-  final nextAssets = e.assets;
+  final nextAssets = copyItems(e.assets);
   final idx = nextAssets.indexWhere(
     (a) => (a['id'] as String?)?.toLowerCase() == key,
   );
@@ -2062,7 +2062,7 @@ extension ProjectV2Tools on Integration {
 
     // Sync active editor state with committed asset (and replaced clip if any).
     final assetKey = (asset['id'] as String).toLowerCase();
-    final nextAssets = e.assets;
+    final nextAssets = copyItems(e.assets);
     final aIdx = nextAssets.indexWhere(
       (x) => (x['id'] as String?)?.toLowerCase() == assetKey,
     );
@@ -2072,7 +2072,7 @@ extension ProjectV2Tools on Integration {
       nextAssets.add(clone(asset));
     }
 
-    final nextClips = e.clips;
+    final nextClips = copyItems(e.clips);
     if (replacedClip != null) {
       final clipKey = (replacedClip['id'] as String).toLowerCase();
       final cIdx = nextClips.indexWhere(
@@ -2133,10 +2133,10 @@ extension ProjectV2Tools on Integration {
       for (final g in e.groups) _sanitizeClipGroup(g),
     ];
 
-    final nextAssets = e.assets;
-    final nextClips = e.clips;
-    final nextGroups = e.groups;
-    final nextTracks = e.tracks;
+    final nextAssets = copyItems(e.assets);
+    final nextClips = copyItems(e.clips);
+    final nextGroups = copyItems(e.groups);
+    final nextTracks = copyItems(e.tracks);
     final previousTracks = _publicTracks(nextTracks, nextClips);
     final extra = <String, dynamic>{};
     if (trackEdits.contains(name) && !e.isMultiClipProject) {
@@ -2759,7 +2759,7 @@ extension ProjectV2Tools on Integration {
     }
 
     final nextFolders = _foldersOf(e);
-    final nextAssets = e.assets;
+    final nextAssets = copyItems(e.assets);
     final nextClips = e.clips;
 
     int findFolderIndex(String folderId) {

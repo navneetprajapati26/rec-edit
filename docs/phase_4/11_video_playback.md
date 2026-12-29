@@ -1,6 +1,6 @@
 # 11. Embedded AVKit playback
 
-Media/Preview/PlayerFactory.swift implements FlutterPlatformViewFactory. The registrar associates it with framecast/player. RecordingManager.finish sets the URL before announcing playback. The constant AppKitView in studio_screen.dart then requests one native NSView. Keeping it at the same position in the widget tree avoids restarting playback when controls rebuild.
+Media/Preview/PlayerFactory.swift implements FlutterPlatformViewFactory. The registrar associates it with recedit/player. RecordingManager.finish sets the URL before announcing playback. The constant AppKitView in studio_screen.dart then requests one native NSView. Keeping it at the same position in the widget tree avoids restarting playback when controls rebuild.
 
 MovieView is an AVPlayerView subclass. open constructs an AVPlayerItem from the validated local URL, assigns AVPlayer and starts playback. resizeAspect keeps the image proportional. Floating AVKit controls provide the playhead, seeking, time readouts, volume and fullscreen. The studio also shows the recorded duration and sends toggle, replay and reveal commands. Replay seeks to zero. NSWorkspace selects the file in Finder.
 

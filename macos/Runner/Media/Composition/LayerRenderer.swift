@@ -2,8 +2,7 @@ import CoreImage
 
 enum BackgroundAsset {
   static func url(_ id: String) -> URL {
-    FileManager.default.urls(for: .applicationSupportDirectory,in: .userDomainMask)[0]
-      .appendingPathComponent("FrameCast/Backgrounds").appendingPathComponent(id)
+    AppFolder.url.appendingPathComponent("Backgrounds").appendingPathComponent(id)
   }
 }
 

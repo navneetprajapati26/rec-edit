@@ -9,136 +9,136 @@ import '../../generated/recorder.g.dart';
 import 'capabilities.dart';
 import 'services.dart';
 
-// ---- Modern dart:js_interop bindings to globalThis.framecast ----
-@JS('framecast.detectCapabilities')
+// ---- Modern dart:js_interop bindings to globalThis.recedit ----
+@JS('recedit.detectCapabilities')
 external JSPromise<JSString> _detectCapabilities();
-@JS('framecast.checkPermissions')
+@JS('recedit.checkPermissions')
 external JSPromise<JSString> _checkPermissions();
-@JS('framecast.requestPermission')
+@JS('recedit.requestPermission')
 external JSPromise<JSString> _requestPermission(String kind);
-@JS('framecast.listDevices')
+@JS('recedit.listDevices')
 external JSPromise<JSString> _listDevices();
-@JS('framecast.startPreview')
+@JS('recedit.startPreview')
 external JSPromise<JSNumber> _startPreview(String configJson);
-@JS('framecast.stopPreview')
+@JS('recedit.stopPreview')
 external JSPromise _stopPreview();
-@JS('framecast.updatePreviewLayout')
+@JS('recedit.updatePreviewLayout')
 external void _updatePreviewLayout(String layoutJson);
-@JS('framecast.startRecording')
+@JS('recedit.startRecording')
 external JSPromise _startRecording();
-@JS('framecast.stopRecording')
+@JS('recedit.stopRecording')
 external JSPromise<JSString> _stopRecording();
-@JS('framecast.getRecordingStatus')
+@JS('recedit.getRecordingStatus')
 external JSString _getRecordingStatus();
-@JS('framecast.listProjects')
+@JS('recedit.listProjects')
 external JSPromise<JSString> _listProjects();
-@JS('framecast.openProject')
+@JS('recedit.openProject')
 external JSPromise<JSString> _openProject(String id);
-@JS('framecast.updateEdit')
+@JS('recedit.updateEdit')
 external JSPromise _updateEdit(String id, String editJson, int revision);
-@JS('framecast.saveProject')
+@JS('recedit.saveProject')
 external JSPromise _saveProject();
-@JS('framecast.closeProject')
+@JS('recedit.closeProject')
 external JSPromise _closeProject();
-@JS('framecast.editorCommand')
+@JS('recedit.editorCommand')
 external JSPromise _editorCommand(String action, double value);
-@JS('framecast.editorStatus')
+@JS('recedit.editorStatus')
 external JSString _editorStatus();
-@JS('framecast.previewQuality')
+@JS('recedit.previewQuality')
 external void _previewQuality(int height);
-@JS('framecast.previewRanges')
+@JS('recedit.previewRanges')
 external void _previewRanges(String id, String? editJson);
-@JS('framecast.updateMetadata')
+@JS('recedit.updateMetadata')
 external JSPromise<JSString> _updateMetadata(String id, String patch);
-@JS('framecast.setThumbnail')
+@JS('recedit.setThumbnail')
 external JSPromise<JSString> _setThumbnail(
   String id,
   JSUint8Array bytes,
   String mime,
 );
-@JS('framecast.clearThumbnail')
+@JS('recedit.clearThumbnail')
 external JSPromise _clearThumbnail(String id);
-@JS('framecast.customThumbnail')
+@JS('recedit.customThumbnail')
 external JSPromise<JSString?> _customThumbnail(String id);
-@JS('framecast.downloadThumbnail')
+@JS('recedit.downloadThumbnail')
 external JSPromise<JSString?> _downloadThumbnail(String id, String name);
-@JS('framecast.speechAvailability')
+@JS('recedit.speechAvailability')
 external JSPromise<JSString> _speechAvailability(String locale);
-@JS('framecast.analyzeSpeech')
+@JS('recedit.analyzeSpeech')
 external JSPromise<JSString> _analyzeSpeech(
   String operation,
   String id,
   String ranges,
   String locale,
 );
-@JS('framecast.cancelSpeech')
+@JS('recedit.cancelSpeech')
 external void _cancelSpeech(String operation);
-@JS('framecast.speechProgress')
+@JS('recedit.speechProgress')
 external double _speechProgress(String operation);
-@JS('framecast.createContainer')
+@JS('recedit.createContainer')
 external JSPromise<JSString> _createContainer(
   String name,
   String? layout,
   String? script,
 );
-@JS('framecast.importAsset')
+@JS('recedit.importAsset')
 external JSPromise<JSString?> _importAsset(String projectId);
-@JS('framecast.registerPlaceholder')
+@JS('recedit.registerPlaceholder')
 external JSPromise<JSString> _registerPlaceholder(String id, String asset);
-@JS('framecast.assetAction')
+@JS('recedit.assetAction')
 external JSPromise<JSString?> _assetAction(
   String id,
   String asset,
   String action,
   int time,
 );
-@JS('framecast.finalizeRecording')
+@JS('recedit.finalizeRecording')
 external JSPromise<JSString> _finalizeRecording(
   String id,
   String asset,
   String label,
   String mode,
 );
-@JS('framecast.assetPlayerCommand')
+@JS('recedit.assetPlayerCommand')
 external JSPromise _assetPlayerCommand(String action, double value);
-@JS('framecast.assetPlayerStatus')
+@JS('recedit.assetPlayerStatus')
 external JSString _assetPlayerStatus();
-@JS('framecast.closeAssetPlayer')
+@JS('recedit.closeAssetPlayer')
 external void _closeAssetPlayer();
-@JS('framecast.finishUpload')
+@JS('recedit.finishUpload')
 external JSPromise<JSString> _finishUpload(
   String id,
   String mime,
   JSUint8Array bytes,
   String options,
 );
-@JS('framecast.importVisual')
+@JS('recedit.importVisual')
 external JSPromise<JSString?> _importVisual(String id);
-@JS('framecast.manage')
+@JS('recedit.manage')
 external JSPromise<JSString> _manage(String id, String action, String name);
-@JS('framecast.importMovie')
+@JS('recedit.importMovie')
 external JSPromise<JSString?> _importMovie();
-@JS('framecast.chooseBackground')
+@JS('recedit.chooseBackground')
 external JSPromise<JSString?> _chooseBackground();
-@JS('framecast.backgroundPath')
+@JS('recedit.backgroundPath')
 external JSPromise<JSString> _backgroundPath(String id);
-@JS('framecast.storage')
+@JS('recedit.storage')
 external JSPromise<JSString> _storage(String action);
-@JS('framecast.preferences')
+@JS('recedit.preferences')
 external JSString _preferences();
-@JS('framecast.setPreferences')
+@JS('recedit.setPreferences')
 external void _setPreferences(String json);
-@JS('framecast.thumbnail')
+@JS('recedit.thumbnail')
 external JSPromise<JSString> _thumbnail(String id, int timeMs);
-@JS('framecast.waveform')
+@JS('recedit.waveform')
 external JSPromise<JSString> _waveform(String id);
-@JS('framecast.analyzeAudio')
+@JS('recedit.analyzeAudio')
 external JSPromise<JSString> _analyzeAudio(String requestJson);
-@JS('framecast.analysisProgress')
+@JS('recedit.analysisProgress')
 external JSNumber _analysisProgress(String operation);
-@JS('framecast.cancelAnalysis')
+@JS('recedit.cancelAnalysis')
 external void _cancelAnalysis(String operation);
-@JS('framecast.sampleFrames')
+@JS('recedit.sampleFrames')
 external JSPromise<JSString> _sampleFrames(
   String id,
   String editJson,
@@ -150,15 +150,15 @@ external JSPromise<JSString> _sampleFrames(
   double quality,
   bool measure,
 );
-@JS('framecast.exportMovie')
+@JS('recedit.exportMovie')
 external JSPromise<JSString?> _exportMovie(String optionsJson, String name);
-@JS('framecast.cancelExport')
+@JS('recedit.cancelExport')
 external void _cancelExport();
-@JS('framecast.exportMetadata')
+@JS('recedit.exportMetadata')
 external JSString _exportMetadata();
-@JS('framecast.startTestTimer')
+@JS('recedit.startTestTimer')
 external void _startTestTimer();
-@JS('framecast.stopTestTimer')
+@JS('recedit.stopTestTimer')
 external void _stopTestTimer();
 
 class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {

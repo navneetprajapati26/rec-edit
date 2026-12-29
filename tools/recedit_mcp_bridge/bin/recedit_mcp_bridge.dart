@@ -20,7 +20,7 @@ Future<void> main(List<String> args) async {
         if (i + 1 < args.length) allowedOrigins.add(args[++i]);
       case '--help':
         stderr.writeln(
-          'Usage: dart run bin/framecast_mcp_bridge.dart [--port 8788] [--stdio] [--allow-origin https://app.example]',
+          'Usage: dart run bin/recedit_mcp_bridge.dart [--port 8788] [--stdio] [--allow-origin https://app.example]',
         );
         return;
     }

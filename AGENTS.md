@@ -30,7 +30,7 @@ Flutter UI (`lib/`), state with Riverpod:
 | Editor state and commands | `features/editor/editor_controller.dart` |
 | Edit model: timeline, undo, canvas resize | `features/editor/edit_model.dart` |
 | Tracks: order, frames, sound rules, presets, v3 migration | `features/editor/track_model.dart` (Swift and JS copies must match; shared cases in `test/fixtures/track_*.json`) |
-| Editor UI | `features/editor/` `editor_screen`, `timeline_view`, `track_header`, `preset_dialog`, `assets_panel`, `panels`, `layout_controls`, `export_dialog` |
+| Editor UI | `features/editor/` `editor_screen`, `timeline_view`, `playhead`, `track_header`, `preset_dialog`, `assets_panel`, `panels`, `layout_controls`, `export_dialog` |
 | Recording setup and studio | `features/setup/`, `features/studio/` |
 | Silence removal, speech | `features/silence/`, `features/editor/analysis.dart`, `speech.dart` |
 | MCP permissions and calls | `features/mcp/integration.dart`; tools in `catalog`, `tools`, `plans`, `inspect`, `control` |
@@ -43,14 +43,15 @@ Mac engine (`macos/Runner/`): `RecorderBridge.swift` (recording API);
 `EditorSession.swift`, `EditComposition.swift` (timeline rendering),
 `ProjectBridge.swift`, `MovieExport.swift`.
 
-Web engine: `web/framecast_media.js` (record, edit, export),
-`framecast_storage.js` (OPFS and IndexedDB), `framecast_mp4.js`.
+Web engine: `web/recedit_media.js` (record, edit, export), `recedit_frames.js` (reads movies
+in order for export), `recedit_storage.js` (OPFS and IndexedDB), `recedit_mp4.js`.
 Android: `android/app/src/main/kotlin/com/recedit/xyz/`.
-MCP bridge for web: `tools/framecast_mcp_bridge/`.
+MCP bridge for web: `tools/recedit_mcp_bridge/`.
 App icons and favicons: `xcrun swift tool/make_icons.swift` (source: the wordmark in
 `assets/logo/`).
 Landing page (Next.js static export): `landing/`; see `landing/DEVELOPMENT.md`.
-"FrameCast" is the old product name and is still used in file names.
+"FrameCast" is the old product name. Use RECedit everywhere; the old name stays only where it
+finds data saved by older versions (`AppFolder`, `recedit_storage.js`, Android storage).
 
 ## Commands
 
@@ -59,9 +60,9 @@ Use `fvm` (Flutter 3.50.1).
 | Purpose | Command |
 | --- | --- |
 | Analyze, test | `fvm flutter analyze --no-pub`, `fvm flutter test --no-pub` |
-| Web engine tests | `node --test test/web/framecast_media_test.mjs`, `node --test test/web/tracks_test.mjs` |
+| Web engine tests | `node --test test/web/recedit_media_test.mjs`, `node --test test/web/tracks_test.mjs`, `node --test test/web/frames_test.mjs` |
 | Mac tests (slow) | `xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug -destination 'platform=macOS,arch=arm64' -parallel-testing-enabled NO` |
-| Bridge test | `fvm dart run tools/framecast_mcp_bridge/test/bridge_test.dart` |
+| Bridge test | `fvm dart run tools/recedit_mcp_bridge/test/bridge_test.dart` |
 | Run | `fvm flutter run -d macos` (or `-d chrome`) |
 | Build landing page | `cd landing && npm ci && npm run build` |
 | After editing Pigeon | `fvm dart run pigeon --input pigeons/recorder.dart` |
@@ -97,11 +98,14 @@ Run independent suites in parallel. Run only the suites your change can affect.
 - Keep project data in Application Support or a user-authorized library with
   security-scoped bookmarks. Preserve the recording marker and recovery paths.
   Flush pending edits on exit.
+- `EditorController` lists (`clips`, `tracks`, `assets`, ...) are cached and read-only: take
+  `copyItems(...)` before changing one, and never change `edit['clips']` in place. Widgets
+  that only show the position listen to `playhead`, not to the controller.
 - `dart:io` and `dart:js_interop` only behind conditional imports in
   `lib/core/platform/` and `lib/features/mcp/`; no `Platform.isMacOS` in widgets.
 - Use `package:material_ui/material_ui.dart`.
 - Web recording must not depend on Flutter frames or `requestAnimationFrame`.
-  Never call WebM MP4; MP4 comes from WebCodecs and `framecast_mp4.js`.
+  Never call WebM MP4; MP4 comes from WebCodecs and `recedit_mp4.js`.
 - No FFmpeg, third-party recording packages, remote backends, cloud services or
   embedded AI generation.
 

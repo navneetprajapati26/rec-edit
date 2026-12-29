@@ -856,3 +856,85 @@ publish a new release.
 Executed: `flutter analyze`; `flutter test`; the bridge test; and the zip unpacked in an
 empty folder, run with Dart 3.12.2, paired with the local web app and queried over HTTP.
 Not checked: Windows, Linux, and pairing from the public https site.
+
+## December 2026: editor smoothness
+
+Profiling the Mac app with generated projects showed that every read of `e.clips`,
+`e.tracks` or `e.assets` copied the list through JSON, 300 to 370 times per rebuild with
+300 clips. Playback rebuilt the whole editor ten times a second, and trimming rebuilt the
+native timeline without pause. Rust and Go were considered and rejected: the media work is
+already native, and FFI does not run on web.
+
+- `ItemCache` (`edit_model.dart`) keeps one read-only copy of each list until the edit holds
+  another list object. Commands take `copyItems(...)`. A missed mutation throws instead of
+  damaging undo. `clone` copies directly instead of through JSON.
+- `EditorController.playhead` carries the position. A poll notifies the controller only when
+  something else changed or other clips came under the playhead. `PlayheadNeedle`
+  (`playhead.dart`) estimates the position for each frame between polls.
+- During a drag, edits go to the engine about five times a second. The last one is always sent.
+- Mac: `EditAssetCache` keeps track details, segments use a binary search, image files are
+  checked once per build, and the sound mix is prepared off the main thread.
+
+Median time to build a frame, profile build, MacBook Air M5, before and after:
+
+| | 20 clips | 100 clips | 300 clips |
+| --- | --- | --- | --- |
+| Playing | 20 → 1.5 ms | 25 → 1.3 ms | 38 → 1.1 ms |
+| Dragging the playhead | 5.6 → 4.7 ms | 15 → 4.3 ms | 35 → 5.7 ms |
+| Trimming | not measured | 12 → 3.9 ms | 29 → 3.9 ms |
+
+A native update while trimming went from 43 to 5 ms (median, 300 clips), with 16 updates
+instead of 102 for the same drag.
+
+Known limits: a change of master volume without a rebuild still computes the mix on the main
+thread (about 13 ms with 300 clips). More than 24 media files on one timeline can reload
+track details on every build. A metadata or script edit made while the native timeline is
+rebuilding can be overwritten; this is older than this change and was found by reading.
+
+Executed: `flutter analyze`; `flutter test` (288 passed); the Mac tests (41 passed); the
+measurements above; a web release build. Not checked: playback feel by hand, web and Android
+frame times.
+
+## December 2026: faster web engine, and FrameCast becomes RECedit
+
+Measured in Chrome 159 on a MacBook Air M5 with generated 1080p and 720p recordings. Seeking a
+`<video>` for every frame took about 95% of an export.
+
+| | Before | After |
+| --- | --- | --- |
+| Export 8 s, two WebM videos | 9.7 s | 1.1 s |
+| Export 10 s, cut into 100 parts | 17.2 s | 1.4 s |
+| Export 8 s, one H.264 MP4 | 3.5 s | 1.1 s |
+| Open a project cut into 100 parts | 1.8 s | 0.01 s |
+
+- `web/recedit_frames.js` indexes the file and decodes it in order. Clips cut from one file
+  continue on the same decoder. A format it does not fully understand, or a damaged file,
+  goes back to seeking. All 180 frames checked matched the file's timestamps; seeking had
+  often shown the frame before. Colours match within one level: the colour data in the WebM
+  header must be passed to the decoder.
+- Clips from one file on one track share one `<video>` element (`elementKeys`).
+- Export yields with `MessageChannel`, which a background tab does not slow down, and waits
+  for the encoder when it falls behind.
+- Silence detection needed no change: one hour of sound takes 0.18 s after decoding.
+
+The old name FrameCast is gone from file names, the JavaScript API (`recedit`), channels and
+the MCP bridge (now 1.1.0). Entries above keep the names of their time. Saved data:
+
+- Mac: `AppFolder` moves `Application Support/FrameCast` to `RECedit` once. If both exist it
+  adds what is missing and never replaces a project. An older build then no longer sees the
+  moved projects. The trash is `.RECeditTrash`; `.FrameCastTrash` is still read. The Keychain
+  item is renamed. Mac tests now use a temporary folder instead of the user's library.
+- Android: the project folder is renamed and the preferences are copied.
+- Web: the IndexedDB database and OPFS folder keep their old, hidden names. A browser cannot
+  rename them, and copying every recording could run out of space.
+- Still accepted: `framecast-portable-project` files, `FRAMECAST_TOKEN` and `FRAMECAST_PORT`,
+  and the `x-framecast-session` header.
+
+Executed: `flutter analyze`; `flutter test` (288 passed); web tests (53 passed); Mac tests
+(42 passed); the bridge test; Android Kotlin compile; a web release build opened in Chrome.
+Checked by hand on 30 December 2026 with a debug build and a real Mac library (6 projects, 3 in
+Trash, 1,176 files): the first start moved `FrameCast` to `RECedit` with every file identical by
+SHA-256. All 6 projects opened and showed the right picture after a seek, and one was played.
+Afterwards only new thumbnail and waveform cache files differed from the backup.
+Not checked: the move of a real library on Android, the Keychain rename, Safari,
+Firefox and Edge, and an export in a hidden tab.

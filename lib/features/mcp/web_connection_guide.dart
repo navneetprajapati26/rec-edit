@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../library/workspace.dart';
 import 'open_link.dart';
 
-const bridgeProgram = 'bin/framecast_mcp_bridge.dart';
+const bridgeProgram = 'bin/recedit_mcp_bridge.dart';
 
 /// `Uri.base` only has an origin in a browser.
 String get bridgeOrigin => kIsWeb ? Uri.base.origin : '';
@@ -16,7 +16,7 @@ String get webBridgeCommand =>
     'dart run $bridgeProgram${kIsWeb ? ' --allow-origin $bridgeOrigin' : ''}';
 
 /// Must match the version in the bridge's pubspec.yaml and its release tag.
-const bridgeVersion = '1.0.0';
+const bridgeVersion = '1.1.0';
 
 /// A fixed tag, so that "latest release" can stay the app itself.
 const bridgeDownloadUrl =

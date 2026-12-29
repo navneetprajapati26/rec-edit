@@ -1727,6 +1727,161 @@ struct RunnerTests {
     #expect(try await EditComposition.make(project, folder, projectFolder: folder).sources.count == 2)
   }
 
+  @Test func trackDetailsAreReusedUntilTheFileChanges() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+    let url = base.appendingPathComponent("clip.mp4")
+    try await writeSolidMP4(to: url, color: CIColor(red: 1, green: 0, blue: 0), durationSeconds: 0.6, includeAudio: true)
+    let cache = EditAssetCache()
+    let first = try await cache.info(for: url)
+    let again = try await cache.info(for: url)
+    let track = try #require(first.videoTracks.first)
+    #expect(again.asset === first.asset)
+    #expect(again.videoTracks.first === track)
+    #expect(first.audioTracks.count == 1)
+    #expect(abs(try #require(first.videoTimeRanges[track.trackID]).duration.seconds - 0.6) < 0.01)
+
+    try FileManager.default.removeItem(at: url)
+    try await writeSolidMP4(to: url, color: CIColor(red: 0, green: 0, blue: 1), durationSeconds: 0.3)
+    let changed = try await cache.info(for: url)
+    let newTrack = try #require(changed.videoTracks.first)
+    #expect(changed.asset !== first.asset)
+    #expect(changed.audioTracks.isEmpty)
+    #expect(abs(try #require(changed.videoTimeRanges[newTrack.trackID]).duration.seconds - 0.3) < 0.01)
+  }
+
+  /// 300 clips on two tracks that overlap, with a gap after every pair.
+  private func largeProject(_ storage: ProjectStorageService, base: URL) async throws -> MovieProject {
+    var project = try await solidProject(storage, base: base)
+    let pair = project.clips
+    project.clips = (0..<300).map { n in
+      var clip = pair[n % 2]
+      clip.id = UUID().uuidString
+      clip.timelineStartMs = Int64(n / 2) * 1000 + Int64(n % 2) * 200
+      clip.timelineEndMs = clip.timelineStartMs + 500
+      clip.volume = n % 4 < 2 ? 1 : 0.5
+      return clip
+    }
+    return project
+  }
+
+  @Test func largeTimelineHasTheExpectedSegmentsAndSound() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let project = try await largeProject(storage, base: base)
+    let folder = try await storage.location(project.id)
+    let timeline = try await EditComposition.make(project, folder, projectFolder: folder)
+
+    // Each pair makes: upper alone, both, lower alone, then a gap (none at the end).
+    var expected: [(Int64, Int64, [String])] = []
+    for n in stride(from: 0, to: 300, by: 2) {
+      let start = Int64(n / 2) * 1000
+      let (upper, lower) = (project.clips[n].id, project.clips[n + 1].id)
+      expected.append((start, start + 200, [upper]))
+      expected.append((start + 200, start + 500, [lower, upper]))
+      expected.append((start + 500, start + 700, [lower]))
+      if n < 298 { expected.append((start + 700, start + 1000, [])) }
+    }
+    #expect(timeline.multiSegments.count == expected.count)
+    for (segment, want) in zip(timeline.multiSegments, expected) {
+      #expect(segment.range.start == CMTime(value: want.0, timescale: 1000))
+      #expect(segment.range.end == CMTime(value: want.1, timescale: 1000))
+      #expect(segment.layers.map(\.clipId) == want.2)
+    }
+
+    var edit = project.edit
+    edit.volume = 0.5
+    for mix in [timeline.mix(edit), timeline.preparingMix(for: edit).mix(edit)] {
+      let parameters = try #require(mix).inputParameters
+      #expect(parameters.count == timeline.audioTracks.count)
+      for (params, spec) in zip(parameters, timeline.audioTracks) {
+        #expect(spec.slices.count == 150)
+        for slice in spec.slices {
+          var (from, to, range) = (Float(-1), Float(-1), CMTimeRange.zero)
+          let middle = slice.range.start + CMTimeMultiplyByRatio(slice.range.duration, multiplier: 1, divisor: 2)
+          #expect(params.getVolumeRamp(for: middle, startVolume: &from, endVolume: &to, timeRange: &range))
+          #expect(from == slice.volume * 0.5 && to == from)
+        }
+      }
+    }
+    // Another volume must not get the prepared mix.
+    var muted = edit
+    muted.muted = true
+    let prepared = timeline.preparingMix(for: edit)
+    #expect(prepared.mix(edit) === prepared.mix(edit))
+    #expect(prepared.mix(muted) !== prepared.mix(edit))
+  }
+
+  @Test func libraryFromTheOldAppNameIsKept() async throws {
+    let fm = FileManager.default
+    let support = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: support) }
+    let old = support.appendingPathComponent("FrameCast")
+    let new = support.appendingPathComponent("RECedit")
+    #expect(AppFolder.adopt(in: support).path == new.path)
+    #expect(!fm.fileExists(atPath: new.path))
+
+    func storage(_ base: URL) -> ProjectStorageService {
+      ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    }
+    let kept = try await storage(old).create(layout: .init()).0.id
+    let (binned, folder) = try await storage(old).create(layout: .init())
+    let trash = old.appendingPathComponent("Projects/.FrameCastTrash")
+    try fm.createDirectory(at: trash, withIntermediateDirectories: true)
+    try fm.moveItem(at: folder, to: trash.appendingPathComponent(binned.id))
+
+    #expect(AppFolder.adopt(in: support).path == new.path)
+    #expect(!fm.fileExists(atPath: old.path))
+    let library = storage(new)
+    #expect(try await library.list().count == 2)
+    _ = try await library.manage(binned.id, action: .restore, name: "")
+    #expect(fm.fileExists(atPath: new.appendingPathComponent("Projects/\(binned.id)/project.json").path))
+    _ = try await library.manage(kept, action: .trash, name: "")
+    #expect(fm.fileExists(atPath: new.appendingPathComponent("Projects/.RECeditTrash/\(kept)").path))
+
+    // An older build ran again: its new project joins, and one found in both places stays in both.
+    let later = try await storage(old).create(layout: .init()).0.id
+    let copy = old.appendingPathComponent("Projects/\(binned.id)")
+    try fm.createDirectory(at: copy, withIntermediateDirectories: true)
+    try Data("old".utf8).write(to: copy.appendingPathComponent("project.json"))
+    #expect(AppFolder.adopt(in: support).path == new.path)
+    #expect(fm.fileExists(atPath: new.appendingPathComponent("Projects/\(later)/project.json").path))
+    #expect(try Data(contentsOf: copy.appendingPathComponent("project.json")) == Data("old".utf8))
+    #expect(try await storage(new).list().count == 3)
+  }
+
+  @Test @MainActor func newestOverlappingEditWins() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let project = try await largeProject(storage, base: base)
+    try await storage.saveProject(project, id: project.id)
+    let folder = try await storage.location(project.id)
+    let session = EditorSession(project, url: folder,
+      timeline: try await EditComposition.make(project, folder, projectFolder: folder),
+      registry: TestRegistry(), storage: storage, projectFolder: folder)
+    defer { session.close() }
+    func trim(_ end: Int64, _ number: Int64) async throws {
+      var clips = project.clips
+      clips[299].sourceEndMs = end
+      clips[299].timelineEndMs = clips[299].timelineStartMs + end
+      try await session.apply(EditPayload(edit: project.edit, assets: project.assets, clips: clips,
+        tracks: project.tracks, groups: [], assetFolders: nil), number: number)
+    }
+    async let first: Void = trim(450, 1)
+    async let second: Void = trim(400, 2)
+    async let third: Void = trim(350, 3)
+    _ = try await (first, second, third)
+    #expect(session.revision == 3)
+    #expect(session.project.clips[299].sourceEndMs == 350)
+    #expect(session.timeline.duration == CMTime(value: 149_200 + 350, timescale: 1000))
+    // An edit that cannot be built still reports its error and changes nothing.
+    await #expect(throws: (any Error).self) { try await trim(-10, 4) }
+    #expect(session.revision == 3)
+  }
+
   @Test @MainActor func editorAppliesTrackChangesWithoutReloading() async throws {
     let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: base) }

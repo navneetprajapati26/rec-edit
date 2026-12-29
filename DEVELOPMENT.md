@@ -31,6 +31,11 @@ Merged to `master` and released to web (December 2026): free clip dragging (exte
 passes other clips), the light theme surfaces, a compact Assets panel and a downloadable
 MCP bridge zip (release `mcp-bridge-v1.0.0`). Details at the end of HISTORY.
 
+On branch `perf/editor-smoothness`, not merged: smooth playhead, a faster editor with many
+clips, faster web export, and FrameCast renamed to RECedit (end of HISTORY). Before merging,
+publish the bridge zip (`tool/package_mcp_bridge.sh`) as release `mcp-bridge-v1.1.0`: the web
+setup guide links to it.
+
 ## Next
 
 - Make silence removal and in/out cuts change the clips (see Known limits), then
@@ -42,7 +47,9 @@ MCP bridge zip (release `mcp-bridge-v1.0.0`). Details at the end of HISTORY.
 ## Not verified by hand
 
 - Free clip dragging in the Mac app and by touch.
+- Smooth playhead on web and Android, at 0.5× and 2×, and on real recordings.
 - A recording and 1080p export in the live web app.
+- The first start after the rename, on Android with existing projects (Mac: checked).
 - Mac app: tracks and presets, the sources, emptied-timeline and Settings changes.
 - Real devices: recording with camera and screen on Mac, web and Android.
 - A real AI app connected with the setup snippets in Settings → MCP integration.

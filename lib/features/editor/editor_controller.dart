@@ -149,19 +149,21 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   }
 
   Timeline get timeline => Timeline(previewEdit?.retained ?? edit['ranges']);
-  List<Json> get assets =>
-      edit.containsKey('assets') ? assetsOf(edit) : assetsOf(project);
+
+  // Reading these lists is cheap and happens many times per frame. They are
+  // read-only: take `copyItems` of one before changing it.
+  final _assets = ItemCache(), _tracks = ItemCache(), _clips = ItemCache();
+  final _groups = ItemCache(), _folders = ItemCache(), _visuals = ItemCache();
+  Object? _stored(String key) => (edit.containsKey(key) ? edit : project)[key];
+
+  List<Json> get assets => _assets.read(_stored('assets'));
+
   /// Timeline tracks, top to bottom. The first video track is in front.
-  List<Json> get tracks =>
-      edit.containsKey('tracks') ? tracksOf(edit) : tracksOf(project);
-  List<Json> get clips =>
-      edit.containsKey('clips') ? clipsOf(edit) : clipsOf(project);
-  List<Json> get groups =>
-      edit.containsKey('groups') ? groupsOf(edit) : groupsOf(project);
-  List<Json> get assetFolders =>
-      edit.containsKey('assetFolders')
-          ? assetFoldersOf(edit)
-          : assetFoldersOf(project);
+  List<Json> get tracks => _tracks.read(_stored('tracks'));
+  List<Json> get clips => _clips.read(_stored('clips'));
+  List<Json> get groups => _groups.read(_stored('groups'));
+  List<Json> get assetFolders => _folders.read(_stored('assetFolders'));
+  List<Json> get visualClips => _visuals.read(edit['visualClips']);
 
   // Phase 11: YouTube project metadata & custom thumbnail getters.
   String get projectDescription => (project['description'] as String?) ?? '';
@@ -190,15 +192,19 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       (project['version'] ?? 1) >= 2 &&
       (assets.isNotEmpty || clips.isNotEmpty || isEmptyContainer);
   int get duration {
-    final rangesLen = timeline.duration;
-    if (previewEdit != null) return rangesLen;
-    final currentClips = clips;
-    if (isMultiClipProject) {
-      return currentClips.isEmpty ? 0 : timelineDurationOf(currentClips);
+    if (previewEdit != null || !isMultiClipProject) {
+      return previewEdit == null && isEmptyContainer ? 0 : timeline.duration;
     }
-    if (isEmptyContainer) return 0;
-    return rangesLen;
+    final current = clips;
+    if (!identical(current, _measuredClips)) {
+      _measuredClips = current;
+      _clipsDuration = timelineDurationOf(current);
+    }
+    return _clipsDuration;
   }
+
+  List<Json>? _measuredClips;
+  int _clipsDuration = 0;
 
   /// Unified check for whether this project has usable audio in any project.
   bool get hasAudioTrack {
@@ -282,7 +288,12 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     seek(grid.time(grid.index(position) + delta));
   }
 
-  int position = 0, revision = 0, saved = 0;
+  /// The playhead in ms. During playback only this changes most of the time, so
+  /// widgets that just show the position listen here and not to the controller.
+  final playhead = ValueNotifier<int>(0);
+  int get position => playhead.value;
+  set position(int ms) => playhead.value = ms;
+  int revision = 0, saved = 0;
   int token = DateTime.now().microsecondsSinceEpoch;
   int? markIn, markOut;
   String selected = 'layout';
@@ -303,11 +314,10 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   int _submitted = 0;
   Timer? _refresh;
   bool get layerSelected => selected == 'screen' || selected == 'camera';
-  List<Json> get visualClips => visualClipsOf(edit);
   Json? get selectedVisualClip {
     final clipId = selectedVisualClipId;
     if (clipId == null) return null;
-    for (final clip in visualClipsOf(edit)) {
+    for (final clip in visualClips) {
       if (clip['id'] == clipId) return clip;
     }
     return null;
@@ -347,30 +357,9 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     }
     return null;
   }
-  Json? assetById(String assetId) {
-    final key = assetId.toLowerCase();
-    for (final asset in assets) {
-      final id = asset['id'];
-      if (id is String && id.toLowerCase() == key) return asset;
-    }
-    return null;
-  }
-  Json? groupById(String groupId) {
-    final key = groupId.toLowerCase();
-    for (final group in groups) {
-      final id = group['id'];
-      if (id is String && id.toLowerCase() == key) return group;
-    }
-    return null;
-  }
-  Json? clipById(String clipId) {
-    final key = clipId.toLowerCase();
-    for (final clip in clips) {
-      final id = clip['id'];
-      if (id is String && id.toLowerCase() == key) return clip;
-    }
-    return null;
-  }
+  Json? assetById(String id) => _assets.find(_stored('assets'), id);
+  Json? groupById(String id) => _groups.find(_stored('groups'), id);
+  Json? clipById(String id) => _clips.find(_stored('clips'), id);
   String get saveLabel => saveError != null
       ? 'Save failed'
       : saved < revision
@@ -389,6 +378,15 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   /// Reloads waveform peaks from native storage (used by MCP and after clip changes).
   Future<void> refreshWaveform() => _waveform();
 
+  Set<Object?> _shownClipIds() {
+    if (!isMultiClipProject) return const {};
+    final ms = _shownMs;
+    return {
+      for (final c in clips)
+        if (_isAt(c, ms)) c['id'],
+    };
+  }
+
   Future<void> _poll() async {
     if (_closed || _polling) return;
     _polling = true;
@@ -396,7 +394,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       final version = _seekVersion;
       final info = jsonDecode(await api.editorStatus());
       if (_closed || info['position'] == null) return;
-      final old = (position, playing, saved, progress, saveError, error);
+      final old = (playing, saved, progress, saveError, error);
+      final shown = _shownClipIds();
       if (!scrubbing &&
           version == _seekVersion &&
           (playing || info['playing'] == true)) {
@@ -419,7 +418,9 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       }
       final statusError = info['error'] as String? ?? '';
       if (statusError.isNotEmpty) error = statusError;
-      if (old != (position, playing, saved, progress, saveError, error)) {
+      // The canvas frames and panels follow the clips under the playhead.
+      if (old != (playing, saved, progress, saveError, error) ||
+          !setEquals(shown, _shownClipIds())) {
         notifyListeners();
       }
     } catch (e) {
@@ -508,7 +509,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       return true;
     }
     final next = clone(edit);
-    next['tracks'] ??= tracks;
+    next['tracks'] ??= copyItems(tracks);
     applyPresetToEdit(
       next,
       preset,
@@ -624,7 +625,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
           targetCamera != null && !isFlattenedClip(targetCamera);
 
       if (canApplyScreen || canApplyCamera) {
-        final nextClips = clips;
+        final nextClips = copyItems(clips);
         var updatedClip = false;
         if (canApplyScreen) {
           final sid = targetScreen['id'] as String;
@@ -745,10 +746,11 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if (!isMultiClipProject) return null;
     bool matches(Json c) =>
         !isAudioClip(c) && (c['sourceRole'] == 'camera') == (key == 'camera');
+    final ms = _shownMs;
     for (final c in selectedClips) {
-      if (_isAt(c, _shownMs) && matches(c)) return c;
+      if (_isAt(c, ms) && matches(c)) return c;
     }
-    return pictureClipsAt(tracks, clips, _shownMs).where(matches).lastOrNull;
+    return pictureClipsAt(tracks, clips, ms).where(matches).lastOrNull;
   }
 
   /// Moves a parked playhead to the selection when it lies outside it, so the
@@ -756,7 +758,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   void showSelection() {
     final picked = selectedClips;
     if (playing || blocked || picked.isEmpty) return;
-    if (picked.any((c) => _isAt(c, _shownMs))) return;
+    final ms = _shownMs;
+    if (picked.any((c) => _isAt(c, ms))) return;
     final start = picked
         .map((c) => (c['timelineStartMs'] as num).toInt())
         .reduce(min);
@@ -774,7 +777,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       for (final key in ['screen', 'camera']) {
         final track = _boxTrack(key);
         if (track == null) continue;
-        merged[key] = track['frame'] ?? fullCanvasFrame(layout);
+        final frame = track['frame'] as Json?;
+        merged[key] = frame == null ? fullCanvasFrame(layout) : clone(frame);
       }
       return merged;
     }
@@ -944,12 +948,29 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     notifyListeners();
   }
 
+  static const _dragSendInterval = Duration(milliseconds: 200);
+  Completer<void>? _sendPause;
+  bool _flushing = false;
+
+  void _resumeSending() {
+    _sendPause?.complete();
+    _sendPause = null;
+  }
+
   Future<void> _send() async {
     try {
       while (!_closed && _submitted < revision) {
         final next = revision;
         await api.updateEdit(id, jsonEncode(edit), next);
         _submitted = next;
+        // Each update can rebuild the native timeline. While a clip is being
+        // dragged a few per second are enough; the last one is always sent.
+        if (history.grouping && !_closed && !_flushing) {
+          final pause = _sendPause = Completer<void>();
+          final timer = Timer(_dragSendInterval, _resumeSending);
+          await pause.future;
+          timer.cancel();
+        }
       }
     } catch (e) {
       saveError = e.toString();
@@ -963,10 +984,16 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   Future<void> flushEdits() => flush();
 
   Future<void> flush() async {
-    await _sending;
-    if (_submitted < revision) {
-      _sending = _send();
+    _flushing = true;
+    _resumeSending();
+    try {
       await _sending;
+      if (_submitted < revision) {
+        _sending = _send();
+        await _sending;
+      }
+    } finally {
+      _flushing = false;
     }
     if (_submitted < revision) throw StateError(saveError ?? 'Save failed');
     await api.saveProject();
@@ -1541,7 +1568,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       return null;
     }
 
-    final nextTracks = tracks;
+    final nextTracks = copyItems(tracks);
     final requested = trackById(nextTracks, trackId ?? track);
     if (trackId != null && requested == null) {
       _refuse('Track not found.');
@@ -1560,14 +1587,14 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     }
 
     final trackCount = nextTracks.length;
-    final nextAssets = assets;
+    final nextAssets = copyItems(assets);
     if (!nextAssets.any(
       (a) => (a['id'] as String?)?.toLowerCase() == assetId.toLowerCase(),
     )) {
       nextAssets.add(clone(asset));
     }
-    final nextClips = clips;
-    final nextGroups = groups;
+    final nextClips = copyItems(clips);
+    final nextGroups = copyItems(groups);
     final kind = asset['kind'] as String? ?? 'imported_video';
     final isPlaceholder = kind == 'ai_placeholder';
     final isImage = kind == 'image';
@@ -1698,7 +1725,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     String? targetTrackId,
   }) {
     if (blocked) return;
-    final nextClips = clips;
+    final nextClips = copyItems(clips);
     final targetIdx = nextClips.indexWhere((c) => c['id'] == clipId);
     if (targetIdx < 0) return;
     final target = nextClips[targetIdx];
@@ -1749,7 +1776,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   /// Atomically shifts all selected clips (and any linked group-mates) by [deltaMs].
   void moveSelectedClips(int deltaMs) {
     if (blocked || selectedClipIds.isEmpty || deltaMs == 0) return;
-    final nextClips = clips;
+    final nextClips = copyItems(clips);
     final movingIds = Set<String>.from(selectedClipIds);
     for (final c in nextClips) {
       if (movingIds.contains(c['id']) && c['groupId'] is String) {
@@ -1784,19 +1811,11 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     int? newTimelineEndMs,
   }) {
     if (blocked) return;
-    final nextAssets = assets;
-    final nextClips = clips;
-    final idx = nextClips.indexWhere((c) => c['id'] == clipId);
+    final current = clips;
+    final idx = current.indexWhere((c) => c['id'] == clipId);
     if (idx < 0) return;
-    final clip = nextClips[idx];
-    final assetId = (clip['assetId'] as String).toLowerCase();
-    Json? asset;
-    for (final a in nextAssets) {
-      if ((a['id'] as String).toLowerCase() == assetId) {
-        asset = a;
-        break;
-      }
-    }
+    final clip = current[idx];
+    final asset = assetById(clip['assetId'] as String);
     if (asset == null) return;
     final mediaDuration = asset['mediaDurationMs'] as int;
     var tlStart = clip['timelineStartMs'] as int;
@@ -1806,7 +1825,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
     var prevBound = 0;
     int? nextBound;
-    for (final other in nextClips) {
+    for (final other in current) {
       if (other['id'] == clipId ||
           !_sameId(other['trackId'], clip['trackId'])) {
         continue;
@@ -1850,19 +1869,22 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     }
 
     if (!changed) return;
-    clip['timelineStartMs'] = tlStart;
-    clip['timelineEndMs'] = tlEnd;
-    clip['sourceStartMs'] = srcStart;
-    clip['sourceEndMs'] = srcEnd;
-    _commit(nextAssets: nextAssets, nextClips: nextClips, nextGroups: groups);
+    final nextClips = copyItems(current);
+    nextClips[idx].addAll({
+      'timelineStartMs': tlStart,
+      'timelineEndMs': tlEnd,
+      'sourceStartMs': srcStart,
+      'sourceEndMs': srcEnd,
+    });
+    _commit(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
   }
 
   /// Splits the target clip (or entire linked group) at the current [position].
   void splitClipAtPlayhead({String? clipId}) {
     if (blocked) return;
     final splitMs = position;
-    final nextClips = clips;
-    final nextGroups = groups;
+    final nextClips = copyItems(clips);
+    final nextGroups = copyItems(groups);
 
     Json? target;
     if (clipId != null) {
@@ -2002,8 +2024,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   /// Duplicates a clip (or entire linked group) immediately after its end.
   void duplicateClip(String clipId) {
     if (blocked) return;
-    final nextClips = clips;
-    final nextGroups = groups;
+    final nextClips = copyItems(clips);
+    final nextGroups = copyItems(groups);
     final idx = nextClips.indexWhere((c) => c['id'] == clipId);
     if (idx < 0) return;
     final target = nextClips[idx];
@@ -2092,7 +2114,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   /// Swaps a clip with its immediate neighbor on the same track (`-1` earlier, `+1` later).
   void reorderClip(String clipId, int direction) {
     if (blocked || direction == 0) return;
-    final nextClips = clips;
+    final nextClips = copyItems(clips);
     final targetIdx = nextClips.indexWhere((c) => c['id'] == clipId);
     if (targetIdx < 0) return;
     final trackId = nextClips[targetIdx]['trackId'];
@@ -2147,7 +2169,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
   void setClipVisibility(String clipId, bool visible) {
     if (blocked) return;
-    final nextClips = clips;
+    final nextClips = copyItems(clips);
     final idx = nextClips.indexWhere((c) => c['id'] == clipId);
     if (idx < 0) return;
     final clip = nextClips[idx];
@@ -2159,7 +2181,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   /// Toggles visibility for all selected non-audio clips in a single undo step.
   void toggleSelectedClipsVisibility() {
     if (blocked || selectedClipIds.isEmpty) return;
-    final nextClips = clips;
+    final nextClips = copyItems(clips);
     final targets = [
       for (final c in nextClips)
         if (selectedClipIds.contains(c['id']) && !isAudioClip(c)) c,
@@ -2174,7 +2196,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
   void updateClipProps(String clipId, void Function(Json clip) mutate) {
     if (blocked) return;
-    final nextClips = clips;
+    final nextClips = copyItems(clips);
     final idx = nextClips.indexWhere((c) => c['id'] == clipId);
     if (idx < 0) return;
     final clip = nextClips[idx];
@@ -2188,8 +2210,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   /// preserving its source asset inside `assets[]`.
   void removeClip(String clipId, {bool deleteWholeGroup = true}) {
     if (blocked) return;
-    final nextClips = clips;
-    final nextGroups = groups;
+    final nextClips = copyItems(clips);
+    final nextGroups = copyItems(groups);
     final targetIdx = nextClips.indexWhere((c) => c['id'] == clipId);
     if (targetIdx < 0) return;
     final groupId = nextClips[targetIdx]['groupId'] as String?;
@@ -2215,8 +2237,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   void removeSelectedClips() {
     if (blocked || selectedClipIds.isEmpty) return;
     final removeIds = {...selectedClipIds};
-    final nextClips = clips;
-    final nextGroups = groups;
+    final nextClips = copyItems(clips);
+    final nextGroups = copyItems(groups);
     final before = nextClips.length;
     nextClips.removeWhere((c) => removeIds.contains(c['id']));
     if (nextClips.length == before) return;
@@ -2243,8 +2265,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     Map<String, Json>? resolvedTrackLayouts,
   }) {
     if (blocked) return null;
-    final nextClips = clips;
-    final nextGroups = groups;
+    final nextClips = copyItems(clips);
+    final nextGroups = copyItems(groups);
     final validClipSet = {for (final c in nextClips) c['id'] as String};
     final targetIds = {
       for (final cid in (clipIds ?? selectedClipIds))
@@ -2309,8 +2331,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
   void ungroupClips(String groupId) {
     if (blocked) return;
-    final nextClips = clips;
-    final nextGroups = groups;
+    final nextClips = copyItems(clips);
+    final nextGroups = copyItems(groups);
     final before = nextGroups.length;
     nextGroups.removeWhere((g) => g['id'] == groupId);
     if (nextGroups.length == before) return;
@@ -2333,7 +2355,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if (blocked) return;
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
-    final nextGroups = groups;
+    final nextGroups = copyItems(groups);
     final idx = nextGroups.indexWhere((g) => g['id'] == groupId);
     if (idx < 0) return;
     nextGroups[idx]['name'] = trimmed;
@@ -2342,7 +2364,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
   void updateGroupColor(String groupId, String? color) {
     if (blocked) return;
-    final nextGroups = groups;
+    final nextGroups = copyItems(groups);
     final idx = nextGroups.indexWhere((g) => g['id'] == groupId);
     if (idx < 0) return;
     nextGroups[idx]['color'] = (color != null && color.trim().isEmpty)
@@ -2355,7 +2377,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if (blocked) return;
     final trimmed = newLabel.trim();
     if (trimmed.isEmpty) return;
-    final nextAssets = assets;
+    final nextAssets = copyItems(assets);
     final idx = nextAssets.indexWhere(
       (a) => (a['id'] as String?)?.toLowerCase() == assetId.toLowerCase(),
     );
@@ -2448,7 +2470,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     String? label,
   }) {
     if (blocked) return false;
-    final nextAssets = assets;
+    final nextAssets = copyItems(assets);
     final idx = nextAssets.indexWhere(
       (a) => (a['id'] as String?)?.toLowerCase() == assetId.toLowerCase(),
     );
@@ -2494,7 +2516,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       notifyListeners();
       return null;
     }
-    final nextFolders = assetFolders;
+    final nextFolders = copyItems(assetFolders);
     if (nextFolders.length >= maxAssetFolders) {
       error = 'Too many asset folders (maximum $maxAssetFolders).';
       notifyListeners();
@@ -2541,7 +2563,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       notifyListeners();
       return false;
     }
-    final nextFolders = assetFolders;
+    final nextFolders = copyItems(assetFolders);
     final idx = nextFolders.indexWhere(
       (f) => (f['id'] as String?)?.toLowerCase() == folderId.toLowerCase(),
     );
@@ -2557,7 +2579,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
   bool moveAssetFolder(String folderId, String? newParentId) {
     if (blocked) return false;
-    final nextFolders = assetFolders;
+    final nextFolders = copyItems(assetFolders);
     final targetKey = folderId.toLowerCase();
     final idx = nextFolders.indexWhere(
       (f) => (f['id'] as String?)?.toLowerCase() == targetKey,
@@ -2699,7 +2721,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
   bool moveAssetToFolder(String assetId, String? folderId) {
     if (blocked) return false;
-    final nextAssets = assets;
+    final nextAssets = copyItems(assets);
     final idx = nextAssets.indexWhere(
       (a) => (a['id'] as String?)?.toLowerCase() == assetId.toLowerCase(),
     );
@@ -2733,7 +2755,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     String? transcriptRef,
   }) {
     if (blocked) return false;
-    final nextAssets = assets;
+    final nextAssets = copyItems(assets);
     final idx = nextAssets.indexWhere(
       (a) => (a['id'] as String?)?.toLowerCase() == assetId.toLowerCase(),
     );
@@ -2981,7 +3003,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       _refuse('Invalid track kind: $kind');
       return null;
     }
-    final next = tracks;
+    final next = copyItems(tracks);
     final trimmed = name?.trim() ?? '';
     final id = newUuid();
     final at = index ?? newTrackIndex(next, kind);
@@ -3027,7 +3049,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   }
 
   bool _changeTrack(String id, void Function(Json track) mutate) {
-    final next = tracks;
+    final next = copyItems(tracks);
     final track = trackById(next, id);
     if (track == null) return _refuse('Track not found.');
     mutate(track);
@@ -3036,7 +3058,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
   /// Moves a track to [index] of the final list, within the tracks of its kind.
   bool moveTrackTo(String id, int index) {
-    final next = tracks;
+    final next = copyItems(tracks);
     final track = trackById(next, id);
     if (track == null) return _refuse('Track not found.');
     moveTrack(next, track['id'] as String, index);
@@ -3063,7 +3085,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
   /// Deletes a track with its clips. Their media stays in the asset list.
   bool deleteTrack(String id) {
-    final next = tracks;
+    final next = copyItems(tracks);
     final track = trackById(next, id);
     if (track == null) return _refuse('Track not found.');
     if (track['locked'] == true) return _refuse(_lockedMessage(track));
@@ -3074,19 +3096,22 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
         for (final cid in g['clipIds'] as List)
           if (!removed.contains(cid)) cid,
       ];
-      if (left.isNotEmpty) nextGroups.add(g..['clipIds'] = left);
+      if (left.isNotEmpty) nextGroups.add({...g, 'clipIds': left});
     }
     next.remove(track);
     return _commitTracks(
       next,
-      nextClips: clips..removeWhere((c) => removed.contains(c['id'])),
+      nextClips: [
+        for (final c in clips)
+          if (!removed.contains(c['id'])) c,
+      ],
       nextGroups: nextGroups,
     );
   }
 
   /// Deletes unlocked tracks without clips and returns how many there were.
   int deleteEmptyTracks() {
-    final next = tracks;
+    final next = copyItems(tracks);
     final before = next.length;
     next.removeWhere(
       (t) => t['locked'] != true && clipsOnTrack(t['id'] as String).isEmpty,
@@ -3097,7 +3122,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
   /// Copies a track and its clips, ungrouped, directly above the original.
   String? duplicateTrack(String id) {
-    final next = tracks;
+    final next = copyItems(tracks);
     final track = trackById(next, id);
     if (track == null) {
       _refuse('Track not found.');
@@ -3112,7 +3137,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       next,
       nextClips: [
         ...clips,
-        for (final c in clipsOnTrack(id))
+        for (final c in copyItems(clipsOnTrack(id)))
           c
             ..['id'] = newUuid()
             ..['trackId'] = copy['id']
@@ -3135,7 +3160,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   }
 
   bool _useTrackFrames(bool Function(Json clip) test) {
-    final nextClips = clips;
+    final nextClips = copyItems(clips);
     for (final c in nextClips.where(test)) {
       if (c['layerOverride'] == null || isFlattenedClip(c)) continue;
       final hidden = isClipHidden(c);
@@ -3150,7 +3175,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   /// Makes a clip's frame the frame of its whole track. Other clips with their
   /// own frame keep it.
   bool applyClipFrameToTrackFrame(String clipId) {
-    final nextClips = clips;
+    final nextClips = copyItems(clips);
     final clip = nextClips
         .where((c) => _sameId(c['id'], clipId))
         .firstOrNull;
@@ -3158,7 +3183,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if (isAudioClip(clip) || isFlattenedClip(clip)) {
       return _refuse('This clip has no frame.');
     }
-    final nextTracks = tracks;
+    final nextTracks = copyItems(tracks);
     final track = trackById(nextTracks, clip['trackId'])!;
     if (track['locked'] == true) return _refuse(_lockedMessage(track));
     final frame = effectiveClipLayerStyle(clip);
@@ -3349,6 +3374,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     cancelSpeechAnalysis();
     _timer.cancel();
     _refresh?.cancel();
+    _resumeSending();
     super.dispose();
   }
 }

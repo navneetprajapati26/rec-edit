@@ -17,7 +17,7 @@ import android.os.IBinder
  */
 class RecordingForegroundService : Service() {
     companion object {
-        const val CHANNEL_ID = "framecast_recording"
+        const val CHANNEL_ID = "recedit_recording"
         const val NOTIFICATION_ID = 4102
         const val ACTION_START = "com.recedit.xyz.START_RECORDING"
         const val ACTION_STOP = "com.recedit.xyz.STOP_RECORDING"

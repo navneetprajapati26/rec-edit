@@ -1,10 +1,79 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:math';
 
 import 'track_model.dart';
 
 typedef Json = Map<String, dynamic>;
-Json clone(Json value) => jsonDecode(jsonEncode(value)) as Json;
+
+/// A deep, changeable copy, the same as a JSON round trip but without the text.
+Json clone(Json value) => _copyJson(value) as Json;
+
+Object? _copyJson(Object? value) => switch (value) {
+  null || String() || bool() || int() => value,
+  double() when value.isFinite => value,
+  Map() => <String, dynamic>{
+    for (final MapEntry(:key, :value) in value.entries)
+      key as String: _copyJson(value),
+  },
+  List() => <dynamic>[for (final item in value) _copyJson(item)],
+  // Anything else is converted or refused exactly as JSON does.
+  _ => jsonDecode(jsonEncode(value)),
+};
+
+Object? _frozenCopy(Object? value) => switch (value) {
+  Map() => UnmodifiableMapView<String, dynamic>({
+    for (final MapEntry(:key, :value) in value.entries)
+      key as String: _frozenCopy(value),
+  }),
+  List() => List<dynamic>.unmodifiable([
+    for (final item in value) _frozenCopy(item),
+  ]),
+  _ => _copyJson(value),
+};
+
+/// Changeable copies of [items], such as the read-only lists of the editor.
+List<Json> copyItems(List<Json> items) => [
+  for (final item in items) clone(item),
+];
+
+/// A read-only copy of one list of an edit (clips, tracks, ...), made again only
+/// when the edit holds another list object. Edits must therefore replace such a
+/// list and never change it in place.
+class ItemCache {
+  Object? _source;
+  List<Json> _items = const [];
+  Map<String, Json>? _byId;
+
+  List<Json> read(Object? source) {
+    if (source is! List) return const [];
+    // A command may put the read-only list itself into the next edit.
+    if (identical(source, _source) || identical(source, _items)) return _items;
+    _items = List.unmodifiable([
+      for (final item in source)
+        if (item is Map) _frozenCopy(item) as Json,
+    ]);
+    _source = source;
+    _byId = null;
+    return _items;
+  }
+
+  /// The first item of [source] with this id, ignoring case.
+  Json? find(Object? source, String id) {
+    final items = read(source);
+    if (items.isEmpty) return null;
+    var byId = _byId;
+    if (byId == null) {
+      byId = _byId = {};
+      for (final item in items) {
+        if (item['id'] case final String key) {
+          byId.putIfAbsent(key.toLowerCase(), () => item);
+        }
+      }
+    }
+    return byId[id.toLowerCase()];
+  }
+}
 
 String timestamp(int ms, {bool precise = false}) {
   String two(int v) => v.toString().padLeft(2, '0');

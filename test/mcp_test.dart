@@ -94,8 +94,8 @@ void main() {
       http.close();
       final process = await Process.start(
         'dart',
-        ['tool/framecast_stdio.dart'],
-        environment: {'FRAMECAST_PORT': '$port', 'FRAMECAST_TOKEN': token},
+        ['tool/recedit_stdio.dart'],
+        environment: {'RECEDIT_PORT': '$port', 'RECEDIT_TOKEN': token},
       );
       addTearDown(() => process.kill());
       process.stderr.listen((b) => stderr.add(b));

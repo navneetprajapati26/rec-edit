@@ -39,7 +39,7 @@ class MainActivity : FlutterActivity() {
 
         // Lightweight read-only channel exposing actual upright texture dimensions
         // so Flutter never stretches portrait/landscape Android textures into the wrong box.
-        MethodChannel(messenger, "framecast/view_meta").setMethodCallHandler { call, result ->
+        MethodChannel(messenger, "recedit/view_meta").setMethodCallHandler { call, result ->
             when (call.method) {
                 "size" -> {
                     val kind = call.argument<String>("kind") ?: "editor"

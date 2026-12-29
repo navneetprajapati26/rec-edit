@@ -1,4 +1,4 @@
-// Run with: node --test test/web/framecast_media_test.mjs
+// Run with: node --test test/web/recedit_media_test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
@@ -7,8 +7,8 @@ import { element, engine, id, layout, muxerSource, opfs, plain, recording, sleep
 test('a Home recording keeps its take, with cuts, in assets and on the timeline', async () => {
   const project = recording(['screen', 'camera', 'microphone']);
   project.edit.ranges = [[0, 3000], [5000, 9000]];
-  const { framecast, db } = engine([project], opfs(project));
-  const opened = JSON.parse(await framecast.openProject(id)).project;
+  const { recedit, db } = engine([project], opfs(project));
+  const opened = JSON.parse(await recedit.openProject(id)).project;
 
   assert.deepEqual(opened.assets.map(a => [a.label, a.kind, a.folderId]),
     [['Screen', 'screen_camera', id], ['Webcam', 'camera_only', id]]);
@@ -30,15 +30,15 @@ test('a Home recording keeps its take, with cuts, in assets and on the timeline'
   // Reopening must not add the take twice, even after its clips are removed.
   const stored = db.get(id);
   stored.clips = []; stored.edit.clips = [];
-  const again = JSON.parse(await framecast.openProject(id)).project;
+  const again = JSON.parse(await recedit.openProject(id)).project;
   assert.equal(again.assets.length, 2);
   assert.equal(again.clips.length, 0);
 });
 
 test('a camera-only recording fills the canvas and stays editable', async () => {
   const project = recording(['camera', 'microphone']);
-  const { framecast } = engine([project], opfs(project));
-  const opened = JSON.parse(await framecast.openProject(id)).project;
+  const { recedit } = engine([project], opfs(project));
+  const opened = JSON.parse(await recedit.openProject(id)).project;
   assert.equal(opened.flattened, false);
   assert.deepEqual(opened.clips.map(c => c.sourceRole), ['camera', 'audio']);
   const { x, y, width, height } = opened.tracks[0].frame;
@@ -48,15 +48,15 @@ test('a camera-only recording fills the canvas and stays editable', async () => 
 test('a recording held in IndexedDB becomes readable by file name', async () => {
   const project = recording(['screen'], { storage: 'indexeddb' });
   const media = { screen: webm() };
-  const { framecast } = engine([project], media);
-  await framecast.openProject(id);
+  const { recedit } = engine([project], media);
+  await recedit.openProject(id);
   assert.ok(media[project.sources[0].fileName]);
 });
 
 test('an imported movie stays flattened', async () => {
   const project = recording(['composite'], { channels: 1 });
-  const { framecast } = engine([project], opfs(project));
-  const opened = JSON.parse(await framecast.openProject(id)).project;
+  const { recedit } = engine([project], opfs(project));
+  const opened = JSON.parse(await recedit.openProject(id)).project;
   assert.equal(opened.flattened, true);
   assert.deepEqual(opened.clips.map(c => [c.sourceRole, c.muted]), [['video', false]]);
   assert.deepEqual(opened.tracks.map(t => [t.name, t.suggestedRole, t.frame]), [['Main', 'video', null]]);
@@ -72,8 +72,8 @@ test('a take lost by an older build returns to Assets without changing the timel
   delete project.tracks;
   project.clips = [{ id: '44444444-4444-4444-8444-444444444444', assetId: other, track: 'screen',
     sourceStartMs: 0, sourceEndMs: 5000, timelineStartMs: 0, timelineEndMs: 5000 }];
-  const { framecast } = engine([project], { ...opfs(project), 'two.webm': webm() });
-  const opened = JSON.parse(await framecast.openProject(id)).project;
+  const { recedit } = engine([project], { ...opfs(project), 'two.webm': webm() });
+  const opened = JSON.parse(await recedit.openProject(id)).project;
   assert.deepEqual(opened.assets.map(a => a.label), ['Screen', 'Webcam', 'Take 2']);
   const { track, ...clip } = project.clips[0];
   assert.deepEqual(opened.clips, [{ ...clip, trackId: opened.tracks[0].id, sourceRole: track, layerOverride: null }]);
@@ -83,10 +83,10 @@ test('a take lost by an older build returns to Assets without changing the timel
 async function openEdited() {
   const project = recording(['screen']);
   const run = engine([project], opfs(project));
-  const opened = JSON.parse(await run.framecast.openProject(id)).project;
+  const opened = JSON.parse(await run.recedit.openProject(id)).project;
   run.state.saves = 0;
-  run.edit = (volume, revision) => run.framecast.updateEdit(id, JSON.stringify({ ...opened.edit, volume }), revision);
-  run.status = () => JSON.parse(run.framecast.editorStatus());
+  run.edit = (volume, revision) => run.recedit.updateEdit(id, JSON.stringify({ ...opened.edit, volume }), revision);
+  run.status = () => JSON.parse(run.recedit.editorStatus());
   return run;
 }
 
@@ -119,7 +119,7 @@ test('a failed autosave is reported and the next edit retries', async () => {
 
 test('hiding, leaving or closing the page saves without waiting', async () => {
   for (const leave of ['hide', 'unload', 'close']) {
-    const { edit, state, db, framecast } = await openEdited();
+    const { edit, state, db, recedit } = await openEdited();
     await edit(0.2, 1);
     if (leave === 'hide') {
       state.visibility = 'hidden';
@@ -129,7 +129,7 @@ test('hiding, leaving or closing the page saves without waiting', async () => {
       state.listeners.beforeunload.forEach(fn => fn({ preventDefault() { warned = true; } }));
       assert.ok(warned);
     } else {
-      await framecast.closeProject();
+      await recedit.closeProject();
     }
     await sleep(20);
     assert.equal(db.get(id).edit.volume, 0.2, leave);
@@ -137,19 +137,19 @@ test('hiding, leaving or closing the page saves without waiting', async () => {
 });
 
 test('removing every clip leaves an empty timeline', async () => {
-  const { framecast, status } = await openEdited();
+  const { recedit, status } = await openEdited();
   const empty = { ranges: [[0, 9000]], layout: layout(), volume: 1, assets: [], clips: [], groups: [] };
-  await framecast.updateEdit(id, JSON.stringify(empty), 1);
-  await framecast.editorCommand('seek', 5000);
+  await recedit.updateEdit(id, JSON.stringify(empty), 1);
+  await recedit.editorCommand('seek', 5000);
   assert.equal(status().position, 0);
-  await framecast.closeProject();
-  const reopened = JSON.parse(await framecast.openProject(id)).project;
+  await recedit.closeProject();
+  const reopened = JSON.parse(await recedit.openProject(id)).project;
   assert.deepEqual([reopened.assets.length, reopened.clips.length, reopened.duration], [0, 0, 0]);
 });
 
 test('renaming an open project survives the next autosave', async () => {
-  const { edit, framecast, db } = await openEdited();
-  await framecast.manage(id, 'rename', 'New name');
+  const { edit, recedit, db } = await openEdited();
+  await recedit.manage(id, 'rename', 'New name');
   await edit(0.1, 1);
   await sleep(600);
   assert.equal(db.get(id).name, 'New name');
@@ -166,7 +166,7 @@ const canvasContext = () => new Proxy({}, {
 async function exporter({ supports = () => true, canvas = layout(), avcC = [1, 100, 0, 40, 255] } = {}) {
   const project = recording(['screen', 'camera'], { width: canvas.width, height: canvas.height });
   project.edit.layout = canvas;
-  const { framecast, state, context } = engine([project], opfs(project));
+  const { recedit, state, context } = engine([project], opfs(project));
   const probed = [];
   const configured = [];
   const downloads = [];
@@ -189,11 +189,11 @@ async function exporter({ supports = () => true, canvas = layout(), avcC = [1, 1
   });
   context.document.createElement = () => ({ ...element(), getContext: canvasContext, click() {} });
   vm.runInContext(muxerSource, context);
-  await framecast.openProject(id);
+  await recedit.openProject(id);
   downloads.length = 0;
-  const run = options => framecast.exportMovie(
+  const run = options => recedit.exportMovie(
     JSON.stringify({ height: 1080, fps: 30, mbps: 12, rangeJson: '[[0,100]]', ...options }), 'Movie');
-  return { framecast, state, context, probed, configured, downloads, run };
+  return { recedit, state, context, probed, configured, downloads, run };
 }
 
 const portrait = () => ({ ...layout(), width: 1080, height: 1920 });
@@ -232,7 +232,7 @@ test('the MP4 carries the decoder config the encoder reported', async () => {
 });
 
 test('without H.264 the export is an honest WebM', async () => {
-  const { context, configured, run, framecast } = await exporter({ supports: () => false });
+  const { context, configured, run, recedit } = await exporter({ supports: () => false });
   context.MediaRecorder = class {
     static isTypeSupported(type) { return type.startsWith('video/webm'); }
     start() {}
@@ -241,16 +241,16 @@ test('without H.264 the export is an honest WebM', async () => {
   context.document.createElement = () => ({ ...element(), getContext: canvasContext, click() {},
     captureStream: () => ({ getTracks: () => [], addTrack() {} }) });
   assert.equal(await run(), 'Movie.webm');
-  assert.match(JSON.parse(framecast.exportMetadata()).format, /^WebM/);
+  assert.match(JSON.parse(recedit.exportMetadata()).format, /^WebM/);
   assert.equal(configured.length, 0);
 });
 
 test('MP4 capability follows the default 1080p export', async () => {
   const full = await exporter();
-  assert.equal(JSON.parse(await full.framecast.detectCapabilities()).h264Encoding, true);
+  assert.equal(JSON.parse(await full.recedit.detectCapabilities()).h264Encoding, true);
   assert.ok(full.probed.some(c => c.codec === 'avc1.640028' && c.width === 1920 && c.height === 1080));
   const small = await exporter({ supports: c => c.height <= 720 });
-  const capabilities = JSON.parse(await small.framecast.detectCapabilities());
+  const capabilities = JSON.parse(await small.recedit.detectCapabilities());
   assert.equal(capabilities.h264Encoding, false);
   assert.ok(!capabilities.supportedExportFormats.some(f => f.startsWith('MP4')));
 });
