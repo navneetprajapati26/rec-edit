@@ -462,6 +462,8 @@ See [docs/phase_10/README.md](phase_10/README.md) and regenerated [MCP_TOOLS.md]
 
 ## GitHub Pages deployment
 
+> The site layout changed later: see [Landing page in this repository](#landing-page-in-this-repository).
+
 Push application changes to `master`. The Deploy Flutter web workflow reads
 the SDK version from `.fvmrc`, builds a release for the Pages base path, and
 commits the generated files to `web-build`. Actions deploys an archive of
@@ -614,3 +616,35 @@ screen, and on web with real devices.
 - Checks: `fvm flutter analyze` (no issues), `fvm flutter test` (159 passed), web
   release build, and screenshots in headless Chrome at 1440 and 390 wide. Not
   checked in the Mac app, and no real AI app was connected with the new snippets.
+
+## Landing page in this repository
+
+- **One repository.** The Next.js landing page moved from the separate
+  `rec-edit-webpage` repository, which will be deleted, into `landing/`. The page
+  and the app now change, build and release together.
+- **Why a real HTML page.** Flutter web draws the app on a canvas, which gives
+  search engines little text to read. The landing page is a static HTML export, so
+  its text, metadata and links can be read directly. It links to the app instead
+  of showing it in an iframe: an iframe adds nothing for search and complicates
+  camera, microphone and screen permissions.
+- **Layout.** The landing page is at `/rec-edit/` and the Flutter app at
+  `/rec-edit/app/`. One workflow (`.github/workflows/pages.yml`) builds both on a
+  push to `master` and publishes them through `web-build`.
+- **Configuration.** `PAGES_BASE_PATH` is the path prefix (`/rec-edit`, empty at a
+  domain root) and `SITE_URL` is the full public URL. The workflow takes
+  both from the GitHub Pages configuration.
+- **Page changes.** Start recording buttons, search and social metadata, a social
+  image, sitemap, robots file, JSON-LD, and a compressed editor screenshot.
+- **Robots file.** Crawlers read `robots.txt` only at a domain root, so it has no
+  effect at `/rec-edit/` and starts to work with a custom domain.
+- **Recordings.** Browsers store recordings per origin, not per path. Moving the
+  app to `/app/` keeps them. A custom domain is a new origin and will not show
+  them, so users must export before that move.
+
+Landing page work: clean `npm ci` and static builds for `/rec-edit` and an empty base,
+the publish steps against a throwaway local repository, and a Flutter web release
+build. The assembled site ran locally at `/rec-edit/`: Start recording opened the app
+at `/rec-edit/app/` with no failed requests. Not run: Flutter, web engine and Mac
+test suites (no app code changed), a real recording, and the GitHub workflow.
+
+The live deploy is not verified.
