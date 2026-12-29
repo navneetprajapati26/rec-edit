@@ -1,0 +1,4 @@
+User-Agent: *
+Allow: /
+
+Sitemap: https://navneetprajapati26.github.io/rec-edit/sitemap.xml

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base href="/rec-edit/app/">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="RECedit — Local screen recording, webcam recording, non-destructive video editing and MP4 export in the browser.">
+  <meta name="theme-color" content="#181818" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f7fa" media="(prefers-color-scheme: light)">
+
+  <!-- iOS / PWA meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="RECedit">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <link rel="icon" type="image/png" media="(prefers-color-scheme: dark)" href="favicon-dark.png"/>
+
+  <title>RECedit</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #181818;
+      color: #e5e5e5;
+      overflow: hidden;
+    }
+    @media (prefers-color-scheme: light) {
+      html, body { background-color: #f6f7fa; color: #192332; }
+    }
+  </style>
+</head>
+<body>
+  <script>
+    window.addEventListener('webglcontextlost', function (e) {
+      console.warn('[RECedit] WebGL context lost:', e);
+    }, true);
+    window.addEventListener('webglcontextrestored', function (e) {
+      console.info('[RECedit] WebGL context restored:', e);
+    }, true);
+  </script>
+  <script src="framecast_storage.js"></script>
+  <script src="framecast_mp4.js"></script>
+  <script src="framecast_media.js"></script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
