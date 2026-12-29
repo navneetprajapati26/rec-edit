@@ -16,6 +16,6 @@ export const metadata={
   openGraph:{type:'website',siteName:'RECedit',url:siteUrl+'/',title,description,images:[image]},
   twitter:{card:'summary_large_image',title,description,images:[image]},
   // Icon paths get neither metadataBase nor basePath from Next.
-  icons:{icon:[{url:basePath+'/favicon.png',sizes:'16x16',type:'image/png'},{url:basePath+'/icon-192.png',sizes:'192x192',type:'image/png'}],apple:basePath+'/icon-192.png'},
+  icons:{icon:[{url:basePath+'/favicon.png',sizes:'64x64',type:'image/png'},{url:basePath+'/icon-192.png',sizes:'192x192',type:'image/png'}],apple:basePath+'/icon-192.png'},
 };
 export default function Layout({children}) {return <html lang="en" className={inter.variable}><body>{children}</body></html>}

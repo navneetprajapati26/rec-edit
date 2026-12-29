@@ -2,6 +2,15 @@
 
 A local macOS tutorial recorder and non-destructive video editor. Flutter and Riverpod drive the desktop workspace. Swift handles screen, camera, microphone, composition and export. Original movies stay in the local recording library.
 
+## Download
+
+Get the latest build from [Releases](https://github.com/navneetprajapati26/rec-edit/releases/latest).
+
+- **macOS:** unzip, move RECedit to Applications and open it. The app is not notarized,
+  so macOS blocks the first launch: allow it under System Settings → Privacy & Security
+  → Open Anyway.
+- **Android:** install the APK and allow installs from your browser when asked.
+
 ## Run on macOS
 
 Use the project Flutter SDK through FVM. Run `fvm flutter pub get` and `fvm flutter run -d macos`. Grant camera, microphone and screen recording access to RECedit. Fully quit and reopen RECedit if macOS requests a restart.

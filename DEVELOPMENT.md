@@ -23,6 +23,9 @@ Also merged and live (December 2026):
 - Dynamic tracks and preset templates (project schema v3, phases 1 and 2). Details at
   the end of HISTORY.
 
+- New app icon and favicons (the wordmark's orange REC circle), and release v1.0.0
+  with a macOS zip (ad-hoc signed, not notarized) and an Android APK (debug key).
+
 ## Next
 
 - Make silence removal and in/out cuts change the clips (see Known limits), then

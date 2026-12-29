@@ -47,6 +47,8 @@ Web engine: `web/framecast_media.js` (record, edit, export),
 `framecast_storage.js` (OPFS and IndexedDB), `framecast_mp4.js`.
 Android: `android/app/src/main/kotlin/com/recedit/xyz/`.
 MCP bridge for web: `tools/framecast_mcp_bridge/`.
+App icons and favicons: `xcrun swift tool/make_icons.swift` (source: the wordmark in
+`assets/logo/`).
 Landing page (Next.js static export): `landing/`; see `landing/DEVELOPMENT.md`.
 "FrameCast" is the old product name and is still used in file names.
 

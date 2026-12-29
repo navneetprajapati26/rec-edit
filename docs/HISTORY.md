@@ -758,3 +758,11 @@ Reels preset with and without clips, playback with 20 tracks and 200 clips, and 
 selected export whose frame matched the preview. Not checked by hand: the Mac app,
 Android, touch and trackpad gestures, a live MCP client, sound by ear. Merged to `master`
 and released on web; the live app serves this engine.
+
+## December 2026: app icon and first download release
+
+All app icons and favicons now come from `tool/make_icons.swift`: the wordmark's orange
+circle with REC at its original size and position (low and right). macOS uses a dark
+rounded tile; Android has an adaptive icon. v1.0.0 is the first GitHub release. The Mac
+app is ad-hoc signed and not notarized (no Developer ID certificate). The APK is signed
+with the debug keystore of the build machine, so updates need the same key.
