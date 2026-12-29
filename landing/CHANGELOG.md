@@ -18,3 +18,6 @@
 - Added a searchable local MCP tool reference, permission guidance, workflow examples and GitHub source links.
 
 - Redesigned recording setup and timeline editor as interactive screenshot tours with selectable detail views.
+- Added a formats section for tutorials, full-length videos, reels, shorts and social posts, with platform logos on each card.
+- Added floating platform logos and a "You’re the creator" message, linked to the MCP section, to the hero artwork.
+- Explained MCP in plain language and grouped the tool reference into 11 categories with example requests.
