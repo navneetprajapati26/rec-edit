@@ -1,57 +1,124 @@
-# RECedit development instructions
+# RECedit
 
-RECedit is a local macOS application for recording YouTube tutorials. Its developer is experienced in Flutter and is learning Swift, Pigeon and native macOS multimedia. Teach through small, working increments.
+Local tutorial recorder and non-destructive video editor: record a screen or
+window, webcam and mic, edit on a timeline, export MP4. Targets macOS (main), web
+and Android. The developer knows Flutter and is learning Swift, Pigeon and native
+multimedia: teach through small, working increments.
 
-## Product and layout
+## Save tokens
 
-Capture one selected display or application window, a webcam and microphone audio. Show the live combined image, record it with synchronized sound, play it back, trim the beginning and end, remove unwanted middle segments and export the retained material as MP4.
+- Use the code map below. Do not scan the repository to get oriented.
+- Search first (`rg -n`), then read only the lines you need. Several files are
+  2,000–4,000 lines; never read one whole without a reason.
+- Never read `MCP_TOOLS.md` (about 70k tokens, generated) or `docs/HISTORY.md`
+  whole. Search them. Tool definitions live in `lib/features/mcp/catalog.dart`.
+- Never read generated code: `lib/generated/`, `*.g.swift`, `*.g.kt`. The source
+  is `pigeons/recorder.dart`.
+- Skip `build/`, `.dart_tool/`, `docs/phase_*` unless the task is about them.
+- Keep test output short: send it to a file and show failures and the last line.
 
-Use the 1920 × 1080 YouTube Tutorial layout by default. Place the screen at (6, 8) in a 1632 × 1064 aspect-fit box and the camera at (1646, 810) in a 262 × 262 aspect-fill box. Use a #0D1721 canvas and 32-pixel rounded corners. Support independent layout changes, preset snapshots, alternate aspect ratios, backgrounds and non-destructive timeline and microphone edits.
+## Code map
 
-Preserve original recordings, including legacy flattened movies. Keep flattened projects editable for timeline, audio and export, with independent layer controls disabled. Store versioned project metadata atomically with a previous valid backup. Changing libraries must preserve registered locations. Require explicit confirmation for permanent deletion from Trash. Validate exports before replacing any destination.
+Flutter UI (`lib/`), state with Riverpod:
 
-## Architecture
+| Area | Files |
+| --- | --- |
+| Home, sidebar, recording list | `features/library/library_screen.dart` |
+| Settings page, layout presets | `features/library/settings.dart` |
+| Shared library state, small widgets | `features/library/workspace.dart`; theme and cards in `desktop.dart` |
+| Editor state and commands | `features/editor/editor_controller.dart` |
+| Edit model: timeline, undo, canvas resize | `features/editor/edit_model.dart` |
+| Editor UI | `features/editor/` `editor_screen`, `timeline_view`, `assets_panel`, `panels`, `layout_controls`, `export_dialog` |
+| Recording setup and studio | `features/setup/`, `features/studio/` |
+| Silence removal, speech | `features/silence/`, `features/editor/analysis.dart`, `speech.dart` |
+| MCP permissions and calls | `features/mcp/integration.dart`; tools in `catalog`, `tools`, `plans`, `inspect`, `control` |
+| MCP settings and setup guide | `features/mcp/settings.dart`, `web_connection_guide.dart` |
+| Platform boundary | `core/platform/`: `services.dart`, `native_backend.dart`, `web_backend.dart` |
 
-- Build the application UI in Flutter and manage UI state with Riverpod.
-- Use generated Pigeon Dart and Swift interfaces for commands, identifiers, metadata, state and errors. Keep raw frames native.
-- Implement media processing in Swift. Use ScreenCaptureKit for screen or window capture and AVFoundation for camera and microphone capture.
-- Use a common host timeline and one AVAssetWriter MOV with independent screen, camera and microphone tracks. Keep live preview native with Flutter Texture.
-- Share Core Image layout rendering between recording preview, editor playback and MP4 output. Use AVMutableComposition for synchronized retained ranges, AVPlayer with video output for editor textures and AVAssetReader/AVAssetWriter for controlled MP4 export.
-- Keep project data in Application Support or a user-authorized library with security-scoped bookmarks. Preserve the recording marker and recovery paths. Flush pending edits on exit.
-- Exclude FFmpeg, third-party screen recording packages, remote backends, cloud services and embedded AI generation. Keep the optional local MCP interface off by default. Bind only to loopback, authenticate via Keychain-backed credentials, validate Origin, scope tools to permitted projects and ask before applying changes unless automatic application is explicitly enabled.
-- Keep silence detection local and incremental. Share the UI editor, revision checks and one-step undo path with MCP. Never expose raw media, unrestricted paths, deletion, commands or credentials to clients. Treat proposals as temporary until accepted.
-- For Phase 7, allow only bounded, permission-checked encoded stills and derived analysis results. Keep live textures and full media native. Update the MCP registry and regenerate MCP_TOOLS.md with `fvm dart run tool/document_mcp.dart` when tool contracts change.
+Mac engine (`macos/Runner/`): `RecorderBridge.swift` (recording API);
+`Media/Recording`, `Capture`, `Composition`, `Preview`; in `Media/Editing`,
+`Project.swift` (schema and migration), `ProjectStorageService.swift`,
+`EditorSession.swift`, `EditComposition.swift` (timeline rendering),
+`ProjectBridge.swift`, `MovieExport.swift`.
+
+Web engine: `web/framecast_media.js` (record, edit, export),
+`framecast_storage.js` (OPFS and IndexedDB), `framecast_mp4.js`.
+Android: `android/app/src/main/kotlin/com/recedit/xyz/`.
+MCP bridge for web: `tools/framecast_mcp_bridge/`.
+"FrameCast" is the old product name and is still used in file names.
+
+## Commands
+
+Use `fvm` (Flutter 3.50.1).
+
+| Purpose | Command |
+| --- | --- |
+| Analyze, test | `fvm flutter analyze --no-pub`, `fvm flutter test --no-pub` |
+| Web engine tests | `node --test test/web/framecast_media_test.mjs` |
+| Mac tests (slow) | `xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug -destination 'platform=macOS,arch=arm64' -parallel-testing-enabled NO` |
+| Bridge test | `fvm dart run tools/framecast_mcp_bridge/test/bridge_test.dart` |
+| Run | `fvm flutter run -d macos` (or `-d chrome`) |
+| After editing Pigeon | `fvm dart run pigeon --input pigeons/recorder.dart` |
+| After changing tool contracts | `fvm dart run tool/document_mcp.dart` |
+
+Run independent suites in parallel. Run only the suites your change can affect.
+
+**Every push to `master` publishes the public web app** (GitHub Pages). Work on a
+branch unless the user asks to release.
+
+## Product rules
+
+- Default layout "YouTube Tutorial" at 1920 × 1080: screen at (6, 8) in a
+  1632 × 1064 aspect-fit box, camera at (1646, 810) in a 262 × 262 aspect-fill
+  box, canvas `#0D1721`, 32 px corners. Support independent layout changes,
+  preset snapshots, other aspect ratios, backgrounds, and non-destructive
+  timeline and microphone edits.
+- Preserve original recordings, including legacy flattened movies; keep flattened
+  projects editable (timeline, audio, export) with layer controls disabled.
+- Store versioned project metadata atomically with a previous valid backup.
+  Changing libraries preserves registered locations. Permanent deletion from
+  Trash needs explicit confirmation. Validate exports before replacing a file.
+
+## Architecture rules
+
+- UI in Flutter. Commands, ids, metadata, state and errors cross through
+  generated Pigeon interfaces; raw frames stay native.
+- Mac: ScreenCaptureKit and AVFoundation capture on one host timeline into one
+  AVAssetWriter MOV with separate screen, camera and mic tracks. Preview through
+  Flutter Texture. Preview, playback and export share Core Image layout
+  rendering; AVMutableComposition, AVPlayer and AVAssetReader/Writer.
+- Keep capture, composition, encoding and export off the main thread.
+- Keep project data in Application Support or a user-authorized library with
+  security-scoped bookmarks. Preserve the recording marker and recovery paths.
+  Flush pending edits on exit.
+- `dart:io` and `dart:js_interop` only behind conditional imports in
+  `lib/core/platform/` and `lib/features/mcp/`; no `Platform.isMacOS` in widgets.
+- Use `package:material_ui/material_ui.dart`.
+- Web recording must not depend on Flutter frames or `requestAnimationFrame`.
+  Never call WebM MP4; MP4 comes from WebCodecs and `framecast_mp4.js`.
+- No FFmpeg, third-party recording packages, remote backends, cloud services or
+  embedded AI generation.
+
+## MCP and privacy rules
+
+- MCP is optional and off by default, bound to loopback only, authenticated with
+  Keychain-backed credentials (pairing code and Bearer token for the web bridge),
+  Origin-checked, scoped to permitted projects, and asks before applying changes
+  unless automatic application is explicitly on.
+- Silence detection stays local and incremental. The UI editor and MCP share
+  revision checks and one-step undo. Proposals are temporary until accepted.
+- Clients get only bounded, permission-checked stills and derived analysis; never
+  raw media, unrestricted paths, deletion, commands or credentials.
 
 ## Working agreement
 
-1. Implement only the explicitly requested phase. Stop at its boundary and update DEVELOPMENT.md with its status.
-2. Keep changes small and understandable. Use meaningful names and introduce abstractions only when the phase needs them.
-3. Separate Flutter UI from native media processing. Keep expensive capture, composition, encoding and export work off the main thread.
-4. Follow the installed Flutter, Xcode and macOS SDK versions. Verify the availability of each native API against the deployment target.
-5. Limit edits to relevant files. Preserve sandboxing and security controls. Discuss architectural changes before making them.
-6. Run available builds, static analysis and tests after each phase. Record commands, outcomes and blockers. Clearly distinguish executed checks from manual checks on the developer's Mac.
-
-## Phase handoff
-
-Explain the following after each completed phase, marking items inapplicable when appropriate.
-
-1. Functionality delivered.
-2. Files created or modified.
-3. Responsibility of each file.
-4. Execution flow from Flutter to Swift.
-5. Important native APIs introduced.
-6. Important Swift syntax introduced.
-7. Memory ownership and threading decisions.
-8. Steps for manual testing on the Mac.
-9. Expected output.
-10. Common failure scenarios.
-11. Five questions the developer should be able to answer before continuing.
-
-
-## Cross-platform additions (Phase 8)
-
-- Keep platform-specific imports (`dart:io`, `dart:js_interop`) strictly behind conditional imports under `lib/core/platform/` and `lib/features/mcp/`. Never scatter `Platform.isMacOS` or `dart:io` across UI widgets.
-- Use `package:material_ui/material_ui.dart` for Material widgets in Flutter 3.50+.
-- Run `fvm dart run pigeon --input pigeons/recorder.dart` whenever `pigeons/recorder.dart` changes; it now generates Dart, Swift (`macos/Runner/Recorder.g.swift`), and Kotlin (`android/app/src/main/kotlin/com/recedit/xyz/Recorder.g.kt`).
-- Keep Web recording independent of Flutter UI frames and `requestAnimationFrame`. Never claim WebM is MP4; use WebCodecs + `web/framecast_mp4.js` for MP4 and label fallbacks as `.webm`.
-- Standalone local Dart MCP bridge lives at `tools/framecast_mcp_bridge/` and remains loopback-only with explicit pairing codes and Bearer token auth.
+1. Implement only what was asked. Keep changes small, names meaningful, and add
+   abstractions only when needed.
+2. Check each native API against the deployment target. Preserve sandboxing and
+   security controls. Discuss architectural changes before making them.
+3. After a change, run the relevant checks and report commands, outcomes and
+   blockers, separating executed checks from manual checks still to do.
+4. When status changes, update `DEVELOPMENT.md` (short) and add details to the
+   end of `docs/HISTORY.md`.
+5. After completing a **phase** (not a small fix), follow
+   [docs/PHASE_HANDOFF.md](docs/PHASE_HANDOFF.md).
