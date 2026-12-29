@@ -614,3 +614,20 @@ screen, and on web with real devices.
 - Checks: `fvm flutter analyze` (no issues), `fvm flutter test` (159 passed), web
   release build, and screenshots in headless Chrome at 1440 and 390 wide. Not
   checked in the Mac app, and no real AI app was connected with the new snippets.
+
+## Web MP4 export above 720p
+
+- The web engine asked for H.264 level 3.1 (`avc1.42001f`) at every size, so
+  browsers refused 1080p and export fell back to WebM. `h264Config` now picks the
+  lowest level that fits the size, frame rate and bitrate, tries High, Main, then
+  Baseline, and returns the one config used for both the check and the encoder.
+- MP4 capability is probed with the default export (1080p, 30 fps, 14 Mbps).
+  WebM is still used, and named WebM, when no H.264 config is supported.
+- `framecast_mp4.js` needed no change: `avcC` is copied from the encoder's own
+  decoder config, now covered by a test.
+
+Executed: `node --test test/web/framecast_media_test.mjs` (22 passed). Real exports
+in headless Chrome on a Mac from generated screen, camera and tone files: 720p,
+1080p landscape, portrait and 60 fps, 4K at 30 and 60 fps. Each played to the end in
+Chrome and decoded in ffmpeg with sound. Not checked: other browsers, Windows,
+Linux, and the export dialog itself.

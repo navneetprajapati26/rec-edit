@@ -9,6 +9,8 @@ Phases 0–11, then (December 2026) web take folders, in-project sources with
 per-clip framing, emptied timelines staying empty, and the three-item sidebar with
 a single Settings page. All merged to `master` and released to web.
 
+On a branch, not merged: web MP4 export above 720p (H.264 level chosen per export).
+
 ## Not verified by hand
 
 - Mac app: the sources, emptied-timeline and Settings changes.
