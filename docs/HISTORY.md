@@ -828,3 +828,32 @@ timeline") is about 3:1 in light. The landing page keeps its lighter cream.
 Executed: `flutter analyze`; `flutter test` (255 passed); 16 screens rendered in a widget
 test before and after: dark is byte-identical; the web build's home page in a browser. Not
 checked by hand: the Mac app, Android. Merged into `feat/free-clip-move`, not `master`.
+
+## December 2026: compact Assets panel
+
+The controls above the assets took about 330 px and hid the files. They are now one row:
+an Add menu (import, record, AI clip slot, new folder), the filter with the asset count
+in its tooltip, and one button that switches between grid and list. The Assets and
+Project tabs replace the title bar. The empty panel keeps its large buttons.
+
+On the home screen, the search field, sort menu and icon buttons are all 40 px high with
+the same fill. The sort menu opens below its button and ticks the current order.
+
+Executed: `flutter analyze`; `flutter test` (268 passed); both screens in the web app.
+
+The red New Recording button was removed from the editor's top bar. Recording still
+starts from the home screen and from the Assets panel's Add menu.
+
+## December 2026: MCP bridge download
+
+Web users no longer clone the repository. `tool/package_mcp_bridge.sh` zips the bridge
+(entry point, server, pubspec, README, licence), and it is attached to the GitHub release
+`mcp-bridge-v1.0.0`. The tag is separate and not marked latest, so "latest release" stays
+the app. Settings → MCP integration has a Download button and the unpack and run
+commands; on Android the button copies the link. To ship a new bridge, raise the version
+in its `pubspec.yaml` and `bridgeVersion` together (a test checks this), package, and
+publish a new release.
+
+Executed: `flutter analyze`; `flutter test`; the bridge test; and the zip unpacked in an
+empty folder, run with Dart 3.12.2, paired with the local web app and queried over HTTP.
+Not checked: Windows, Linux, and pairing from the public https site.

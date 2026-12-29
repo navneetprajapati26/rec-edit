@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/workspace.dart';
+import 'open_link.dart';
 
 const bridgeProgram = 'bin/framecast_mcp_bridge.dart';
 
@@ -14,9 +15,19 @@ String get bridgeOrigin => kIsWeb ? Uri.base.origin : '';
 String get webBridgeCommand =>
     'dart run $bridgeProgram${kIsWeb ? ' --allow-origin $bridgeOrigin' : ''}';
 
-const bridgeSetupCommands =
-    'git clone --branch master https://github.com/navneetprajapati26/rec-edit.git\n'
-    'cd rec-edit/tools/framecast_mcp_bridge';
+/// Must match the version in the bridge's pubspec.yaml and its release tag.
+const bridgeVersion = '1.0.0';
+
+/// A fixed tag, so that "latest release" can stay the app itself.
+const bridgeDownloadUrl =
+    'https://github.com/navneetprajapati26/rec-edit/releases/download/'
+    'mcp-bridge-v$bridgeVersion/recedit-mcp-bridge.zip';
+
+/// `tar` opens a zip on macOS and Windows.
+const bridgeUnpackCommands =
+    'cd ~/Downloads\n'
+    'tar -xf recedit-mcp-bridge.zip\n'
+    'cd recedit-mcp-bridge';
 
 /// The HTTP endpoint a bridge serves next to its WebSocket URL.
 String bridgeHttpEndpoint(String socketUrl) {
@@ -77,6 +88,33 @@ enum McpClientApp {
       other => 'URL: $endpoint\nHeader: Authorization: $token',
     };
   }
+}
+
+/// Downloads the bridge in a browser; elsewhere it copies the link.
+class BridgeDownloadButton extends StatelessWidget {
+  const BridgeDownloadButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: FilledButton.icon(
+        icon: Icon(
+          canOpenLinks ? Icons.download_rounded : Icons.link_rounded,
+          size: 17,
+        ),
+        label: Text(
+          canOpenLinks ? 'Download MCP bridge' : 'Copy download link',
+        ),
+        onPressed: () async {
+          if (canOpenLinks) return openLink(bridgeDownloadUrl);
+          await Clipboard.setData(const ClipboardData(text: bridgeDownloadUrl));
+          if (context.mounted) message(context, 'Copied');
+        },
+      ),
+    ),
+  );
 }
 
 /// Selectable command or configuration with its own copy button.

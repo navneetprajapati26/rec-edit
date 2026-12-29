@@ -24,28 +24,29 @@ Also merged and live (December 2026):
   tools grouped into 11 categories.
 - Dynamic tracks and preset templates (project schema v3, phases 1 and 2). Details at
   the end of HISTORY.
-
 - New app icon and favicons (the wordmark's orange REC circle), and release v1.0.0
   with a macOS zip (ad-hoc signed, not notarized) and an Android APK (debug key).
 
 On branch `feat/free-clip-move`, not merged: free clip dragging (extends the video,
-passes other clips). Details at the end of HISTORY.
+passes other clips), the light theme surfaces, a compact Assets panel and a downloadable
+MCP bridge zip (release `mcp-bridge-v1.0.0`). Details at the end of HISTORY.
 
 ## Next
 
 - Make silence removal and in/out cuts change the clips (see Known limits), then
-  phase 3 of [docs/TIMELINE_PROMPT.md](docs/TIMELINE_PROMPT.md): clip dragging.
+  phase 3 of [docs/TIMELINE_PROMPT.md](docs/TIMELINE_PROMPT.md): the rest of clip dragging.
 - Delete the old `rec-edit-webpage` repository.
 - A custom domain comes later. Browser recordings do not follow to a new domain,
   so users must export them first.
 
 ## Not verified by hand
 
-- Free clip dragging, on Mac and web.
+- Free clip dragging in the Mac app and by touch.
 - A recording and 1080p export in the live web app.
 - Mac app: tracks and presets, the sources, emptied-timeline and Settings changes.
 - Real devices: recording with camera and screen on Mac, web and Android.
 - A real AI app connected with the setup snippets in Settings → MCP integration.
+- The MCP bridge zip on Windows and Linux, and pairing from the public https site.
 
 ## Known limits
 

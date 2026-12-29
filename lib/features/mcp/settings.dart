@@ -566,15 +566,22 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
       else ...[
         McpGuideStep(
           title: 'Start the local bridge',
-          summary: 'Two commands in a terminal',
+          summary: 'Download it and run it in a terminal',
           done: m.bridge.connected,
           body: [
             Text(
-              'On this computer, install Git and Dart 3.10 or newer. Get the bridge once:',
+              'On this computer, install Dart 3.10 or newer (dart.dev/get-dart; '
+              'Flutter includes it). Then download the bridge:',
               style: muted,
             ),
-            const McpCodeBlock(bridgeSetupCommands),
-            Text('Then start it and keep the terminal open:', style: muted),
+            const BridgeDownloadButton(),
+            Text(
+              'Open a terminal and unpack it. If your browser already did, '
+              'skip the tar line. On Linux use unzip instead.',
+              style: muted,
+            ),
+            const McpCodeBlock(bridgeUnpackCommands, label: 'Copy commands'),
+            Text('Start it and keep the terminal open:', style: muted),
             McpCodeBlock(webBridgeCommand, label: 'Copy command'),
           ],
         ),
