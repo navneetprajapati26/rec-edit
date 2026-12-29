@@ -258,6 +258,25 @@ enum EditorAction: Int, CaseIterable {
   case revealExport = 8
 }
 
+/// reconnecting: the link dropped and the same phone may come back without a new code.
+enum PhoneLinkState: Int, CaseIterable {
+  case idle = 0
+  case waiting = 1
+  case connected = 2
+  case reconnecting = 3
+  case expired = 4
+  case lost = 5
+}
+
+enum WebcamState: Int, CaseIterable {
+  case idle = 0
+  case scanning = 1
+  case connecting = 2
+  case sending = 3
+  case reconnecting = 4
+  case failed = 5
+}
+
 /// Generated class from Pigeon that represents data sent in messages.
 struct SystemInformation: Hashable, CustomStringConvertible {
   var macOSVersion: String
@@ -1228,6 +1247,132 @@ struct FrameSample: Hashable, CustomStringConvertible {
   }
 }
 
+/// Generated class from Pigeon that represents data sent in messages.
+struct PhoneLinkStatus: Hashable, CustomStringConvertible {
+  var state: PhoneLinkState
+  var code: String? = nil
+  var expiresInMs: Int64? = nil
+  var cameraId: String? = nil
+  var deviceName: String? = nil
+  var message: String? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> PhoneLinkStatus? {
+    let state = pigeonVar_list[0] as! PhoneLinkState
+    let code: String? = nilOrValue(pigeonVar_list[1])
+    let expiresInMs: Int64? = nilOrValue(pigeonVar_list[2])
+    let cameraId: String? = nilOrValue(pigeonVar_list[3])
+    let deviceName: String? = nilOrValue(pigeonVar_list[4])
+    let message: String? = nilOrValue(pigeonVar_list[5])
+
+    return PhoneLinkStatus(
+      state: state,
+      code: code,
+      expiresInMs: expiresInMs,
+      cameraId: cameraId,
+      deviceName: deviceName,
+      message: message
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      state,
+      code,
+      expiresInMs,
+      cameraId,
+      deviceName,
+      message,
+    ]
+  }
+  static func == (lhs: PhoneLinkStatus, rhs: PhoneLinkStatus) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.state, rhs.state) && RecorderPigeonInternal.deepEquals(lhs.code, rhs.code) && RecorderPigeonInternal.deepEquals(lhs.expiresInMs, rhs.expiresInMs) && RecorderPigeonInternal.deepEquals(lhs.cameraId, rhs.cameraId) && RecorderPigeonInternal.deepEquals(lhs.deviceName, rhs.deviceName) && RecorderPigeonInternal.deepEquals(lhs.message, rhs.message)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("PhoneLinkStatus")
+    RecorderPigeonInternal.deepHash(value: state, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: code, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: expiresInMs, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: cameraId, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: deviceName, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: message, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "PhoneLinkStatus(state: \(String(describing: state)), code: \(String(describing: code)), expiresInMs: \(String(describing: expiresInMs)), cameraId: \(String(describing: cameraId)), deviceName: \(String(describing: deviceName)), message: \(String(describing: message)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct WebcamStatus: Hashable, CustomStringConvertible {
+  var state: WebcamState
+  var textureId: Int64? = nil
+  var width: Int64
+  var height: Int64
+  var laptopName: String? = nil
+  var message: String? = nil
+  /// The phone has both a front and a back camera.
+  var canSwitch: Bool
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> WebcamStatus? {
+    let state = pigeonVar_list[0] as! WebcamState
+    let textureId: Int64? = nilOrValue(pigeonVar_list[1])
+    let width = pigeonVar_list[2] as! Int64
+    let height = pigeonVar_list[3] as! Int64
+    let laptopName: String? = nilOrValue(pigeonVar_list[4])
+    let message: String? = nilOrValue(pigeonVar_list[5])
+    let canSwitch = pigeonVar_list[6] as! Bool
+
+    return WebcamStatus(
+      state: state,
+      textureId: textureId,
+      width: width,
+      height: height,
+      laptopName: laptopName,
+      message: message,
+      canSwitch: canSwitch
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      state,
+      textureId,
+      width,
+      height,
+      laptopName,
+      message,
+      canSwitch,
+    ]
+  }
+  static func == (lhs: WebcamStatus, rhs: WebcamStatus) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.state, rhs.state) && RecorderPigeonInternal.deepEquals(lhs.textureId, rhs.textureId) && RecorderPigeonInternal.deepEquals(lhs.width, rhs.width) && RecorderPigeonInternal.deepEquals(lhs.height, rhs.height) && RecorderPigeonInternal.deepEquals(lhs.laptopName, rhs.laptopName) && RecorderPigeonInternal.deepEquals(lhs.message, rhs.message) && RecorderPigeonInternal.deepEquals(lhs.canSwitch, rhs.canSwitch)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("WebcamStatus")
+    RecorderPigeonInternal.deepHash(value: state, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: textureId, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: width, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: height, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: laptopName, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: message, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: canSwitch, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "WebcamStatus(state: \(String(describing: state)), textureId: \(String(describing: textureId)), width: \(String(describing: width)), height: \(String(describing: height)), laptopName: \(String(describing: laptopName)), message: \(String(describing: message)), canSwitch: \(String(describing: canSwitch)))"
+  }
+}
+
 private class RecorderPigeonCodecReader: FlutterStandardReader {
   override func readValue(ofType type: UInt8) -> Any? {
     switch type {
@@ -1286,43 +1431,59 @@ private class RecorderPigeonCodecReader: FlutterStandardReader {
       }
       return nil
     case 138:
-      return SystemInformation.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return PhoneLinkState(rawValue: enumResultAsInt)
+      }
+      return nil
     case 139:
-      return RecorderPermissions.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return WebcamState(rawValue: enumResultAsInt)
+      }
+      return nil
     case 140:
-      return CameraDevice.fromList(self.readValue() as! [Any?])
+      return SystemInformation.fromList(self.readValue() as! [Any?])
     case 141:
-      return MicrophoneDevice.fromList(self.readValue() as! [Any?])
+      return RecorderPermissions.fromList(self.readValue() as! [Any?])
     case 142:
-      return DisplayDevice.fromList(self.readValue() as! [Any?])
+      return CameraDevice.fromList(self.readValue() as! [Any?])
     case 143:
-      return WindowDevice.fromList(self.readValue() as! [Any?])
+      return MicrophoneDevice.fromList(self.readValue() as! [Any?])
     case 144:
-      return DeviceInventory.fromList(self.readValue() as! [Any?])
+      return DisplayDevice.fromList(self.readValue() as! [Any?])
     case 145:
-      return RecordingConfiguration.fromList(self.readValue() as! [Any?])
+      return WindowDevice.fromList(self.readValue() as! [Any?])
     case 146:
-      return RecordingResult.fromList(self.readValue() as! [Any?])
+      return DeviceInventory.fromList(self.readValue() as! [Any?])
     case 147:
-      return RecordingStatus.fromList(self.readValue() as! [Any?])
+      return RecordingConfiguration.fromList(self.readValue() as! [Any?])
     case 148:
-      return RecordingError.fromList(self.readValue() as! [Any?])
+      return RecordingResult.fromList(self.readValue() as! [Any?])
     case 149:
-      return ExportOptions.fromList(self.readValue() as! [Any?])
+      return RecordingStatus.fromList(self.readValue() as! [Any?])
     case 150:
-      return AudioSpan.fromList(self.readValue() as! [Any?])
+      return RecordingError.fromList(self.readValue() as! [Any?])
     case 151:
-      return AudioRequest.fromList(self.readValue() as! [Any?])
+      return ExportOptions.fromList(self.readValue() as! [Any?])
     case 152:
-      return QuietSection.fromList(self.readValue() as! [Any?])
+      return AudioSpan.fromList(self.readValue() as! [Any?])
     case 153:
-      return SpeechRequest.fromList(self.readValue() as! [Any?])
+      return AudioRequest.fromList(self.readValue() as! [Any?])
     case 154:
-      return SpeechSegment.fromList(self.readValue() as! [Any?])
+      return QuietSection.fromList(self.readValue() as! [Any?])
     case 155:
-      return SpeechResult.fromList(self.readValue() as! [Any?])
+      return SpeechRequest.fromList(self.readValue() as! [Any?])
     case 156:
+      return SpeechSegment.fromList(self.readValue() as! [Any?])
+    case 157:
+      return SpeechResult.fromList(self.readValue() as! [Any?])
+    case 158:
       return FrameSample.fromList(self.readValue() as! [Any?])
+    case 159:
+      return PhoneLinkStatus.fromList(self.readValue() as! [Any?])
+    case 160:
+      return WebcamStatus.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -1358,62 +1519,74 @@ private class RecorderPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? EditorAction {
       super.writeByte(137)
       super.writeValue(value.rawValue)
-    } else if let value = value as? SystemInformation {
+    } else if let value = value as? PhoneLinkState {
       super.writeByte(138)
-      super.writeValue(value.toList())
-    } else if let value = value as? RecorderPermissions {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? WebcamState {
       super.writeByte(139)
-      super.writeValue(value.toList())
-    } else if let value = value as? CameraDevice {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? SystemInformation {
       super.writeByte(140)
       super.writeValue(value.toList())
-    } else if let value = value as? MicrophoneDevice {
+    } else if let value = value as? RecorderPermissions {
       super.writeByte(141)
       super.writeValue(value.toList())
-    } else if let value = value as? DisplayDevice {
+    } else if let value = value as? CameraDevice {
       super.writeByte(142)
       super.writeValue(value.toList())
-    } else if let value = value as? WindowDevice {
+    } else if let value = value as? MicrophoneDevice {
       super.writeByte(143)
       super.writeValue(value.toList())
-    } else if let value = value as? DeviceInventory {
+    } else if let value = value as? DisplayDevice {
       super.writeByte(144)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingConfiguration {
+    } else if let value = value as? WindowDevice {
       super.writeByte(145)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingResult {
+    } else if let value = value as? DeviceInventory {
       super.writeByte(146)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingStatus {
+    } else if let value = value as? RecordingConfiguration {
       super.writeByte(147)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingError {
+    } else if let value = value as? RecordingResult {
       super.writeByte(148)
       super.writeValue(value.toList())
-    } else if let value = value as? ExportOptions {
+    } else if let value = value as? RecordingStatus {
       super.writeByte(149)
       super.writeValue(value.toList())
-    } else if let value = value as? AudioSpan {
+    } else if let value = value as? RecordingError {
       super.writeByte(150)
       super.writeValue(value.toList())
-    } else if let value = value as? AudioRequest {
+    } else if let value = value as? ExportOptions {
       super.writeByte(151)
       super.writeValue(value.toList())
-    } else if let value = value as? QuietSection {
+    } else if let value = value as? AudioSpan {
       super.writeByte(152)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechRequest {
+    } else if let value = value as? AudioRequest {
       super.writeByte(153)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechSegment {
+    } else if let value = value as? QuietSection {
       super.writeByte(154)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechResult {
+    } else if let value = value as? SpeechRequest {
       super.writeByte(155)
       super.writeValue(value.toList())
-    } else if let value = value as? FrameSample {
+    } else if let value = value as? SpeechSegment {
       super.writeByte(156)
+      super.writeValue(value.toList())
+    } else if let value = value as? SpeechResult {
+      super.writeByte(157)
+      super.writeValue(value.toList())
+    } else if let value = value as? FrameSample {
+      super.writeByte(158)
+      super.writeValue(value.toList())
+    } else if let value = value as? PhoneLinkStatus {
+      super.writeByte(159)
+      super.writeValue(value.toList())
+    } else if let value = value as? WebcamStatus {
+      super.writeByte(160)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -3104,6 +3277,220 @@ class McpLifecycle: McpLifecycleProtocol {
       let channelName: String = "dev.flutter.pigeon.recedit.McpLifecycle.stopServer\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage(nil) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+}
+/// Laptop side. Only the Mac app sets this up.
+///
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol PhoneCameraApi {
+  func startPairing() async throws -> PhoneLinkStatus
+  func disconnectPhone() async throws
+  func phoneLinkStatus() async throws -> PhoneLinkStatus
+  /// Asks the phone to change between its front and back camera.
+  func switchPhoneCamera() async throws
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class PhoneCameraApiSetup {
+  static var codec: FlutterStandardMessageCodec { RecorderPigeonCodec.shared }
+  /// Sets up an instance of `PhoneCameraApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: PhoneCameraApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let startPairingChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.PhoneCameraApi.startPairing\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      startPairingChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.startPairing()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      startPairingChannel.setMessageHandler(nil)
+    }
+    let disconnectPhoneChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.PhoneCameraApi.disconnectPhone\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      disconnectPhoneChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            try await api.disconnectPhone()
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      disconnectPhoneChannel.setMessageHandler(nil)
+    }
+    let phoneLinkStatusChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.PhoneCameraApi.phoneLinkStatus\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      phoneLinkStatusChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.phoneLinkStatus()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      phoneLinkStatusChannel.setMessageHandler(nil)
+    }
+    /// Asks the phone to change between its front and back camera.
+    let switchPhoneCameraChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.PhoneCameraApi.switchPhoneCamera\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      switchPhoneCameraChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            try await api.switchPhoneCamera()
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      switchPhoneCameraChannel.setMessageHandler(nil)
+    }
+  }
+}
+
+/// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
+protocol PhoneCameraEventsProtocol {
+  @MainActor func onPhoneLinkChanged(status statusArg: PhoneLinkStatus) async throws
+}
+class PhoneCameraEvents: PhoneCameraEventsProtocol {
+  private let binaryMessenger: FlutterBinaryMessenger
+  private let messageChannelSuffix: String
+  init(binaryMessenger: FlutterBinaryMessenger, messageChannelSuffix: String = "") {
+    self.binaryMessenger = binaryMessenger
+    self.messageChannelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+  }
+  var codec: RecorderPigeonCodec {
+    return RecorderPigeonCodec.shared
+  }
+  @MainActor func onPhoneLinkChanged(status statusArg: PhoneLinkStatus) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.recedit.PhoneCameraEvents.onPhoneLinkChanged\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([statusArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+}
+/// Phone side. Only the Android app sets this up.
+///
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol WebcamApi {
+  func startWebcam() async throws -> WebcamStatus
+  func stopWebcam() async throws
+  func switchCamera() async throws
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class WebcamApiSetup {
+  static var codec: FlutterStandardMessageCodec { RecorderPigeonCodec.shared }
+  /// Sets up an instance of `WebcamApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: WebcamApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let startWebcamChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.WebcamApi.startWebcam\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      startWebcamChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.startWebcam()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      startWebcamChannel.setMessageHandler(nil)
+    }
+    let stopWebcamChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.WebcamApi.stopWebcam\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      stopWebcamChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            try await api.stopWebcam()
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      stopWebcamChannel.setMessageHandler(nil)
+    }
+    let switchCameraChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.WebcamApi.switchCamera\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      switchCameraChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            try await api.switchCamera()
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      switchCameraChannel.setMessageHandler(nil)
+    }
+  }
+}
+
+/// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
+protocol WebcamEventsProtocol {
+  @MainActor func onWebcamChanged(status statusArg: WebcamStatus) async throws
+}
+class WebcamEvents: WebcamEventsProtocol {
+  private let binaryMessenger: FlutterBinaryMessenger
+  private let messageChannelSuffix: String
+  init(binaryMessenger: FlutterBinaryMessenger, messageChannelSuffix: String = "") {
+    self.binaryMessenger = binaryMessenger
+    self.messageChannelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+  }
+  var codec: RecorderPigeonCodec {
+    return RecorderPigeonCodec.shared
+  }
+  @MainActor func onWebcamChanged(status statusArg: WebcamStatus) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.recedit.WebcamEvents.onWebcamChanged\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([statusArg] as [Any?]) { response in
         guard let listResponse = response as? [Any?] else {
           continuation.resume(throwing: createConnectionError(withChannelName: channelName))
           return

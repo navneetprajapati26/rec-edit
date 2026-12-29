@@ -2,16 +2,22 @@ import AppKit
 import FlutterMacOS
 import SystemConfiguration
 
-final class RecorderBridge: RecorderHostApi {
+final class RecorderBridge: RecorderHostApi, PhoneCameraApi {
   private let callbacks: RecorderFlutterApi
   private var timerTask: Task<Void, Never>?
 
   let recorder: RecordingManager
+  private let phone: PhoneLink
 
   @MainActor init(messenger: FlutterBinaryMessenger, registrar: FlutterPluginRegistrar) {
     callbacks = RecorderFlutterApi(binaryMessenger: messenger)
     recorder = RecordingManager(callbacks, registrar.textures)
     registrar.register(recorder.player, withId: "recedit/player")
+    phone = recorder.phone
+    let phoneEvents = PhoneCameraEvents(binaryMessenger: messenger)
+    phone.report = { status in
+      Task { @MainActor in try? await phoneEvents.onPhoneLinkChanged(status: status) }
+    }
   }
 
   func startPreview(configuration: RecordingConfiguration) async throws -> Int64 {
@@ -36,15 +42,26 @@ final class RecorderBridge: RecorderHostApi {
 
   func checkPermissions() -> RecorderPermissions { permissions.checkPermissions() }
   func requestPermission(kind: PermissionKind) async -> PermissionStatus { await permissions.request(kind) }
-  func getCameras() async -> [CameraDevice] { await discovery.cameras() }
+  func getCameras() async -> [CameraDevice] { await discovery.cameras() + (phone.camera.map { [$0] } ?? []) }
   func getMicrophones() async -> [MicrophoneDevice] { await discovery.microphones() }
   func getDisplays() async throws -> [DisplayDevice] { try await discovery.screenSources(verified: permissions.verifiedScreenAccess).0 }
   func getWindows() async throws -> [WindowDevice] { try await discovery.screenSources(verified: permissions.verifiedScreenAccess).1 }
   func refreshDevices() async -> DeviceInventory {
-    let result = await discovery.refresh(verified: permissions.verifiedScreenAccess)
+    var result = await discovery.refresh(verified: permissions.verifiedScreenAccess)
+    if let camera = phone.camera { result.cameras.append(camera) }
     if result.screenDiscoveryError != nil { permissions.invalidateScreenVerification() }
     return result
   }
+
+  func startPairing() async throws -> PhoneLinkStatus {
+    do { return try await phone.startPairing() } catch {
+      // Pigeon would send the type name; the dialog needs the sentence.
+      throw PigeonError(code: "phone_link", message: error.localizedDescription, details: nil)
+    }
+  }
+  func disconnectPhone() async { await phone.disconnect() }
+  func phoneLinkStatus() async -> PhoneLinkStatus { phone.status }
+  func switchPhoneCamera() async { phone.switchCamera() }
 
   func getSystemInformation() -> SystemInformation {
     var supportsARM64: Int32 = 0

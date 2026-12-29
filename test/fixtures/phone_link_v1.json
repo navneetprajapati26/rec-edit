@@ -1,0 +1,249 @@
+{
+ "description": "Phone camera link, version 1. Shared by Kotlin (PhoneLinkProtocolTest) and Swift (RunnerTests). Keys and sealed bytes were made with Node crypto. Clock samples are [laptop sent, phone, laptop received] in microseconds.",
+ "cases": [
+  {
+   "kind": "pairing",
+   "name": "two addresses",
+   "code": "recedit://camera?v=1&s=c8cfd6dde4ebf2f9&k=CxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM_W3eQ&h=192.168.1.20,10.0.0.4&p=50123",
+   "session": "c8cfd6dde4ebf2f9",
+   "key": "0b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4",
+   "hosts": [
+    "192.168.1.20",
+    "10.0.0.4"
+   ],
+   "port": 50123
+  },
+  {
+   "kind": "badPairing",
+   "name": "other link",
+   "code": "https://example.com",
+   "newer": false
+  },
+  {
+   "kind": "badPairing",
+   "name": "newer version is reported",
+   "code": "recedit://camera?v=2&s=c8cfd6dde4ebf2f9&k=CxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM_W3eQ&h=192.168.1.20,10.0.0.4&p=50123",
+   "newer": true
+  },
+  {
+   "kind": "badPairing",
+   "name": "short key",
+   "code": "recedit://camera?v=1&s=c8cfd6dde4ebf2f9&k=AAAA&h=192.168.1.20,10.0.0.4&p=50123",
+   "newer": false
+  },
+  {
+   "kind": "badPairing",
+   "name": "no address",
+   "code": "recedit://camera?v=1&s=c8cfd6dde4ebf2f9&k=CxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM_W3eQ&h=&p=50123",
+   "newer": false
+  },
+  {
+   "kind": "badPairing",
+   "name": "bad port",
+   "code": "recedit://camera?v=1&s=c8cfd6dde4ebf2f9&k=CxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM_W3eQ&h=192.168.1.20,10.0.0.4&p=70000",
+   "newer": false
+  },
+  {
+   "kind": "badPairing",
+   "name": "host name is refused",
+   "code": "recedit://camera?v=1&s=c8cfd6dde4ebf2f9&k=CxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM_W3eQ&h=example.com,10.0.0.4&p=50123",
+   "newer": false
+  },
+  {
+   "kind": "pairing",
+   "name": "from a browser",
+   "code": "recedit://camera?v=1&s=c8cfd6dde4ebf2f9&k=CxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM_W3eQ&n=recedit-0011aabb&p=50123",
+   "session": "c8cfd6dde4ebf2f9",
+   "key": "0b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4",
+   "hosts": [],
+   "port": 50123,
+   "browserName": "recedit-0011aabb"
+  },
+  {
+   "kind": "badPairing",
+   "name": "a name that is not ours",
+   "code": "recedit://camera?v=1&s=c8cfd6dde4ebf2f9&k=CxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM_W3eQ&n=printer&p=50123",
+   "newer": false
+  },
+  {
+   "kind": "comeback",
+   "name": "after a dropped link",
+   "key": "0b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4",
+   "session": "c8cfd6dde4ebf2f9",
+   "phoneRandom": "030a11181f262d343b424950575e656c",
+   "laptopRandom": "5a61686f767d848b9299a0a7aeb5bcc3",
+   "newSession": "487cb73464fdb603",
+   "newKey": "c1ae8835e564476104fd34a9136f9ecd1f22e29e40cb6750d357174836af6e54"
+  },
+  {
+   "kind": "keys",
+   "name": "both directions",
+   "key": "0b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4",
+   "session": "c8cfd6dde4ebf2f9",
+   "phoneRandom": "030a11181f262d343b424950575e656c",
+   "laptopRandom": "5a61686f767d848b9299a0a7aeb5bcc3",
+   "phoneKey": "34678f360e1d7d3ba262cdda13d890b39a3d45360667995af00ed5f5806647bf",
+   "laptopKey": "aa36d1575ce9b786a097fd6578d2f5b6fa0b22ac74b95f04236e20091e8dfacf"
+  },
+  {
+   "kind": "seal",
+   "name": "counter 0",
+   "key": "34678f360e1d7d3ba262cdda13d890b39a3d45360667995af00ed5f5806647bf",
+   "counter": 0,
+   "plain": "01506978656c20e280932074657374",
+   "sealed": "282accf86ab4fd4d77e7e07865824e2335b7a076f3c720a305be0e0e0da079"
+  },
+  {
+   "kind": "seal",
+   "name": "counter 1",
+   "key": "34678f360e1d7d3ba262cdda13d890b39a3d45360667995af00ed5f5806647bf",
+   "counter": 1,
+   "plain": "01506978656c20e280932074657374",
+   "sealed": "e8a8baf02d544d412d189f6b619f11b1c3b7ce6a6249c8c17c375a3a675a29"
+  },
+  {
+   "kind": "seal",
+   "name": "counter 4294967296",
+   "key": "34678f360e1d7d3ba262cdda13d890b39a3d45360667995af00ed5f5806647bf",
+   "counter": 4294967296,
+   "plain": "01506978656c20e280932074657374",
+   "sealed": "60c235c3388e3d98f53d1067881b5bc278fd4df9b415e985dd2637fbaa2c45"
+  },
+  {
+   "kind": "message",
+   "name": "hello",
+   "hex": "01506978656c20e280932074657374",
+   "type": "hello",
+   "text": "Pixel – test"
+  },
+  {
+   "kind": "message",
+   "name": "config",
+   "hex": "02050002d0005a000a6742c01fda01405b9010000468ce3c80",
+   "type": "config",
+   "width": 1280,
+   "height": 720,
+   "rotation": 90,
+   "sps": "6742c01fda01405b9010",
+   "pps": "68ce3c80"
+  },
+  {
+   "kind": "message",
+   "name": "video",
+   "hex": "03000000070000001cbe991a14010000000365aabb",
+   "type": "video",
+   "number": 7,
+   "captureUs": 123456789012,
+   "key": true,
+   "data": "0000000365aabb"
+  },
+  {
+   "kind": "message",
+   "name": "ping",
+   "hex": "04000000003ade68b1",
+   "type": "ping",
+   "sentUs": 987654321
+  },
+  {
+   "kind": "message",
+   "name": "pong",
+   "hex": "05000000003ade68b1000000000000022b",
+   "type": "pong",
+   "sentUs": 987654321,
+   "phoneUs": 555
+  },
+  {
+   "kind": "message",
+   "name": "key frame request",
+   "hex": "060100000000",
+   "type": "control",
+   "op": 1,
+   "value": 0
+  },
+  {
+   "kind": "message",
+   "name": "bye",
+   "hex": "08",
+   "type": "bye"
+  },
+  {
+   "kind": "message",
+   "name": "unknown types are skipped",
+   "hex": "7f0102",
+   "type": "unknown"
+  },
+  {
+   "kind": "badMessage",
+   "name": "empty",
+   "hex": ""
+  },
+  {
+   "kind": "badMessage",
+   "name": "short ping",
+   "hex": "0400"
+  },
+  {
+   "kind": "badMessage",
+   "name": "config with a long parameter set",
+   "hex": "02050002d0005a000a6742c01fda01405b9010000468ce"
+  },
+  {
+   "kind": "badMessage",
+   "name": "config with odd rotation",
+   "hex": "02050002d00007000a6742c01fda01405b9010000468ce3c80"
+  },
+  {
+   "kind": "badMessage",
+   "name": "short video",
+   "hex": "0300000001"
+  },
+  {
+   "kind": "annexB",
+   "name": "three and four byte start codes",
+   "annexB": "0000000106aa00000165bbcc0000000141dd",
+   "lengths": "0000000206aa0000000365bbcc0000000241dd"
+  },
+  {
+   "kind": "annexB",
+   "name": "zero bytes before a start code are padding",
+   "annexB": "0000000165bb000000000141dd",
+   "lengths": "0000000265bb0000000241dd"
+  },
+  {
+   "kind": "clock",
+   "name": "fastest reply wins",
+   "samples": [
+    [
+     1000,
+     501500,
+     3000
+    ],
+    [
+     10000,
+     510900,
+     11000
+    ],
+    [
+     20000,
+     560000,
+     60000
+    ]
+   ],
+   "phoneUs": 600400,
+   "laptopUs": 100000
+  },
+  {
+   "kind": "clock",
+   "name": "phone clock behind",
+   "samples": [
+    [
+     1000000,
+     2000,
+     1002000
+    ]
+   ],
+   "phoneUs": 5000,
+   "laptopUs": 1004000
+  }
+ ]
+}

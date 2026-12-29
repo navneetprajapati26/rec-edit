@@ -1,8 +1,11 @@
 import AVKit
 import FlutterMacOS
 import CoreImage
+import CryptoKit
 import Testing
+import VideoToolbox
 import XCTest
+import os
 @testable import RECedit
 
 struct RunnerTests {
@@ -209,6 +212,81 @@ struct RunnerTests {
     #expect(copied == noErr)
     CMSampleBufferSetDataReady(result)
     return result
+  }
+
+  /// Phone frames arrive 0.3 seconds late and stop for the last 4 seconds. The movie must be
+  /// complete, and the picture must change at the moment it was captured.
+  @Test @MainActor func latePhoneFramesKeepTheirCaptureTime() async throws {
+    func image(_ color: CIColor) throws -> CVPixelBuffer {
+      var raw: CVPixelBuffer?
+      CVPixelBufferCreate(nil, 320, 180, kCVPixelFormatType_32BGRA, nil, &raw)
+      let buffer = try #require(raw)
+      CIContext().render(CIImage(color: color).cropped(to: CGRect(x: 0, y: 0, width: 320, height: 180)), to: buffer)
+      return buffer
+    }
+    let black = try image(.black), white = try image(.white)
+    let frames = try FrameSynchronizer(cameraDelay: 15)
+    let failure = OSAllocatedUnfairLock<String?>(initialState: nil)
+    frames.run(texture: PreviewTexture(TestRegistry())) { event in
+      if case .failure(let text) = event { failure.withLock { $0 = text } }
+      if case .disconnected(let text) = event { failure.withLock { $0 = text } }
+    }
+    let started = FrameSynchronizer.now
+    let change = started + CMTime(seconds: 2, preferredTimescale: 600)
+    let feeder = Task.detached {
+      while !Task.isCancelled {
+        let now = FrameSynchronizer.now
+        frames.video(black, at: now, camera: false)
+        if let sample = try? self.silence(at: now) { frames.audio(sample, at: now) }
+        let captured = now - CMTime(seconds: 0.3, preferredTimescale: 600)
+        if (now - started).seconds < 3 {
+          frames.video(captured < change ? black : white, at: captured, camera: true)
+        }
+        try? await Task.sleep(for: .milliseconds(33))
+      }
+    }
+    try await Task.sleep(for: .seconds(1))
+    let start = FrameSynchronizer.now
+    try await frames.record {
+      try VideoWriter(start: start, directory: FileManager.default.temporaryDirectory,
+                      screenSize: CGSize(width: 320, height: 180), cameraSize: CGSize(width: 320, height: 180),
+                      cameraFollows: true)
+    }
+    try await Task.sleep(for: .seconds(4))
+    frames.phoneLeft("Phone disconnected")
+    try await Task.sleep(for: .seconds(2))
+    let writer = await frames.stop()
+    feeder.cancel()
+    #expect(failure.withLock { $0 } == nil)
+    let movie = try await #require(writer).finish()
+    let url = URL(fileURLWithPath: movie.path)
+    defer { try? FileManager.default.removeItem(at: url) }
+
+    let asset = AVURLAsset(url: url)
+    let tracks = try await asset.loadTracks(withMediaType: .video)
+    #expect(tracks.count == 2)
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(track: tracks[1], outputSettings: [
+      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+    ])
+    reader.add(output)
+    reader.startReading()
+    var times: [Double] = []
+    var firstWhite: Double?
+    while let sample = output.copyNextSampleBuffer() {
+      guard let picture = sample.imageBuffer else { continue }
+      times.append(sample.presentationTimeStamp.seconds)
+      CVPixelBufferLockBaseAddress(picture, .readOnly)
+      let value = CVPixelBufferGetBaseAddress(picture)!.assumingMemoryBound(to: UInt8.self)[640]
+      CVPixelBufferUnlockBaseAddress(picture, .readOnly)
+      if value > 128, firstWhite == nil { firstWhite = times.last }
+    }
+    #expect(times.first == 0)
+    #expect(times.count > 170)
+    // The end is written in one burst when recording stops, and none of it may be lost.
+    #expect(try #require(times.last) > 5.95)
+    #expect(zip(times, times.dropFirst()).allSatisfy { $1 - $0 < 0.12 })
+    #expect(abs(try #require(firstWhite) - (change - start).seconds) < 0.07)
   }
 
   @Test func encodeAndReadBack() async throws {
@@ -2732,5 +2810,406 @@ final class SchemaV2Tests: XCTestCase {
     expect("Too many tracks") { tracks, _ in
       for n in 0..<50 { tracks.insert(TimelineTrack(id: UUID().uuidString, kind: "video", name: "\(n)"), at: 0) }
     }
+  }
+}
+
+// MARK: - Phone camera link
+
+private extension Data {
+  init(hex: String) {
+    self.init(stride(from: 0, to: hex.count, by: 2).map {
+      let start = hex.index(hex.startIndex, offsetBy: $0)
+      return UInt8(hex[start..<hex.index(start, offsetBy: 2)], radix: 16)!
+    })
+  }
+  var hex: String { map { String(format: "%02x", $0) }.joined() }
+}
+
+/// One direction of an in-memory connection.
+private final class Pipe {
+  private let lock = NSLock()
+  private var data = Data()
+  private var ended = false
+  private var reader: (count: Int, done: (Data?) -> Void)?
+
+  func write(_ more: Data) { lock.withLock { if !ended { data.append(more) } }; deliver() }
+  func end() { lock.withLock { ended = true }; deliver() }
+  func read(_ count: Int, _ done: @escaping (Data?) -> Void) { lock.withLock { reader = (count, done) }; deliver() }
+
+  private func deliver() {
+    let ready: (() -> Void)? = lock.withLock {
+      guard let next = reader, data.count >= next.count || ended else { return nil }
+      reader = nil
+      guard data.count >= next.count else { return { next.done(nil) } }
+      let part = Data(data.prefix(next.count))
+      data = Data(data.dropFirst(next.count))
+      return { next.done(part) }
+    }
+    ready?()
+  }
+}
+
+/// Plays the phone's part. The app sandbox allows no outgoing connection, so the bytes
+/// go straight to the link; the port itself is checked with a real phone.
+private final class FakePhone: PhoneConnection {
+  private let link: PhoneLink
+  private let toMac = Pipe(), toPhone = Pipe()
+  private var queue = DispatchQueue.main
+  var session: Data
+  var key: Data
+  private(set) var comeback: (session: Data, key: Data)?
+  var version: UInt8 = 1
+  var outgoing: PhoneLinkCipher!
+  var incoming: PhoneLinkCipher!
+
+  init(_ link: PhoneLink, code: String) {
+    self.link = link
+    var items: [String: String] = [:]
+    for pair in code.split(separator: "?")[1].split(separator: "&") {
+      let parts = pair.split(separator: "=", maxSplits: 1)
+      items[String(parts[0])] = String(parts[1])
+    }
+    session = Data(hex: items["s"]!)
+    let text = items["k"]!.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+    key = Data(base64Encoded: text + "=")!
+  }
+
+  // The Mac's end.
+  func start(on queue: DispatchQueue, failed: @escaping () -> Void) { self.queue = queue }
+  func read(_ count: Int, _ done: @escaping (Data?) -> Void) {
+    toMac.read(count) { data in self.queue.async { done(data) } }
+  }
+  func write(_ data: Data) { toPhone.write(data) }
+  func finish() { cancel() }
+  func cancel() { toPhone.end(); toMac.end() }
+
+  // The phone's end.
+  func open() { link.join(self) }
+  func raw(_ data: Data) { toMac.write(data) }
+
+  /// Nil when the Mac closed the connection.
+  func read() async -> Data? {
+    func bytes(_ count: Int) async -> Data? {
+      await withCheckedContinuation { reply in toPhone.read(count) { reply.resume(returning: $0) } }
+    }
+    guard let header = await bytes(4) else { return nil }
+    return await bytes(header.reduce(0) { $0 << 8 | Int($1) })
+  }
+
+  func greet() async -> Data? {
+    let random = PhoneLink.random(16)
+    raw(PhoneLinkProtocol.packet(PhoneLinkProtocol.magic + Data([version]) + session + random))
+    guard let reply = await read(), reply.count == 21 else { return nil }
+    let keys = PhoneLinkProtocol.keys(qrKey: key, session: session, phoneRandom: random,
+                                      laptopRandom: Data(reply.suffix(16)))
+    comeback = PhoneLinkProtocol.comeback(qrKey: key, session: session, phoneRandom: random,
+                                          laptopRandom: Data(reply.suffix(16)))
+    outgoing = PhoneLinkCipher(key: keys.phone)
+    incoming = PhoneLinkCipher(key: keys.laptop)
+    return reply
+  }
+
+  func send(_ message: PhoneMessage) throws { raw(PhoneLinkProtocol.packet(try outgoing.seal(message.data))) }
+
+  func receive() async throws -> PhoneMessage? {
+    guard let packet = await read() else { return nil }
+    return try PhoneMessage.parse(try incoming.open(packet))
+  }
+
+  func pair(_ name: String = "Test phone") async throws -> Bool {
+    open()
+    guard await greet() != nil else { return false }
+    try send(.hello(name))
+    guard case .hello = try await receive() else { return false }
+    return true
+  }
+}
+
+final class PhoneLinkTests: XCTestCase {
+  private func cases(_ kind: String) throws -> [[String: Any]] {
+    let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "phone_link_v1", withExtension: "json"))
+    let root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+    let found = try XCTUnwrap(root?["cases"] as? [[String: Any]]).filter { $0["kind"] as? String == kind }
+    XCTAssertFalse(found.isEmpty, kind)
+    return found
+  }
+
+  private func waitFor(_ link: PhoneLink, _ state: PhoneLinkState, seconds: Double = 3) async -> Bool {
+    for _ in 0..<Int(seconds * 50) {
+      if link.status.state == state { return true }
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+    return false
+  }
+
+  func testSharedKeysAndSealedPackets() throws {
+    for item in try cases("keys") {
+      func data(_ name: String) -> Data { Data(hex: item[name] as! String) }
+      let keys = PhoneLinkProtocol.keys(qrKey: data("key"), session: data("session"),
+                                        phoneRandom: data("phoneRandom"), laptopRandom: data("laptopRandom"))
+      XCTAssertEqual(keys.phone.withUnsafeBytes { Data($0) }, data("phoneKey"))
+      XCTAssertEqual(keys.laptop.withUnsafeBytes { Data($0) }, data("laptopKey"))
+    }
+    for item in try cases("comeback") {
+      func data(_ name: String) -> Data { Data(hex: item[name] as! String) }
+      let next = PhoneLinkProtocol.comeback(qrKey: data("key"), session: data("session"),
+                                            phoneRandom: data("phoneRandom"), laptopRandom: data("laptopRandom"))
+      XCTAssertEqual(next.session, data("newSession"))
+      XCTAssertEqual(next.key, data("newKey"))
+    }
+    for item in try cases("seal") {
+      let key = SymmetricKey(data: Data(hex: item["key"] as! String))
+      let counter = (item["counter"] as! NSNumber).uint64Value
+      let plain = Data(hex: item["plain"] as! String), sealed = Data(hex: item["sealed"] as! String)
+      var cipher = PhoneLinkCipher(key: key, counter: counter)
+      XCTAssertEqual(try cipher.seal(plain), sealed)
+      XCTAssertEqual(cipher.counter, counter + 1)
+      var reader = PhoneLinkCipher(key: key, counter: counter)
+      XCTAssertEqual(try reader.open(sealed), plain)
+      // The same packet again, and a changed one, are refused.
+      XCTAssertThrowsError(try reader.open(sealed))
+      var damaged = sealed
+      damaged[0] ^= 1
+      var other = PhoneLinkCipher(key: key, counter: counter)
+      XCTAssertThrowsError(try other.open(damaged))
+    }
+  }
+
+  func testSharedMessages() throws {
+    for item in try cases("message") {
+      let name = item["name"] as! String, data = Data(hex: item["hex"] as! String)
+      func number(_ key: String) -> Int64 { (item[key] as! NSNumber).int64Value }
+      let expected: PhoneMessage?
+      switch item["type"] as! String {
+      case "hello": expected = .hello(item["text"] as! String)
+      case "config":
+        expected = .config(width: Int(number("width")), height: Int(number("height")), rotation: Int(number("rotation")),
+                           sps: Data(hex: item["sps"] as! String), pps: Data(hex: item["pps"] as! String))
+      case "video":
+        expected = .video(number: UInt32(number("number")), captureUs: number("captureUs"),
+                          key: item["key"] as! Bool, data: Data(hex: item["data"] as! String))
+      case "ping": expected = .ping(sentUs: number("sentUs"))
+      case "pong": expected = .pong(sentUs: number("sentUs"), phoneUs: number("phoneUs"))
+      case "control": expected = .control(op: UInt8(number("op")), value: UInt32(number("value")))
+      case "bye": expected = .bye
+      default: expected = nil
+      }
+      XCTAssertEqual(try PhoneMessage.parse(data), expected, name)
+      if let expected { XCTAssertEqual(expected.data.hex, data.hex, name) }
+    }
+    for item in try cases("badMessage") {
+      XCTAssertThrowsError(try PhoneMessage.parse(Data(hex: item["hex"] as! String)), item["name"] as! String)
+    }
+  }
+
+  func testSharedClock() throws {
+    for item in try cases("clock") {
+      var clock = PhoneClock()
+      XCTAssertNil(clock.laptopUs(1))
+      for sample in item["samples"] as! [[NSNumber]] {
+        clock.add(sentUs: sample[0].int64Value, phoneUs: sample[1].int64Value, receivedUs: sample[2].int64Value)
+      }
+      XCTAssertEqual(clock.laptopUs((item["phoneUs"] as! NSNumber).int64Value),
+                     (item["laptopUs"] as! NSNumber).int64Value, item["name"] as! String)
+    }
+  }
+
+  func testOnePhonePairsThenThePortCloses() async throws {
+    let link = PhoneLink()
+    let offer = try await link.startPairing(hosts: ["127.0.0.1"])
+    let code = try XCTUnwrap(offer.code)
+    XCTAssertEqual(offer.state, .waiting)
+    XCTAssertNil(link.camera)
+    let phone = FakePhone(link, code: code)
+    let paired = try await phone.pair()
+    XCTAssertTrue(paired)
+    XCTAssertEqual(link.status.state, .connected)
+    XCTAssertEqual(link.camera?.name, "Test phone")
+    XCTAssertTrue(PhoneLink.isPhone(link.camera?.id ?? ""))
+
+    let second = FakePhone(link, code: code)
+    let secondPaired = try await second.pair()
+    XCTAssertFalse(secondPaired)
+    XCTAssertEqual(link.camera?.name, "Test phone")
+
+    try phone.send(.bye)
+    let lost = await waitFor(link, .lost)
+    XCTAssertTrue(lost)
+    XCTAssertNil(link.camera)
+    await link.disconnect()
+  }
+
+  func testADroppedPhoneComesBackWithoutTheCode() async throws {
+    let link = PhoneLink()
+    let code = try await link.startPairing(hosts: ["127.0.0.1"]).code!
+    let phone = FakePhone(link, code: code)
+    let paired = try await phone.pair()
+    XCTAssertTrue(paired)
+    let camera = link.camera?.id
+    let comeback = try XCTUnwrap(phone.comeback)
+    for round in 1...2 {
+      // The connection breaks without a goodbye.
+      if round == 1 { phone.cancel() }
+      let waiting = await waitFor(link, .reconnecting)
+      XCTAssertTrue(waiting)
+      XCTAssertEqual(link.camera?.id, camera)
+
+      // Somebody with a picture of the code cannot take the phone's place.
+      let stranger = FakePhone(link, code: code)
+      let strangerPaired = try await stranger.pair()
+      XCTAssertFalse(strangerPaired)
+      XCTAssertEqual(link.status.state, .reconnecting)
+
+      let back = FakePhone(link, code: code)
+      (back.session, back.key) = comeback
+      let returned = try await back.pair("Other name")
+      XCTAssertTrue(returned)
+      XCTAssertEqual(link.status.state, .connected)
+      XCTAssertEqual(link.camera?.id, camera)
+      XCTAssertEqual(link.camera?.name, "Test phone")
+      if round == 1 { back.cancel() } else { try back.send(.bye) }
+    }
+    // A goodbye is final.
+    let lost = await waitFor(link, .lost)
+    XCTAssertTrue(lost)
+    let late = FakePhone(link, code: code)
+    (late.session, late.key) = comeback
+    let latePaired = try await late.pair()
+    XCTAssertFalse(latePaired)
+    await link.disconnect()
+  }
+
+  func testStrangersAreRefusedAndTheRealPhoneStillConnects() async throws {
+    let link = PhoneLink()
+    let code = try await link.startPairing(hosts: ["127.0.0.1"]).code!
+
+    let wrongKey = FakePhone(link, code: code)
+    wrongKey.key = PhoneLink.random(32)
+    let wrongKeyPaired = try await wrongKey.pair()
+    XCTAssertFalse(wrongKeyPaired)
+
+    let noise = FakePhone(link, code: code)
+    noise.open()
+    noise.raw(Data(repeating: 0xff, count: 400))
+    let answer = await noise.read()
+    XCTAssertNil(answer)
+
+    let newer = FakePhone(link, code: code)
+    newer.version = 2
+    newer.open()
+    let reply = await newer.greet()
+    XCTAssertEqual(reply?[4], 1)
+    XCTAssertEqual(link.status.message, "Update RECedit on this Mac, then scan again.")
+
+    XCTAssertEqual(link.status.state, .waiting)
+    let phone = FakePhone(link, code: code)
+    let paired = try await phone.pair()
+    XCTAssertTrue(paired)
+    await link.disconnect()
+    XCTAssertEqual(link.status.state, .idle)
+  }
+
+  func testOldCodesAndSilentPhones() async throws {
+    let short = PhoneLink(lifetime: 0.2)
+    let old = try await short.startPairing(hosts: ["127.0.0.1"]).code!
+    let expired = await waitFor(short, .expired)
+    XCTAssertTrue(expired)
+    let late = try await FakePhone(short, code: old).pair()
+    XCTAssertFalse(late)
+
+    let link = PhoneLink(silence: 0.5, patience: 0.5)
+    let first = try await link.startPairing(hosts: ["127.0.0.1"]).code!
+    let next = try await link.startPairing(hosts: ["127.0.0.1"]).code!
+    let replaced = try await FakePhone(link, code: first).pair()
+    XCTAssertFalse(replaced)
+    let phone = FakePhone(link, code: next)
+    let paired = try await phone.pair()
+    XCTAssertTrue(paired)
+    // It never answers a ping, as when Wi-Fi drops, and does not come back.
+    let waiting = await waitFor(link, .reconnecting)
+    XCTAssertTrue(waiting)
+    XCTAssertNotNil(link.camera)
+    let lost = await waitFor(link, .lost)
+    XCTAssertTrue(lost)
+    do {
+      _ = try await link.startPairing(hosts: [])
+      XCTFail("Pairing needs a network")
+    } catch { XCTAssertTrue(error.localizedDescription.contains("not on a network")) }
+  }
+
+  /// Encodes real H.264, sends it as the phone would and checks the preview gets it upright.
+  func testPhonePictureReachesThePreviewUpright() async throws {
+    let clip = try await Self.h264(width: 320, height: 160, frames: 45)
+    let link = PhoneLink()
+    let phone = FakePhone(link, code: try await link.startPairing(hosts: ["127.0.0.1"]).code!)
+    let paired = try await phone.pair("Turned phone")
+    XCTAssertTrue(paired)
+    let frames = try FrameSynchronizer(cameraOnly: true)
+    link.source.attach(frames)
+    try phone.send(.config(width: 320, height: 160, rotation: 90, sps: clip.sps, pps: clip.pps))
+    for (index, frame) in clip.frames.enumerated() {
+      try phone.send(.video(number: UInt32(index), captureUs: 0, key: frame.key, data: frame.data))
+    }
+    var image: CVPixelBuffer?
+    for _ in 0..<150 where image == nil {
+      image = frames.latestCamera
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    let picture = try XCTUnwrap(image)
+    XCTAssertEqual(CVPixelBufferGetWidth(picture), 160)
+    XCTAssertEqual(CVPixelBufferGetHeight(picture), 320)
+    // The clip is white on its left half. Turned clockwise, left becomes top.
+    CVPixelBufferLockBaseAddress(picture, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(picture, .readOnly) }
+    let base = CVPixelBufferGetBaseAddressOfPlane(picture, 0)!.assumingMemoryBound(to: UInt8.self)
+    let row = CVPixelBufferGetBytesPerRowOfPlane(picture, 0)
+    XCTAssertGreaterThan(base[40 * row + 80], 180)
+    XCTAssertLessThan(base[280 * row + 80], 60)
+    await link.disconnect()
+  }
+
+  private static func h264(width: Int, height: Int, frames count: Int) async throws
+    -> (sps: Data, pps: Data, frames: [(key: Bool, data: Data)]) {
+    var session: VTCompressionSession?
+    VTCompressionSessionCreate(allocator: nil, width: Int32(width), height: Int32(height),
+                               codecType: kCMVideoCodecType_H264, encoderSpecification: nil,
+                               imageBufferAttributes: nil, compressedDataAllocator: nil,
+                               outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+    let encoder = try XCTUnwrap(session)
+    VTSessionSetProperty(encoder, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
+    var buffer: CVPixelBuffer?
+    CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA,
+                        [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
+    let image = try XCTUnwrap(buffer)
+    CVPixelBufferLockBaseAddress(image, [])
+    let row = CVPixelBufferGetBytesPerRow(image)
+    for y in 0..<height {
+      memset(CVPixelBufferGetBaseAddress(image)! + y * row, 0, width * 4)
+      memset(CVPixelBufferGetBaseAddress(image)! + y * row, 255, width * 2)
+    }
+    CVPixelBufferUnlockBaseAddress(image, [])
+    let lock = NSLock()
+    var samples: [CMSampleBuffer] = []
+    for index in 0..<count {
+      VTCompressionSessionEncodeFrame(
+        encoder, imageBuffer: image, presentationTimeStamp: CMTime(value: CMTimeValue(index), timescale: 30),
+        duration: .invalid, frameProperties: nil, infoFlagsOut: nil
+      ) { _, _, sample in
+        if let sample { lock.withLock { samples.append(sample) } }
+      }
+    }
+    VTCompressionSessionCompleteFrames(encoder, untilPresentationTimeStamp: .invalid)
+    let format = try XCTUnwrap(samples.first?.formatDescription)
+    func parameter(_ index: Int) -> Data {
+      var pointer: UnsafePointer<UInt8>?
+      var size = 0
+      CMVideoFormatDescriptionGetH264ParameterSetAtIndex(
+        format, parameterSetIndex: index, parameterSetPointerOut: &pointer, parameterSetSizeOut: &size,
+        parameterSetCountOut: nil, nalUnitHeaderLengthOut: nil)
+      return Data(bytes: pointer!, count: size)
+    }
+    return (parameter(0), parameter(1), try samples.enumerated().map { index, sample in
+      (index == 0, try XCTUnwrap(sample.dataBuffer).dataBytes())
+    })
   }
 }

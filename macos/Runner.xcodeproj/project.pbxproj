@@ -23,6 +23,7 @@
 /* Begin PBXBuildFile section */
 		A7F100000000000000000001 /* track_stacking.json in Resources */ = {isa = PBXBuildFile; fileRef = A7F200000000000000000001 /* track_stacking.json */; };
 		A7F100000000000000000002 /* track_migration.json in Resources */ = {isa = PBXBuildFile; fileRef = A7F200000000000000000002 /* track_migration.json */; };
+		A7F100000000000000000003 /* phone_link_v1.json in Resources */ = {isa = PBXBuildFile; fileRef = A7F200000000000000000003 /* phone_link_v1.json */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
@@ -43,6 +44,9 @@
 		AAE65F4E44E17153EC800AEF /* ProjectStorageService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBE65F4E44E17153EC800AEF /* ProjectStorageService.swift */; };
 		AA23A35A27930D5B8BA7AF94 /* VisualUploadService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB23A35A27930D5B8BA7AF94 /* VisualUploadService.swift */; };
 		AA450D2983D5A25C888DCA46 /* CameraCaptureManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB450D2983D5A25C888DCA46 /* CameraCaptureManager.swift */; };
+		A8F100000000000000000003 /* PhoneCameraSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F200000000000000000003 /* PhoneCameraSource.swift */; };
+		A8F100000000000000000002 /* PhoneLinkProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F200000000000000000002 /* PhoneLinkProtocol.swift */; };
+		A8F100000000000000000001 /* PhoneLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F200000000000000000001 /* PhoneLink.swift */; };
 		AAA0B18E3AE8CE58D494E375 /* ScreenCaptureManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBA0B18E3AE8CE58D494E375 /* ScreenCaptureManager.swift */; };
 		AAA051A542C2ED50C99598C7 /* VideoCompositor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBA051A542C2ED50C99598C7 /* VideoCompositor.swift */; };
 		AA346EEFDBC273590A81B5FB /* VideoLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB346EEFDBC273590A81B5FB /* VideoLayout.swift */; };
@@ -90,6 +94,7 @@
 /* Begin PBXFileReference section */
 		A7F200000000000000000001 /* track_stacking.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = track_stacking.json; path = ../test/fixtures/track_stacking.json; sourceTree = SOURCE_ROOT; };
 		A7F200000000000000000002 /* track_migration.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = track_migration.json; path = ../test/fixtures/track_migration.json; sourceTree = SOURCE_ROOT; };
+		A7F200000000000000000003 /* phone_link_v1.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = phone_link_v1.json; path = ../test/fixtures/phone_link_v1.json; sourceTree = SOURCE_ROOT; };
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
@@ -114,6 +119,9 @@
 		BBE65F4E44E17153EC800AEF /* ProjectStorageService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/ProjectStorageService.swift; sourceTree = "<group>"; };
 		BB23A35A27930D5B8BA7AF94 /* VisualUploadService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/VisualUploadService.swift; sourceTree = "<group>"; };
 		BB450D2983D5A25C888DCA46 /* CameraCaptureManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Capture/CameraCaptureManager.swift; sourceTree = "<group>"; };
+		A8F200000000000000000003 /* PhoneCameraSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Capture/PhoneCameraSource.swift; sourceTree = "<group>"; };
+		A8F200000000000000000002 /* PhoneLinkProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Capture/PhoneLinkProtocol.swift; sourceTree = "<group>"; };
+		A8F200000000000000000001 /* PhoneLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Capture/PhoneLink.swift; sourceTree = "<group>"; };
 		BBA0B18E3AE8CE58D494E375 /* ScreenCaptureManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Capture/ScreenCaptureManager.swift; sourceTree = "<group>"; };
 		BBA051A542C2ED50C99598C7 /* VideoCompositor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Composition/VideoCompositor.swift; sourceTree = "<group>"; };
 		BB346EEFDBC273590A81B5FB /* VideoLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Composition/VideoLayout.swift; sourceTree = "<group>"; };
@@ -161,6 +169,7 @@
 				331C80D7294CF71000263BE5 /* RunnerTests.swift */,
 				A7F200000000000000000001 /* track_stacking.json */,
 				A7F200000000000000000002 /* track_migration.json */,
+				A7F200000000000000000003 /* phone_link_v1.json */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -238,6 +247,9 @@
 				BBE65F4E44E17153EC800AEF /* ProjectStorageService.swift */,
 				BB23A35A27930D5B8BA7AF94 /* VisualUploadService.swift */,
 				BB450D2983D5A25C888DCA46 /* CameraCaptureManager.swift */,
+				A8F200000000000000000003 /* PhoneCameraSource.swift */,
+				A8F200000000000000000002 /* PhoneLinkProtocol.swift */,
+				A8F200000000000000000001 /* PhoneLink.swift */,
 				BBA0B18E3AE8CE58D494E375 /* ScreenCaptureManager.swift */,
 				BBA051A542C2ED50C99598C7 /* VideoCompositor.swift */,
 				BB346EEFDBC273590A81B5FB /* VideoLayout.swift */,
@@ -369,6 +381,7 @@
 			files = (
 				A7F100000000000000000001 /* track_stacking.json in Resources */,
 				A7F100000000000000000002 /* track_migration.json in Resources */,
+				A7F100000000000000000003 /* phone_link_v1.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -452,6 +465,9 @@
 				AAE65F4E44E17153EC800AEF /* ProjectStorageService.swift in Sources */,
 				AA23A35A27930D5B8BA7AF94 /* VisualUploadService.swift in Sources */,
 				AA450D2983D5A25C888DCA46 /* CameraCaptureManager.swift in Sources */,
+				A8F100000000000000000003 /* PhoneCameraSource.swift in Sources */,
+				A8F100000000000000000002 /* PhoneLinkProtocol.swift in Sources */,
+				A8F100000000000000000001 /* PhoneLink.swift in Sources */,
 				AAA0B18E3AE8CE58D494E375 /* ScreenCaptureManager.swift in Sources */,
 				AAA051A542C2ED50C99598C7 /* VideoCompositor.swift in Sources */,
 				AA346EEFDBC273590A81B5FB /* VideoLayout.swift in Sources */,

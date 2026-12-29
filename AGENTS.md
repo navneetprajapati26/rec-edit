@@ -32,6 +32,7 @@ Flutter UI (`lib/`), state with Riverpod:
 | Tracks: order, frames, sound rules, presets, v3 migration | `features/editor/track_model.dart` (Swift and JS copies must match; shared cases in `test/fixtures/track_*.json`) |
 | Editor UI | `features/editor/` `editor_screen`, `timeline_view`, `playhead`, `track_header`, `preset_dialog`, `assets_panel`, `panels`, `layout_controls`, `export_dialog` |
 | Recording setup and studio | `features/setup/`, `features/studio/` |
+| Phone as camera: laptop code dialog, phone screen | `features/phone_camera/` `pairing_dialog`, `webcam_screen` |
 | Silence removal, speech | `features/silence/`, `features/editor/analysis.dart`, `speech.dart` |
 | MCP permissions and calls | `features/mcp/integration.dart`; tools in `catalog`, `tools`, `plans`, `inspect`, `control` |
 | MCP settings and setup guide | `features/mcp/settings.dart`, `web_connection_guide.dart` |
@@ -46,6 +47,9 @@ Mac engine (`macos/Runner/`): `RecorderBridge.swift` (recording API);
 Web engine: `web/recedit_media.js` (record, edit, export), `recedit_frames.js` (reads movies
 in order for export), `recedit_storage.js` (OPFS and IndexedDB), `recedit_mp4.js`.
 Android: `android/app/src/main/kotlin/com/recedit/xyz/`.
+Phone camera link: `PhoneLink*.swift` and `PhoneCameraSource.swift` (Mac), `PhoneLink*.kt` and
+`PhoneWebcam.kt` (phone), `web/recedit_phone.js` and `recedit_phone_worker.js` (browser). All
+sides must match `test/fixtures/phone_link_v1.json`.
 MCP bridge for web: `tools/recedit_mcp_bridge/`.
 App icons and favicons: `xcrun swift tool/make_icons.swift` (source: the wordmark in
 `assets/logo/`).
@@ -60,8 +64,9 @@ Use `fvm` (Flutter 3.50.1).
 | Purpose | Command |
 | --- | --- |
 | Analyze, test | `fvm flutter analyze --no-pub`, `fvm flutter test --no-pub` |
-| Web engine tests | `node --test test/web/recedit_media_test.mjs`, `node --test test/web/tracks_test.mjs`, `node --test test/web/frames_test.mjs` |
+| Web engine tests | `node --test test/web/recedit_media_test.mjs`, `node --test test/web/tracks_test.mjs`, `node --test test/web/frames_test.mjs`, `node --test test/web/phone_test.mjs` (`--test-force-exit` saves a minute) |
 | Mac tests (slow) | `xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug -destination 'platform=macOS,arch=arm64' -parallel-testing-enabled NO` |
+| Android unit tests | `cd android && ./gradlew :app:testDebugUnitTest` |
 | Bridge test | `fvm dart run tools/recedit_mcp_bridge/test/bridge_test.dart` |
 | Run | `fvm flutter run -d macos` (or `-d chrome`) |
 | Build landing page | `cd landing && npm ci && npm run build` |
@@ -111,6 +116,9 @@ Run independent suites in parallel. Run only the suites your change can affect.
 
 ## MCP and privacy rules
 
+- The phone camera is the only feature that opens a port to the local network: only while a
+  code is shown or a phone is being paired, and for up to two minutes after the link drops so
+  the same phone can return. For one phone, always encrypted, with a one-use code. Keep it separate from MCP and never widen it without asking.
 - MCP is optional and off by default, bound to loopback only, authenticated with
   Keychain-backed credentials (pairing code and Bearer token for the web bridge),
   Origin-checked, scoped to permitted projects, and asks before applying changes
@@ -129,7 +137,7 @@ Run independent suites in parallel. Run only the suites your change can affect.
 3. After a change, run the relevant checks and report commands, outcomes and
    blockers, separating executed checks from manual checks still to do.
 4. Keep every affected Markdown file current without being asked, in the same change
-   as the code. Update `DEVELOPMENT.md` (short) and add details to the end of
+   as the code. Update `DEVELOPMENT.md` (short) and `to-do.md` (open work), and add details to the end of
    `docs/HISTORY.md`. After a merge or release, correct status lines that are no
    longer true ("not merged", "not verified") and push that docs fix.
 5. After completing a **phase** (not a small fix), follow

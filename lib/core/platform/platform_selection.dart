@@ -1,14 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'capabilities.dart';
-import 'native_backend.dart'
-    if (dart.library.js_interop) 'web_backend.dart';
+import 'native_backend.dart' if (dart.library.js_interop) 'web_backend.dart';
 import 'services.dart';
 
 export 'capabilities.dart';
 export 'native_backend.dart'
     if (dart.library.js_interop) 'web_backend.dart'
-    show attachWebRecorderListener;
+    show
+        attachPhoneCameraEvents,
+        attachWebRecorderListener,
+        createPhoneCameraApi;
 export 'services.dart';
 
 final platformBundleProvider = Provider<RECeditPlatformBundle>(

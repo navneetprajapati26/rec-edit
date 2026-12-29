@@ -179,6 +179,7 @@ RECeditPlatformBundle _bundle(PlatformKind kind) {
   final caps = PlatformCapabilities(
     platform: kind,
     displayName: kind.name,
+      canBeWebcam: kind == PlatformKind.android,
     screenCapture: true,
     cameraCapture: true,
     microphoneCapture: true,
@@ -376,6 +377,42 @@ void main() {
     expect(find.text('Oldest'), findsOneWidget);
     expect(find.text('Last modified'), findsNothing);
   });
+
+  for (final width in [601.0, 768.0, 1005.0, 1280.0]) {
+    testWidgets('an Android tablet header fits at ${width.toInt()}', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 1005);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            platformBundleProvider.overrideWithValue(
+              _bundle(PlatformKind.android),
+            ),
+          ],
+          child: MaterialApp(
+            theme: desktopTheme(),
+            home: const LibraryScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.textContaining('in your local library')).height,
+        // The test font is wide; one letter per line was over 400.
+        lessThan(100),
+      );
+      expect(
+        width < 1040
+            ? find.byTooltip('Use as webcam')
+            : find.text('Use as webcam'),
+        findsOneWidget,
+      );
+    });
+  }
 
   for (final size in viewports) {
     testWidgets(

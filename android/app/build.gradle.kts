@@ -47,3 +47,11 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Reads the QR code that pairs the phone camera. Works offline.
+    implementation("com.google.zxing:core:3.6.0")
+    testImplementation("junit:junit:4.13.2")
+    // Android's own JSON classes are empty in tests that run on the computer.
+    testImplementation("org.json:json:20250517")
+}

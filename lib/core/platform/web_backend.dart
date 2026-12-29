@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show BinaryMessenger;
+
 import '../../features/editor/edit_model.dart'
     show maxDescriptionBytes, maxDescriptionChars, normalizeProjectTags;
 import '../../generated/recorder.g.dart';
@@ -161,6 +163,58 @@ external void _startTestTimer();
 @JS('recedit.stopTestTimer')
 external void _stopTestTimer();
 
+@JS('RECeditPhone.startPairing')
+external JSPromise<JSString> _startPairing();
+@JS('RECeditPhone.disconnect')
+external void _disconnectPhone();
+@JS('RECeditPhone.switchCamera')
+external void _switchPhoneCamera();
+@JS('RECeditPhone.status')
+external JSString _phoneStatus();
+@JS('RECeditPhone.listen')
+external void _listenToPhone(JSFunction callback);
+
+PhoneLinkStatus _parsePhone(String raw) {
+  final map = jsonDecode(raw) as Map<String, dynamic>;
+  return PhoneLinkStatus(
+    state: PhoneLinkState.values.byName(map['state'] as String),
+    code: map['code'] as String?,
+    expiresInMs: (map['expiresInMs'] as num?)?.toInt(),
+    cameraId: map['cameraId'] as String?,
+    deviceName: map['deviceName'] as String?,
+    message: map['message'] as String?,
+  );
+}
+
+/// A phone as the camera of the web app. See web/recedit_phone.js.
+class WebPhoneCameraApi implements PhoneCameraApi {
+  @override
+  // ignore: non_constant_identifier_names
+  final BinaryMessenger? pigeonVar_binaryMessenger = null;
+  @override
+  // ignore: non_constant_identifier_names
+  final String pigeonVar_messageChannelSuffix = '';
+
+  @override
+  Future<PhoneLinkStatus> startPairing() async =>
+      _parsePhone((await _startPairing().toDart).toDart);
+  @override
+  Future<void> disconnectPhone() async => _disconnectPhone();
+  @override
+  Future<PhoneLinkStatus> phoneLinkStatus() async =>
+      _parsePhone(_phoneStatus().toDart);
+  @override
+  Future<void> switchPhoneCamera() async => _switchPhoneCamera();
+}
+
+PhoneCameraApi createPhoneCameraApi() => WebPhoneCameraApi();
+
+void attachPhoneCameraEvents(PhoneCameraEvents events) => _listenToPhone(
+  ((JSString status) => events.onPhoneLinkChanged(
+    _parsePhone(status.toDart),
+  )).toJS,
+);
+
 class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {
   PlatformCapabilities _current = _defaultWebCapabilities();
 
@@ -189,6 +243,10 @@ class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {
       }
       if (map['embeddedMcpServer'] != true) {
         disabled['embeddedMcpServer'] = 'Browsers cannot bind TCP servers. Pair with the local Dart MCP bridge.';
+      }
+      final phoneUnavailable = map['phoneUnavailable'] as String?;
+      if (phoneUnavailable != null) {
+        disabled['phoneAsCamera'] = phoneUnavailable;
       }
       _current = PlatformCapabilities(
         platform: PlatformKind.web,
@@ -234,6 +292,7 @@ class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {
             ? 'Browser OPFS + IndexedDB'
             : 'Browser IndexedDB',
         fileManagerLabel: 'Download project JSON',
+        phoneAsCamera: phoneUnavailable == null,
         disabledReasons: disabled,
       );
     } catch (_) {
@@ -343,7 +402,7 @@ class WebRecorderHostApi implements RecorderHostApi {
   );
 
   @override
-  Future<String> getNativeVersion() async => '1.0.0-web';
+  Future<String> getNativeVersion() async => '1.1.0-web';
 
   @override
   Future<RecorderPermissions> checkPermissions() async {

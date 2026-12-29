@@ -36,6 +36,7 @@ The landing page's app link gives a 404 locally, because the two are only combin
 ## Documentation
 
 - [Development status and verification](DEVELOPMENT.md)
+- [To do: open work and next phases](to-do.md)
 - [Project guide for coding assistants](AGENTS.md)
 - [Development history](docs/HISTORY.md)
 - [Multi-clip projects, assets & AI clip workflow](docs/phase_10/README.md)

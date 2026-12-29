@@ -35,6 +35,8 @@ class PlatformCapabilities {
     required this.storageLabel,
     required this.fileManagerLabel,
     required this.disabledReasons,
+    this.phoneAsCamera = false,
+    this.canBeWebcam = false,
   });
 
   final PlatformKind platform;
@@ -70,6 +72,12 @@ class PlatformCapabilities {
   final String storageLabel;
   final String fileManagerLabel;
   final Map<String, String> disabledReasons;
+
+  /// A phone running RECedit can be this computer's camera.
+  final bool phoneAsCamera;
+
+  /// This device can be the camera of a computer running RECedit.
+  final bool canBeWebcam;
 
   bool get isWeb => platform == PlatformKind.web;
   bool get isMacOS => platform == PlatformKind.macos;
@@ -113,6 +121,8 @@ class PlatformCapabilities {
     'storageLabel': storageLabel,
     'fileManagerLabel': fileManagerLabel,
     'disabledReasons': disabledReasons,
+    'phoneAsCamera': phoneAsCamera,
+    'canBeWebcam': canBeWebcam,
   };
 }
 

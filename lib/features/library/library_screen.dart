@@ -11,6 +11,7 @@ import '../../generated/recorder.g.dart';
 import '../editor/edit_model.dart';
 import '../editor/editor_screen.dart';
 import '../mcp/integration.dart';
+import '../phone_camera/webcam_screen.dart';
 import '../studio/studio_screen.dart';
 import 'settings.dart';
 import 'workspace.dart';
@@ -542,7 +543,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
   }
 
-  Widget _newProjectButton({String label = 'New Project'}) {
+  Widget _newProjectButton({
+    String label = 'New Project',
+    bool iconOnly = false,
+  }) {
     final caps =
         ref.watch(platformCapabilitiesProvider).asData?.value ??
         ref.read(platformBundleProvider).capabilities;
@@ -551,6 +555,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ? 'Create a multi-clip project container'
         : (caps.reasonUnavailable('multiClipProjects') ??
               'Multi-clip projects are currently supported on macOS.');
+    if (iconOnly) {
+      return _toolbarButton(
+        supported ? label : tooltip,
+        Icons.create_new_folder_outlined,
+        busy || workspace.loading ? null : newProject,
+      );
+    }
     return Tooltip(
       message: tooltip,
       child: OutlinedButton.icon(
@@ -573,6 +584,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ),
     );
   }
+
+  bool get _canBeWebcam =>
+      ref.read(platformBundleProvider).capabilities.canBeWebcam;
+
+  void _useAsWebcam() => unawaited(
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => WebcamScreen()),
+    ),
+  );
+
+  Widget _webcamButton() => OutlinedButton.icon(
+    onPressed: busy ? null : _useAsWebcam,
+    icon: const Icon(Icons.phonelink_rounded, size: 17),
+    label: const Text('Use as webcam'),
+  );
 
   Widget _primaryRecordButton({String label = 'New Recording'}) {
     return Container(
@@ -942,6 +969,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   children: [
                     _primaryRecordButton(label: 'Start Recording'),
                     _newProjectButton(label: 'New Project'),
+                    if (_canBeWebcam) _webcamButton(),
                   ],
                 ),
               ],
@@ -955,7 +983,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   /// One height for everything in the row above the recordings.
   static const _toolbarHeight = 40.0;
 
-  Widget _toolbarButton(String tip, IconData icon, VoidCallback onPressed) =>
+  Widget _toolbarButton(String tip, IconData icon, VoidCallback? onPressed) =>
       IconButton.outlined(
         tooltip: tip,
         onPressed: onPressed,
@@ -1157,6 +1185,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final isCompact = metrics.isCompact;
     final showRail = !isCompact && metrics.size.width < 960;
 
+    // The webcam button takes the room the labels need on most tablets.
+    final tight = _canBeWebcam && metrics.size.width < 1040;
+    void importMovie() => run(() async {
+      final id = await model.api.importMovie();
+      if (id != null && mounted) await edit(id);
+    });
+
     final bodyContent = busy || model.loading
         ? const Center(child: CircularProgressIndicator())
         : page == settingsPage
@@ -1172,6 +1207,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           titleSpacing: 16,
           title: const BrandMark(size: 30),
           actions: [
+            if (_canBeWebcam)
+              IconButton(
+                tooltip: 'Use as webcam',
+                onPressed: busy ? null : _useAsWebcam,
+                icon: const Icon(Icons.phonelink_rounded),
+              ),
             PopupMenuButton<String>(
               tooltip: 'More actions',
               enabled: !busy,
@@ -1471,24 +1512,36 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               ),
                             ),
                             if (page != settingsPage) ...[
-                              OutlinedButton.icon(
-                                onPressed: busy
-                                    ? null
-                                    : () => run(() async {
-                                        final id = await model.api
-                                            .importMovie();
-                                        if (id != null && mounted) {
-                                          await edit(id);
-                                        }
-                                      }),
-                                icon: const Icon(
+                              if (tight)
+                                _toolbarButton(
+                                  'Import',
                                   Icons.file_upload_outlined,
-                                  size: 18,
+                                  busy ? null : importMovie,
+                                )
+                              else
+                                OutlinedButton.icon(
+                                  onPressed: busy ? null : importMovie,
+                                  icon: const Icon(
+                                    Icons.file_upload_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Import'),
                                 ),
-                                label: const Text('Import'),
-                              ),
                               const SizedBox(width: 8),
-                              _newProjectButton(),
+                              if (_canBeWebcam) ...[
+                                if (tight)
+                                  _toolbarButton(
+                                    'Use as webcam',
+                                    Icons.phonelink_rounded,
+                                    busy ? null : _useAsWebcam,
+                                  )
+                                else
+                                  _webcamButton(),
+                                const SizedBox(width: 8),
+                              ],
+                              _newProjectButton(
+                                iconOnly: tight && metrics.size.width < 720,
+                              ),
                               const SizedBox(width: 10),
                               _primaryRecordButton(),
                             ],

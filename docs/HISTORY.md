@@ -941,3 +941,110 @@ Firefox and Edge, and an export in a hidden tab.
 
 Released on 30 December 2026: merged to `master`, live on the web, and the bridge published as
 `mcp-bridge-v1.1.0`. The `v1.0.0` Mac and Android downloads were not rebuilt.
+
+## December 2026: phone camera connection test
+
+Research and a throwaway test only; no product code changed. A Galaxy Tab A9 (Android 14)
+and a Motorola Edge 60 Pro (Android 17) sent fake 8 Mbps video to the Mac over TCP, and to
+Chrome 159 on an HTTPS page over WebSocket. Both work on shared Wi-Fi and with the phone as
+the hotspot. On Android 17 an app targeting API 37 needs `ACCESS_LOCAL_NETWORK`, hotspot
+included. Results, design and phases are in [PHONE_CAMERA_PLAN.md](PHONE_CAMERA_PLAN.md).
+Not checked: real camera video, a home router, guest Wi-Fi, Windows and other browsers.
+
+## December 2026: phone camera, phase 1
+
+On the branch `feat/phone-camera`, not merged. An Android phone running RECedit can be the
+camera of the Mac app: **Use phone as camera** in Media setup shows a code, **Use as webcam** on
+the phone scans it, and the live picture appears in the preview.
+
+- Messages: `PhoneLinkProtocol.swift` and `PhoneLinkProtocol.kt`, checked by the shared cases in
+  `test/fixtures/phone_link_v1.json`. AES-256-GCM, with keys derived from the code and a random
+  value from each side.
+- Mac: `PhoneLink` opens a random port while a code is shown, accepts one phone and closes the
+  port. `PhoneCameraSource` decodes with VideoToolbox, turns the picture upright and feeds
+  `FrameSynchronizer.video`. Frames get laptop time from the clock measured by pings.
+- Phone: `PhoneWebcam` uses one Camera2 session, first for scanning and then for the H.264
+  encoder (720p, 30 fps, 4 Mbps). `PhoneLinkClient` drops video that waits more than 250 ms and
+  continues from a full picture. `WebcamForegroundService` keeps it running with the screen off
+  and has a Stop button in its notification.
+- New libraries: `qr` (Dart) and ZXing core 3.6.0 (Android).
+
+Two system rules cost time and are easy to break again:
+
+- **macOS 26.4:** in a sandboxed app without `network.client`, a listener with IPv6 on gets
+  connections from the Mac itself but not from other devices, with no error. IPv4 only works.
+- **Android 17:** an app that targets 36 gets local network access by itself, but declaring
+  `ACCESS_LOCAL_NETWORK` in the manifest makes Android wait for permission and block the link.
+  Removing it later does not repair a phone that had the wrong build.
+
+Checked by hand on 30 December 2026 with a Motorola Edge 60 Pro as the Mac's hotspot: the code
+was read at an angle, the link was up within half a second of starting the scan, and the picture
+was upright and live. The port closed after pairing, an unused code expired, and about 4 Mbit/s
+kept arriving with the phone's screen off.
+A 14.8-second test take had all 443 camera frames with no gap over 33 ms. Its first frame is
+black, as in every earlier Mac recording, also with local cameras; that bug is older.
+Automatic: `flutter analyze`; `flutter test` (296 passed); Mac tests (49 passed); the 6 new
+Android unit tests.
+
+The same day with a Galaxy Tab A9 (Android 14), tablet and Mac on the same Wi-Fi (the
+Motorola's hotspot): live and upright, a steady 4 Mbit/s with the screen on and off, and a
+new connection to the port was refused. A 15.8-second take had 475 frames and no gap over
+33 ms. Stop on the tablet and Disconnect on the Mac both ended the link. Two problems found
+and fixed:
+
+- The first scan took 11 seconds. The code is now 300 px with low error correction (41
+  squares wide instead of 45) and scanning uses `CONTINUOUS_PICTURE` focus. The next two
+  scans took about a second.
+- The new button left no room for the library title on a tablet held upright. On Android
+  narrower than 1040, Import and Use as webcam are icons; below 720, New Project is too.
+
+Not checked: a home router, a second real phone scanning the same code, turning the phone,
+the notification's Stop button, and delay. Recording with it is phase 2.
+
+## December 2026: phone camera, phases 2 and 3, and camera switching
+
+On the branch `feat/phone-camera`, not merged.
+
+**Recording on the Mac (phase 2).** The camera track of a phone is written half a second behind
+the screen and sound, each picture at its capture time. After a drop the last picture stays, the
+recording goes on, and the same phone may return for two minutes without a new scan. The bitrate
+falls 4, 2, 1 Mbps on weak Wi-Fi and rises slowly.
+
+**Switching cameras.** The phone has a button at the top right; the laptop has one in Media setup
+and in the studio, also while recording. The encoder and link stay; only the camera changes.
+
+**Web app (phase 3).** A web page cannot accept connections, so the phone does: `BrowserListener`
+in `PhoneLinkBrowser.kt` opens the port in the code and answers to its one-time `.local` name.
+`recedit_phone_worker.js` connects, decrypts and decodes in a worker and fills a video track;
+`recedit_phone.js` gives that track to `recedit_media.js` as the normal `camera` stream. While
+recording, pictures leave 500 ms after capture and the camera's recorder starts and stops 500 ms
+late, so the saved offset is right. Where it cannot work, Media setup shows the reason.
+
+Problems found on real devices and fixed:
+
+- Stopping webcam mode just after it started crashed the phone app: Android requires a started
+  foreground service to show its notification before it stops.
+- For a moment after a switch the picture was upside down. The encoder still held pictures of the
+  old camera; each picture now keeps the angle of the camera that took it.
+- After a Wi-Fi drop Chrome could not find the phone: it had looked for networks once, while its
+  Wi-Fi was still off. It now looks every second.
+- On the Mac, a phone's camera track could end up to half a second early: its last pictures are
+  written in one burst on Stop, and those a busy encoder refused were lost. It now waits for them.
+
+Checked by hand on 30 December 2026, Galaxy Tab A9 on the Motorola's hotspot:
+
+- Mac: pictures arrive 154 ms after capture (99% within 387 ms). A 302-second camera and sound
+  recording had no gap over 65 ms. The link came back 0.9 s after a 10-second Wi-Fi cut.
+- Chrome 159, release build on a local HTTPS page that Chrome treated as public: connected 3 to 7
+  seconds after the code appeared; the local network question appeared and Allow worked. Ten of
+  twelve screen flashes could be read in the camera file, each within about 50 ms of its real
+  time. Screen, camera and sound ended together in recordings of 30 to 130 seconds, partly in a
+  hidden tab. After a 5-second Wi-Fi cut the tablet needed 14 s to rejoin Wi-Fi and was linked
+  about 5 s later. The screen was a drawn test picture and the sound Chrome's test microphone.
+
+Not checked: lips against voice with a clap, ten minutes, the live site, Chrome with the phone as
+hotspot, Edge, Windows, a home router, a real shared screen together with the phone in Chrome,
+and the switching fix with the Mac app (same phone code as for Chrome).
+
+Automatic: `flutter analyze`; `flutter test` (298 passed); Mac tests (51 passed); web tests (61
+passed, 8 new); Android unit tests.

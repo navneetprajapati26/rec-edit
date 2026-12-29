@@ -177,6 +177,25 @@ enum EditorAction {
   revealExport;
 }
 
+/// reconnecting: the link dropped and the same phone may come back without a new code.
+enum PhoneLinkState {
+  idle,
+  waiting,
+  connected,
+  reconnecting,
+  expired,
+  lost;
+}
+
+enum WebcamState {
+  idle,
+  scanning,
+  connecting,
+  sending,
+  reconnecting,
+  failed;
+}
+
 class SystemInformation {
   SystemInformation({
     required this.macOSVersion,
@@ -1337,6 +1356,152 @@ class FrameSample {
   }
 }
 
+class PhoneLinkStatus {
+  PhoneLinkStatus({
+    required this.state,
+    this.code,
+    this.expiresInMs,
+    this.cameraId,
+    this.deviceName,
+    this.message,
+  });
+
+  PhoneLinkState state;
+
+  String? code;
+
+  int? expiresInMs;
+
+  String? cameraId;
+
+  String? deviceName;
+
+  String? message;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      state,
+      code,
+      expiresInMs,
+      cameraId,
+      deviceName,
+      message,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static PhoneLinkStatus decode(Object result) {
+    result as List<Object?>;
+    return PhoneLinkStatus(
+      state: result[0]! as PhoneLinkState,
+      code: result[1] as String?,
+      expiresInMs: result[2] as int?,
+      cameraId: result[3] as String?,
+      deviceName: result[4] as String?,
+      message: result[5] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! PhoneLinkStatus || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(state, other.state) && _deepEquals(code, other.code) && _deepEquals(expiresInMs, other.expiresInMs) && _deepEquals(cameraId, other.cameraId) && _deepEquals(deviceName, other.deviceName) && _deepEquals(message, other.message);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'PhoneLinkStatus(state: $state, code: $code, expiresInMs: $expiresInMs, cameraId: $cameraId, deviceName: $deviceName, message: $message)';
+  }
+}
+
+class WebcamStatus {
+  WebcamStatus({
+    required this.state,
+    this.textureId,
+    required this.width,
+    required this.height,
+    this.laptopName,
+    this.message,
+    this.canSwitch = false,
+  });
+
+  WebcamState state;
+
+  int? textureId;
+
+  int width;
+
+  int height;
+
+  String? laptopName;
+
+  String? message;
+
+  /// The phone has both a front and a back camera.
+  bool canSwitch;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      state,
+      textureId,
+      width,
+      height,
+      laptopName,
+      message,
+      canSwitch,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static WebcamStatus decode(Object result) {
+    result as List<Object?>;
+    return WebcamStatus(
+      state: result[0]! as WebcamState,
+      textureId: result[1] as int?,
+      width: result[2]! as int,
+      height: result[3]! as int,
+      laptopName: result[4] as String?,
+      message: result[5] as String?,
+      canSwitch: result[6]! as bool,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! WebcamStatus || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(state, other.state) && _deepEquals(textureId, other.textureId) && _deepEquals(width, other.width) && _deepEquals(height, other.height) && _deepEquals(laptopName, other.laptopName) && _deepEquals(message, other.message) && _deepEquals(canSwitch, other.canSwitch);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'WebcamStatus(state: $state, textureId: $textureId, width: $width, height: $height, laptopName: $laptopName, message: $message, canSwitch: $canSwitch)';
+  }
+}
+
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -1372,62 +1537,74 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is EditorAction) {
       buffer.putUint8(137);
       writeValue(buffer, value.index);
-    }    else if (value is SystemInformation) {
+    }    else if (value is PhoneLinkState) {
       buffer.putUint8(138);
-      writeValue(buffer, value.encode());
-    }    else if (value is RecorderPermissions) {
+      writeValue(buffer, value.index);
+    }    else if (value is WebcamState) {
       buffer.putUint8(139);
-      writeValue(buffer, value.encode());
-    }    else if (value is CameraDevice) {
+      writeValue(buffer, value.index);
+    }    else if (value is SystemInformation) {
       buffer.putUint8(140);
       writeValue(buffer, value.encode());
-    }    else if (value is MicrophoneDevice) {
+    }    else if (value is RecorderPermissions) {
       buffer.putUint8(141);
       writeValue(buffer, value.encode());
-    }    else if (value is DisplayDevice) {
+    }    else if (value is CameraDevice) {
       buffer.putUint8(142);
       writeValue(buffer, value.encode());
-    }    else if (value is WindowDevice) {
+    }    else if (value is MicrophoneDevice) {
       buffer.putUint8(143);
       writeValue(buffer, value.encode());
-    }    else if (value is DeviceInventory) {
+    }    else if (value is DisplayDevice) {
       buffer.putUint8(144);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingConfiguration) {
+    }    else if (value is WindowDevice) {
       buffer.putUint8(145);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingResult) {
+    }    else if (value is DeviceInventory) {
       buffer.putUint8(146);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingStatus) {
+    }    else if (value is RecordingConfiguration) {
       buffer.putUint8(147);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingError) {
+    }    else if (value is RecordingResult) {
       buffer.putUint8(148);
       writeValue(buffer, value.encode());
-    }    else if (value is ExportOptions) {
+    }    else if (value is RecordingStatus) {
       buffer.putUint8(149);
       writeValue(buffer, value.encode());
-    }    else if (value is AudioSpan) {
+    }    else if (value is RecordingError) {
       buffer.putUint8(150);
       writeValue(buffer, value.encode());
-    }    else if (value is AudioRequest) {
+    }    else if (value is ExportOptions) {
       buffer.putUint8(151);
       writeValue(buffer, value.encode());
-    }    else if (value is QuietSection) {
+    }    else if (value is AudioSpan) {
       buffer.putUint8(152);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeechRequest) {
+    }    else if (value is AudioRequest) {
       buffer.putUint8(153);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeechSegment) {
+    }    else if (value is QuietSection) {
       buffer.putUint8(154);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeechResult) {
+    }    else if (value is SpeechRequest) {
       buffer.putUint8(155);
       writeValue(buffer, value.encode());
-    }    else if (value is FrameSample) {
+    }    else if (value is SpeechSegment) {
       buffer.putUint8(156);
+      writeValue(buffer, value.encode());
+    }    else if (value is SpeechResult) {
+      buffer.putUint8(157);
+      writeValue(buffer, value.encode());
+    }    else if (value is FrameSample) {
+      buffer.putUint8(158);
+      writeValue(buffer, value.encode());
+    }    else if (value is PhoneLinkStatus) {
+      buffer.putUint8(159);
+      writeValue(buffer, value.encode());
+    }    else if (value is WebcamStatus) {
+      buffer.putUint8(160);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -1465,43 +1642,53 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : EditorAction.values[value];
       case 138:
-        return SystemInformation.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : PhoneLinkState.values[value];
       case 139:
-        return RecorderPermissions.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : WebcamState.values[value];
       case 140:
-        return CameraDevice.decode(readValue(buffer)!);
+        return SystemInformation.decode(readValue(buffer)!);
       case 141:
-        return MicrophoneDevice.decode(readValue(buffer)!);
+        return RecorderPermissions.decode(readValue(buffer)!);
       case 142:
-        return DisplayDevice.decode(readValue(buffer)!);
+        return CameraDevice.decode(readValue(buffer)!);
       case 143:
-        return WindowDevice.decode(readValue(buffer)!);
+        return MicrophoneDevice.decode(readValue(buffer)!);
       case 144:
-        return DeviceInventory.decode(readValue(buffer)!);
+        return DisplayDevice.decode(readValue(buffer)!);
       case 145:
-        return RecordingConfiguration.decode(readValue(buffer)!);
+        return WindowDevice.decode(readValue(buffer)!);
       case 146:
-        return RecordingResult.decode(readValue(buffer)!);
+        return DeviceInventory.decode(readValue(buffer)!);
       case 147:
-        return RecordingStatus.decode(readValue(buffer)!);
+        return RecordingConfiguration.decode(readValue(buffer)!);
       case 148:
-        return RecordingError.decode(readValue(buffer)!);
+        return RecordingResult.decode(readValue(buffer)!);
       case 149:
-        return ExportOptions.decode(readValue(buffer)!);
+        return RecordingStatus.decode(readValue(buffer)!);
       case 150:
-        return AudioSpan.decode(readValue(buffer)!);
+        return RecordingError.decode(readValue(buffer)!);
       case 151:
-        return AudioRequest.decode(readValue(buffer)!);
+        return ExportOptions.decode(readValue(buffer)!);
       case 152:
-        return QuietSection.decode(readValue(buffer)!);
+        return AudioSpan.decode(readValue(buffer)!);
       case 153:
-        return SpeechRequest.decode(readValue(buffer)!);
+        return AudioRequest.decode(readValue(buffer)!);
       case 154:
-        return SpeechSegment.decode(readValue(buffer)!);
+        return QuietSection.decode(readValue(buffer)!);
       case 155:
-        return SpeechResult.decode(readValue(buffer)!);
+        return SpeechRequest.decode(readValue(buffer)!);
       case 156:
+        return SpeechSegment.decode(readValue(buffer)!);
+      case 157:
+        return SpeechResult.decode(readValue(buffer)!);
+      case 158:
         return FrameSample.decode(readValue(buffer)!);
+      case 159:
+        return PhoneLinkStatus.decode(readValue(buffer)!);
+      case 160:
+        return WebcamStatus.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -3195,6 +3382,237 @@ abstract class McpLifecycle {
         pigeonVar_channel.setMessageHandler((Object? message) async {
           try {
             await api.stopServer();
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+  }
+}
+
+/// Laptop side. Only the Mac app sets this up.
+class PhoneCameraApi {
+  /// Constructor for [PhoneCameraApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  PhoneCameraApi({
+      BinaryMessenger? binaryMessenger, 
+      String messageChannelSuffix = '', 
+      })
+      : pigeonVar_binaryMessenger = binaryMessenger,
+        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+
+  Future<PhoneLinkStatus> startPairing() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.PhoneCameraApi.startPairing$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as PhoneLinkStatus;
+  }
+
+  Future<void> disconnectPhone() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.PhoneCameraApi.disconnectPhone$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<PhoneLinkStatus> phoneLinkStatus() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.PhoneCameraApi.phoneLinkStatus$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as PhoneLinkStatus;
+  }
+
+  /// Asks the phone to change between its front and back camera.
+  Future<void> switchPhoneCamera() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.PhoneCameraApi.switchPhoneCamera$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+}
+
+abstract class PhoneCameraEvents {
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  void onPhoneLinkChanged(PhoneLinkStatus status);
+
+  static void setUp(PhoneCameraEvents? api, {
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) 
+{
+    messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.recedit.PhoneCameraEvents.onPhoneLinkChanged$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final PhoneLinkStatus arg_status = args[0]! as PhoneLinkStatus;
+          try {
+            api.onPhoneLinkChanged(arg_status);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+  }
+}
+
+/// Phone side. Only the Android app sets this up.
+class WebcamApi {
+  /// Constructor for [WebcamApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  WebcamApi({
+      BinaryMessenger? binaryMessenger, 
+      String messageChannelSuffix = '', 
+      })
+      : pigeonVar_binaryMessenger = binaryMessenger,
+        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+
+  Future<WebcamStatus> startWebcam() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.WebcamApi.startWebcam$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as WebcamStatus;
+  }
+
+  Future<void> stopWebcam() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.WebcamApi.stopWebcam$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> switchCamera() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.WebcamApi.switchCamera$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+}
+
+abstract class WebcamEvents {
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  void onWebcamChanged(WebcamStatus status);
+
+  static void setUp(WebcamEvents? api, {
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) 
+{
+    messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.recedit.WebcamEvents.onWebcamChanged$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final WebcamStatus arg_status = args[0]! as WebcamStatus;
+          try {
+            api.onWebcamChanged(arg_status);
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);

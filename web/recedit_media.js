@@ -9,6 +9,9 @@ globalThis.recedit = (() => {
   // Capture & recording state (completely independent of Flutter UI frames / visibility).
   const activeStreams = new Map(); // 'screen' | 'camera' | 'microphone' -> MediaStream
   let session = null; // active recording session
+  const phone = () => globalThis.RECeditPhone;
+  let phoneCamera = null; // { id, stream } while a phone is the camera
+  const cameraIsPhone = () => !!phoneCamera && activeStreams.get('camera') === phoneCamera.stream;
   let captureParent = null;
   let currentPreviewLayout = null;
   let previewState = 'idle'; // idle | preparing | previewing | recording | finalizing | playback | failed
@@ -124,6 +127,7 @@ globalThis.recedit = (() => {
     const screenCapture = !!(hasMedia && navigator.mediaDevices.getDisplayMedia && globalThis.MediaRecorder);
     const cameraCapture = !!(hasMedia && navigator.mediaDevices.getUserMedia && globalThis.MediaRecorder);
     const microphoneCapture = !!(hasMedia && navigator.mediaDevices.getUserMedia && globalThis.MediaRecorder);
+    const phoneUnavailable = phone() ? await phone().unavailable() : 'A phone camera is not available here.';
     const webCodecs = !!(globalThis.VideoEncoder && globalThis.AudioEncoder && globalThis.EncodedVideoChunk && globalThis.EncodedAudioChunk);
     let h264Encoding = false;
     let aacEncoding = false;
@@ -198,6 +202,7 @@ globalThis.recedit = (() => {
       mcpBridgeAvailable: typeof globalThis.WebSocket === 'function',
       webglAvailable: webgl,
       webCodecsAvailable: webCodecs,
+      phoneUnavailable,
       nativeFrameExtraction: true,
       supportsOpfs: opfs,
       supportsIndexedDb: indexedDb,
@@ -363,6 +368,8 @@ globalThis.recedit = (() => {
     } catch (e) {
       screenError = e?.message || String(e);
     }
+    const paired = phone()?.camera();
+    if (paired) cameras.push(paired);
     if (isStreamLive('screen')) {
       const vt = activeStreams.get('screen').getVideoTracks()[0];
       displays.push({ id: 'browser-display', name: vt?.label || 'Shared Screen' });
@@ -532,8 +539,19 @@ globalThis.recedit = (() => {
         attachEndedHandler('screen', stream);
         activeStreams.set('screen', stream);
       }
+      // A phone and a local camera never stand in for each other.
+      const wantsPhone = !!phone()?.isPhone(config.cameraId);
+      if (activeStreams.has('camera') && (wantsPhone || cameraIsPhone()) && phoneCamera?.id !== config.cameraId) {
+        activeStreams.get('camera').getTracks().forEach(t => t.stop());
+        activeStreams.delete('camera');
+      }
+      if (wantsPhone && !isStreamLive('camera')) {
+        phoneCamera = { id: config.cameraId, stream: phone().stream() };
+        attachEndedHandler('camera', phoneCamera.stream);
+        activeStreams.set('camera', phoneCamera.stream);
+      }
       // Request or reuse camera stream.
-      if (config.cameraId && config.cameraId !== 'none' && navigator.mediaDevices?.getUserMedia && !isStreamLive('camera')) {
+      if (!wantsPhone && config.cameraId && config.cameraId !== 'none' && navigator.mediaDevices?.getUserMedia && !isStreamLive('camera')) {
         const constraints = {
           video: {
             deviceId: config.cameraId.startsWith('cam-') ? undefined : { ideal: config.cameraId },
@@ -649,6 +667,7 @@ globalThis.recedit = (() => {
         layout,
       },
     };
+    if (cameraIsPhone()) phone().recording(true);
     const origin = performance.now();
     if (captureParent) { project.captureParent = captureParent; project.captureStorage = 'parent'; }
     if (captureParent || (isStreamLive('screen') && isStreamLive('camera'))) project.takeFolder = 'Takes/' + id;
@@ -670,7 +689,10 @@ globalThis.recedit = (() => {
         const recorder = new MediaRecorder(stream, options);
         const actualMime = recorder.mimeType || mimeType || (kind === 'microphone' ? 'audio/webm' : 'video/webm');
         const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
-        const trackSettings = stream.getTracks()[0]?.getSettings?.() || {};
+        // Phone pictures leave a fixed time after capture. Its recorder starts and stops that much
+        // later too, so its first picture belongs to the same moment as the first sound.
+        const late = kind === 'camera' && cameraIsPhone() ? phone().DELAY_MS : 0;
+        const trackSettings = { ...(late ? phone().size() : null), ...stream.getTracks()[0]?.getSettings?.() };
         const fileName = (project.takeFolder ? project.takeFolder + '/' : '') + kind + '.' + ext;
         const source = {
           id: `${id}-${kind}`,
@@ -711,12 +733,21 @@ globalThis.recedit = (() => {
         recorder.onerror = () => { run.interrupted = true; };
         run.finished.push(new Promise((resolve) => {
           recorder.onstop = () => {
-            source.durationMs = Math.max(0, Math.round(performance.now() - origin - source.offsetMs));
+            source.durationMs = Math.max(0, Math.round(performance.now() - origin - late - source.offsetMs));
             pending.then(resolve, resolve);
           };
         }));
-        recorder.start(1000); // Flush chunks every ~1s to OPFS/IndexedDB.
-        run.recorders.push(recorder);
+        // Flush chunks every ~1s to OPFS/IndexedDB.
+        if (late) {
+          run.late = { recorder, ms: late, started: new Promise(resolve => setTimeout(() => {
+            source.offsetMs = Math.round(performance.now() - origin - late);
+            try { recorder.start(1000); } catch { run.interrupted = true; }
+            resolve();
+          }, late)) };
+        } else {
+          recorder.start(1000);
+          run.recorders.push(recorder);
+        }
       }
       await storage().saveProject(project);
     } catch (e) {
@@ -735,6 +766,12 @@ globalThis.recedit = (() => {
         if (r.state !== 'inactive') {
           try { r.stop(); } catch {}
         }
+      }
+      if (run.late) {
+        await run.late.started;
+        await new Promise(resolve => setTimeout(resolve, run.late.ms));
+        if (run.late.recorder.state !== 'inactive') run.late.recorder.stop();
+        else run.late.recorder.onstop();
       }
       await Promise.all(run.finished);
       const totalDuration = Math.max(
@@ -769,6 +806,7 @@ globalThis.recedit = (() => {
       });
     } finally {
       stopAllStreams();
+      phone()?.recording(false);
       session = null;
       renderStudioPreview();
     }

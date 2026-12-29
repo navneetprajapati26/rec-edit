@@ -8,6 +8,7 @@ final class VideoWriter {
   private let camera: AVAssetWriterInput?
   private let cameraAdaptor: AVAssetWriterInputPixelBufferAdaptor?
   private let cameraOnly: Bool
+  private let cameraFollows: Bool
   private let screenOnly: Bool
   private var offsets: [String: Double] = [:]
   private let projectID: String?
@@ -16,6 +17,7 @@ final class VideoWriter {
   let start: CMTime
   private(set) var lastVideo = CMTime.invalid
   private(set) var lastAudio = CMTime.invalid
+  private var lastCamera = CMTime.invalid
   private var lastAudioEnd = CMTime.invalid
   private var audioAnchorPTS = CMTime.invalid
   private var audioSamplesWritten: Int64 = 0
@@ -32,7 +34,8 @@ final class VideoWriter {
     targetAssetID: String? = nil,
     storage: ProjectStorageService = .shared,
     cameraOnly: Bool = false,
-    screenOnly: Bool = false
+    screenOnly: Bool = false,
+    cameraFollows: Bool = false
   ) throws {
     precondition(!(cameraOnly && screenOnly), "Cannot be both cameraOnly and screenOnly.")
     self.start = start
@@ -40,6 +43,7 @@ final class VideoWriter {
     self.targetAssetID = targetAssetID
     self.storage = storage
     self.cameraOnly = cameraOnly
+    self.cameraFollows = cameraFollows
     self.screenOnly = screenOnly
     let filename: String
     if let targetAssetID {
@@ -118,7 +122,13 @@ final class VideoWriter {
   ) throws {
     guard writer.status == .writing else { throw failure }
     guard time >= start, !lastVideo.isValid || time > lastVideo else { return }
-    if cameraOnly {
+    if cameraFollows {
+      // Only the screen here. The camera comes through appendCamera.
+      guard let video, let adaptor, let frame else { return }
+      guard video.isReadyForMoreMediaData else { dropped += 1; return }
+      guard adaptor.append(frame, withPresentationTime: time) else { throw failure }
+      if !lastVideo.isValid { offsets["screen"] = ((screenTime ?? time) - start).seconds }
+    } else if cameraOnly {
       guard let camera, let cameraAdaptor, let webcam else { throw MediaFailure("Missing camera frame.") }
       guard camera.isReadyForMoreMediaData else { dropped += 1; return }
       guard cameraAdaptor.append(webcam, withPresentationTime: time) else { throw failure }
@@ -146,6 +156,27 @@ final class VideoWriter {
     }
     lastVideo = time
     written += 1
+  }
+
+  /// Writes the camera track on its own, for a camera whose frames arrive late. The movie
+  /// keeps screen and camera in separate tracks, so one may be written behind the other.
+  /// At the end, `waiting` gives a busy encoder up to a second, so that no last frame is dropped.
+  func appendCamera(_ image: CVPixelBuffer, at time: CMTime, cameraTime: CMTime, waiting: Bool = false) throws {
+    guard writer.status == .writing else { throw failure }
+    guard time >= start, !lastCamera.isValid || time > lastCamera else { return }
+    guard let camera, let cameraAdaptor else { throw MediaFailure("Missing camera track.") }
+    if waiting {
+      for _ in 0..<200 where !camera.isReadyForMoreMediaData && writer.status == .writing { usleep(5000) }
+    }
+    guard camera.isReadyForMoreMediaData else { dropped += 1; return }
+    // Recording starts between two ticks. A gap before the first frame would play as black.
+    guard cameraAdaptor.append(image, withPresentationTime: lastCamera.isValid ? time : start) else { throw failure }
+    if !lastCamera.isValid { offsets["camera"] = (cameraTime - start).seconds }
+    lastCamera = time
+    if cameraOnly {
+      lastVideo = time
+      written += 1
+    }
   }
 
   func append(_ sample: CMSampleBuffer, at time: CMTime) throws {

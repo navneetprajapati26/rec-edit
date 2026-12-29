@@ -341,6 +341,41 @@ enum class EditorAction(val raw: Int) {
   }
 }
 
+/** reconnecting: the link dropped and the same phone may come back without a new code. */
+enum class PhoneLinkState(val raw: Int) {
+  IDLE(0),
+  WAITING(1),
+  CONNECTED(2),
+  RECONNECTING(3),
+  EXPIRED(4),
+  LOST(5);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): PhoneLinkState? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+enum class WebcamState(val raw: Int) {
+  IDLE(0),
+  SCANNING(1),
+  CONNECTING(2),
+  SENDING(3),
+  RECONNECTING(4),
+  FAILED(5);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): WebcamState? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
 /** Generated class from Pigeon that represents data sent in messages. */
 data class SystemInformation (
   val macOSVersion: String,
@@ -1287,6 +1322,125 @@ data class FrameSample (
     return "FrameSample(image=${image.contentToString()}, actualMs=$actualMs, width=$width, height=$height, change=$change)"
   }
 }
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class PhoneLinkStatus (
+  val state: PhoneLinkState,
+  val code: String? = null,
+  val expiresInMs: Long? = null,
+  val cameraId: String? = null,
+  val deviceName: String? = null,
+  val message: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): PhoneLinkStatus {
+      val state = pigeonVar_list[0] as PhoneLinkState
+      val code = pigeonVar_list[1] as String?
+      val expiresInMs = pigeonVar_list[2] as Long?
+      val cameraId = pigeonVar_list[3] as String?
+      val deviceName = pigeonVar_list[4] as String?
+      val message = pigeonVar_list[5] as String?
+      return PhoneLinkStatus(state, code, expiresInMs, cameraId, deviceName, message)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      state,
+      code,
+      expiresInMs,
+      cameraId,
+      deviceName,
+      message,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as PhoneLinkStatus
+    return RecorderPigeonUtils.deepEquals(this.state, other.state) && RecorderPigeonUtils.deepEquals(this.code, other.code) && RecorderPigeonUtils.deepEquals(this.expiresInMs, other.expiresInMs) && RecorderPigeonUtils.deepEquals(this.cameraId, other.cameraId) && RecorderPigeonUtils.deepEquals(this.deviceName, other.deviceName) && RecorderPigeonUtils.deepEquals(this.message, other.message)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.state)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.code)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.expiresInMs)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.cameraId)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.deviceName)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.message)
+    return result
+  }
+  override fun toString(): String {
+    return "PhoneLinkStatus(state=$state, code=$code, expiresInMs=$expiresInMs, cameraId=$cameraId, deviceName=$deviceName, message=$message)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class WebcamStatus (
+  val state: WebcamState,
+  val textureId: Long? = null,
+  val width: Long,
+  val height: Long,
+  val laptopName: String? = null,
+  val message: String? = null,
+  /** The phone has both a front and a back camera. */
+  val canSwitch: Boolean
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): WebcamStatus {
+      val state = pigeonVar_list[0] as WebcamState
+      val textureId = pigeonVar_list[1] as Long?
+      val width = pigeonVar_list[2] as Long
+      val height = pigeonVar_list[3] as Long
+      val laptopName = pigeonVar_list[4] as String?
+      val message = pigeonVar_list[5] as String?
+      val canSwitch = pigeonVar_list[6] as Boolean
+      return WebcamStatus(state, textureId, width, height, laptopName, message, canSwitch)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      state,
+      textureId,
+      width,
+      height,
+      laptopName,
+      message,
+      canSwitch,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as WebcamStatus
+    return RecorderPigeonUtils.deepEquals(this.state, other.state) && RecorderPigeonUtils.deepEquals(this.textureId, other.textureId) && RecorderPigeonUtils.deepEquals(this.width, other.width) && RecorderPigeonUtils.deepEquals(this.height, other.height) && RecorderPigeonUtils.deepEquals(this.laptopName, other.laptopName) && RecorderPigeonUtils.deepEquals(this.message, other.message) && RecorderPigeonUtils.deepEquals(this.canSwitch, other.canSwitch)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.state)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.textureId)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.width)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.height)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.laptopName)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.message)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.canSwitch)
+    return result
+  }
+  override fun toString(): String {
+    return "WebcamStatus(state=$state, textureId=$textureId, width=$width, height=$height, laptopName=$laptopName, message=$message, canSwitch=$canSwitch)"
+  }
+}
 private open class RecorderPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -1336,98 +1490,118 @@ private open class RecorderPigeonCodec : StandardMessageCodec() {
         }
       }
       138.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          SystemInformation.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          PhoneLinkState.ofRaw(it.toInt())
         }
       }
       139.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          RecorderPermissions.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          WebcamState.ofRaw(it.toInt())
         }
       }
       140.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          CameraDevice.fromList(it)
+          SystemInformation.fromList(it)
         }
       }
       141.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          MicrophoneDevice.fromList(it)
+          RecorderPermissions.fromList(it)
         }
       }
       142.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          DisplayDevice.fromList(it)
+          CameraDevice.fromList(it)
         }
       }
       143.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          WindowDevice.fromList(it)
+          MicrophoneDevice.fromList(it)
         }
       }
       144.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          DeviceInventory.fromList(it)
+          DisplayDevice.fromList(it)
         }
       }
       145.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingConfiguration.fromList(it)
+          WindowDevice.fromList(it)
         }
       }
       146.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingResult.fromList(it)
+          DeviceInventory.fromList(it)
         }
       }
       147.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingStatus.fromList(it)
+          RecordingConfiguration.fromList(it)
         }
       }
       148.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingError.fromList(it)
+          RecordingResult.fromList(it)
         }
       }
       149.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportOptions.fromList(it)
+          RecordingStatus.fromList(it)
         }
       }
       150.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AudioSpan.fromList(it)
+          RecordingError.fromList(it)
         }
       }
       151.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AudioRequest.fromList(it)
+          ExportOptions.fromList(it)
         }
       }
       152.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          QuietSection.fromList(it)
+          AudioSpan.fromList(it)
         }
       }
       153.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeechRequest.fromList(it)
+          AudioRequest.fromList(it)
         }
       }
       154.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeechSegment.fromList(it)
+          QuietSection.fromList(it)
         }
       }
       155.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeechResult.fromList(it)
+          SpeechRequest.fromList(it)
         }
       }
       156.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
+          SpeechSegment.fromList(it)
+        }
+      }
+      157.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          SpeechResult.fromList(it)
+        }
+      }
+      158.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
           FrameSample.fromList(it)
+        }
+      }
+      159.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          PhoneLinkStatus.fromList(it)
+        }
+      }
+      160.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          WebcamStatus.fromList(it)
         }
       }
       else -> super.readValueOfType(type, buffer)
@@ -1471,80 +1645,96 @@ private open class RecorderPigeonCodec : StandardMessageCodec() {
         stream.write(137)
         writeValue(stream, value.raw.toLong())
       }
-      is SystemInformation -> {
+      is PhoneLinkState -> {
         stream.write(138)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is RecorderPermissions -> {
+      is WebcamState -> {
         stream.write(139)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is CameraDevice -> {
+      is SystemInformation -> {
         stream.write(140)
         writeValue(stream, value.toList())
       }
-      is MicrophoneDevice -> {
+      is RecorderPermissions -> {
         stream.write(141)
         writeValue(stream, value.toList())
       }
-      is DisplayDevice -> {
+      is CameraDevice -> {
         stream.write(142)
         writeValue(stream, value.toList())
       }
-      is WindowDevice -> {
+      is MicrophoneDevice -> {
         stream.write(143)
         writeValue(stream, value.toList())
       }
-      is DeviceInventory -> {
+      is DisplayDevice -> {
         stream.write(144)
         writeValue(stream, value.toList())
       }
-      is RecordingConfiguration -> {
+      is WindowDevice -> {
         stream.write(145)
         writeValue(stream, value.toList())
       }
-      is RecordingResult -> {
+      is DeviceInventory -> {
         stream.write(146)
         writeValue(stream, value.toList())
       }
-      is RecordingStatus -> {
+      is RecordingConfiguration -> {
         stream.write(147)
         writeValue(stream, value.toList())
       }
-      is RecordingError -> {
+      is RecordingResult -> {
         stream.write(148)
         writeValue(stream, value.toList())
       }
-      is ExportOptions -> {
+      is RecordingStatus -> {
         stream.write(149)
         writeValue(stream, value.toList())
       }
-      is AudioSpan -> {
+      is RecordingError -> {
         stream.write(150)
         writeValue(stream, value.toList())
       }
-      is AudioRequest -> {
+      is ExportOptions -> {
         stream.write(151)
         writeValue(stream, value.toList())
       }
-      is QuietSection -> {
+      is AudioSpan -> {
         stream.write(152)
         writeValue(stream, value.toList())
       }
-      is SpeechRequest -> {
+      is AudioRequest -> {
         stream.write(153)
         writeValue(stream, value.toList())
       }
-      is SpeechSegment -> {
+      is QuietSection -> {
         stream.write(154)
         writeValue(stream, value.toList())
       }
-      is SpeechResult -> {
+      is SpeechRequest -> {
         stream.write(155)
         writeValue(stream, value.toList())
       }
-      is FrameSample -> {
+      is SpeechSegment -> {
         stream.write(156)
+        writeValue(stream, value.toList())
+      }
+      is SpeechResult -> {
+        stream.write(157)
+        writeValue(stream, value.toList())
+      }
+      is FrameSample -> {
+        stream.write(158)
+        writeValue(stream, value.toList())
+      }
+      is PhoneLinkStatus -> {
+        stream.write(159)
+        writeValue(stream, value.toList())
+      }
+      is WebcamStatus -> {
+        stream.write(160)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -3372,6 +3562,231 @@ class McpLifecycle(private val binaryMessenger: BinaryMessenger, private val mes
       val channelName = "dev.flutter.pigeon.recedit.McpLifecycle.stopServer$separatedMessageChannelSuffix"
       val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
       channel.send(null) {
+        if (it is List<*>) {
+          if (it.size > 1) {
+            continuation.resumeWithException(FlutterError(it[0] as String, it[1] as String, it[2] as String?))
+          } else {
+            continuation.resume(Unit)
+          }
+        } else {
+          continuation.resumeWithException(RecorderPigeonUtils.createConnectionError(channelName))
+        } 
+      }
+    }
+  }
+}
+/**
+ * Laptop side. Only the Mac app sets this up.
+ *
+ * Generated interface from Pigeon that represents a handler of messages from Flutter.
+ */
+interface PhoneCameraApi {
+  suspend fun startPairing(): PhoneLinkStatus
+  suspend fun disconnectPhone()
+  suspend fun phoneLinkStatus(): PhoneLinkStatus
+  /** Asks the phone to change between its front and back camera. */
+  suspend fun switchPhoneCamera()
+
+  companion object {
+    /** The codec used by PhoneCameraApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      RecorderPigeonCodec()
+    }
+    /** Sets up an instance of `PhoneCameraApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: PhoneCameraApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.PhoneCameraApi.startPairing$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.startPairing())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.PhoneCameraApi.disconnectPhone$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.disconnectPhone()
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.PhoneCameraApi.phoneLinkStatus$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.phoneLinkStatus())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.PhoneCameraApi.switchPhoneCamera$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.switchPhoneCamera()
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+    }
+  }
+}
+/** Generated class from Pigeon that represents Flutter messages that can be called from Kotlin. */
+class PhoneCameraEvents(private val binaryMessenger: BinaryMessenger, private val messageChannelSuffix: String = "") {
+  companion object {
+    /** The codec used by PhoneCameraEvents. */
+    val codec: MessageCodec<Any?> by lazy {
+      RecorderPigeonCodec()
+    }
+  }
+  suspend fun onPhoneLinkChanged(statusArg: PhoneLinkStatus)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    return suspendCancellableCoroutine { continuation ->
+      val channelName = "dev.flutter.pigeon.recedit.PhoneCameraEvents.onPhoneLinkChanged$separatedMessageChannelSuffix"
+      val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+      channel.send(listOf(statusArg)) {
+        if (it is List<*>) {
+          if (it.size > 1) {
+            continuation.resumeWithException(FlutterError(it[0] as String, it[1] as String, it[2] as String?))
+          } else {
+            continuation.resume(Unit)
+          }
+        } else {
+          continuation.resumeWithException(RecorderPigeonUtils.createConnectionError(channelName))
+        } 
+      }
+    }
+  }
+}
+/**
+ * Phone side. Only the Android app sets this up.
+ *
+ * Generated interface from Pigeon that represents a handler of messages from Flutter.
+ */
+interface WebcamApi {
+  suspend fun startWebcam(): WebcamStatus
+  suspend fun stopWebcam()
+  suspend fun switchCamera()
+
+  companion object {
+    /** The codec used by WebcamApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      RecorderPigeonCodec()
+    }
+    /** Sets up an instance of `WebcamApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: WebcamApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.WebcamApi.startWebcam$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.startWebcam())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.WebcamApi.stopWebcam$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.stopWebcam()
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.WebcamApi.switchCamera$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.switchCamera()
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+    }
+  }
+}
+/** Generated class from Pigeon that represents Flutter messages that can be called from Kotlin. */
+class WebcamEvents(private val binaryMessenger: BinaryMessenger, private val messageChannelSuffix: String = "") {
+  companion object {
+    /** The codec used by WebcamEvents. */
+    val codec: MessageCodec<Any?> by lazy {
+      RecorderPigeonCodec()
+    }
+  }
+  suspend fun onWebcamChanged(statusArg: WebcamStatus)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    return suspendCancellableCoroutine { continuation ->
+      val channelName = "dev.flutter.pigeon.recedit.WebcamEvents.onWebcamChanged$separatedMessageChannelSuffix"
+      val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+      channel.send(listOf(statusArg)) {
         if (it is List<*>) {
           if (it.size > 1) {
             continuation.resumeWithException(FlutterError(it[0] as String, it[1] as String, it[2] as String?))

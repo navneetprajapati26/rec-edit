@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/platform/platform_selection.dart';
 import '../../generated/recorder.g.dart';
 import '../library/workspace.dart';
+import '../phone_camera/pairing_dialog.dart';
 import 'setup_controller.dart';
 
 class SetupScreen extends ConsumerStatefulWidget {
@@ -32,12 +33,26 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     super.dispose();
   }
 
+  Future<void> _connectPhone(SetupController setup) async {
+    final camera = await showPairingDialog(context, ref);
+    if (camera == null || !mounted) return;
+    await setup.refresh();
+    if (mounted && setup.inventory != null) setup.select('Camera', camera);
+  }
+
   @override
   Widget build(BuildContext context) {
     final setup = ref.watch(setupProvider);
     final caps =
         ref.watch(platformCapabilitiesProvider).asData?.value ??
         ref.read(platformBundleProvider).capabilities;
+    final phone = caps.phoneAsCamera ? ref.watch(phoneCameraProvider) : null;
+    if (caps.phoneAsCamera) {
+      // A phone that leaves must also leave the camera list.
+      ref.listen(phoneCameraProvider.select((p) => p.connected), (was, now) {
+        if (was == true && !now) ref.read(setupProvider).refresh();
+      });
+    }
     final p = setup.permissions;
     final devices = setup.inventory;
     final screenHint = caps.isWeb
@@ -291,9 +306,56 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               ),
             ),
           ),
-          pickerCard('Camera', Icons.videocam_outlined, p?.camera, {
-            for (final d in devices?.cameras ?? <CameraDevice>[]) d.id: d.name,
-          }),
+          pickerCard(
+            'Camera',
+            Icons.videocam_outlined,
+            // A connected phone needs no camera permission on this computer.
+            phone?.connected ?? false ? PermissionStatus.granted : p?.camera,
+            {
+              for (final d in devices?.cameras ?? <CameraDevice>[])
+                d.id: d.name,
+            },
+          ),
+          if (phone != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: phone.connected
+                          ? phone.disconnect
+                          : () => _connectPhone(setup),
+                      icon: Icon(
+                        phone.connected
+                            ? Icons.phonelink_off_rounded
+                            : Icons.qr_code_2_rounded,
+                        size: 17,
+                      ),
+                      label: Text(
+                        phone.connected
+                            ? 'Disconnect ${phone.status.deviceName ?? 'phone'}'
+                            : 'Use phone as camera',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                  if (phone.connected) const SwitchPhoneCameraButton(),
+                ],
+              ),
+            ),
+          if (phone == null)
+            if (caps.disabledReasons['phoneAsCamera'] case final reason?)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(
+                  reason,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
           pickerCard('Microphone', Icons.mic_none_rounded, p?.microphone, {
             for (final d in devices?.microphones ?? <MicrophoneDevice>[])
               d.id: d.name,

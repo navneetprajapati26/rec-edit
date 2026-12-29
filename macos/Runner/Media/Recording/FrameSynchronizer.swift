@@ -40,6 +40,9 @@ final class FrameSynchronizer: @unchecked Sendable {
   private var cameraSize = CGSize.zero
   private let cameraOnly: Bool
   private let screenOnly: Bool
+  /// How many frames later the camera is written than the screen. Zero for a local camera.
+  /// A phone's frames cross the Wi-Fi first; each one is still written at its capture time.
+  private let cameraDelay: Int64
   private let targetProjectId: String?
   private let targetAssetId: String?
   private var scriptText: String?
@@ -48,6 +51,7 @@ final class FrameSynchronizer: @unchecked Sendable {
     layout: CanvasLayout = .init(),
     cameraOnly: Bool = false,
     screenOnly: Bool = false,
+    cameraDelay: Int64 = 0,
     scriptText: String? = nil,
     targetProjectId: String? = nil,
     targetAssetId: String? = nil
@@ -55,6 +59,7 @@ final class FrameSynchronizer: @unchecked Sendable {
     precondition(!(cameraOnly && screenOnly), "Cannot be both cameraOnly and screenOnly.")
     self.cameraOnly = cameraOnly
     self.screenOnly = screenOnly
+    self.cameraDelay = cameraDelay
     self.scriptText = scriptText
     self.targetProjectId = targetProjectId
     self.targetAssetId = targetAssetId
@@ -77,7 +82,7 @@ final class FrameSynchronizer: @unchecked Sendable {
     inputs.withLockUnchecked { values in
       values.received[camera ? 0 : 1] += 1
       if camera {
-        if values.camera.count == 4 { values.camera.removeFirst() }
+        if values.camera.count == 4 + Int(cameraDelay) { values.camera.removeFirst() }
         values.camera.append((time, image))
       } else {
         if values.screen.count == 3 { values.screen.removeFirst() }
@@ -94,7 +99,23 @@ final class FrameSynchronizer: @unchecked Sendable {
     }
   }
 
+  var latestCamera: CVPixelBuffer? { inputs.withLockUnchecked { $0.camera.last?.image } }
+
   func disconnected(_ message: String) { inputs.withLockUnchecked { $0.failure = message } }
+
+  /// A phone that leaves ends the preview, but never a recording: the last picture stays and
+  /// the voice goes on.
+  func phoneLeft(_ message: String) { queue.async { if self.writer == nil { self.disconnected(message) } } }
+
+  /// Writes the camera frame that was newest at this moment.
+  private func writeCamera(at index: Int64, waiting: Bool = false) throws {
+    guard let writer else { return }
+    let time = epoch + CMTime(value: index, timescale: 30)
+    let frame = inputs.withLockUnchecked { values in
+      values.camera.last { $0.time <= time } ?? values.camera.first
+    }
+    if let frame { try writer.appendCamera(frame.image, at: time, cameraTime: frame.time, waiting: waiting) }
+  }
 
   private func renderScreenOnly(screen: CVPixelBuffer) throws -> CVPixelBuffer? {
     let size = compositor.layout.size(shortSide: 1080)
@@ -161,7 +182,9 @@ final class FrameSynchronizer: @unchecked Sendable {
     if let failure = snapshot.3 { failed = true; emit(.disconnected(failure)); return }
     if let last = snapshot.2.last { lastSound = last.time }
 
-    let hasCamera = screenOnly || (snapshot.0 != nil && (time - snapshot.0!.time).seconds < 3)
+    // A phone may stop for a while. Its last picture stays until it is back.
+    let hasCamera = screenOnly
+      || (snapshot.0 != nil && (cameraDelay > 0 || (time - snapshot.0!.time).seconds < 3))
     let hasScreen = cameraOnly || (snapshot.1 != nil && (time - snapshot.1!.time).seconds < 3)
     guard hasCamera, hasScreen, lastSound > .zero, (time - lastSound).seconds < 3 else {
       if ready || (time - epoch).seconds > 12 {
@@ -190,7 +213,8 @@ final class FrameSynchronizer: @unchecked Sendable {
       lastMeter = time
       emit(.level(Self.level(audio.sample), writer.map { Int64((time - $0.start).seconds * 1000) } ?? 0))
     }
-    if !ready {
+    // A phone can be turned until recording starts, which changes its picture size.
+    if writer == nil {
       if let screen {
         screenSize = CGSize(width: CVPixelBufferGetWidth(screen.image), height: CVPixelBufferGetHeight(screen.image))
       }
@@ -199,6 +223,7 @@ final class FrameSynchronizer: @unchecked Sendable {
       }
     }
     try writer?.append(screen?.image, webcam: camera?.image, at: time, screenTime: screen?.time, cameraTime: camera?.time)
+    if cameraDelay > 0 { try writeCamera(at: index - cameraDelay) }
 
     let frame: CVPixelBuffer?
     if screenOnly, let screen {
@@ -318,20 +343,28 @@ final class FrameSynchronizer: @unchecked Sendable {
       assetID = nil
     }
 
+    try await record {
+      try VideoWriter(
+        start: Self.now,
+        directory: outputDir,
+        screenSize: self.screenSize,
+        cameraSize: self.cameraSize,
+        projectID: projectID,
+        targetAssetID: assetID,
+        cameraOnly: self.cameraOnly,
+        screenOnly: self.screenOnly,
+        cameraFollows: self.cameraDelay > 0
+      )
+    }
+  }
+
+  /// The writer is made on the render queue, so its start time and sizes match the frames.
+  func record(with make: @escaping () throws -> VideoWriter) async throws {
     try await withCheckedThrowingContinuation { (reply: CheckedContinuation<Void, Error>) in
       queue.async {
         do {
           guard self.ready, !self.failed, self.writer == nil else { throw MediaFailure("Preview unavailable.") }
-          self.writer = try VideoWriter(
-            start: Self.now,
-            directory: outputDir,
-            screenSize: self.screenSize,
-            cameraSize: self.cameraSize,
-            projectID: projectID,
-            targetAssetID: assetID,
-            cameraOnly: self.cameraOnly,
-            screenOnly: self.screenOnly
-          )
+          self.writer = try make()
           reply.resume()
         } catch { reply.resume(throwing: error) }
       }
@@ -343,6 +376,12 @@ final class FrameSynchronizer: @unchecked Sendable {
       queue.async {
         self.timer?.cancel()
         self.timer = nil
+        // The camera track is behind. Fill it up to the last screen frame.
+        if self.cameraDelay > 0, self.lastIndex >= 0 {
+          for index in max(0, self.lastIndex - self.cameraDelay + 1)...self.lastIndex {
+            try? self.writeCamera(at: index, waiting: true)
+          }
+        }
         let writer = self.writer
         self.writer = nil
         reply.resume(returning: writer)

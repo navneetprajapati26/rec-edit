@@ -254,3 +254,42 @@ test('MP4 capability follows the default 1080p export', async () => {
   assert.equal(capabilities.h264Encoding, false);
   assert.ok(!capabilities.supportedExportFormats.some(f => f.startsWith('MP4')));
 });
+
+test('a phone is the camera: later recorder, same timeline, and it never replaces a local camera', async () => {
+  const { recedit, db, context } = engine([], {});
+  const recorders = [];
+  const track = () => ({ kind: 'video', readyState: 'live', getSettings: () => ({}), addEventListener() {},
+    stop() { this.readyState = 'ended'; } });
+  const stream = () => { const t = [track()]; return { getTracks: () => t, getVideoTracks: () => t, getAudioTracks: () => [] }; };
+  context.MediaRecorder = class {
+    static isTypeSupported() { return true; }
+    constructor(s, options) { this.mimeType = options.mimeType; this.state = 'inactive'; recorders.push(this); }
+    start() { this.state = 'recording'; this.startedAt = performance.now(); }
+    stop() { this.state = 'inactive'; this.stoppedAt = performance.now(); this.onstop(); }
+  };
+  const local = stream(), modes = [];
+  context.navigator.mediaDevices = { getUserMedia: async () => local, enumerateDevices: async () => [] };
+  let paired = stream();
+  context.RECeditPhone = { DELAY_MS: 120, isPhone: id => !!id && id.startsWith('phone:'), stream: () => paired,
+    size: () => ({ width: 720, height: 1280 }), recording: on => modes.push(on), camera: () => null };
+
+  await recedit.startPreview(JSON.stringify({ cameraId: 'local', layout: layout() }));
+  await recedit.startPreview(JSON.stringify({ cameraId: 'phone:1', layout: layout() }));
+  assert.equal(local.getTracks()[0].readyState, 'ended', 'the local camera is off');
+  const begun = performance.now();
+  await recedit.startRecording();
+  assert.equal(recorders.length, 1);
+  assert.equal(recorders[0].state, 'inactive', 'waits for the first picture of this recording');
+  await sleep(200);
+  assert.ok(recorders[0].startedAt - begun >= 115);
+  const stopping = performance.now();
+  const result = JSON.parse(await recedit.stopRecording());
+  assert.ok(recorders[0].stoppedAt - stopping >= 115, 'also records the last pictures');
+  const saved = db.get(result.projectId).sources[0];
+  assert.deepEqual([saved.kind, saved.width, saved.height], ['camera', 720, 1280]);
+  assert.ok(saved.offsetMs >= 0 && saved.offsetMs < 60, 'offset ' + saved.offsetMs);
+  // Exactly as long as its recorder ran: a late start and an equally late stop.
+  const ran = recorders[0].stoppedAt - recorders[0].startedAt;
+  assert.ok(Math.abs(saved.durationMs - ran) < 5, `duration ${saved.durationMs}, recorder ran ${ran}`);
+  assert.deepEqual(modes, [true, false]);
+});
