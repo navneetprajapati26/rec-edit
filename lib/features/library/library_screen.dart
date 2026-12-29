@@ -101,7 +101,7 @@ class _NewProjectDialogState extends State<_NewProjectDialog> {
         child: Material(
           color: selected && enabled
               ? Theme.of(context).colorScheme.secondaryContainer
-              : Theme.of(context).colorScheme.surfaceContainerHigh,
+              : Theme.of(context).colorScheme.surfaceBright,
           borderRadius: radius,
           child: InkWell(
             borderRadius: radius,
@@ -716,7 +716,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerLowest
+                  color: Theme.of(context).colorScheme.mediaBadge
                       .withValues(alpha: 0.85),
                   borderRadius: pillRadius,
                   border: Border.all(color: accent.withValues(alpha: 0.45)),
@@ -744,7 +744,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerLowest
+                color: Theme.of(context).colorScheme.mediaBadge
                     .withValues(alpha: 0.85),
                 borderRadius: pillRadius,
                 border: Border.all(color: Colors.white12),
@@ -1013,7 +1013,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   color: Theme.of(context).colorScheme.surfaceContainer,
                   borderRadius: radius,
                   border: Border.all(
-                    color: Theme.of(context).colorScheme.outlineVariant,
+                    color: Theme.of(context).colorScheme.outline,
                   ),
                 ),
                 child: choices(sort, {

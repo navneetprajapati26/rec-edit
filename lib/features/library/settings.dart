@@ -353,7 +353,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         decoration: BoxDecoration(
           color: scheme.surfaceContainerHigh,
           borderRadius: radius,
-          border: Border.all(color: scheme.outlineVariant),
+          border: Border.all(color: scheme.outline),
         ),
         child: choices<T>(
           prefs[key] ?? fallback,

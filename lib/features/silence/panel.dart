@@ -254,7 +254,14 @@ class _SilencePanelState extends State<SilencePanel> {
                             const SizedBox(height: 4),
                             Text(
                               '${timestamp(p.base.duration, precise: true)} → ${timestamp(p.after, precise: true)}',
-                              style: timeStyle,
+                              // Blue is too faint on the light selected color.
+                              style: timeStyle.copyWith(
+                                color:
+                                    Theme.of(context).brightness ==
+                                        Brightness.light
+                                    ? Theme.of(context).colorScheme.onSurface
+                                    : null,
+                              ),
                             ),
                             const SizedBox(height: 4),
                             StatusPill(

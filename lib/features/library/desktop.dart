@@ -15,8 +15,12 @@ const appBackground = Color(0xff191919),
     recordRed = Color(0xffff4757),
     warn = Color(0xfffbbf24);
 
-// Light theme backgrounds, from the landing page (landing/app/style.css).
-const paper = Color(0xfffffaf3);
+// Light theme surfaces, in the landing page's cream family. As in the dark
+// theme, the page is the darkest step and cards are the lightest:
+// page (sand) < panel (cream) < card (white).
+const sand = Color(0xfff1e6d7),
+    cream = Color(0xfffbf6ee),
+    card = Color(0xffffffff);
 
 const timeStyle = TextStyle(
   fontFamily: 'Menlo',
@@ -48,19 +52,23 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
   final dark = brightness == Brightness.dark;
   final colors = ColorScheme.fromSeed(seedColor: accent, brightness: brightness)
       .copyWith(
-        surface: dark ? panel : paper,
-        surfaceContainerLowest: dark ? appBackground : paper,
-        surfaceContainerLow: dark ? panel : const Color(0xfffdf4ea),
-        surfaceContainer: dark ? secondary : const Color(0xfffaeee1),
-        surfaceContainerHigh: dark ? elevated : const Color(0xfff5e4d4),
-        surfaceContainerHighest: dark ? null : const Color(0xffefdac7),
+        surface: dark ? panel : cream,
+        surfaceContainerLowest: dark ? appBackground : sand,
+        surfaceContainerLow: dark ? panel : cream,
+        surfaceContainer: dark ? secondary : card,
+        // A tint for hover, badges and thumbnails on a card or panel.
+        surfaceContainerHigh: dark ? elevated : const Color(0xfff0e2d0),
+        surfaceContainerHighest: dark ? null : const Color(0xffe6d3bb),
+        // Floats above everything: menus, and the selected part of a switcher.
+        surfaceBright: dark ? elevated : card,
         primary: accent,
         secondary: accentSecondary,
-        secondaryContainer: dark ? accentSoft : const Color(0xfff3dfca),
+        secondaryContainer: dark ? accentSoft : const Color(0xffefd5b8),
         onSurface: dark ? textPrimary : const Color(0xff192332),
         onSurfaceVariant: dark ? muted : const Color(0xff526074),
-        outline: dark ? line : const Color(0xff8792a3),
-        outlineVariant: dark ? line : const Color(0xffcdd3dd),
+        // Edge of a control (3:1 on every surface), then edge of a card.
+        outline: dark ? line : const Color(0xff83786b),
+        outlineVariant: dark ? line : const Color(0xffd2c1ab),
         error: dark ? recordRed : const Color(0xffba2334),
       );
   return ThemeData(
@@ -138,7 +146,8 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
     ),
     dialogTheme: DialogThemeData(
       shape: dialogShape,
-      backgroundColor: colors.surfaceContainer,
+      // Cards and fields in a light dialog need a panel to stand out from.
+      backgroundColor: dark ? colors.surfaceContainer : colors.surface,
       surfaceTintColor: Colors.transparent,
     ),
     bottomSheetTheme: BottomSheetThemeData(
@@ -148,7 +157,7 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       showDragHandle: true,
-      dragHandleColor: colors.outlineVariant,
+      dragHandleColor: colors.outline,
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: colors.surface,
@@ -212,7 +221,7 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
       style: OutlinedButton.styleFrom(
         shape: controlShape,
         foregroundColor: colors.onSurface,
-        side: BorderSide(color: colors.outlineVariant, width: 1),
+        side: BorderSide(color: colors.outline, width: 1),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         minimumSize: const Size(44, 40),
       ),
@@ -242,11 +251,11 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: radius,
-        borderSide: BorderSide(color: colors.outlineVariant, width: 1),
+        borderSide: BorderSide(color: colors.outline, width: 1),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: radius,
-        borderSide: BorderSide(color: colors.outlineVariant, width: 1),
+        borderSide: BorderSide(color: colors.outline, width: 1),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: radius,
@@ -254,7 +263,7 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
       ),
     ),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: colors.surfaceContainerHigh,
+      backgroundColor: colors.surfaceBright,
       contentTextStyle: TextStyle(
         fontFamily: appFont,
         color: colors.onSurface,
@@ -270,7 +279,7 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
         borderRadius: radius,
         side: BorderSide(color: colors.outlineVariant),
       ),
-      color: colors.surfaceContainerHigh,
+      color: colors.surfaceBright,
       surfaceTintColor: Colors.transparent,
     ),
     tooltipTheme: TooltipThemeData(
@@ -289,8 +298,10 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
     sliderTheme: SliderThemeData(
       trackHeight: 4,
       activeTrackColor: accent,
-      inactiveTrackColor: colors.surfaceContainerHigh,
-      thumbColor: Colors.white,
+      inactiveTrackColor: dark
+          ? colors.surfaceContainerHigh
+          : colors.outlineVariant,
+      thumbColor: dark ? Colors.white : accent,
       overlayColor: Color(0x335b8cff),
       thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
     ),
@@ -305,7 +316,7 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
             ? accent
             : colors.surfaceContainerHigh,
       ),
-      trackOutlineColor: WidgetStateProperty.all(colors.outlineVariant),
+      trackOutlineColor: WidgetStateProperty.all(colors.outline),
     ),
     expansionTileTheme: ExpansionTileThemeData(
       collapsedShape: RoundedRectangleBorder(borderRadius: cardRadius),
@@ -318,6 +329,12 @@ ThemeData desktopTheme([Brightness brightness = Brightness.dark]) {
       childrenPadding: EdgeInsets.fromLTRB(14, 0, 14, 14),
     ),
   );
+}
+
+extension SurfaceRoles on ColorScheme {
+  /// Fill of a small label over a thumbnail or clip.
+  Color get mediaBadge =>
+      brightness == Brightness.dark ? surfaceContainerLowest : surfaceBright;
 }
 
 /// RECedit logo for the surrounding theme.

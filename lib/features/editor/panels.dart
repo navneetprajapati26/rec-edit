@@ -832,7 +832,7 @@ class _SourceBrowserState extends State<SourceBrowser> {
     return Expanded(
       child: Material(
         color: active
-            ? Theme.of(context).colorScheme.surfaceContainerHigh
+            ? Theme.of(context).colorScheme.surfaceBright
             : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
@@ -1860,7 +1860,7 @@ class ClipInspector extends StatelessWidget {
                             color: fitMode == mode
                                 ? Theme.of(context)
                                       .colorScheme
-                                      .surfaceContainerHigh
+                                      .surfaceBright
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(8),
                             child: InkWell(

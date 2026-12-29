@@ -721,13 +721,13 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
                   borderSide: BorderSide(
-                    color: Theme.of(context).colorScheme.outlineVariant,
+                    color: Theme.of(context).colorScheme.outline,
                   ),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
                   borderSide: BorderSide(
-                    color: Theme.of(context).colorScheme.outlineVariant,
+                    color: Theme.of(context).colorScheme.outline,
                   ),
                 ),
               ),
@@ -1290,7 +1290,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                 color: !(properties || previewing)
                                     ? Theme.of(context)
                                           .colorScheme
-                                          .surfaceContainerHigh
+                                          .surfaceBright
                                     : Colors.transparent,
                                 borderRadius: BorderRadius.circular(9),
                                 child: InkWell(
@@ -1316,7 +1316,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                 color: (properties || previewing)
                                     ? Theme.of(context)
                                           .colorScheme
-                                          .surfaceContainerHigh
+                                          .surfaceBright
                                     : Colors.transparent,
                                 borderRadius: BorderRadius.circular(9),
                                 child: InkWell(
@@ -1758,7 +1758,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                             border: Border.all(
                                               color: Theme.of(context)
                                                   .colorScheme
-                                                  .outlineVariant,
+                                                  .outline,
                                             ),
                                           ),
                                           child: choices(

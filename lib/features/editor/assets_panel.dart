@@ -812,7 +812,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         minimumSize: const Size(0, 32),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+        side: BorderSide(color: Theme.of(context).colorScheme.outline),
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
       ),
       onPressed: onPressed,
@@ -1051,7 +1051,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerLowest
+          color: Theme.of(context).colorScheme.mediaBadge
               .withValues(alpha: 0.84),
           borderRadius: pillRadius,
           border: Border.all(color: style.color.withValues(alpha: 0.45)),
@@ -1127,7 +1127,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
                       decoration: BoxDecoration(
                         color: Theme.of(context)
                             .colorScheme
-                            .surfaceContainerLowest
+                            .mediaBadge
                             .withValues(alpha: 0.85),
                         borderRadius: pillRadius,
                       ),
@@ -1225,10 +1225,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
                       width: fillGrid ? 30 : 24,
                       height: fillGrid ? 30 : 24,
                       decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerLowest
-                            .withValues(alpha: 0.68),
+                        color: appBackground.withValues(alpha: 0.68),
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: Colors.white.withValues(alpha: 0.72),
@@ -1252,7 +1249,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
                     decoration: BoxDecoration(
                       color: Theme.of(context)
                           .colorScheme
-                          .surfaceContainerLowest
+                          .mediaBadge
                           .withValues(alpha: 0.85),
                       borderRadius: pillRadius,
                     ),
@@ -2460,7 +2457,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
       message: tooltip,
       child: Material(
         color: active
-            ? Theme.of(context).colorScheme.surfaceContainerHigh
+            ? Theme.of(context).colorScheme.surfaceBright
             : Colors.transparent,
         borderRadius: BorderRadius.circular(6),
         child: InkWell(
@@ -3839,13 +3836,13 @@ class _ScriptAssetDialogState extends State<_ScriptAssetDialog> {
                   border: OutlineInputBorder(
                     borderRadius: radius,
                     borderSide: BorderSide(
-                      color: Theme.of(context).colorScheme.outlineVariant,
+                      color: Theme.of(context).colorScheme.outline,
                     ),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: radius,
                     borderSide: BorderSide(
-                      color: Theme.of(context).colorScheme.outlineVariant,
+                      color: Theme.of(context).colorScheme.outline,
                     ),
                   ),
                   focusedBorder: OutlineInputBorder(

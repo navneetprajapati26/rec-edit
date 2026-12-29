@@ -2154,9 +2154,7 @@ class _TimelineViewState extends State<TimelineView> {
                                 style: TextStyle(
                                   fontSize: 8,
                                   fontWeight: FontWeight.w700,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.surfaceContainerLowest,
+                                  color: appBackground,
                                 ),
                               ),
                             ),
@@ -2861,7 +2859,7 @@ class _TimelineViewState extends State<TimelineView> {
                                                                     decoration: BoxDecoration(
                                                                       color: Theme.of(context)
                                                                           .colorScheme
-                                                                          .surfaceContainerLowest
+                                                                          .mediaBadge
                                                                           .withValues(alpha: 0.72),
                                                                       borderRadius:
                                                                           BorderRadius.circular(
