@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:recedit/features/editor/edit_model.dart';
+import 'package:recedit/features/editor/track_model.dart';
 
 const _projUuid = '10000000-0000-4000-8000-000000000001';
 const _assetUuid1 = '20000000-0000-4000-8000-000000000001';
@@ -104,12 +105,15 @@ Json _clip({
   double volume = 1.0,
   String fitMode = 'fit',
   Json? layerOverride,
-  int zIndex = 0,
   bool placeholder = false,
 }) => {
   'id': id,
   'assetId': assetId,
-  'track': track,
+  'trackId': _trackIds[track],
+  'sourceRole': switch (track) {
+    'main' || 'overlay' => 'video',
+    _ => track,
+  },
   'sourceStartMs': sourceStartMs,
   'sourceEndMs': sourceEndMs,
   'timelineStartMs': timelineStartMs,
@@ -120,9 +124,25 @@ Json _clip({
   'volume': volume,
   'fitMode': fitMode,
   'layerOverride': layerOverride,
-  'zIndex': zIndex,
   'placeholder': placeholder,
 };
+
+const _trackIds = {
+  'overlay': '70000000-0000-4000-8000-000000000001',
+  'camera': '70000000-0000-4000-8000-000000000002',
+  'screen': '70000000-0000-4000-8000-000000000003',
+  'main': '70000000-0000-4000-8000-000000000004',
+  'audio': '70000000-0000-4000-8000-000000000005',
+};
+
+final _tracks = [
+  for (final e in _trackIds.entries)
+    makeTrack(
+      id: e.value,
+      kind: e.key == 'audio' ? 'audio' : 'video',
+      name: e.key,
+    ),
+];
 
 void main() {
   group('deterministicUuid & path validation', () {
@@ -162,9 +182,9 @@ void main() {
       final v0 = _baseV1Project(version: 0);
       v0.remove('thumbnail');
       final v2 = migrateProjectToV2(v0);
+      expect(validateProject(migrateProjectToV3(v0)), isNull);
       expect(v2['version'], 2);
       expect(v2['thumbnail'], 'thumbnail.jpg');
-      expect(validateProjectV2(v2), isNull);
 
       final assets = assetsOf(v2);
       final clips = clipsOf(v2);
@@ -188,6 +208,19 @@ void main() {
       expect(screenClip['volume'], 0.0);
     });
 
+    test('migrating to v3 turns lanes into tracks and keeps media fields', () {
+      final v1 = _baseV1Project();
+      final v3 = migrateProjectToV3(v1);
+      expect(v3['version'], 3);
+      expect(v3['media'], v1['media']);
+      expect(tracksOf(v3).map((t) => t['name']), ['Camera', 'Screen', 'Audio']);
+      expect(
+        clipsOf(v3).map((c) => c['sourceRole']).toSet(),
+        {'screen', 'camera', 'audio'},
+      );
+      expect(migrateProjectToV3(v3), v3);
+    });
+
     test('migrates v1 camera_only project with multiple ranges', () {
       final v1 = _baseV1Project(
         recordingMode: 'camera_only',
@@ -199,7 +232,7 @@ void main() {
         ],
       );
       final v2 = migrateProjectToV2(v1);
-      expect(validateProjectV2(v2), isNull);
+      expect(validateProject(migrateProjectToV3(v1)), isNull);
       expect(assetsOf(v2).first['kind'], 'camera_only');
 
       final clips = clipsOf(v2);
@@ -230,7 +263,7 @@ void main() {
         muted: true,
       );
       final v2 = migrateProjectToV2(v1);
-      expect(validateProjectV2(v2), isNull);
+      expect(validateProject(migrateProjectToV3(v1)), isNull);
       expect(assetsOf(v2).first['kind'], 'flattened_legacy');
       final clips = clipsOf(v2);
       expect(clips, hasLength(1));
@@ -281,7 +314,7 @@ void main() {
         ],
       );
       final v2 = migrateProjectToV2(v1);
-      expect(validateProjectV2(v2), isNull);
+      expect(validateProject(migrateProjectToV3(v1)), isNull);
 
       final assets = assetsOf(v2);
       expect(assets, hasLength(3));
@@ -317,33 +350,38 @@ void main() {
 
     test('rejects unsupported schema version', () {
       expect(
-        () => migrateProjectToV2(_baseV1Project(version: 3)),
+        () => migrateProjectToV3(_baseV1Project(version: 4)),
         throwsFormatException,
       );
       expect(
-        () => migrateProjectToV2(_baseV1Project(version: -1)),
+        () => migrateProjectToV3(_baseV1Project(version: -1)),
         throwsFormatException,
       );
     });
 
-    test('supports empty v2 project', () {
+    test('supports empty v3 project', () {
       final empty = {
-        'version': 2,
+        'version': 3,
         'id': _projUuid,
         'name': 'Empty Multi-Clip',
         'duration': 0,
         'editedDuration': 0,
         'media': '',
         'assets': <Json>[],
+        'tracks': <Json>[],
         'clips': <Json>[],
         'groups': <Json>[],
       };
-      expect(validateProjectV2(empty), isNull);
+      expect(validateProject(empty), isNull);
+      expect(validateProject({...empty, 'version': 2}), contains('version 3'));
+      final bare = {...empty}..remove('tracks')..remove('groups');
+      expect(validateProject(migrateProjectToV3(bare)), isNull);
+      expect(migrateProjectToV3(bare)['assetFolders'], isEmpty);
       expect(timelineDurationOf(clipsOf(empty)), 0);
     });
   });
 
-  group('validateV2State parity rules', () {
+  group('validateState parity rules', () {
     test('accepts valid cross-track overlap and touching same-track clips', () {
       final assets = [
         _asset(id: _assetUuid1),
@@ -384,7 +422,7 @@ void main() {
         ),
       ];
       expect(
-        validateV2State(assets: assets, clips: clips, groups: []),
+        validateState(tracks: _tracks, assets: assets, clips: clips, groups: []),
         isNull,
       );
       expect(hasSameTrackOverlap(clips), isFalse);
@@ -402,7 +440,8 @@ void main() {
           tracks: {},
         );
         expect(
-          validateV2State(
+          validateState(
+            tracks: _tracks,
             assets: [imageAsset],
             clips: [
               _clip(
@@ -431,14 +470,29 @@ void main() {
       ];
       expect(hasSameTrackOverlap(clips), isTrue);
       expect(
-        validateV2State(assets: assets, clips: clips, groups: []),
-        isNotNull,
+        validateState(tracks: _tracks, assets: assets, clips: clips, groups: []),
+        'Overlapping clips on track "screen" are not allowed.',
       );
+    });
+
+    test('rejects removed v2 fields and clips on a wrong or missing track', () {
+      String? check(Json clip) => validateState(
+        assets: [_asset()],
+        tracks: _tracks,
+        clips: [clip],
+        groups: [],
+      );
+      expect(check(_clip()), isNull);
+      expect(check(_clip()..['zIndex'] = 0), contains('"zIndex"'));
+      expect(check(_clip()..['track'] = 'screen'), contains('"track"'));
+      expect(check(_clip()..['trackId'] = _clipUuid3), contains('missing track'));
+      expect(check(_clip()..['sourceRole'] = 'audio'), contains('track kind'));
     });
 
     test('rejects duplicate asset, clip, and group IDs (case-insensitive)', () {
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [
             _asset(id: _assetUuid1.toLowerCase()),
             _asset(id: _assetUuid1.toUpperCase()),
@@ -449,7 +503,8 @@ void main() {
         contains('Duplicate asset id'),
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [_asset()],
           clips: [
             _clip(id: _clipUuid1.toLowerCase(), timelineStartMs: 0, timelineEndMs: 1000),
@@ -460,7 +515,8 @@ void main() {
         contains('Duplicate clip id'),
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [_asset()],
           clips: [
             _clip(id: _clipUuid1, groupId: _groupUuid1),
@@ -486,7 +542,8 @@ void main() {
 
     test('rejects dangling assetId, groupId, and clipIds', () {
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [],
           clips: [_clip(assetId: _assetUuid1)],
           groups: [],
@@ -494,7 +551,8 @@ void main() {
         contains('missing asset'),
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [_asset()],
           clips: [_clip(groupId: _groupUuid1)],
           groups: [],
@@ -502,7 +560,8 @@ void main() {
         contains('missing group'),
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [_asset()],
           clips: [_clip(id: _clipUuid1, groupId: null)],
           groups: [
@@ -517,7 +576,8 @@ void main() {
         contains('missing clip'),
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [_asset()],
           clips: [_clip(id: _clipUuid1, groupId: null)],
           groups: [
@@ -535,7 +595,8 @@ void main() {
 
     test('rejects empty/duplicate group clipIds and invalid color hex', () {
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [_asset()],
           clips: [],
           groups: [
@@ -545,7 +606,8 @@ void main() {
         contains('at least one clip'),
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [_asset()],
           clips: [_clip(id: _clipUuid1, groupId: _groupUuid1)],
           groups: [
@@ -560,7 +622,8 @@ void main() {
         contains('Duplicate clipId'),
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [_asset()],
           clips: [_clip(id: _clipUuid1, groupId: _groupUuid1)],
           groups: [
@@ -579,7 +642,8 @@ void main() {
 
     test('rejects placeholder/non-placeholder relativeMediaPath mismatch and path traversal', () {
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [
             _asset(
               kind: 'ai_placeholder',
@@ -593,7 +657,8 @@ void main() {
         isNotNull,
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [_asset(kind: 'imported_video', relativeMediaPath: null)],
           clips: [],
           groups: [],
@@ -607,7 +672,8 @@ void main() {
         'Media/Assets/wrong.avi',
       ]) {
         expect(
-          validateV2State(
+          validateState(
+            tracks: _tracks,
             assets: [_asset(relativeMediaPath: badPath)],
             clips: [],
             groups: [],
@@ -621,7 +687,8 @@ void main() {
     test('rejects negative times, inverted ranges, timeline > source, and NaN/Inf', () {
       final asset = _asset(mediaDurationMs: 5000);
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [_asset(mediaDurationMs: 0)],
           clips: [],
           groups: [],
@@ -629,7 +696,8 @@ void main() {
         isNotNull,
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [_asset(fps: double.nan)],
           clips: [],
           groups: [],
@@ -637,7 +705,8 @@ void main() {
         isNotNull,
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [_asset(fps: double.infinity)],
           clips: [],
           groups: [],
@@ -645,7 +714,8 @@ void main() {
         isNotNull,
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [asset],
           clips: [_clip(sourceStartMs: -1)],
           groups: [],
@@ -653,7 +723,8 @@ void main() {
         isNotNull,
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [asset],
           clips: [_clip(sourceStartMs: 2000, sourceEndMs: 2000)],
           groups: [],
@@ -661,7 +732,8 @@ void main() {
         isNotNull,
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [asset],
           clips: [_clip(sourceStartMs: 0, sourceEndMs: 6000)],
           groups: [],
@@ -669,7 +741,8 @@ void main() {
         isNotNull,
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [asset],
           clips: [_clip(timelineStartMs: -5, timelineEndMs: 1000)],
           groups: [],
@@ -677,7 +750,8 @@ void main() {
         isNotNull,
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [asset],
           clips: [
             _clip(
@@ -692,7 +766,8 @@ void main() {
         isNotNull,
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [asset],
           clips: [_clip(volume: double.nan)],
           groups: [],
@@ -700,7 +775,8 @@ void main() {
         isNotNull,
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [asset],
           clips: [_clip(volume: 1.1)],
           groups: [],
@@ -718,7 +794,7 @@ void main() {
           ),
       ];
       expect(
-        validateV2State(assets: tooManyAssets, clips: [], groups: []),
+        validateState(tracks: _tracks, assets: tooManyAssets, clips: [], groups: []),
         contains('Too many assets'),
       );
 
@@ -735,7 +811,7 @@ void main() {
           ),
       ];
       expect(
-        validateV2State(assets: singleAsset, clips: tooManyClips, groups: []),
+        validateState(tracks: _tracks, assets: singleAsset, clips: tooManyClips, groups: []),
         contains('Too many timeline clips'),
       );
     });
@@ -744,7 +820,8 @@ void main() {
       final emoji501 = '😀' * 126; // 504 UTF-8 bytes
       expect(utf8.encode(emoji501).length, greaterThan(maxLabelBytes));
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [_asset(label: emoji501)],
           clips: [],
           groups: [],
@@ -752,7 +829,8 @@ void main() {
         isNotNull,
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [
             _asset(metadata: {'prompt': 'p' * (maxPromptBytes + 1)}),
           ],
@@ -762,7 +840,8 @@ void main() {
         isNotNull,
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [
             _asset(metadata: {'transcriptRef': 't' * (maxRefBytes + 1)}),
           ],
@@ -772,7 +851,8 @@ void main() {
         isNotNull,
       );
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [
             _asset(metadata: {'scriptBeatRef': 's' * (maxRefBytes + 1)}),
           ],
@@ -791,7 +871,8 @@ void main() {
         'height': 100.0,
       };
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [_asset()],
           clips: [_clip(layerOverride: badLayer)],
           groups: [],
@@ -807,7 +888,8 @@ void main() {
         'crop': [0.6, 0.0, 0.5, 0.0], // x + w >= 1
       };
       expect(
-        validateV2State(
+        validateState(
+          tracks: _tracks,
           assets: [_asset()],
           clips: [_clip(layerOverride: badCrop)],
           groups: [],
@@ -824,26 +906,23 @@ void main() {
         _clip(id: _clipUuid2, track: 'screen', timelineStartMs: 4000, timelineEndMs: 6000),
       ];
       // Fits inside gap [2000, 4000].
-      expect(resolveNonOverlappingStart(clips, 'screen', 1500, 1500), 2000);
-      expect(resolveNonOverlappingStart(clips, 'screen', 2200, 1500), 2200);
+      expect(resolveNonOverlappingStart(clips, _trackIds['screen']!, 1500, 1500), 2000);
+      expect(resolveNonOverlappingStart(clips, _trackIds['screen']!, 2200, 1500), 2200);
       // Too big for gap [2000, 4000] -> pushed to end (6000).
-      expect(resolveNonOverlappingStart(clips, 'screen', 1000, 2500), 6000);
+      expect(resolveNonOverlappingStart(clips, _trackIds['screen']!, 1000, 2500), 6000);
       // Different track is unaffected.
-      expect(resolveNonOverlappingStart(clips, 'overlay', 500, 1000), 500);
+      expect(resolveNonOverlappingStart(clips, _trackIds['overlay']!, 500, 1000), 500);
     });
 
-    test('clipUsedCount and nextClipZIndex', () {
+    test('clipUsedCount', () {
       final clips = [
-        _clip(id: _clipUuid1, assetId: _assetUuid1.toLowerCase(), track: 'overlay', zIndex: 10),
-        _clip(id: _clipUuid2, assetId: _assetUuid1.toUpperCase(), track: 'overlay', zIndex: 14),
-        _clip(id: _clipUuid3, assetId: _assetUuid2, track: 'screen', zIndex: 0),
+        _clip(id: _clipUuid1, assetId: _assetUuid1.toLowerCase(), track: 'overlay'),
+        _clip(id: _clipUuid2, assetId: _assetUuid1.toUpperCase(), track: 'overlay'),
+        _clip(id: _clipUuid3, assetId: _assetUuid2),
       ];
       expect(clipUsedCount(clips, _assetUuid1), 2);
       expect(clipUsedCount(clips, _assetUuid2), 1);
       expect(clipUsedCount(clips, _vcUuid1), 0);
-      expect(nextClipZIndex(clips, 'overlay'), 15);
-      expect(nextClipZIndex(clips, 'screen'), 1);
-      expect(nextClipZIndex(clips, 'camera'), 1);
     });
   });
 }

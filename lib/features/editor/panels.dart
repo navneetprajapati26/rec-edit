@@ -9,6 +9,8 @@ import 'color_picker.dart';
 import 'editor_controller.dart';
 import 'edit_model.dart';
 import 'commands.dart';
+import 'track_header.dart';
+import 'track_model.dart';
 
 class Monitor extends StatelessWidget {
   const Monitor(
@@ -1065,7 +1067,7 @@ Color? parseGroupColor(String? hex) {
   return null;
 }
 
-const _groupColorPresets = <ColorPreset>[
+const clipColorPresets = <ColorPreset>[
   ColorPreset('Default', null),
   ColorPreset('Indigo', '6366F1'),
   ColorPreset('Teal', '14B8A6'),
@@ -1142,14 +1144,6 @@ class _GroupFrameConflictDialogState extends State<_GroupFrameConflictDialog> {
     for (final c in widget.conflicts) c.track: 0,
   };
 
-  String _trackTitle(String track) => switch (track) {
-    'screen' => 'Screen',
-    'camera' => 'Camera',
-    'overlay' => 'Overlay',
-    'main' => 'Main',
-    _ => track,
-  };
-
   String _fmtFrame(Json s) {
     final x = ((s['x'] as num?) ?? 0).round();
     final y = ((s['y'] as num?) ?? 0).round();
@@ -1194,7 +1188,7 @@ class _GroupFrameConflictDialogState extends State<_GroupFrameConflictDialog> {
               const SizedBox(height: 12),
               for (final conflict in widget.conflicts) ...[
                 Text(
-                  '${_trackTitle(conflict.track)} track',
+                  '${conflict.trackName} track',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -1392,13 +1386,15 @@ Future<void> showGroupClipsDialog(
   EditorController editor, {
   Iterable<String>? initialClipIds,
 }) async {
+  final order = [for (final t in editor.tracks) t['id']];
   final allClips = [...editor.clips]
     ..sort((a, b) {
       final t = ((a['timelineStartMs'] as num?) ?? 0).compareTo(
         (b['timelineStartMs'] as num?) ?? 0,
       );
       if (t != 0) return t;
-      return '${a['track'] ?? ''}'.compareTo('${b['track'] ?? ''}');
+      int row(Json c) => order.indexOf(c['trackId']);
+      return row(a).compareTo(row(b));
     });
   if (allClips.length < 2) return;
 
@@ -1506,7 +1502,8 @@ class _GroupClipsDialogState extends State<_GroupClipsDialog> {
                   final clip = widget.allClips[index];
                   final cid = clip['id'] as String;
                   final checked = _selectedIds.contains(cid);
-                  final track = '${clip['track'] ?? 'main'}';
+                  final track =
+                      '${widget.editor.trackOf(clip)?['name'] ?? 'Clip'}';
                   final label =
                       (clip['label'] as String?)?.trim().isNotEmpty == true
                       ? (clip['label'] as String).trim()
@@ -1630,7 +1627,10 @@ class ClipInspector extends StatelessWidget {
     final isPlaceholder =
         clip['placeholder'] == true || kind == 'ai_placeholder';
     final isLegacyFlat = kind == 'flattened_legacy';
-    final track = clip['track'] as String? ?? 'main';
+    final track = editor.trackOf(clip);
+    final trackId = track?['id'] as String? ?? '';
+    final trackName = track?['name'] as String? ?? 'No track';
+    final isAudio = isAudioClip(clip);
     final label =
         (clip['label'] as String?) ?? (asset?['label'] as String?) ?? 'Clip';
     final fitMode = (clip['fitMode'] as String?) ?? 'fit';
@@ -1639,7 +1639,6 @@ class ClipInspector extends StatelessWidget {
       0.0,
       1.0,
     );
-    final zIndex = (clip['zIndex'] as int?) ?? 0;
     final tlStart = (clip['timelineStartMs'] as int?) ?? 0;
     final tlEnd = (clip['timelineEndMs'] as int?) ?? 0;
     final srcStart = (clip['sourceStartMs'] as int?) ?? 0;
@@ -1657,11 +1656,7 @@ class ClipInspector extends StatelessWidget {
         ? warn
         : kind == 'ai_video'
         ? accentSecondary
-        : track == 'camera'
-        ? const Color(0xff8b5cf6)
-        : track == 'audio'
-        ? success
-        : accent;
+        : trackColor(context, track);
 
     return Container(
       margin: const EdgeInsets.only(top: 6),
@@ -1681,9 +1676,9 @@ class ClipInspector extends StatelessWidget {
                   Icon(
                     isPlaceholder
                         ? Icons.auto_awesome_outlined
-                        : track == 'audio'
+                        : isAudio
                         ? Icons.graphic_eq_rounded
-                        : track == 'camera'
+                        : clip['sourceRole'] == 'camera'
                         ? Icons.videocam_rounded
                         : Icons.movie_outlined,
                     size: 16,
@@ -1776,7 +1771,9 @@ class ClipInspector extends StatelessWidget {
                       ),
                     ),
                     child: Text(
-                      '$track  ·  $origin',
+                      '$trackName  ·  $origin',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 10,
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -1845,7 +1842,7 @@ class ClipInspector extends StatelessWidget {
               ),
               const SizedBox(height: 5),
               Opacity(
-                opacity: isLegacyFlat || track == 'audio' ? 0.45 : 1,
+                opacity: isLegacyFlat || isAudio ? 0.45 : 1,
                 child: Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
@@ -1868,7 +1865,7 @@ class ClipInspector extends StatelessWidget {
                             borderRadius: BorderRadius.circular(8),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(8),
-                              onTap: isLegacyFlat || track == 'audio'
+                              onTap: isLegacyFlat || isAudio
                                   ? null
                                   : () => editor.updateClipProps(
                                       clipId,
@@ -1905,48 +1902,41 @@ class ClipInspector extends StatelessWidget {
               Row(
                 children: [
                   Text(
-                    'Layer order (Z)',
+                    'Track',
                     style: TextStyle(
                       fontSize: 11,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  const Spacer(),
-                  IconButton(
-                    tooltip: 'Send backward',
-                    iconSize: 16,
-                    visualDensity: VisualDensity.compact,
-                    onPressed: isLegacyFlat || track == 'audio'
-                        ? null
-                        : () => editor.updateClipProps(
-                            clipId,
-                            (c) => c['zIndex'] = zIndex - 1,
-                          ),
-                    icon: const Icon(Icons.remove_rounded),
-                  ),
-                  Text(
-                    '$zIndex',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      trackName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Bring forward',
-                    iconSize: 16,
-                    visualDensity: VisualDensity.compact,
-                    onPressed: isLegacyFlat || track == 'audio'
-                        ? null
-                        : () => editor.updateClipProps(
-                            clipId,
-                            (c) => c['zIndex'] = zIndex + 1,
-                          ),
-                    icon: const Icon(Icons.add_rounded),
-                  ),
+                  for (final (label, icon, delta) in [
+                    ('Move track up', Icons.arrow_upward_rounded, -1),
+                    ('Move track down', Icons.arrow_downward_rounded, 1),
+                  ])
+                    IconButton(
+                      tooltip: label,
+                      iconSize: 16,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: editor.canMoveTrack(trackId, delta)
+                          ? () => editor.moveTrackBy(trackId, delta)
+                          : null,
+                      icon: Icon(icon, semanticLabel: label),
+                    ),
                 ],
               ),
-              if (track != 'audio') ...[
+              if (!isAudio) ...[
                 const SizedBox(height: 8),
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
@@ -1977,7 +1967,7 @@ class ClipInspector extends StatelessWidget {
                       child: Text(
                         clip['layerOverride'] != null
                             ? 'Custom'
-                            : 'Layout default',
+                            : 'Track frame',
                         style: TextStyle(
                           fontSize: 9,
                           fontWeight: FontWeight.w600,
@@ -2013,8 +2003,7 @@ class ClipInspector extends StatelessWidget {
                           spacing: 4,
                           runSpacing: 4,
                           children: [
-                            if (!isLegacyFlat &&
-                                (track == 'screen' || track == 'camera'))
+                            if (!isLegacyFlat)
                               TextButton.icon(
                                 style: TextButton.styleFrom(
                                   visualDensity: VisualDensity.compact,
@@ -2025,7 +2014,11 @@ class ClipInspector extends StatelessWidget {
                                 ),
                                 onPressed: () => editor
                                   ..showSelection()
-                                  ..select(track),
+                                  ..select(
+                                    clip['sourceRole'] == 'camera'
+                                        ? 'camera'
+                                        : 'screen',
+                                  ),
                                 icon: const Icon(
                                   Icons.open_with_rounded,
                                   size: 13,
@@ -2045,13 +2038,13 @@ class ClipInspector extends StatelessWidget {
                                   minimumSize: const Size(0, 26),
                                 ),
                                 onPressed: () =>
-                                    editor.applyClipFrameToTrack(clipId),
+                                    editor.applyClipFrameToTrackFrame(clipId),
                                 icon: const Icon(
                                   Icons.copy_all_rounded,
                                   size: 13,
                                 ),
                                 label: const Text(
-                                  'Apply to track',
+                                  'Apply frame to track',
                                   style: TextStyle(fontSize: 10),
                                 ),
                               ),
@@ -2065,9 +2058,9 @@ class ClipInspector extends StatelessWidget {
                                   minimumSize: const Size(0, 26),
                                 ),
                                 onPressed: () =>
-                                    editor.resetClipLayerOverride(clipId),
+                                    editor.useTrackFrame(clipId),
                                 child: Text(
-                                  'Reset',
+                                  'Use track frame',
                                   style: TextStyle(
                                     fontSize: 10,
                                     color: Theme.of(context)
@@ -2481,7 +2474,7 @@ class GroupInspector extends StatelessWidget {
               ColorPalettePicker(
                 label: 'Group color',
                 value: colorHex,
-                presets: _groupColorPresets,
+                presets: clipColorPresets,
                 onChanged: (hex) => editor.updateGroupColor(
                   groupId,
                   hex == null ? null : '#$hex',
@@ -2523,7 +2516,7 @@ class GroupInspector extends StatelessWidget {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                '${m['track']} · ${m['label'] ?? 'Clip'}',
+                                '${editor.trackOf(m)?['name']} · ${m['label'] ?? 'Clip'}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 11),

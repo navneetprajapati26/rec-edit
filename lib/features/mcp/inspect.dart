@@ -28,10 +28,11 @@ extension Inspect on Integration {
       state.addAll(clone(snapshot(e, a['snapshotId'])['edit']));
     }
     if (n == 'get_layout_preset_preview') {
-      replaceLayout(
-        state,
-        workspace.presets[a['name']] ?? invalid('Unknown preset'),
-      );
+      final preset =
+          workspace.presets[a['name']] ?? invalid('Unknown preset');
+      final error = presetError(preset);
+      if (error != null) invalid(error);
+      applyPresetToEdit(state, preset);
     }
     if (original) {
       state['ranges'] = [

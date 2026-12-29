@@ -209,6 +209,7 @@ final class MovieExport: @unchecked Sendable {
       let gapRenderer = composition.isMultiAsset ? MultiAssetFrameRenderer() : nil
       var nextFrameIndex = 0
       var pendingTailFill = false
+      var heldFrame: CMSampleBuffer?
 
       do {
         while !pairs.isEmpty || pendingTailFill {
@@ -221,7 +222,9 @@ final class MovieExport: @unchecked Sendable {
             let (output, input) = pairs[i]
             guard input.isReadyForMoreMediaData else { continue }
             advanced = true
-            let sample = autoreleasepool { output.copyNextSampleBuffer() }
+            let held = input === video ? heldFrame : nil
+            if held != nil { heldFrame = nil }
+            let sample = held ?? autoreleasepool { output.copyNextSampleBuffer() }
             guard let sample else {
               if input === video, let videoAdaptor, nextFrameIndex < totalFrames {
                 // Reader ended early (e.g. trailing gap or AI placeholder segment).
@@ -237,14 +240,12 @@ final class MovieExport: @unchecked Sendable {
             }
             if input === video, let videoAdaptor, let gapRenderer {
               let pts = sample.presentationTimeStamp
-              // Fill any leading or intermediate skipped gap/placeholder frames.
-              while nextFrameIndex < totalFrames {
-                let expected = CMTime(value: Int64(nextFrameIndex), timescale: CMTimeScale(fps))
-                if expected + halfFrame >= pts { break }
-                while !video.isReadyForMoreMediaData {
-                  try check()
-                  try await Task.sleep(nanoseconds: 2_000_000)
-                }
+              // Fill skipped gap/placeholder frames one per pass, holding the sample back.
+              // `input` is checked before every append, which would otherwise raise an
+              // exception Swift cannot catch, and audio keeps flowing during a long gap.
+              let expected = CMTime(value: Int64(nextFrameIndex), timescale: CMTimeScale(fps))
+              if nextFrameIndex < totalFrames, expected + halfFrame < pts {
+                heldFrame = sample
                 try autoreleasepool {
                   let filler = try gapRenderer.makePixelBuffer(size: size)
                   let layers = composition.activeMultiLayers(at: expected)
@@ -254,6 +255,7 @@ final class MovieExport: @unchecked Sendable {
                   }
                   nextFrameIndex += 1
                 }
+                continue
               }
               try autoreleasepool {
                 if let imageBuffer = CMSampleBufferGetImageBuffer(sample) {

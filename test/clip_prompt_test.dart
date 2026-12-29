@@ -37,8 +37,8 @@ Map<String, dynamic> _sampleClip({
   int sourceStartMs = 0,
   int? sourceEndMs,
   String label = 'Intro B-Roll Clip',
-  String track = 'broll',
-  int zIndex = 1,
+  String trackId = 'track-1',
+  String sourceRole = 'video',
   bool placeholder = false,
   Map<String, dynamic> extra = const {},
 }) {
@@ -48,8 +48,8 @@ Map<String, dynamic> _sampleClip({
     'label': label,
     'kind': 'video',
     'origin': 'ai_generated',
-    'track': track,
-    'zIndex': zIndex,
+    'trackId': trackId,
+    'sourceRole': sourceRole,
     'placeholder': placeholder,
     'timelineStartMs': timelineStartMs,
     'timelineEndMs': timelineEndMs,
@@ -73,6 +73,8 @@ const List<String> _requiredToolNames = [
   'get_clip_details',
   'list_timeline_clips',
   'list_clip_groups',
+  'list_tracks',
+  'reorder_track',
   'create_ai_placeholder',
   'begin_visual_upload',
   'append_visual_chunk',
@@ -164,13 +166,16 @@ void main() {
         selectionType: ClipPromptSelectionType.clip,
         selectedClips: [clip],
         assets: [asset],
+        tracks: [
+          {'id': 'track-1', 'name': 'B-roll', 'kind': 'video'},
+        ],
         scriptText: 'Explain how Dart isolates avoid shared mutable memory.',
         transcriptExcerpt: 'So each isolate has its own memory heap.',
       );
 
       expect(prompt, contains('Dart Isolates Tutorial'));
       expect(prompt, contains('proj-42'));
-      expect(prompt, contains('Schema Version: 2'));
+      expect(prompt, contains('Schema Version: 3'));
       expect(prompt, contains('Edit Revision: 7'));
       expect(prompt, contains('1920 × 1080 @ 30 fps'));
       expect(prompt, contains('125430ms'));
@@ -186,8 +191,9 @@ void main() {
         '"label": "Intro B-Roll Clip"',
         '"kind": "video"',
         '"origin": "ai_generated"',
-        '"track": "broll"',
-        '"zIndex": 1',
+        '"trackId": "track-1"',
+        '"track": "B-roll"',
+        '"sourceRole": "video"',
         '"placeholder": false',
         '"relativeMediaPath": "Media/intro_broll.mp4"',
         '"timelineStartMs": 5000',

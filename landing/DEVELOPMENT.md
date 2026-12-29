@@ -23,7 +23,7 @@ relative to `landing/` unless they start with `../`.
 - `app/StudioStage.jsx` renders the two screenshot tours. Each detail button zooms
   the image around a control or timeline region; Whole workspace resets the view.
 - `app/ToolBrowser.jsx` shows the MCP tools by category, with an example request for
-  each and a search across all of them. `app/tools.json` is a snapshot of all 205 tool
+  each and a search across all of them. `app/tools.json` is a snapshot of all 210 tool
   headings, descriptions and permissions from `../MCP_TOOLS.md`. Refresh it when that
   registry changes.
 - `app/toolCategories.mjs` puts each tool in one category. After adding, renaming or

@@ -127,8 +127,7 @@ final class SpeechAnalysisService {
     let assetById = Dictionary(
       uniqueKeysWithValues: project.assets.map { ($0.id.lowercased(), $0) }
     )
-    let orderedClips = project.clips
-      .filter { !$0.muted }
+    let orderedClips = TrackRules.audibleClips(project.tracks, project.clips)
       .sorted { $0.timelineStartMs < $1.timelineStartMs }
     for clip in orderedClips {
       guard let asset = assetById[clip.assetId.lowercased()],

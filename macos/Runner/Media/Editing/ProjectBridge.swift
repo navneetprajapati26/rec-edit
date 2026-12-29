@@ -274,7 +274,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
       var project = editor.project
       var timeline = editor.timeline
       if let json = options.rangeJson {
-        project.edit.ranges = try JSONDecoder().decode([[Int64]].self, from: Data(json.utf8))
+        try project.select(JSONDecoder().decode([[Int64]].self, from: Data(json.utf8)))
         timeline = try await EditComposition.make(project, editor.url, projectFolder: editor.folder)
       }
       try await job.write(timeline, edit: project.edit, options: options, to: destination)

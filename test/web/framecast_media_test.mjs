@@ -1,63 +1,8 @@
 // Run with: node --test test/web/framecast_media_test.mjs
-// Loads the real web engine with small browser stand-ins and in-memory storage.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
-
-const source = readFileSync(new URL('../../web/framecast_media.js', import.meta.url), 'utf8');
-const muxerSource = readFileSync(new URL('../../web/framecast_mp4.js', import.meta.url), 'utf8');
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-const plain = value => JSON.parse(JSON.stringify(value));
-
-function element() {
-  return { readyState: 4, duration: 60, currentTime: 0, videoWidth: 1280, videoHeight: 720,
-    addEventListener() {}, removeEventListener() {}, play: async () => {}, pause() {}, remove() {} };
-}
-
-const layer = (x, y, width, height, fill) => ({ x, y, width, height, fill, radius: 32, shape: 'rounded', visible: true });
-const layout = () => ({ width: 1920, height: 1080, color: '0D1721',
-  screen: layer(6, 8, 1632, 1064, false), camera: layer(1646, 810, 262, 262, true) });
-
-// `media` is keyed by the name or kind readMediaBlob() receives.
-function engine(projects, media) {
-  const listeners = {};
-  const db = new Map(projects.map(p => [p.id, structuredClone(p)]));
-  const state = { saves: 0, failSaves: false, media, listeners, visibility: 'visible' };
-  const on = (name, fn) => (listeners[name] ??= []).push(fn);
-  const context = vm.createContext({
-    console, crypto, structuredClone, TextEncoder, Blob, performance, setTimeout, clearTimeout, setInterval, clearInterval,
-    URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} },
-    navigator: {}, window: { addEventListener: on },
-    document: { addEventListener: on, createElement: element, get visibilityState() { return state.visibility; } },
-    RECeditStorage: {
-      defaultTutorialLayout: layout,
-      getProject: async id => structuredClone(db.get(id)),
-      saveProject: async project => {
-        if (state.failSaves) throw new Error('Disk full');
-        state.saves++;
-        db.set(project.id, structuredClone(project));
-      },
-      readMediaBlob: async (id, key, meta) =>
-        media[key] || (meta?.storage === 'opfs' && media[meta.fileName]) || null,
-      saveMediaBlob: async (id, key, blob) => { media[key] = blob; return { storage: 'opfs', fileName: key }; },
-    },
-  });
-  vm.runInContext(source, context);
-  return { framecast: context.framecast, db, state, context };
-}
-
-const id = '11111111-1111-4111-8111-111111111111';
-const webm = () => new Blob(['x'], { type: 'video/webm' });
-function recording(kinds, { storage = 'opfs', ...extra } = {}) {
-  const sources = kinds.map((kind, i) => ({ id: id + '-' + kind, kind, 
-    fileName: kind === 'composite' ? 'composite.webm' : `Takes/${id}/${kind}.webm`,
-    storage, offsetMs: i * 20, durationMs: 9000, width: 1280, height: 720 }));
-  return { id, name: 'Recording 1', version: 2, created: 1, modified: 1, duration: 9000, width: 1920, height: 1080,
-    fps: 30, channels: kinds.includes('microphone') ? 1 : 0, flattened: !(kinds.includes('screen') && kinds.includes('camera')),
-    status: 'ready', sources, initialLayout: layout(), edit: { ranges: [[0, 9000]], volume: 1, muted: false, layout: layout() }, ...extra };
-}
-const opfs = project => Object.fromEntries(project.sources.map(s => [s.fileName, webm()]));
+import { element, engine, id, layout, muxerSource, opfs, plain, recording, sleep, webm } from './harness.mjs';
 
 test('a Home recording keeps its take, with cuts, in assets and on the timeline', async () => {
   const project = recording(['screen', 'camera', 'microphone']);
@@ -68,11 +13,15 @@ test('a Home recording keeps its take, with cuts, in assets and on the timeline'
   assert.deepEqual(opened.assets.map(a => [a.label, a.kind, a.folderId]),
     [['Screen', 'screen_camera', id], ['Webcam', 'camera_only', id]]);
   assert.equal(opened.assetFolders[0].name, 'Recording 1');
-  assert.deepEqual(opened.clips.map(c => [c.track, c.sourceStartMs, c.sourceEndMs, c.timelineStartMs, c.timelineEndMs]), [
+  assert.deepEqual(opened.clips.map(c => [c.sourceRole, c.sourceStartMs, c.sourceEndMs, c.timelineStartMs, c.timelineEndMs]), [
     ['screen', 0, 3000, 0, 3000], ['camera', 0, 3000, 0, 3000], ['audio', 0, 3000, 0, 3000],
     ['screen', 5000, 9000, 3000, 7000], ['camera', 5000, 9000, 3000, 7000], ['audio', 5000, 9000, 3000, 7000],
   ]);
-  assert.equal(opened.clips[1].layerOverride.width, 262);
+  assert.deepEqual(opened.tracks.map(t => [t.name, t.kind, t.suggestedRole, t.frame?.width]),
+    [['Camera', 'video', 'camera', 262], ['Screen', 'video', 'screen', 1632], ['Audio', 'audio', 'audio', undefined]]);
+  assert.deepEqual(opened.edit.tracks, opened.tracks);
+  assert.ok(opened.clips.every(c => c.layerOverride === null));
+  assert.equal(opened.clips[1].trackId, opened.tracks[0].id);
   assert.equal(opened.groups.length, 2);
   assert.equal(opened.assets[0].tracks.audio.offsetSec, 0.04);
   assert.deepEqual(plain(opened.sources), plain(project.sources), 'source records are untouched');
@@ -91,8 +40,8 @@ test('a camera-only recording fills the canvas and stays editable', async () => 
   const { framecast } = engine([project], opfs(project));
   const opened = JSON.parse(await framecast.openProject(id)).project;
   assert.equal(opened.flattened, false);
-  assert.deepEqual(opened.clips.map(c => c.track), ['camera', 'audio']);
-  const { x, y, width, height } = opened.clips[0].layerOverride;
+  assert.deepEqual(opened.clips.map(c => c.sourceRole), ['camera', 'audio']);
+  const { x, y, width, height } = opened.tracks[0].frame;
   assert.deepEqual([x, y, width, height], [0, 0, 1920, 1080]);
 });
 
@@ -109,7 +58,8 @@ test('an imported movie stays flattened', async () => {
   const { framecast } = engine([project], opfs(project));
   const opened = JSON.parse(await framecast.openProject(id)).project;
   assert.equal(opened.flattened, true);
-  assert.deepEqual(opened.clips.map(c => [c.track, c.muted]), [['main', false]]);
+  assert.deepEqual(opened.clips.map(c => [c.sourceRole, c.muted]), [['video', false]]);
+  assert.deepEqual(opened.tracks.map(t => [t.name, t.suggestedRole, t.frame]), [['Main', 'video', null]]);
   assert.equal(opened.assets[0].kind, 'flattened_legacy');
 });
 
@@ -118,12 +68,16 @@ test('a take lost by an older build returns to Assets without changing the timel
   const project = recording(['screen', 'camera']);
   project.assets = [{ id: other, kind: 'screen_only', label: 'Take 2', relativeMediaPath: 'Media/two.webm',
     webTrackFiles: { screen: 'two.webm' }, tracks: {}, channels: 0, mediaDurationMs: 5000 }];
+  project.version = 2;
+  delete project.tracks;
   project.clips = [{ id: '44444444-4444-4444-8444-444444444444', assetId: other, track: 'screen',
     sourceStartMs: 0, sourceEndMs: 5000, timelineStartMs: 0, timelineEndMs: 5000 }];
   const { framecast } = engine([project], { ...opfs(project), 'two.webm': webm() });
   const opened = JSON.parse(await framecast.openProject(id)).project;
   assert.deepEqual(opened.assets.map(a => a.label), ['Screen', 'Webcam', 'Take 2']);
-  assert.deepEqual(opened.clips, plain(project.clips));
+  const { track, ...clip } = project.clips[0];
+  assert.deepEqual(opened.clips, [{ ...clip, trackId: opened.tracks[0].id, sourceRole: track, layerOverride: null }]);
+  assert.deepEqual(opened.tracks.map(t => [t.name, t.frame.width]), [['Screen', 1632]]);
 });
 
 async function openEdited() {

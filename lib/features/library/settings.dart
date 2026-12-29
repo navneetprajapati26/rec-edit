@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/platform/platform_selection.dart';
 import '../../generated/recorder.g.dart';
 import '../editor/edit_model.dart';
+import '../editor/track_header.dart';
+import '../editor/track_model.dart';
 import '../mcp/settings.dart';
 import '../setup/setup_controller.dart';
 import 'workspace.dart';
@@ -170,7 +172,7 @@ enum SettingsSection {
   presets(
     'Layout presets',
     Icons.dashboard_rounded,
-    'Saved arrangements of screen and camera',
+    'Saved canvas sizes, tracks and frames',
   ),
   storage('Storage', Icons.folder_rounded, 'Where projects are kept'),
   mcp(
@@ -564,9 +566,8 @@ class _PresetPreviewBadge extends StatelessWidget {
     final drawW = cw * scale;
     final drawH = ch * scale;
 
-    Widget frameBox(String key, Color fill) {
-      final f = layout[key] as Json;
-      if (f['visible'] != true) return const SizedBox.shrink();
+    Widget frameBox(Json slot) {
+      final f = slot['frame'] as Json;
       return Positioned(
         left: (f['x'] as num).toDouble() * scale,
         top: (f['y'] as num).toDouble() * scale,
@@ -574,7 +575,7 @@ class _PresetPreviewBadge extends StatelessWidget {
         height: (f['height'] as num).toDouble() * scale,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: fill,
+            color: trackColor(context, slot).withValues(alpha: 0.7),
             borderRadius: BorderRadius.circular(
               f['shape'] == 'circle'
                   ? 999
@@ -606,8 +607,11 @@ class _PresetPreviewBadge extends StatelessWidget {
           ),
           child: Stack(
             children: [
-              frameBox('screen', accent.withValues(alpha: 0.55)),
-              frameBox('camera', success.withValues(alpha: 0.8)),
+              for (final slot in slotsOf(layout).reversed)
+                if (slot['kind'] == 'video' &&
+                    slot['frame'] is Map &&
+                    slot['frame']['visible'] != false)
+                  frameBox(slot),
             ],
           ),
         ),

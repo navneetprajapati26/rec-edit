@@ -21,6 +21,8 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		A7F100000000000000000001 /* track_stacking.json in Resources */ = {isa = PBXBuildFile; fileRef = A7F200000000000000000001 /* track_stacking.json */; };
+		A7F100000000000000000002 /* track_migration.json in Resources */ = {isa = PBXBuildFile; fileRef = A7F200000000000000000002 /* track_migration.json */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
@@ -86,6 +88,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A7F200000000000000000001 /* track_stacking.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = track_stacking.json; path = ../test/fixtures/track_stacking.json; sourceTree = SOURCE_ROOT; };
+		A7F200000000000000000002 /* track_migration.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = track_migration.json; path = ../test/fixtures/track_migration.json; sourceTree = SOURCE_ROOT; };
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
@@ -155,6 +159,8 @@
 			isa = PBXGroup;
 			children = (
 				331C80D7294CF71000263BE5 /* RunnerTests.swift */,
+				A7F200000000000000000001 /* track_stacking.json */,
+				A7F200000000000000000002 /* track_migration.json */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -361,6 +367,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A7F100000000000000000001 /* track_stacking.json in Resources */,
+				A7F100000000000000000002 /* track_migration.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

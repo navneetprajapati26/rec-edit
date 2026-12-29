@@ -246,7 +246,7 @@ actor MediaCache {
       var assetPeaksCache: [String: (durationMs: Int64, peaks: [Double])] = [:]
       var hadAnyAudio = false
 
-      for clip in project.clips where !clip.muted && clip.volume > 0 {
+      for clip in TrackRules.audibleClips(project.tracks, project.clips) {
         guard let asset = assetsById[clip.assetId.lowercased()],
               asset.kind != "ai_placeholder",
               asset.kind != "image",

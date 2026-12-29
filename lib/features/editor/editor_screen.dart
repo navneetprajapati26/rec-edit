@@ -21,6 +21,7 @@ import 'editor_controller.dart';
 import 'export_dialog.dart';
 import 'layout_controls.dart';
 import 'panels.dart';
+import 'preset_dialog.dart';
 import 'timeline_view.dart';
 
 class EditorScreen extends ConsumerStatefulWidget {
@@ -287,7 +288,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 Icon(
                   Icons.movie_creation_outlined,
                   size: 36,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: Colors.white60,
                 ),
                 const SizedBox(height: 10),
                 Text(
@@ -295,7 +296,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: Theme.of(context).colorScheme.onSurface,
+                    color: Colors.white,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -304,7 +305,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: Colors.white60,
                   ),
                 ),
               ],
@@ -406,11 +407,12 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 groupId: groupId,
                 groupName: groupName,
                 selectedClips: selectedClips,
+                tracks: e.tracks,
                 assets: promptAssets,
                 allClips: e.clips,
                 scriptText: scriptText,
                 transcriptExcerpt: transcriptExcerpt,
-                schemaVersion: (e.project['version'] as int?) ?? 2,
+                schemaVersion: (e.project['version'] as int?) ?? 3,
                 includeConnectionConfig: includeConnectionConfig,
                 bearerToken: bearerToken,
               ),
@@ -533,12 +535,14 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   String get _effectiveSelectedLayer {
     if (e.selected == 'screen' || e.selected == 'camera') return e.selected;
     if (e.selected == 'clip' && e.selectedClip != null) {
-      final track = e.selectedClip!['track'] as String?;
-      if (track == 'main' || track == 'overlay') return 'screen';
-      if (track == 'screen' || track == 'camera') return track!;
+      final role = e.selectedClip!['sourceRole'];
+      if (role != 'audio') return role == 'camera' ? 'camera' : 'screen';
     }
     return e.selected;
   }
+
+  void _applyPreset(String name, Json preset) =>
+      choosePreset(context, e, name, preset);
 
   void arrow(int dx, int dy) {
     final layer = _effectiveSelectedLayer;
@@ -606,6 +610,14 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       } else {
         e.cut('delete');
       }
+    } else if (keyboard.isAltPressed &&
+        e.selectedTrack != null &&
+        (key == LogicalKeyboardKey.arrowUp ||
+            key == LogicalKeyboardKey.arrowDown)) {
+      e.moveTrackBy(
+        e.selectedTrackId!,
+        key == LogicalKeyboardKey.arrowUp ? -1 : 1,
+      );
     } else if (key == LogicalKeyboardKey.arrowLeft) {
       arrow(-1, 0);
     } else if (key == LogicalKeyboardKey.arrowRight) {
@@ -615,7 +627,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     } else if (key == LogicalKeyboardKey.arrowDown) {
       arrow(0, 1);
     } else if (key == LogicalKeyboardKey.escape) {
-      if (full) {
+      if (e.draggingTrack) {
+        // The timeline cancels the drag itself.
+      } else if (full) {
         fullscreen();
       } else {
         e.clear();
@@ -671,7 +685,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
               LayoutControls(
                 layout: e.effectivePreviewLayout,
                 change: e.changeLayout,
-                applyPreset: e.applyClipPreset,
+                applyPreset: _applyPreset,
+                current: e.currentPreset(),
                 history: e.history,
                 selected: e.selected,
                 select: e.select,
@@ -898,6 +913,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                               v,
                               LayerCanvas(
                                 layout: e.canvasBoxes,
+                                trackFrames: full ? const [] : e.emptyTrackFrames,
                                 selected: full
                                     ? 'layout'
                                     : _effectiveSelectedLayer,
@@ -1012,6 +1028,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           child: TimelineView(
                             e,
                             onCopyAiPrompt: _openCopyAiPrompt,
+                            presets: workspace.presets,
                           ),
                         ),
                       ),
@@ -1058,7 +1075,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                           child: LayoutControls(
                                             layout: e.effectivePreviewLayout,
                                             change: e.changeLayout,
-                                            applyPreset: e.applyClipPreset,
+                                            applyPreset: _applyPreset,
+                                            current: e.currentPreset(),
                                             history: e.history,
                                             selected: e.selected,
                                             select: e.select,
@@ -1082,7 +1100,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                             child: LayoutControls(
                                               layout: e.effectivePreviewLayout,
                                               change: e.changeLayout,
-                                              applyPreset: e.applyClipPreset,
+                                              applyPreset: _applyPreset,
+                                              current: e.currentPreset(),
                                               history: e.history,
                                               selected: e.selected,
                                               select: e.select,
@@ -1106,7 +1125,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                             child: LayoutControls(
                                               layout: e.effectivePreviewLayout,
                                               change: e.changeLayout,
-                                              applyPreset: e.applyClipPreset,
+                                              applyPreset: _applyPreset,
+                                              current: e.currentPreset(),
                                               history: e.history,
                                               selected: e.selected,
                                               select: e.select,
@@ -1513,13 +1533,17 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                           workspace.presets.containsKey(
                                             item.data,
                                           )) {
-                                        e.applyClipPreset(workspace.presets[item.data]!);
+                                        _applyPreset(
+                                          item.data,
+                                          workspace.presets[item.data]!,
+                                        );
                                       }
                                     },
                                     builder: (_, _, _) => Monitor(
                                       v,
                                       LayerCanvas(
                                         layout: e.canvasBoxes,
+                                        trackFrames: full ? const [] : e.emptyTrackFrames,
                                         selected: full
                                             ? 'layout'
                                             : _effectiveSelectedLayer,
@@ -1743,22 +1767,30 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                     onDragEnd: persist,
                     onDoubleTap: () {
                       final maxH = (size.height * .52).clamp(168.0, 900.0);
-                      final expanded = (size.height * .40).clamp(260.0, maxH);
-                      v.height = (v.height - 210.0).abs() < 24
+                      final expanded = (size.height * .50).clamp(260.0, maxH);
+                      v.height = (v.height - Workbench.defaultHeight).abs() < 24
                           ? expanded
-                          : 210.0;
+                          : math.min(Workbench.defaultHeight, maxH);
                       persist();
                       e.refresh();
                     },
                   ),
                   if (v.maximized == 'timeline')
                     Expanded(
-                      child: TimelineView(e, onCopyAiPrompt: _openCopyAiPrompt),
+                      child: TimelineView(
+                        e,
+                        onCopyAiPrompt: _openCopyAiPrompt,
+                        presets: workspace.presets,
+                      ),
                     )
                   else
                     SizedBox(
                       height: v.height.clamp(168, size.height * .52),
-                      child: TimelineView(e, onCopyAiPrompt: _openCopyAiPrompt),
+                      child: TimelineView(
+                        e,
+                        onCopyAiPrompt: _openCopyAiPrompt,
+                        presets: workspace.presets,
+                      ),
                     ),
                 ],
                 if (!full)

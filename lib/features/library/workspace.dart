@@ -7,6 +7,7 @@ import '../../core/platform/media_widgets.dart';
 import '../../core/platform/platform_selection.dart';
 import '../../generated/recorder.g.dart';
 import '../editor/edit_model.dart';
+import '../editor/track_model.dart';
 
 export 'desktop.dart';
 
@@ -25,8 +26,40 @@ class Workspace extends ChangeNotifier {
   String? error;
   Map<String, Json> get presets => {
     ...builtins(),
-    ...Map<String, Json>.from(prefs['presets'] ?? {}),
+    if (prefs['presets'] case final Map saved)
+      for (final entry in saved.entries)
+        '${entry.key}': ?_readPreset(entry.value),
   };
+
+  /// A saved preset with unusable slots left out, or null when it has no usable
+  /// canvas. The stored preferences are not changed.
+  static Json? _readPreset(dynamic raw) {
+    if (raw is! Map ||
+        !['width', 'height'].every(
+          (k) => raw[k] is num && raw[k] >= 64 && raw[k] <= 8192,
+        ) ||
+        !isValidLayerStyle(raw['screen']) ||
+        !isValidLayerStyle(raw['camera'])) {
+      return null;
+    }
+    final preset = clone(Map<String, dynamic>.from(raw));
+    final slots = preset.remove('slots');
+    if (slots is! List) return preset;
+    final usable = [
+      for (final s in slots)
+        if (s is Map &&
+            s['name'] is String &&
+            (s['name'] as String).trim().isNotEmpty &&
+            trackKinds.contains(s['kind']) &&
+            (s['suggestedRole'] == null ||
+                sourceRoles.contains(s['suggestedRole'])) &&
+            (s['frame'] == null ||
+                s['kind'] == 'video' && isValidLayerStyle(s['frame'])))
+          s,
+    ];
+    if (usable.isNotEmpty) preset['slots'] = usable.take(maxTracks).toList();
+    return preset;
+  }
   String get defaultPreset =>
       presets.containsKey(prefs['preset']) ? prefs['preset'] : tutorial;
 
@@ -85,6 +118,9 @@ class Workspace extends ChangeNotifier {
     await setting('presets', custom);
   }
 }
+
+/// The canvas, screen and camera of a preset, without its track slots.
+Json presetLayout(Json preset) => clone(preset)..remove('slots');
 
 void message(BuildContext context, Object error) {
   if (context.mounted) {

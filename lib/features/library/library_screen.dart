@@ -681,10 +681,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       );
     }
 
-    final isV2 = (item['version'] as num?)?.toInt() == 2;
+    final hasClips = ((item['version'] as num?) ?? 0) >= 2;
     final assetCount = (item['assetCount'] as num?)?.toInt() ?? 0;
     final clipCount = (item['clipCount'] as num?)?.toInt() ?? 0;
-    final showCountPill = isV2 && (assetCount > 1 || clipCount > 1);
+    final showCountPill = hasClips && (assetCount > 1 || clipCount > 1);
     final countLabel = assetCount > 1 && clipCount > 0
         ? '$assetCount assets · $clipCount clips'
         : assetCount > 1

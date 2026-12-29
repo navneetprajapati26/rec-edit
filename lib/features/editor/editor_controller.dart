@@ -12,19 +12,9 @@ import 'assets_panel.dart' show AiPlaceholderDraft;
 import 'commands.dart';
 import 'edit_model.dart';
 import 'speech.dart';
+import 'track_model.dart';
 part 'analysis.dart';
 part 'workbench.dart';
-
-String _newUuidV4() {
-  final random = Random.secure();
-  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
-  bytes[6] = (bytes[6] & 0x0F) | 0x40;
-  bytes[8] = (bytes[8] & 0x3F) | 0x80;
-  String h(int a, int b) =>
-      [for (var i = a; i < b; i++) bytes[i].toRadixString(16).padLeft(2, '0')]
-          .join();
-  return '${h(0, 4)}-${h(4, 6)}-${h(6, 8)}-${h(8, 10)}-${h(10, 16)}';
-}
 
 class EditorController extends ChangeNotifier implements EditorLifecycle {
   EditorController(this.api, this.project)
@@ -39,6 +29,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   }
 
   static Json _seedHistory(Json project) {
+    if (project['version'] == 2) migrateTracksToV3(project);
     final rawEdit = project['edit'] is Map
         ? clone(Map<String, dynamic>.from(project['edit'] as Map))
         : <String, dynamic>{
@@ -49,10 +40,12 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
           };
     if ((project['version'] ?? 1) >= 2 ||
         project.containsKey('assets') ||
+        project.containsKey('tracks') ||
         project.containsKey('clips') ||
         project.containsKey('groups') ||
         project.containsKey('assetFolders')) {
       rawEdit['assets'] = assetsOf(project);
+      rawEdit['tracks'] = tracksOf(project);
       rawEdit['clips'] = clipsOf(project);
       rawEdit['groups'] = groupsOf(project);
       rawEdit['assetFolders'] = assetFoldersOf(project);
@@ -158,6 +151,9 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   Timeline get timeline => Timeline(previewEdit?.retained ?? edit['ranges']);
   List<Json> get assets =>
       edit.containsKey('assets') ? assetsOf(edit) : assetsOf(project);
+  /// Timeline tracks, top to bottom. The first video track is in front.
+  List<Json> get tracks =>
+      edit.containsKey('tracks') ? tracksOf(edit) : tracksOf(project);
   List<Json> get clips =>
       edit.containsKey('clips') ? clipsOf(edit) : clipsOf(project);
   List<Json> get groups =>
@@ -204,7 +200,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     return rangesLen;
   }
 
-  /// Unified check for whether this project has usable audio in either Schema v1 or v2.
+  /// Unified check for whether this project has usable audio in any project.
   bool get hasAudioTrack {
     if (((project['channels'] as num?)?.toInt() ?? 0) > 0) return true;
     final assetMap = <String, Json>{
@@ -222,15 +218,14 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     return false;
   }
 
-  /// Unmuted audio clips (or clips backed by audio-bearing assets) on the Schema v2 timeline.
+  /// Clips heard on export whose asset carries audio, in timeline order.
   List<Json> get activeAudioClips {
     final assetMap = <String, Json>{
       for (final a in assets)
         if (a['id'] is String) (a['id'] as String).toLowerCase(): a,
     };
     final out = <Json>[];
-    for (final c in clips) {
-      if (c['muted'] == true) continue;
+    for (final c in audibleClips(tracks, clips)) {
       final a = assetMap[(c['assetId'] as String? ?? '').toLowerCase()];
       if (a == null) continue;
       final channels = (a['channels'] as num?)?.toInt() ?? 0;
@@ -252,13 +247,13 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       ((layout['height'] as num?) ?? (project['height'] as num?) ?? 1080)
           .round();
 
-  /// Active source/track names for both Schema v1 and v2.
+  /// Which streams (screen, camera, audio, video) the timeline uses.
   List<String> get activeTrackNames {
     if (isMultiClipProject) {
       final seen = <String>{};
       for (final c in clips) {
-        final t = c['track'] as String?;
-        if (t != null && t.isNotEmpty) seen.add(t);
+        final role = c['sourceRole'] as String?;
+        if (role != null) seen.add(role);
       }
       if (hasAudioTrack) seen.add('audio');
       return seen.toList();
@@ -294,6 +289,10 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   String? selectedVisualClipId;
   final Set<String> selectedClipIds = {};
   String? selectedGroupId;
+  String? selectedTrackId;
+
+  /// A track header is being dragged, so Escape belongs to that drag.
+  bool draggingTrack = false;
   bool playing = false, muted = false, scrubbing = false;
   double speed = 1, progress = 0;
   List<double> peaks = [];
@@ -493,18 +492,59 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if (before != edit) _updated();
   }
 
-  void applyClipPreset(Json preset) {
-    if (!isMultiClipProject || clips.isEmpty) {
+  void applyClipPreset(Json preset) => applyLayoutPreset(preset);
+
+  /// Sets up tracks and frames from [preset] in one undo step. Clips with their
+  /// own frame keep it unless [resetFrames]; a timeline with clips keeps its
+  /// canvas size unless [changeCanvas].
+  bool applyLayoutPreset(
+    Json preset, {
+    bool resetFrames = false,
+    bool changeCanvas = false,
+  }) {
+    if (blocked) return false;
+    if (!isMultiClipProject) {
       change((state) => replaceLayout(state, preset));
-      return;
+      return true;
     }
-    final scaled = clone(preset);
-    resizeCanvas(scaled, (layout['width'] as num).toDouble(), (layout['height'] as num).toDouble());
-    changeLayout((draft) {
-      draft['screen'] = scaled['screen'];
-      draft['camera'] = scaled['camera'];
-    });
+    final next = clone(edit);
+    next['tracks'] ??= tracks;
+    applyPresetToEdit(
+      next,
+      preset,
+      resetFrames: resetFrames,
+      changeCanvas: changeCanvas,
+    );
+    final invalid = validateTracks(tracksOf(next), clipsOf(next));
+    if (invalid != null) return _refuse(invalid);
+    error = null;
+    change(
+      (state) => state
+        ..clear()
+        ..addAll(next),
+    );
+    return true;
   }
+
+  /// The current canvas, tracks and frames as a preset, without media. Its
+  /// `screen` and `camera` boxes follow the tracks, for recording with it.
+  Json currentPreset() {
+    if (tracks.isEmpty) return clone(layout);
+    final preset = presetFromEdit(edit);
+    final slots = slotsOf(preset);
+    for (final role in ['screen', 'camera']) {
+      final frame = slots
+          .where((s) => s['suggestedRole'] == role)
+          .firstOrNull?['frame'];
+      if (frame is Map) preset[role] = clone(Map<String, dynamic>.from(frame));
+    }
+    return preset;
+  }
+
+  /// The track the canvas box for `'screen'` or `'camera'` edits while there are
+  /// no clips to edit.
+  Json? _boxTrack(String key) =>
+      tracks.where((t) => t['suggestedRole'] == key).firstOrNull;
 
   void changeLayout(void Function(Json) fn) {
     if (blocked) return;
@@ -519,7 +559,19 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     // The draft shows the visible clips' frames, so those must not leak into the
     // project layout when only the canvas changes.
     if (clips.isEmpty) {
-      change((state) => replaceLayout(state, draft));
+      change((state) {
+        replaceLayout(state, draft);
+        for (final key in ['screen', 'camera']) {
+          final id = _boxTrack(key)?['id'];
+          if (id == null) continue;
+          final track = (state['tracks'] as List).firstWhere(
+            (t) => t['id'] == id,
+          );
+          if (track['locked'] != true && track['kind'] == 'video') {
+            track['frame'] = clone(draft[key] as Json);
+          }
+        }
+      });
       return;
     }
     final sizeChanged =
@@ -595,7 +647,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
           }
         }
         if (updatedClip) {
-          _commitV2(
+          _commit(
             nextAssets: assets,
             nextClips: nextClips,
             nextGroups: groups,
@@ -663,7 +715,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if (ac == null && bc == null) return true;
     if (ac is List && bc is List && ac.length == 4 && bc.length == 4) {
       for (var i = 0; i < 4; i++) {
-        if (!_valuesClose(ac[i], bc[i], eps: 0.005)) return false;
+        if (!_valuesClose(ac[i], bc[i], eps: min(eps, 0.005))) return false;
       }
       return true;
     }
@@ -675,13 +727,9 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     return asset?['kind'] == 'flattened_legacy';
   }
 
-  /// Resolves the exact frame style rendered for [clip] (custom `layerOverride` or track default).
-  Json effectiveClipLayerStyle(Json clip) {
-    if (clip['layerOverride'] is Map) {
-      return clone(Map<String, dynamic>.from(clip['layerOverride'] as Map));
-    }
-    return _defaultLayerStyleForClip(clip);
-  }
+  /// The frame [clip] is drawn in: its own, else its track's, else the canvas.
+  Json effectiveClipLayerStyle(Json clip) =>
+      resolveClipFrame(clip, tracks, layout);
 
   // Parked at the very end, the preview holds the last frame.
   int get _shownMs => min(position, max(0, duration - 1));
@@ -692,20 +740,15 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
   /// Picks the clip currently governing the `'screen'` or `'camera'` canvas frame.
   /// Only a clip under the playhead qualifies, because that is the picture shown.
-  Json? activeLayerClipFor(String trackKey) {
+  /// The selected clip wins, then the one in front.
+  Json? activeLayerClipFor(String key) {
     if (!isMultiClipProject) return null;
-    bool onTrack(Json c) =>
-        c['track'] == trackKey ||
-        trackKey == 'screen' &&
-            (c['track'] == 'main' || c['track'] == 'overlay');
-    final visible = clips.where((c) => _isAt(c, _shownMs)).toList();
-    for (final c in visible) {
-      if (selectedClipIds.contains(c['id']) && onTrack(c)) return c;
+    bool matches(Json c) =>
+        !isAudioClip(c) && (c['sourceRole'] == 'camera') == (key == 'camera');
+    for (final c in selectedClips) {
+      if (_isAt(c, _shownMs) && matches(c)) return c;
     }
-    for (final c in visible) {
-      if (c['track'] == trackKey) return c;
-    }
-    return null;
+    return pictureClipsAt(tracks, clips, _shownMs).where(matches).lastOrNull;
   }
 
   /// Moves a parked playhead to the selection when it lies outside it, so the
@@ -727,6 +770,14 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   Json get effectivePreviewLayout {
     final merged = clone(layout);
     if (!isMultiClipProject) return merged;
+    if (clips.isEmpty) {
+      for (final key in ['screen', 'camera']) {
+        final track = _boxTrack(key);
+        if (track == null) continue;
+        merged[key] = track['frame'] ?? fullCanvasFrame(layout);
+      }
+      return merged;
+    }
     final activeScreen = activeLayerClipFor('screen');
     if (activeScreen != null && !isFlattenedClip(activeScreen)) {
       merged['screen'] = effectiveClipLayerStyle(activeScreen);
@@ -738,74 +789,57 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     return merged;
   }
 
-  /// Layout for the canvas drag boxes. A track with no picture at the playhead
-  /// gets no box.
+  /// Layout for the canvas drag boxes. A kind of picture that is not shown at the
+  /// playhead gets no box.
   Json get canvasBoxes {
     final boxes = effectivePreviewLayout;
-    if (!isMultiClipProject || clips.isEmpty) return boxes;
+    if (!isMultiClipProject || tracks.isEmpty) return boxes;
     for (final key in ['screen', 'camera']) {
-      if (activeLayerClipFor(key) == null) boxes[key]['visible'] = false;
+      final clip = activeLayerClipFor(key);
+      final track = clip == null ? null : trackOf(clip);
+      final usable = clips.isEmpty
+          ? _boxTrack(key) != null && _boxTrack(key)!['locked'] != true
+          : clip != null && !isFlattenedClip(clip) && track?['locked'] != true;
+      if (!usable) boxes[key]['visible'] = false;
     }
     return boxes;
   }
 
-  /// Resets a clip's custom frame override so it inherits the project layout default again.
-  void resetClipLayerOverride(String clipId) {
-    if (blocked) return;
-    final nextClips = clips;
-    final idx = nextClips.indexWhere((c) => c['id'] == clipId);
-    if (idx < 0 || nextClips[idx]['layerOverride'] == null) return;
-    nextClips[idx]['layerOverride'] = null;
-    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
-  }
-
-  /// Copies a clip's current effective frame style to every other non-flattened clip on the same track.
-  void applyClipFrameToTrack(String clipId) {
-    if (blocked) return;
-    final nextClips = clips;
-    final idx = nextClips.indexWhere((c) => c['id'] == clipId);
-    if (idx < 0) return;
-    final source = nextClips[idx];
-    final track = source['track'] as String? ?? '';
-    if (track == 'audio') return;
-    final sourceStyle = effectiveClipLayerStyle(source);
-    final sourceFit = sourceStyle['fill'] == true ? 'fill' : 'fit';
-    var changed = false;
-    for (final c in nextClips) {
-      if ((c['track'] as String?) != track || isFlattenedClip(c)) continue;
-      final copy = clone(sourceStyle);
-      copy['visible'] = !isClipHidden(c);
-      c['layerOverride'] = copy;
-      c['fitMode'] = sourceFit;
-      changed = true;
-    }
-    if (changed) {
-      _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
-    }
-  }
+  /// Frames of the video tracks, back to front, for a project without clips.
+  /// They show where a preset will put things and are never exported.
+  List<Json> get emptyTrackFrames => clips.isNotEmpty
+      ? const []
+      : [
+          for (final t in tracks.reversed)
+            if (t['kind'] == 'video' &&
+                t['hidden'] != true &&
+                t['frame'] is Map &&
+                t['frame']['visible'] != false)
+              t,
+        ];
 
   /// Detects same-track frame positioning conflicts among [clipIds] before grouping.
-  /// Different tracks (e.g. `screen` + `camera`) are intentionally allowed distinct positions.
+  /// Different tracks (such as a screen and a camera) are intentionally allowed distinct positions.
   List<GroupFrameConflict> detectGroupFrameConflicts(Iterable<String> clipIds) {
     final targetSet = clipIds.toSet();
     final byTrack = <String, List<Json>>{};
     for (final c in clips) {
       if (!targetSet.contains(c['id'])) continue;
-      final track = c['track'] as String? ?? 'main';
-      if (track == 'audio' || isFlattenedClip(c)) continue;
-      byTrack.putIfAbsent(track, () => []).add(c);
+      if (isAudioClip(c) || isFlattenedClip(c)) continue;
+      byTrack.putIfAbsent(c['trackId'] as String, () => []).add(c);
     }
     final conflicts = <GroupFrameConflict>[];
     for (final entry in byTrack.entries) {
       final trackClips = entry.value;
       if (trackClips.length < 2) continue;
+      final trackName = trackById(tracks, entry.key)?['name'] as String;
       final options = <GroupFrameOption>[];
       for (final c in trackClips) {
         final style = effectiveClipLayerStyle(c);
         final cid = c['id'] as String;
         final label = (c['label'] as String?)?.trim().isNotEmpty == true
             ? (c['label'] as String).trim()
-            : entry.key;
+            : trackName;
         final existingIdx = options.indexWhere(
           (opt) => _layerStylesMatch(opt.style, style),
         );
@@ -825,6 +859,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
         conflicts.add(
           GroupFrameConflict(
             track: entry.key,
+            trackName: trackName,
             canvasWidth: ((layout['width'] as num?) ?? 1920).toDouble(),
             canvasHeight: ((layout['height'] as num?) ?? 1080).toDouble(),
             options: options,
@@ -834,8 +869,9 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     }
     return conflicts;
   }
-  void _syncProjectV2FromEdit() {
+  void _syncProjectFromEdit() {
     if (edit.containsKey('assets')) project['assets'] = assetsOf(edit);
+    if (edit.containsKey('tracks')) project['tracks'] = tracksOf(edit);
     if (edit.containsKey('clips')) project['clips'] = clipsOf(edit);
     if (edit.containsKey('groups')) project['groups'] = groupsOf(edit);
     if (edit.containsKey('assetFolders')) {
@@ -857,6 +893,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     }
     final next = clone(history.value);
     next['assets'] = assetsOf(project);
+    if (project.containsKey('tracks')) next['tracks'] = tracksOf(project);
     next['clips'] = clipsOf(project);
     next['groups'] = groupsOf(project);
     next['assetFolders'] = assetFoldersOf(project);
@@ -871,6 +908,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   }
 
   void _pruneClipSelection() {
+    _pruneTrackSelection();
     final validClipIds = {for (final c in clips) c['id'] as String};
     selectedClipIds.removeWhere((cid) => !validClipIds.contains(cid));
     if (selectedGroupId != null && groupById(selectedGroupId!) == null) {
@@ -883,9 +921,14 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     }
   }
 
+  void _pruneTrackSelection() {
+    if (trackById(tracks, selectedTrackId) == null) selectedTrackId = null;
+  }
+
   void _updated() {
     _stopAt = null;
-    _syncProjectV2FromEdit();
+    _pruneTrackSelection();
+    _syncProjectFromEdit();
     revision++;
     drafts.clear();
     proposal = null;
@@ -1165,15 +1208,51 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     notifyListeners();
   }
 
-  bool _commitV2({
+  static bool _sameId(Object? a, Object? b) =>
+      a is String && b is String && a.toLowerCase() == b.toLowerCase();
+
+  bool _refuse(String message) {
+    error = message;
+    notifyListeners();
+    return false;
+  }
+
+  static String _lockedMessage(Json track) =>
+      'Track "${track['name']}" is locked.';
+
+  /// Why [nextClips] cannot replace the current clips, when that would add,
+  /// remove or change a clip on a locked track. Group links may change.
+  String? lockedTrackError(List<Json> nextClips) {
+    String contents(List<Json> list, Object? trackId) {
+      final own = [
+        for (final c in list)
+          if (_sameId(c['trackId'], trackId)) {...c}..remove('groupId'),
+      ]..sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
+      return jsonEncode(own);
+    }
+
+    final current = clips;
+    for (final t in tracks) {
+      if (t['locked'] == true &&
+          contents(current, t['id']) != contents(nextClips, t['id'])) {
+        return _lockedMessage(t);
+      }
+    }
+    return null;
+  }
+
+  bool _commit({
     required List<Json> nextAssets,
     required List<Json> nextClips,
     required List<Json> nextGroups,
     List<Json>? nextFolders,
+    List<Json>? nextTracks,
   }) {
     final resolvedFolders = nextFolders ?? assetFolders;
-    final validationError = validateV2State(
+    final resolvedTracks = nextTracks ?? tracks;
+    final validationError = lockedTrackError(nextClips) ?? validateState(
       assets: nextAssets,
+      tracks: resolvedTracks,
       clips: nextClips,
       groups: nextGroups,
       assetFolders: resolvedFolders,
@@ -1186,6 +1265,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     error = null;
     change((state) {
       state['assets'] = nextAssets;
+      state['tracks'] = resolvedTracks;
       state['clips'] = nextClips;
       state['groups'] = nextGroups;
       state['assetFolders'] = resolvedFolders;
@@ -1206,10 +1286,11 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     } else {
       nextAssets.add(clone(asset));
     }
-    project['version'] = 2;
+    project['version'] = 3;
     project['assets'] = nextAssets;
     final nextEdit = clone(history.value);
     nextEdit['assets'] = [for (final a in nextAssets) clone(a)];
+    nextEdit['tracks'] = tracks;
     nextEdit['clips'] = clips;
     nextEdit['groups'] = groups;
     history.value = nextEdit;
@@ -1240,17 +1321,17 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
   int _resolveSyncedStart(
     List<Json> existingClips,
-    List<String> targetTracks,
+    List<String> trackIds,
     int preferredStartMs,
     int clipDurationMs,
   ) {
     var candidate = max(0, preferredStartMs);
     for (var pass = 0; pass < existingClips.length + 2; pass++) {
       var nextCandidate = candidate;
-      for (final track in targetTracks) {
+      for (final trackId in trackIds) {
         final resolved = resolveNonOverlappingStart(
           existingClips,
-          track,
+          trackId,
           candidate,
           clipDurationMs,
         );
@@ -1265,7 +1346,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   Json _makeClip({
     required String id,
     required String assetId,
-    required String track,
+    required String trackId,
+    required String sourceRole,
     required int sourceStartMs,
     required int sourceEndMs,
     required int timelineStartMs,
@@ -1276,12 +1358,12 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     required double volume,
     String fitMode = 'fit',
     Json? layerOverride,
-    required int zIndex,
     required bool placeholder,
   }) => {
     'id': id,
     'assetId': assetId,
-    'track': track,
+    'trackId': trackId,
+    'sourceRole': sourceRole,
     'sourceStartMs': sourceStartMs,
     'sourceEndMs': sourceEndMs,
     'timelineStartMs': timelineStartMs,
@@ -1292,51 +1374,155 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     'volume': volume,
     'fitMode': fitMode,
     'layerOverride': layerOverride,
-    'zIndex': zIndex,
     'placeholder': placeholder,
   };
 
-  List<String> _tracksForAsset(
-    Json asset,
-    List<Json> existingClips, {
-    String? preferredTrack,
-  }) {
-    final kind = asset['kind'] as String? ?? 'imported_video';
-    final droppingOnCaptureLane = switch (kind) {
-      'screen_camera' => preferredTrack == 'screen' || preferredTrack == 'camera',
-      'screen_only' => preferredTrack == 'screen',
-      'camera_only' => preferredTrack == 'camera',
-      _ => false,
-    };
-    if (!droppingOnCaptureLane &&
-        preferredTrack != null && validClipTracks.contains(preferredTrack)) {
-      return [preferredTrack];
-    }
-    final channels = (asset['channels'] as num?)?.toInt() ?? 0;
-    final trackMap = asset['tracks'] is Map ? asset['tracks'] as Map : const {};
-    final hasAudio = channels > 0 || trackMap.containsKey('audio');
-    return switch (kind) {
-      'screen_camera' => [
-        'screen',
-        'camera',
-        if (hasAudio) 'audio',
-      ],
+  /// The streams of [asset] that become clips, picture first.
+  static List<String> _rolesOf(Json asset) {
+    final streams = asset['tracks'] is Map ? asset['tracks'] as Map : const {};
+    final hasAudio =
+        ((asset['channels'] as num?)?.toInt() ?? 0) > 0 ||
+        streams.containsKey('audio');
+    return switch (asset['kind']) {
+      'screen_camera' => ['screen', 'camera', if (hasAudio) 'audio'],
       'screen_only' => ['screen', if (hasAudio) 'audio'],
       'camera_only' => ['camera', if (hasAudio) 'audio'],
-      'ai_placeholder' => ['overlay'],
-      'flattened_legacy' => ['main'],
-      'ai_video' || 'imported_video' || 'image' => [
-        existingClips.isEmpty ? 'main' : 'overlay',
-      ],
-      _ => [existingClips.isEmpty ? 'main' : 'overlay'],
+      _ => ['video'],
     };
   }
 
+  /// Chooses a track for every role, adding missing ones to [nextTracks]:
+  /// the requested track, else the selected one, else the role's usual track.
+  Map<String, Json> _placeRoles(
+    Json asset,
+    List<String> roles,
+    List<Json> nextTracks,
+    List<Json> existingClips,
+    Json? requested,
+  ) {
+    final placed = <String, Json>{};
+    bool usualFor(Json track, String role) =>
+        track['suggestedRole'] == role ||
+        existingClips.any(
+          (c) => _sameId(c['trackId'], track['id']) && c['sourceRole'] == role,
+        );
+    final combined = roles.contains('screen') && roles.contains('camera');
+    final selection = trackById(nextTracks, selectedTrackId);
+    if (requested != null) {
+      final role = requested['kind'] == 'audio'
+          ? 'audio'
+          : combined && usualFor(requested, 'camera')
+          ? 'camera'
+          : roles.first;
+      if (roles.contains(role)) placed[role] = requested;
+    }
+    if (selection != null && selection['locked'] != true) {
+      for (final role in roles) {
+        if (placed.containsKey(role) || placed.containsValue(selection)) {
+          continue;
+        }
+        if ((role == 'audio') != (selection['kind'] == 'audio')) continue;
+        // A take with two pictures only uses a selected track meant for one of
+        // them; anything else could cover the camera with the screen.
+        if (combined && role != 'audio' && !usualFor(selection, role)) continue;
+        placed[role] = selection;
+      }
+    }
+    for (final role in roles) {
+      if (placed.containsKey(role)) continue;
+      final free = [
+        for (final t in nextTracks)
+          if (!placed.containsValue(t)) t,
+      ];
+      placed[role] =
+          trackForRole(free, existingClips, role) ??
+          _addTrackFor(role, asset, nextTracks);
+    }
+    return placed;
+  }
+
+  /// Why [asset] cannot be placed on the track [trackId], or null when it can.
+  String? assetTrackError(Json asset, String trackId) {
+    final track = trackById(tracks, trackId);
+    if (track == null) return 'Track not found.';
+    if (track['locked'] == true) return _lockedMessage(track);
+    final audio = track['kind'] == 'audio';
+    if (isScriptAsset(asset) ||
+        !_rolesOf(asset).any((role) => (role == 'audio') == audio)) {
+      return 'Track "${track['name']}" does not take this asset.';
+    }
+    return null;
+  }
+
+  Json _addTrackFor(String role, Json asset, List<Json> nextTracks) {
+    final kind = role == 'audio' ? 'audio' : 'video';
+    final track = makeTrack(
+      id: newUuid(),
+      kind: kind,
+      name: uniqueTrackName(nextTracks, switch (role) {
+        'screen' => 'Screen',
+        'camera' => 'Camera',
+        'audio' => 'Microphone',
+        _ => 'Video',
+      }),
+      suggestedRole: role,
+      frame: role == 'screen' || role == 'camera'
+          ? _recordedFrame(role, asset)
+          : null,
+    );
+    final videos = nextTracks.where((t) => t['kind'] == 'video').length;
+    nextTracks.insert(
+      role == 'screen' ? videos : newTrackIndex(nextTracks, kind),
+      track,
+    );
+    return track;
+  }
+
+  /// The frame a recorded picture starts with: the tutorial layout for a screen
+  /// and camera take, the full canvas for a camera on its own.
+  Json _recordedFrame(String role, Json asset) {
+    final source = asset['kind'] == 'screen_camera'
+        ? builtins()[tutorial]!
+        : clone(layout);
+    resizeCanvas(
+      source,
+      (layout['width'] as num).toDouble(),
+      (layout['height'] as num).toDouble(),
+    );
+    final frame = clone(source[role] as Json)
+      ..['visible'] = true
+      ..['fill'] = role == 'camera';
+    if (asset['kind'] == 'camera_only') {
+      frame.addAll({
+        'x': 0.0,
+        'y': 0.0,
+        'width': layout['width'],
+        'height': layout['height'],
+        'shape': 'rectangle',
+        'radius': 0.0,
+        'border': 0.0,
+        'padding': 0.0,
+      });
+    }
+    return frame;
+  }
+
+  bool _coversCanvas(Json? frame) =>
+      frame == null ||
+      (frame['x'] as num) <= 0 &&
+          (frame['y'] as num) <= 0 &&
+          (frame['width'] as num) >= (layout['width'] as num) &&
+          (frame['height'] as num) >= (layout['height'] as num);
+
   /// Adds one clip (or an auto-grouped screen/camera/audio cluster) from [asset]
   /// as a single undoable step. Returns the primary clip ID on success.
+  /// [trackId] asks for a track; [append] places the take at the end of the
+  /// tracks it goes to, or of the timeline when it needs a new track. [track] is an older name for [trackId]; values that are
+  /// not a track id are ignored.
   String? addClipFromAsset(
     Json asset, {
     int? startMs,
+    String? trackId,
     String? track,
     bool append = false,
   }) {
@@ -1355,6 +1541,25 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       return null;
     }
 
+    final nextTracks = tracks;
+    final requested = trackById(nextTracks, trackId ?? track);
+    if (trackId != null && requested == null) {
+      _refuse('Track not found.');
+      return null;
+    }
+    if (requested?['locked'] == true) {
+      _refuse(_lockedMessage(requested!));
+      return null;
+    }
+    if (trackId != null) {
+      final reason = assetTrackError(asset, trackId);
+      if (reason != null) {
+        _refuse(reason);
+        return null;
+      }
+    }
+
+    final trackCount = nextTracks.length;
     final nextAssets = assets;
     if (!nextAssets.any(
       (a) => (a['id'] as String?)?.toLowerCase() == assetId.toLowerCase(),
@@ -1368,54 +1573,76 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     final isImage = kind == 'image';
     final initialDuration = isImage ? min(5000, mediaDuration) : mediaDuration;
     final label = asset['label'] as String?;
-    final tracks = _tracksForAsset(asset, nextClips, preferredTrack: track);
+    final roles = _rolesOf(asset);
+    final placed = _placeRoles(
+      asset,
+      roles,
+      nextTracks,
+      nextClips,
+      requested,
+    );
+    final targetIds = [for (final t in placed.values) t['id'] as String];
 
+    // On a new track the take could otherwise cover what is already there.
+    final newTrack = nextTracks.length > trackCount;
     final preferredStart = append
-        ? timelineDurationOf(nextClips)
+        ? timelineDurationOf([
+            for (final c in nextClips)
+              if (newTrack || targetIds.any((id) => _sameId(id, c['trackId']))) c,
+          ])
         : max(0, startMs ?? position);
     final placedStart = _resolveSyncedStart(
       nextClips,
-      tracks,
+      targetIds,
       preferredStart,
       initialDuration,
     );
+    // Footage laid over existing clips starts silent; on its own it is heard.
+    final overOthers = nextClips.any(
+      (c) =>
+          (c['timelineStartMs'] as int) < placedStart + initialDuration &&
+          (c['timelineEndMs'] as int) > placedStart,
+    );
 
-    final shouldGroup = tracks.length > 1;
-    final groupId = shouldGroup ? _newUuidV4() : null;
+    final shouldGroup = roles.length > 1;
+    final groupId = shouldGroup ? newUuid() : null;
     final createdClipIds = <String>[];
-    final zByTrack = <String, int>{};
-    for (final t in tracks) {
-      zByTrack[t] = nextClipZIndex(nextClips, t);
-    }
 
-    for (final t in tracks) {
-      final clipId = _newUuidV4();
+    for (final role in roles) {
+      final clipId = newUuid();
       createdClipIds.add(clipId);
-      final carriesAudio = !isImage && (t == 'audio' || t == 'main' ||
-          ((t == 'screen' || t == 'camera') && !tracks.contains('audio') &&
-              ((asset['channels'] as num?)?.toInt() ?? 0) > 0));
-      final fitMode = t == 'camera' ? 'fill' : 'fit';
-      Json? frame;
-      if (t == 'screen' || t == 'camera') {
-        final sourceLayout = kind == 'screen_camera'
-            ? clone(builtins()[tutorial]!)
-            : clone(layout);
-        resizeCanvas(sourceLayout, (layout['width'] as num).toDouble(), (layout['height'] as num).toDouble());
-        frame = clone(sourceLayout[t] as Json);
-        frame['visible'] = true;
-        frame['fill'] = fitMode == 'fill';
-        if (kind == 'camera_only' && t == 'camera') {
-          frame.addAll({'x': 0.0, 'y': 0.0, 'width': layout['width'], 'height': layout['height'],
-            'shape': 'rectangle', 'radius': 0.0, 'border': 0.0, 'padding': 0.0});
-        }
-      }
+      final target = placed[role]!;
+      final carriesAudio = switch (role) {
+        'audio' => true,
+        'video' =>
+          !isImage && !isPlaceholder && (kind == 'flattened_legacy' || !overOthers),
+        _ =>
+          !roles.contains('audio') &&
+              ((asset['channels'] as num?)?.toInt() ?? 0) > 0,
+      };
+      final trackFrame = target['frame'] as Json?;
+      // A camera filling the canvas would hide the screen recorded with it.
+      final own =
+          role == 'camera' &&
+              kind == 'screen_camera' &&
+              _coversCanvas(trackFrame)
+          ? _recordedFrame(role, asset)
+          : null;
+      final frame = own ?? trackFrame;
+      final fill = frame == null ? role == 'camera' : frame['fill'] == true;
+      final takeCameraId = asset['metadata']?['takeCameraId'];
       nextClips.add(
         _makeClip(
           id: clipId,
-          assetId: t == 'camera' && kind == 'screen_camera' && asset['metadata']?['takeCameraId'] is String &&
-                  assetById(asset['metadata']['takeCameraId'] as String) != null
-              ? asset['metadata']['takeCameraId'] as String : assetId,
-          track: t,
+          assetId:
+              role == 'camera' &&
+                  kind == 'screen_camera' &&
+                  takeCameraId is String &&
+                  assetById(takeCameraId) != null
+              ? takeCameraId
+              : assetId,
+          trackId: target['id'] as String,
+          sourceRole: role,
           sourceStartMs: 0,
           sourceEndMs: initialDuration,
           timelineStartMs: placedStart,
@@ -1424,9 +1651,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
           groupId: groupId,
           muted: !carriesAudio,
           volume: carriesAudio ? 1.0 : 0.0,
-          fitMode: fitMode,
-          layerOverride: frame,
-          zIndex: zByTrack[t] ?? 0,
+          fitMode: fill ? 'fill' : 'fit',
+          layerOverride: own,
           placeholder: isPlaceholder,
         ),
       );
@@ -1444,9 +1670,10 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       });
     }
 
-    project['version'] = 2;
-    final ok = _commitV2(
+    project['version'] = 3;
+    final ok = _commit(
       nextAssets: nextAssets,
+      nextTracks: nextTracks,
       nextClips: nextClips,
       nextGroups: nextGroups,
     );
@@ -1464,10 +1691,11 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   }
 
   /// Moves a clip (or its entire linked group atomically) so no member goes below 0ms.
+  /// Only a clip without a group can change track.
   void moveClip(
     String clipId,
     int newTimelineStartMs, {
-    String? targetTrack,
+    String? targetTrackId,
   }) {
     if (blocked) return;
     final nextClips = clips;
@@ -1491,22 +1719,26 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     } else {
       final clampedStart = max(0, newTimelineStartMs);
       final span = (target['timelineEndMs'] as int) - origStart;
-      final trackChanged = targetTrack != null &&
-          validClipTracks.contains(targetTrack) &&
-          target['track'] != targetTrack;
+      final trackChanged =
+          targetTrackId != null && !_sameId(target['trackId'], targetTrackId);
       if (clampedStart == origStart && !trackChanged) return;
       if (trackChanged) {
-        target['track'] = targetTrack;
-        target['zIndex'] = nextClipZIndex(
-          [for (final c in nextClips) if (c['id'] != clipId) c],
-          targetTrack,
-        );
+        final destination = trackById(tracks, targetTrackId);
+        if (destination == null) {
+          _refuse('Track not found.');
+          return;
+        }
+        if (isAudioClip(target) != (destination['kind'] == 'audio')) {
+          _refuse('Track "${destination['name']}" does not take this clip.');
+          return;
+        }
+        target['trackId'] = destination['id'];
       }
       target['timelineStartMs'] = clampedStart;
       target['timelineEndMs'] = clampedStart + span;
     }
 
-    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
+    _commit(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
   }
 
   /// Atomically shifts all selected clips (and any linked group-mates) by [deltaMs].
@@ -1536,7 +1768,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       c['timelineStartMs'] = (c['timelineStartMs'] as int) + effectiveDelta;
       c['timelineEndMs'] = (c['timelineEndMs'] as int) + effectiveDelta;
     }
-    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
+    _commit(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
   }
 
   /// Trims the start and/or end of a single clip strictly within `[0, asset.mediaDurationMs]`
@@ -1562,7 +1794,6 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     }
     if (asset == null) return;
     final mediaDuration = asset['mediaDurationMs'] as int;
-    final track = clip['track'] as String;
     var tlStart = clip['timelineStartMs'] as int;
     var tlEnd = clip['timelineEndMs'] as int;
     var srcStart = clip['sourceStartMs'] as int;
@@ -1571,7 +1802,10 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     var prevBound = 0;
     int? nextBound;
     for (final other in nextClips) {
-      if (other['id'] == clipId || other['track'] != track) continue;
+      if (other['id'] == clipId ||
+          !_sameId(other['trackId'], clip['trackId'])) {
+        continue;
+      }
       final os = other['timelineStartMs'] as int;
       final oe = other['timelineEndMs'] as int;
       if (oe <= tlStart && oe > prevBound) prevBound = oe;
@@ -1615,7 +1849,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     clip['timelineEndMs'] = tlEnd;
     clip['sourceStartMs'] = srcStart;
     clip['sourceEndMs'] = srcEnd;
-    _commitV2(nextAssets: nextAssets, nextClips: nextClips, nextGroups: groups);
+    _commit(nextAssets: nextAssets, nextClips: nextClips, nextGroups: groups);
   }
 
   /// Splits the target clip (or entire linked group) at the current [position].
@@ -1672,7 +1906,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       final groupIdx = nextGroups.indexWhere((g) => g['id'] == groupId);
       final leftIds = <String>[];
       final rightIds = <String>[];
-      final rightGroupId = _newUuidV4();
+      final rightGroupId = newUuid();
       final members = [for (final c in nextClips) if (c['groupId'] == groupId) c];
 
       for (final m in members) {
@@ -1682,7 +1916,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
         if (splitMs > ms && splitMs < me) {
           final offset = splitMs - ms;
           final rightClip = clone(m);
-          final rightId = _newUuidV4();
+          final rightId = newUuid();
           rightClip['id'] = rightId;
           rightClip['timelineStartMs'] = splitMs;
           rightClip['sourceStartMs'] = ss + offset;
@@ -1718,7 +1952,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
         }
       }
 
-      final ok = _commitV2(
+      final ok = _commit(
         nextAssets: assets,
         nextClips: nextClips,
         nextGroups: nextGroups,
@@ -1737,7 +1971,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     final offset = splitMs - targetStart;
     final srcStart = target['sourceStartMs'] as int;
     final rightClip = clone(target);
-    final rightId = _newUuidV4();
+    final rightId = newUuid();
     rightClip['id'] = rightId;
     rightClip['timelineStartMs'] = splitMs;
     rightClip['sourceStartMs'] = srcStart + offset;
@@ -1745,7 +1979,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     target['sourceEndMs'] = srcStart + offset;
     nextClips.add(rightClip);
 
-    final ok = _commitV2(
+    final ok = _commit(
       nextAssets: assets,
       nextClips: nextClips,
       nextGroups: nextGroups,
@@ -1775,13 +2009,13 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       final origMin = members.map((c) => c['timelineStartMs'] as int).reduce(min);
       final origMax = members.map((c) => c['timelineEndMs'] as int).reduce(max);
       final totalSpan = origMax - origMin;
-      final memberTracks = {for (final m in members) m['track'] as String}.toList();
+      final memberTracks = {for (final m in members) m['trackId'] as String}.toList();
       final startMs = _resolveSyncedStart(nextClips, memberTracks, origMax, totalSpan);
-      final newGroupId = _newUuidV4();
+      final newGroupId = newUuid();
       final newIds = <String>[];
       for (final m in members) {
         final copy = clone(m);
-        final newId = _newUuidV4();
+        final newId = newUuid();
         final relStart = (m['timelineStartMs'] as int) - origMin;
         final span = (m['timelineEndMs'] as int) - (m['timelineStartMs'] as int);
         copy['id'] = newId;
@@ -1802,7 +2036,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
         'color': origGroup['color'],
         'createdAt': DateTime.now().millisecondsSinceEpoch / 1000.0,
       });
-      final ok = _commitV2(
+      final ok = _commit(
         nextAssets: assets,
         nextClips: nextClips,
         nextGroups: nextGroups,
@@ -1821,21 +2055,20 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
     final span =
         (target['timelineEndMs'] as int) - (target['timelineStartMs'] as int);
-    final track = target['track'] as String;
     final startMs = resolveNonOverlappingStart(
       nextClips,
-      track,
+      target['trackId'] as String,
       target['timelineEndMs'] as int,
       span,
     );
     final copy = clone(target);
-    final newId = _newUuidV4();
+    final newId = newUuid();
     copy['id'] = newId;
     copy['timelineStartMs'] = startMs;
     copy['timelineEndMs'] = startMs + span;
     copy['groupId'] = null;
     nextClips.add(copy);
-    final ok = _commitV2(
+    final ok = _commit(
       nextAssets: assets,
       nextClips: nextClips,
       nextGroups: nextGroups,
@@ -1857,10 +2090,10 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     final nextClips = clips;
     final targetIdx = nextClips.indexWhere((c) => c['id'] == clipId);
     if (targetIdx < 0) return;
-    final track = nextClips[targetIdx]['track'] as String;
+    final trackId = nextClips[targetIdx]['trackId'];
     final sameTrack = [
       for (final c in nextClips)
-        if (c['track'] == track) c,
+        if (_sameId(c['trackId'], trackId)) c,
     ]..sort(
         (a, b) => (a['timelineStartMs'] as int).compareTo(
           b['timelineStartMs'] as int,
@@ -1885,7 +2118,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     first['timelineStartMs'] = baseStart + secondDur + gap;
     first['timelineEndMs'] = baseStart + secondDur + gap + firstDur;
 
-    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
+    _commit(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
   }
 
   static bool isClipHidden(Json clip) {
@@ -1893,49 +2126,19 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     return override is Map && override['visible'] == false;
   }
 
-  Json _defaultLayerStyleForClip(Json clip) {
-    final track = clip['track'] as String? ?? 'main';
-    final fill = (clip['fitMode'] as String? ?? 'fit') == 'fill';
-    final width = ((layout['width'] as num?) ?? 1920).toDouble();
-    final height = ((layout['height'] as num?) ?? 1080).toDouble();
-    if (track == 'screen' && layout['screen'] is Map) {
-      final style = clone(Map<String, dynamic>.from(layout['screen'] as Map));
-      style['fill'] = fill;
-      style['visible'] = true;
-      return style;
-    }
-    if (track == 'camera' && layout['camera'] is Map) {
-      final style = clone(Map<String, dynamic>.from(layout['camera'] as Map));
-      style['fill'] = fill;
-      style['visible'] = true;
-      return style;
-    }
-    if (track == 'overlay' && layout['screen'] is Map) {
-      final screen = Map<String, dynamic>.from(layout['screen'] as Map);
-      if (screen['visible'] == true) {
-        final style = clone(screen);
-        style['fill'] = fill;
-        style['visible'] = true;
-        return style;
-      }
-    }
-    return {
-      'x': 0.0,
-      'y': 0.0,
-      'width': width,
-      'height': height,
-      'radius': 0.0,
-      'border': 0.0,
-      'borderColor': 'FFFFFF',
-      'matte': (layout['color'] as String?) ?? '0D1721',
-      'padding': 0.0,
-      'fill': fill,
-      'mirror': false,
-      'visible': true,
-      'locked': true,
-      'shape': 'rounded',
-    };
+  /// Shows or hides [clip] with its own frame, which is dropped again when it
+  /// says no more than the track's frame.
+  void _setVisible(Json clip, bool visible) {
+    final inherited = _inheritedFrame(clip);
+    final style = effectiveClipLayerStyle(clip)..['visible'] = visible;
+    clip['layerOverride'] =
+        _layerStylesMatch(style, inherited, eps: 0, includeVisible: true)
+        ? null
+        : style;
   }
+
+  Json _inheritedFrame(Json clip) =>
+      resolveClipFrame({...clip, 'layerOverride': null}, tracks, layout);
 
   void setClipVisibility(String clipId, bool visible) {
     if (blocked) return;
@@ -1943,13 +2146,9 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     final idx = nextClips.indexWhere((c) => c['id'] == clipId);
     if (idx < 0) return;
     final clip = nextClips[idx];
-    if ((clip['track'] as String?) == 'audio') return;
-    final current = clip['layerOverride'] is Map
-        ? clone(Map<String, dynamic>.from(clip['layerOverride'] as Map))
-        : _defaultLayerStyleForClip(clip);
-    current['visible'] = visible;
-    clip['layerOverride'] = current;
-    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
+    if (isAudioClip(clip)) return;
+    _setVisible(clip, visible);
+    _commit(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
   }
 
   /// Toggles visibility for all selected non-audio clips in a single undo step.
@@ -1958,20 +2157,14 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     final nextClips = clips;
     final targets = [
       for (final c in nextClips)
-        if (selectedClipIds.contains(c['id']) &&
-            (c['track'] as String?) != 'audio')
-          c,
+        if (selectedClipIds.contains(c['id']) && !isAudioClip(c)) c,
     ];
     if (targets.isEmpty) return;
     final shouldShow = targets.every(isClipHidden);
     for (final clip in targets) {
-      final current = clip['layerOverride'] is Map
-          ? clone(Map<String, dynamic>.from(clip['layerOverride'] as Map))
-          : _defaultLayerStyleForClip(clip);
-      current['visible'] = shouldShow;
-      clip['layerOverride'] = current;
+      _setVisible(clip, shouldShow);
     }
-    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
+    _commit(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
   }
 
   void updateClipProps(String clipId, void Function(Json clip) mutate) {
@@ -1979,8 +2172,11 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     final nextClips = clips;
     final idx = nextClips.indexWhere((c) => c['id'] == clipId);
     if (idx < 0) return;
-    mutate(nextClips[idx]);
-    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
+    final clip = nextClips[idx];
+    final fit = clip['fitMode'];
+    mutate(clip);
+    if (clip['fitMode'] != fit) syncFrameFill(clip);
+    _commit(nextAssets: assets, nextClips: nextClips, nextGroups: groups);
   }
 
   /// Non-destructively removes a clip (or whole group) from the timeline while
@@ -2008,7 +2204,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       g['clipIds'] = remaining;
       return false;
     });
-    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: nextGroups);
+    _commit(nextAssets: assets, nextClips: nextClips, nextGroups: nextGroups);
   }
 
   void removeSelectedClips() {
@@ -2028,11 +2224,11 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       g['clipIds'] = remaining;
       return false;
     });
-    _commitV2(nextAssets: assets, nextClips: nextClips, nextGroups: nextGroups);
+    _commit(nextAssets: assets, nextClips: nextClips, nextGroups: nextGroups);
   }
 
   /// Groups 2+ selected (or explicit) clips into a new `ClipGroup` in 1 undo step.
-  /// When [resolvedTrackLayouts] maps a track name to a chosen `LayerStyle`,
+  /// When [resolvedTrackLayouts] maps a track id to a chosen `LayerStyle`,
   /// applies that frame style to every non-flattened member clip on that track
   /// while preserving each clip's own visibility flag.
   String? groupSelectedClips({
@@ -2067,12 +2263,11 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       return false;
     });
 
-    final newGroupId = _newUuidV4();
+    final newGroupId = newUuid();
     for (final c in nextClips) {
       if (targetSet.contains(c['id'])) {
         c['groupId'] = newGroupId;
-        final track = c['track'] as String? ?? '';
-        final chosen = resolvedTrackLayouts?[track];
+        final chosen = resolvedTrackLayouts?[c['trackId']];
         if (chosen != null && !isFlattenedClip(c)) {
           final copy = clone(chosen);
           copy['visible'] = !isClipHidden(c);
@@ -2092,7 +2287,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       'createdAt': DateTime.now().millisecondsSinceEpoch / 1000.0,
     });
 
-    final ok = _commitV2(
+    final ok = _commit(
       nextAssets: assets,
       nextClips: nextClips,
       nextGroups: nextGroups,
@@ -2117,7 +2312,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     for (final c in nextClips) {
       if (c['groupId'] == groupId) c['groupId'] = null;
     }
-    final ok = _commitV2(
+    final ok = _commit(
       nextAssets: assets,
       nextClips: nextClips,
       nextGroups: nextGroups,
@@ -2137,7 +2332,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     final idx = nextGroups.indexWhere((g) => g['id'] == groupId);
     if (idx < 0) return;
     nextGroups[idx]['name'] = trimmed;
-    _commitV2(nextAssets: assets, nextClips: clips, nextGroups: nextGroups);
+    _commit(nextAssets: assets, nextClips: clips, nextGroups: nextGroups);
   }
 
   void updateGroupColor(String groupId, String? color) {
@@ -2148,7 +2343,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     nextGroups[idx]['color'] = (color != null && color.trim().isEmpty)
         ? null
         : color?.trim();
-    _commitV2(nextAssets: assets, nextClips: clips, nextGroups: nextGroups);
+    _commit(nextAssets: assets, nextClips: clips, nextGroups: nextGroups);
   }
 
   void renameAsset(String assetId, String newLabel) {
@@ -2161,7 +2356,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     );
     if (idx < 0) return;
     nextAssets[idx]['label'] = trimmed;
-    _commitV2(nextAssets: nextAssets, nextClips: clips, nextGroups: groups);
+    _commit(nextAssets: nextAssets, nextClips: clips, nextGroups: groups);
   }
 
   static String _clampLabelUtf8(String value, int maxBytes) {
@@ -2211,7 +2406,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       }
     }
     final asset = <String, dynamic>{
-      'id': _newUuidV4(),
+      'id': newUuid(),
       'kind': 'script',
       'label': trimmedLabel,
       'relativeMediaPath': null,
@@ -2229,8 +2424,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     };
     final nextAssets = [...assets, asset];
     final prevVersion = project['version'];
-    project['version'] = 2;
-    final ok = _commitV2(
+    project['version'] = 3;
+    final ok = _commit(
       nextAssets: nextAssets,
       nextClips: clips,
       nextGroups: groups,
@@ -2270,7 +2465,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
         : <String, dynamic>{};
     meta['scriptText'] = scriptText;
     asset['metadata'] = meta;
-    return _commitV2(
+    return _commit(
       nextAssets: nextAssets,
       nextClips: clips,
       nextGroups: groups,
@@ -2313,13 +2508,13 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       normalizedParentId = parent.first['id'] as String;
     }
     final folder = <String, dynamic>{
-      'id': _newUuidV4(),
+      'id': newUuid(),
       'name': trimmed,
       'parentId': normalizedParentId,
       'createdAt': DateTime.now().millisecondsSinceEpoch / 1000.0,
     };
     nextFolders.add(folder);
-    final ok = _commitV2(
+    final ok = _commit(
       nextAssets: assets,
       nextClips: clips,
       nextGroups: groups,
@@ -2347,7 +2542,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     );
     if (idx < 0) return false;
     nextFolders[idx]['name'] = trimmed;
-    return _commitV2(
+    return _commit(
       nextAssets: assets,
       nextClips: clips,
       nextGroups: groups,
@@ -2400,7 +2595,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
     if (nextFolders[idx]['parentId'] == resolvedParentId) return true;
     nextFolders[idx]['parentId'] = resolvedParentId;
-    return _commitV2(
+    return _commit(
       nextAssets: assets,
       nextClips: clips,
       nextGroups: groups,
@@ -2426,7 +2621,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     );
 
     if (result.deletedAssetIds.isEmpty) {
-      final ok = _commitV2(
+      final ok = _commit(
         nextAssets: result.assets,
         nextClips: clips,
         nextGroups: groups,
@@ -2452,6 +2647,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     final nextEdit = clone(history.value);
     nextEdit['assets'] = result.assets;
     nextEdit['assetFolders'] = result.folders;
+    nextEdit['tracks'] = tracks;
     nextEdit['clips'] = clips;
     nextEdit['groups'] = groups;
     history.value = nextEdit;
@@ -2519,7 +2715,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
 
     if (nextAssets[idx]['folderId'] == resolvedFolderId) return true;
     nextAssets[idx]['folderId'] = resolvedFolderId;
-    return _commitV2(nextAssets: nextAssets, nextClips: clips, nextGroups: groups);
+    return _commit(nextAssets: nextAssets, nextClips: clips, nextGroups: groups);
   }
 
   bool updateAssetMetadata(
@@ -2594,7 +2790,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       asset['metadata'] = meta.isEmpty ? null : meta;
     }
 
-    return _commitV2(nextAssets: nextAssets, nextClips: clips, nextGroups: groups);
+    return _commit(nextAssets: nextAssets, nextClips: clips, nextGroups: groups);
   }
 
   Future<void> updateProjectMetadata({
@@ -2719,6 +2915,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     project['assets'] = [for (final a in nextAssets) clone(a)];
     final nextEdit = clone(history.value);
     nextEdit['assets'] = nextAssets;
+    nextEdit['tracks'] = tracks;
     nextEdit['clips'] = clips;
     nextEdit['groups'] = groups;
     history.value = nextEdit;
@@ -2738,6 +2935,254 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     error = null;
     notifyListeners();
   }
+
+  // =========================================================================
+  // Tracks. Each command is one undo step and sets [error] when it is refused.
+  // =========================================================================
+
+  Json? get selectedTrack => trackById(tracks, selectedTrackId);
+
+  Json? trackOf(Json clip) => trackById(tracks, clip['trackId']);
+
+  List<Json> clipsOnTrack(String id) => [
+    for (final c in clips)
+      if (_sameId(c['trackId'], id)) c,
+  ];
+
+  /// Selection is not part of undo.
+  void selectTrack(String? id) {
+    selectedTrackId = trackById(tracks, id)?['id'] as String?;
+    notifyListeners();
+  }
+
+  bool _commitTracks(
+    List<Json> nextTracks, {
+    List<Json>? nextClips,
+    List<Json>? nextGroups,
+  }) {
+    if (blocked) return false;
+    return _commit(
+      nextAssets: assets,
+      nextClips: nextClips ?? clips,
+      nextGroups: nextGroups ?? groups,
+      nextTracks: nextTracks,
+    );
+  }
+
+  /// Adds an empty track at [index] of the final list, or in the usual place.
+  String? addTrack(String kind, {String? name, int? index}) {
+    if (blocked) return null;
+    if (!trackKinds.contains(kind)) {
+      _refuse('Invalid track kind: $kind');
+      return null;
+    }
+    final next = tracks;
+    final trimmed = name?.trim() ?? '';
+    final id = newUuid();
+    final at = index ?? newTrackIndex(next, kind);
+    next.add(
+      makeTrack(
+        id: id,
+        kind: kind,
+        name: uniqueTrackName(
+          next,
+          trimmed.isNotEmpty ? trimmed : (kind == 'audio' ? 'Audio' : 'Video'),
+        ),
+        suggestedRole: kind,
+      ),
+    );
+    moveTrack(next, id, at);
+    return _commitTracks(next) ? id : null;
+  }
+
+  bool renameTrack(String id, String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return _refuse('Track name cannot be empty.');
+    return _changeTrack(id, (track) => track['name'] = trimmed);
+  }
+
+  static const _trackSettings = {
+    'color',
+    'locked',
+    'hidden',
+    'muted',
+    'solo',
+    'syncLock',
+    'height',
+  };
+
+  /// Changes track settings. Works on a locked track, so it can be unlocked.
+  bool updateTrack(String id, Json patch) {
+    for (final key in patch.keys) {
+      if (!_trackSettings.contains(key)) {
+        return _refuse('Track field "$key" cannot be changed here.');
+      }
+    }
+    return _changeTrack(id, (track) => track.addAll(patch));
+  }
+
+  bool _changeTrack(String id, void Function(Json track) mutate) {
+    final next = tracks;
+    final track = trackById(next, id);
+    if (track == null) return _refuse('Track not found.');
+    mutate(track);
+    return _commitTracks(next);
+  }
+
+  /// Moves a track to [index] of the final list, within the tracks of its kind.
+  bool moveTrackTo(String id, int index) {
+    final next = tracks;
+    final track = trackById(next, id);
+    if (track == null) return _refuse('Track not found.');
+    moveTrack(next, track['id'] as String, index);
+    return _commitTracks(next);
+  }
+
+  /// Moves a track one place towards the front (-1) or the back (1).
+  bool moveTrackBy(String id, int delta) {
+    final at = tracks.indexWhere((t) => _sameId(t['id'], id));
+    if (at < 0) return _refuse('Track not found.');
+    return moveTrackTo(id, max(0, at + delta));
+  }
+
+  /// Whether [moveTrackBy] would change anything.
+  bool canMoveTrack(String id, int delta) {
+    final list = tracks;
+    final at = list.indexWhere((t) => _sameId(t['id'], id));
+    final to = at + delta;
+    return at >= 0 &&
+        to >= 0 &&
+        to < list.length &&
+        list[to]['kind'] == list[at]['kind'];
+  }
+
+  /// Deletes a track with its clips. Their media stays in the asset list.
+  bool deleteTrack(String id) {
+    final next = tracks;
+    final track = trackById(next, id);
+    if (track == null) return _refuse('Track not found.');
+    if (track['locked'] == true) return _refuse(_lockedMessage(track));
+    final removed = {for (final c in clipsOnTrack(id)) c['id']};
+    final nextGroups = <Json>[];
+    for (final g in groups) {
+      final left = [
+        for (final cid in g['clipIds'] as List)
+          if (!removed.contains(cid)) cid,
+      ];
+      if (left.isNotEmpty) nextGroups.add(g..['clipIds'] = left);
+    }
+    next.remove(track);
+    return _commitTracks(
+      next,
+      nextClips: clips..removeWhere((c) => removed.contains(c['id'])),
+      nextGroups: nextGroups,
+    );
+  }
+
+  /// Deletes unlocked tracks without clips and returns how many there were.
+  int deleteEmptyTracks() {
+    final next = tracks;
+    final before = next.length;
+    next.removeWhere(
+      (t) => t['locked'] != true && clipsOnTrack(t['id'] as String).isEmpty,
+    );
+    if (next.length == before || !_commitTracks(next)) return 0;
+    return before - next.length;
+  }
+
+  /// Copies a track and its clips, ungrouped, directly above the original.
+  String? duplicateTrack(String id) {
+    final next = tracks;
+    final track = trackById(next, id);
+    if (track == null) {
+      _refuse('Track not found.');
+      return null;
+    }
+    final copy = clone(track)
+      ..['id'] = newUuid()
+      ..['name'] = uniqueTrackName(next, track['name'] as String)
+      ..['locked'] = false;
+    next.insert(next.indexOf(track), copy);
+    final ok = _commitTracks(
+      next,
+      nextClips: [
+        ...clips,
+        for (final c in clipsOnTrack(id))
+          c
+            ..['id'] = newUuid()
+            ..['trackId'] = copy['id']
+            ..['groupId'] = null,
+      ],
+    );
+    return ok ? copy['id'] as String : null;
+  }
+
+  /// Drops a clip's own frame. A hidden clip stays hidden.
+  bool useTrackFrame(String clipId) {
+    final clip = clipById(clipId);
+    if (clip == null) return _refuse('Clip not found.');
+    return _useTrackFrames((c) => _sameId(c['id'], clipId));
+  }
+
+  bool useTrackFrameForTrack(String trackId) {
+    if (trackById(tracks, trackId) == null) return _refuse('Track not found.');
+    return _useTrackFrames((c) => _sameId(c['trackId'], trackId));
+  }
+
+  bool _useTrackFrames(bool Function(Json clip) test) {
+    final nextClips = clips;
+    for (final c in nextClips.where(test)) {
+      if (c['layerOverride'] == null || isFlattenedClip(c)) continue;
+      final hidden = isClipHidden(c);
+      c['layerOverride'] = null;
+      final frame = trackOf(c)?['frame'];
+      if (frame != null) c['fitMode'] = frame['fill'] == true ? 'fill' : 'fit';
+      if (hidden) _setVisible(c, false);
+    }
+    return _commitTracks(tracks, nextClips: nextClips);
+  }
+
+  /// Makes a clip's frame the frame of its whole track. Other clips with their
+  /// own frame keep it.
+  bool applyClipFrameToTrackFrame(String clipId) {
+    final nextClips = clips;
+    final clip = nextClips
+        .where((c) => _sameId(c['id'], clipId))
+        .firstOrNull;
+    if (clip == null) return _refuse('Clip not found.');
+    if (isAudioClip(clip) || isFlattenedClip(clip)) {
+      return _refuse('This clip has no frame.');
+    }
+    final nextTracks = tracks;
+    final track = trackById(nextTracks, clip['trackId'])!;
+    if (track['locked'] == true) return _refuse(_lockedMessage(track));
+    final frame = effectiveClipLayerStyle(clip);
+    final hidden = clip['layerOverride'] != null && isClipHidden(clip);
+    track['frame'] = clone(frame)..['visible'] = true;
+    for (final c in nextClips) {
+      if (!_sameId(c['trackId'], track['id'])) continue;
+      if (c != clip && c['layerOverride'] != null) continue;
+      c['layerOverride'] = c == clip && hidden ? frame : null;
+      c['fitMode'] = frame['fill'] == true ? 'fill' : 'fit';
+    }
+    return _commitTracks(nextTracks, nextClips: nextClips);
+  }
+
+  /// Clips on unlocked tracks whose own frame differs from their track's, not
+  /// counting visibility: the ones a preset can reset.
+  int get clipsWithOwnFrame => clips
+      .where(
+        (c) =>
+            !isAudioClip(c) &&
+            !isFlattenedClip(c) &&
+            trackOf(c)?['locked'] != true &&
+            c['layerOverride'] != null &&
+            !_layerStylesMatch(
+              effectiveClipLayerStyle(c),
+              _inheritedFrame(c),
+            ),
+      )
+      .length;
 
   Future<void> revealAsset(String assetId) async {
     try {
@@ -2799,7 +3244,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
         final scriptLabel =
             '${_clampLabelUtf8(resolvedLabel, maxBaseBytes)}$suffix';
         final scriptAsset = <String, dynamic>{
-          'id': _newUuidV4(),
+          'id': newUuid(),
           'kind': 'script',
           'label': scriptLabel,
           'relativeMediaPath': null,
@@ -2815,13 +3260,13 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
           'folderId': resolvedFolderId,
           'metadata': <String, dynamic>{'scriptText': rawScript},
         };
-        _commitV2(
+        _commit(
           nextAssets: [...assets, scriptAsset],
           nextClips: clips,
           nextGroups: groups,
         );
       } else if (resolvedFolderId != null) {
-        _commitV2(
+        _commit(
           nextAssets: assets,
           nextClips: clips,
           nextGroups: groups,
@@ -2920,12 +3365,15 @@ class GroupFrameOption {
 class GroupFrameConflict {
   const GroupFrameConflict({
     required this.track,
+    required this.trackName,
     required this.canvasWidth,
     required this.canvasHeight,
     required this.options,
   });
 
+  /// Track id; also the key of the resolved frames.
   final String track;
+  final String trackName;
   final double canvasWidth;
   final double canvasHeight;
   final List<GroupFrameOption> options;

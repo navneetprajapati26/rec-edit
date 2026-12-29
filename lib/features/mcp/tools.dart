@@ -8,8 +8,8 @@ final descriptions = {
       'List authorized non-trash projects. Use offset and limit to page.',
   'get_active_project': 'Read the currently open recording, or null.',
   'open_project': 'Open a permitted recording from the library. Close other projects first.',
-  'get_project_details': 'Read active project dimensions, media tracks, audio, timing and edit revision.',
-  'get_timeline': 'Read retained and removed source intervals with edited offsets. Times are milliseconds, end exclusive.',
+  'get_project_details': 'Read active project dimensions, tracks, audio, timing and edit revision. Tracks are listed top to bottom: index 0 is the front of the picture, and video tracks come before audio tracks.',
+  'get_timeline': 'Read retained and removed source intervals with edited offsets, and the timeline tracks. Tracks are listed top to bottom: index 0 is the front of the picture, and video tracks come before audio tracks. Times are milliseconds, end exclusive.',
   'analyze_silence': 'Start local microphone analysis on an edited interval. Poll get_operation_status for source and edited results.',
   'suggest_silence_cuts': 'Start analysis and propose protected pause cuts. Poll get_operation_status. No edits are committed.',
   'trim_video': 'Propose keeping only [start,end) in edited milliseconds.',
@@ -40,15 +40,25 @@ final descriptions = {
   'get_sync_preview': 'Sample bounded composite frames (max 12) around visual clip boundaries mapped to edited milliseconds for sync verification.',
   'list_project_assets': 'List all assets in the Schema v2 project asset pool with usage counts. Exposes only sanitized relativeMediaPath inside Media/ (or null for ai_placeholder).',
   'get_clip_details': 'Read details for a single timeline clip including its backing asset, optional clip group, and immediate same-track neighbors.',
-  'list_timeline_clips': 'List timeline clips across all tracks (or filtered to one track) ordered by timelineStartMs, with total timelineDurationMs.',
+  'list_timeline_clips': 'List timeline clips across all tracks (or filtered to one trackId) ordered by timelineStartMs, with the tracks and total timelineDurationMs. Tracks are listed top to bottom: index 0 is the front of the picture, and video tracks come before audio tracks.',
+  'list_tracks': 'List timeline tracks with settings, frame and clip count. Tracks are listed top to bottom: index 0 is the front of the picture, and video tracks come before audio tracks. Track order is the only stacking order.',
+  'add_track': 'Preview or add an empty video or audio track. Preview only by default; single undo step when applied.',
+  'update_track': 'Preview or change a track name, color, height, locked, hidden, muted, solo or syncLock. Clips on a locked track cannot be edited until it is unlocked here or in the editor. Preview only by default; single undo step when applied.',
+  'reorder_track': 'Preview or move a track to an index of the final top-to-bottom list. Index 0 is the front of the picture. Video tracks stay above audio tracks, so the index is limited to tracks of the same kind. Preview only by default; single undo step when applied.',
+  'delete_track': 'Preview or delete a track and the clips on it. Requires deleteClips true when the track has clips, and reports how many are removed. Media stays in the asset pool. Locked tracks are refused. Preview only by default; single undo step when applied.',
+  'list_layout_presets': 'List layout presets with canvas size and slots, top to bottom. Each slot becomes a track; the first is the front of the picture.',
+  'get_layout_preset': 'Read a layout preset: its canvas and its slots, top to bottom, with frames in canvas pixels.',
+  'save_current_layout_as_preset': 'Save the current canvas, tracks, order and frames as a new layout preset. No media is stored.',
+  'update_layout_preset': 'Replace a custom layout preset with the current canvas, tracks, order and frames. No media is stored.',
+  'apply_layout_preset': 'Preview or apply a layout preset as a template. Slots are matched to tracks by role and missing tracks are created. Clips are never deleted, moved, trimmed or restacked, and locked tracks keep their frames. A timeline with clips keeps its canvas size and frames set by hand unless changeCanvas or resetFrames is true. trackChanges lists the tracks added and changed. Preview only by default; one undo step when applied.',
   'list_clip_groups': 'List all clip groups in the Schema v2 project with member clip IDs, name and optional color.',
   'validate_timeline': 'Validate the active Schema v1/v2 timeline and report gaps, missing assets, unresolved placeholders, overlaps, audio gaps, off-canvas or invisible layers, invalid source ranges, broken groups and aspect ratio mismatches with suggested fixes.',
   'create_ai_placeholder': 'Preview or create an ai_placeholder asset in the project asset pool (no media file on disk). Preview only by default.',
   'batch_create_placeholders': 'Atomically validate and preview or create 1-50 ai_placeholder assets in the project asset pool. Preview only by default.',
   'commit_asset_upload': 'Finalize an active chunked upload into Media/Assets/ as a Schema v2 ProjectAsset, optionally replacing an existing clip asset atomically.',
-  'add_clip_to_timeline': 'Preview or add a clip referencing an existing project asset onto the timeline. Preview only by default; single undo step when applied.',
-  'move_clip': 'Preview or move a timeline clip (or its linked group) to a new timelineStartMs and optional track. Preview only by default; single undo step when applied.',
-  'update_clip': 'Preview or update clip label, trim, timeline timing, fit mode, audio, zIndex or layerOverride. Preview only by default; single undo step when applied.',
+  'add_clip_to_timeline': 'Preview or add a clip referencing an existing project asset onto the timeline. Pass trackId to choose a track; otherwise a suitable unlocked track is used, or created. Preview only by default; single undo step when applied.',
+  'move_clip': 'Preview or move a timeline clip (or its linked group) to a new timelineStartMs and optional trackId of the same kind. Preview only by default; single undo step when applied.',
+  'update_clip': 'Preview or update clip label, trim, timeline timing, fit mode, audio or layerOverride. Preview only by default; single undo step when applied.',
   'split_clip': 'Preview or split a clip (and optionally its linked group) at timestampMs. Preview only by default; single undo step when applied.',
   'remove_clip': 'Preview or remove a clip (and optionally its linked group) from the timeline non-destructively (asset is preserved). Preview only by default.',
   'replace_clip_asset': 'Preview or swap a clip to reference another asset in the pool while preserving timeline bounds safely. Preview only by default.',
@@ -163,6 +173,16 @@ Json schema(String name) {
   return object(fields, required);
 }
 
+/// Explains arguments that existed in an earlier release and were removed.
+void rejectRemovedArguments(String name, Json args) {
+  if (args.containsKey('zIndex') && projectV2Edits.contains(name)) {
+    throw const FormatException(
+      'zIndex is no longer supported. Track order decides stacking: use '
+      'reorder_track (index 0 is the front) or move the clip to another track.',
+    );
+  }
+}
+
 void validate(dynamic value, Json rule, [String field = 'arguments']) {
   Never invalid() => throw FormatException('Invalid $field');
   if (rule['oneOf'] != null) {
@@ -238,7 +258,8 @@ Json responseSchema(String n) {
         'unsupported': list,
       },
       if (presetWrites.contains(n) || n == 'list_layout_presets') 'names': list,
-      if (n == 'get_layout_preset') 'layout': obj,
+      if (n == 'list_layout_presets') 'presets': list,
+      if (n == 'get_layout_preset') ...{'layout': obj, 'slots': list},
       if (projectActions.contains(n)) ...{'closed': flag, 'favorite': flag},
       if (n == 'inspect_silence') ...{
         'section': obj,
@@ -301,6 +322,13 @@ Json responseSchema(String n) {
         'proposedClips': list,
         'previousGroups': list,
         'proposedGroups': list,
+        'tracks': list,
+        'track': obj,
+        'trackId': str,
+        'createdTrackId': str,
+        'previousTracks': list,
+        'proposedTracks': list,
+        'removedClipCount': intType,
         'removedClipIds': list,
         'assetPreserved': flag,
         'groupId': str,
@@ -357,6 +385,7 @@ Json responseSchema(String n) {
         'duration': intType,
         'editedDuration': intType,
         'sources': list,
+        'tracks': list,
         'preview': flag,
       },
       if (n.contains('silence') ||
@@ -403,12 +432,14 @@ Json responseSchema(String n) {
         'proposalId': str,
         'proposed': obj,
         'previous': obj,
+        'trackChanges': obj,
         'commands': list,
         'beforeMs': intType,
         'afterMs': intType,
       },
       if (readouts.contains(n) || n == 'get_timeline') ...{
         'layout': obj,
+        'tracks': list,
         'mapping': list,
         'removed': list,
         'retained': list,

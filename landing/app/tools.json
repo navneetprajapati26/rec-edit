@@ -11,7 +11,7 @@
   ],
   [
     "add_clip_to_timeline",
-    "Preview or add a clip referencing an existing project asset onto the timeline. Preview only by default; single undo step when applied.",
+    "Preview or add a clip referencing an existing project asset onto the timeline. Pass trackId to choose a track; otherwise a suitable unlocked track is used, or created. Preview only by default; single undo step when applied.",
     "Create proposals (preview) or Manage project assets, clips & groups (apply)"
   ],
   [
@@ -23,6 +23,11 @@
     "add_project_to_favorites",
     "add project to favorites. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
     "Manage and save projects"
+  ],
+  [
+    "add_track",
+    "Preview or add an empty video or audio track. Preview only by default; single undo step when applied.",
+    "Create proposals (preview) or Manage project assets, clips & groups (apply)"
   ],
   [
     "align_webcam",
@@ -66,7 +71,7 @@
   ],
   [
     "apply_layout_preset",
-    "apply layout preset. Uses edited milliseconds unless specified. Preview only by default. Set previewOnly false for one undoable edit with permission. Returns revision, proposal and change summary.",
+    "Preview or apply a layout preset as a template. Slots are matched to tracks by role and missing tracks are created. Clips are never deleted, moved, trimmed or restacked, and locked tracks keep their frames. A timeline with clips keeps its canvas size and frames set by hand unless changeCanvas or resetFrames is true. trackChanges lists the tracks added and changed. Preview only by default; one undo step when applied.",
     "Create proposals and edit layout"
   ],
   [
@@ -157,6 +162,11 @@
   [
     "delete_asset_folder",
     "Preview or delete an asset folder with configurable onNonEmpty handling (move_to_root, move_to_parent, move_to_folder, reject_if_non_empty, delete_unreferenced). Preview only by default.",
+    "Create proposals (preview) or Manage project assets, clips & groups (apply)"
+  ],
+  [
+    "delete_track",
+    "Preview or delete a track and the clips on it. Requires deleteClips true when the track has clips, and reports how many are removed. Media stays in the asset pool. Locked tracks are refused. Preview only by default; single undo step when applied.",
     "Create proposals (preview) or Manage project assets, clips & groups (apply)"
   ],
   [
@@ -346,7 +356,7 @@
   ],
   [
     "get_layout_preset",
-    "get layout preset. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
+    "Read a layout preset: its canvas and its slots, top to bottom, with frames in canvas pixels.",
     "Read"
   ],
   [
@@ -381,7 +391,7 @@
   ],
   [
     "get_project_details",
-    "Read active project dimensions, media tracks, audio, timing and edit revision.",
+    "Read active project dimensions, tracks, audio, timing and edit revision. Tracks are listed top to bottom: index 0 is the front of the picture, and video tracks come before audio tracks.",
     "Read"
   ],
   [
@@ -481,7 +491,7 @@
   ],
   [
     "get_timeline",
-    "Read retained and removed source intervals with edited offsets. Times are milliseconds, end exclusive.",
+    "Read retained and removed source intervals with edited offsets, and the timeline tracks. Tracks are listed top to bottom: index 0 is the front of the picture, and video tracks come before audio tracks. Times are milliseconds, end exclusive.",
     "Read"
   ],
   [
@@ -586,7 +596,7 @@
   ],
   [
     "list_layout_presets",
-    "list layout presets. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
+    "List layout presets with canvas size and slots, top to bottom. Each slot becomes a track; the first is the front of the picture.",
     "Read"
   ],
   [
@@ -606,7 +616,12 @@
   ],
   [
     "list_timeline_clips",
-    "List timeline clips across all tracks (or filtered to one track) ordered by timelineStartMs, with total timelineDurationMs.",
+    "List timeline clips across all tracks (or filtered to one trackId) ordered by timelineStartMs, with the tracks and total timelineDurationMs. Tracks are listed top to bottom: index 0 is the front of the picture, and video tracks come before audio tracks.",
+    "Read"
+  ],
+  [
+    "list_tracks",
+    "List timeline tracks with settings, frame and clip count. Tracks are listed top to bottom: index 0 is the front of the picture, and video tracks come before audio tracks. Track order is the only stacking order.",
     "Read"
   ],
   [
@@ -626,7 +641,7 @@
   ],
   [
     "move_clip",
-    "Preview or move a timeline clip (or its linked group) to a new timelineStartMs and optional track. Preview only by default; single undo step when applied.",
+    "Preview or move a timeline clip (or its linked group) to a new timelineStartMs and optional trackId of the same kind. Preview only by default; single undo step when applied.",
     "Create proposals (preview) or Manage project assets, clips & groups (apply)"
   ],
   [
@@ -725,6 +740,11 @@
     "Manage and save projects"
   ],
   [
+    "reorder_track",
+    "Preview or move a track to an index of the final top-to-bottom list. Index 0 is the front of the picture. Video tracks stay above audio tracks, so the index is limited to tracks of the same kind. Preview only by default; single undo step when applied.",
+    "Create proposals (preview) or Manage project assets, clips & groups (apply)"
+  ],
+  [
     "replace_clip_asset",
     "Preview or swap a clip to reference another asset in the pool while preserving timeline bounds safely. Preview only by default.",
     "Create proposals (preview) or Manage project assets, clips & groups (apply)"
@@ -766,7 +786,7 @@
   ],
   [
     "save_current_layout_as_preset",
-    "save current layout as preset. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
+    "Save the current canvas, tracks, order and frames as a new layout preset. No media is stored.",
     "Manage presets"
   ],
   [
@@ -986,7 +1006,7 @@
   ],
   [
     "update_clip",
-    "Preview or update clip label, trim, timeline timing, fit mode, audio, zIndex or layerOverride. Preview only by default; single undo step when applied.",
+    "Preview or update clip label, trim, timeline timing, fit mode, audio or layerOverride. Preview only by default; single undo step when applied.",
     "Create proposals (preview) or Manage project assets, clips & groups (apply)"
   ],
   [
@@ -1001,7 +1021,7 @@
   ],
   [
     "update_layout_preset",
-    "update layout preset. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
+    "Replace a custom layout preset with the current canvas, tracks, order and frames. No media is stored.",
     "Manage presets"
   ],
   [
@@ -1013,6 +1033,11 @@
     "update_project_metadata",
     "Preview or update project title/name, YouTube description and normalized tags (supports full tags list, addTags, removeTags). Preview only by default.",
     "Create proposals (preview) or Manage and save projects (apply)"
+  ],
+  [
+    "update_track",
+    "Preview or change a track name, color, height, locked, hidden, muted, solo or syncLock. Clips on a locked track cannot be edited until it is unlocked here or in the editor. Preview only by default; single undo step when applied.",
+    "Create proposals (preview) or Manage project assets, clips & groups (apply)"
   ],
   [
     "update_visual_clip",

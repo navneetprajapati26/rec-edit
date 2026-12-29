@@ -159,7 +159,7 @@ final class EditorSession {
   var previewing: Bool { original != nil }
 
   func preview(_ candidate: EditState?) async throws {
-    try await preview(payload: candidate.map { EditPayload(edit: $0, assets: nil, clips: nil, groups: nil, assetFolders: nil) })
+    try await preview(payload: candidate.map { EditPayload(edit: $0, assets: nil, clips: nil, tracks: nil, groups: nil, assetFolders: nil) })
   }
 
   func preview(payload candidate: EditPayload?) async throws {
@@ -169,11 +169,18 @@ final class EditorSession {
     if let candidate {
       let version = revision
       var draft = project
-      draft.edit.ranges = candidate.edit.ranges
-      draft.edit.layout = candidate.edit.layout
-      draft.edit.visualClips = candidate.edit.visualClips
+      var edit = project.edit
+      edit.ranges = candidate.edit.ranges
+      edit.layout = candidate.edit.layout
+      edit.visualClips = candidate.edit.visualClips
+      if candidate.clips == nil {
+        draft.setEditWithoutClips(edit)
+      } else {
+        draft.edit = edit
+      }
       if let assets = candidate.assets { draft.assets = assets }
       if let clips = candidate.clips { draft.clips = clips }
+      if let tracks = candidate.tracks { draft.tracks = tracks }
       if let groups = candidate.groups { draft.groups = groups }
       if let assetFolders = candidate.assetFolders { draft.assetFolders = assetFolders }
       let temporary = try await EditComposition.make(
@@ -195,7 +202,7 @@ final class EditorSession {
   }
 
   func apply(_ edit: EditState, number: Int64) async throws {
-    try await apply(EditPayload(edit: edit, assets: nil, clips: nil, groups: nil, assetFolders: nil), number: number)
+    try await apply(EditPayload(edit: edit, assets: nil, clips: nil, tracks: nil, groups: nil, assetFolders: nil), number: number)
   }
 
   func apply(_ payload: EditPayload, number: Int64) async throws {
@@ -203,14 +210,16 @@ final class EditorSession {
     guard number > revision else { return }
 
     let edit = payload.edit
-    let hasV2Fields = payload.assets != nil || payload.clips != nil || payload.groups != nil || payload.assetFolders != nil
+    let hasV2Fields = payload.assets != nil || payload.clips != nil || payload.tracks != nil
+      || payload.groups != nil || payload.assetFolders != nil
     var next = project
     if let assets = payload.assets { next.assets = assets }
     if let clips = payload.clips { next.clips = clips }
+    if let tracks = payload.tracks { next.tracks = tracks }
     if let groups = payload.groups { next.groups = groups }
     if let assetFolders = payload.assetFolders { next.assetFolders = assetFolders }
     if hasV2Fields {
-      next.version = 2
+      next.version = MovieProject.currentVersion
       try next.validateV2()
     }
 
@@ -221,6 +230,7 @@ final class EditorSession {
 
     let assetsChanged = payload.assets != nil && payload.assets != project.assets
     let clipsChanged = payload.clips != nil && payload.clips != project.clips
+    let tracksChanged = payload.tracks != nil && payload.tracks != project.tracks
     let groupsChanged = payload.groups != nil && payload.groups != project.groups
     let rangesChanged = project.edit.ranges != edit.ranges
     let visualClipsChanged = project.edit.visualClips != edit.visualClips
@@ -228,12 +238,20 @@ final class EditorSession {
     let audioMixChanged = project.edit.volume != edit.volume || project.edit.muted != edit.muted || groupsChanged
     let nextPreferClips = preferClips || clipsChanged || (hasV2Fields && !next.clips.isEmpty)
 
-    next.edit = edit
+    if payload.clips == nil {
+      next.setEditWithoutClips(edit)
+    } else {
+      next.edit = edit
+    }
     next.editedDuration = next.editedLengthMs
 
     let clipStructureChanged = clipsChanged && !Self.onlyClipStylesChanged(project.clips, next.clips)
-    let clipStylesOnlyChanged = clipsChanged && !clipStructureChanged
+    let pictureChanged = tracksChanged || (clipsChanged && !clipStructureChanged)
+    // Sound is part of the composition, so a track mute or solo needs a new one.
+    let soundChanged = (tracksChanged || clipsChanged) && Self.audibleIDs(project) != Self.audibleIDs(next)
+    let leavesRecording = !timeline.isMultiAsset && EditComposition.usesMultiAssetTimeline(next)
     let shouldRebuild = rangesChanged || visualClipsChanged || clipStructureChanged || assetsChanged
+      || soundChanged || leavesRecording
     if shouldRebuild {
       let updated = try await EditComposition.make(
         next,
@@ -248,11 +266,11 @@ final class EditorSession {
       usesV2Save = usesV2Save || hasV2Fields || next.media.isEmpty || updated.isMultiAsset
       install(at: currentPosition())
     } else {
-      if clipStylesOnlyChanged && timeline.isMultiAsset {
-        timeline = timeline.withUpdatedClipStyles(next.clips)
+      if pictureChanged && timeline.isMultiAsset {
+        timeline = timeline.withUpdatedPicture(tracks: next.tracks, clips: next.clips)
       }
       project = next
-      if layoutChanged || clipStylesOnlyChanged {
+      if layoutChanged || pictureChanged {
         if timeline.hasNoVideoTracks {
           renderStaticFrame(at: virtualTime)
         } else {
@@ -285,23 +303,24 @@ final class EditorSession {
     }
   }
 
+  private static func audibleIDs(_ project: MovieProject) -> Set<String> {
+    Set(TrackRules.audibleClips(project.tracks, project.clips).map(\.id))
+  }
+
+  /// Moving a clip to another track is a style change here: its media stays put.
   private static func onlyClipStylesChanged(_ a: [TimelineClip], _ b: [TimelineClip]) -> Bool {
     guard a.count == b.count else { return false }
     for (lhs, rhs) in zip(a, b) {
       if lhs.id != rhs.id ||
          lhs.assetId != rhs.assetId ||
-         lhs.track != rhs.track ||
+         lhs.sourceRole != rhs.sourceRole ||
          lhs.sourceStartMs != rhs.sourceStartMs ||
          lhs.sourceEndMs != rhs.sourceEndMs ||
          lhs.timelineStartMs != rhs.timelineStartMs ||
          lhs.timelineEndMs != rhs.timelineEndMs ||
          lhs.muted != rhs.muted ||
          lhs.volume != rhs.volume ||
-         lhs.zIndex != rhs.zIndex ||
          lhs.placeholder != rhs.placeholder {
-        return false
-      }
-      if (lhs.layerOverride?.visible ?? true) != (rhs.layerOverride?.visible ?? true) {
         return false
       }
     }

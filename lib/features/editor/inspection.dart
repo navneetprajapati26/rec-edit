@@ -33,6 +33,7 @@ class Inspection {
     if (e.isMultiClipProject) {
       copy['assets'] ??= e.assets;
       copy['clips'] ??= e.clips;
+      copy['tracks'] ??= e.tracks;
       copy['groups'] ??= e.groups;
     }
     return copy;
