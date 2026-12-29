@@ -1,0 +1,20 @@
+# Changelog
+
+## 0.1.0
+- Added the responsive Next.js homepage with themed Flutter wordmarks, animated recorder artwork and reduced-motion support.
+- Added full-size Flutter web screenshots of the recording setup and library.
+- Documented local development and screenshot refresh steps.
+
+- Added the timeline editor to the studio tour with a full-resolution product screenshot.
+
+## Unreleased
+- Moved the site into the RECedit repository under `landing/`. The old `rec-edit-webpage` repository will be deleted.
+- One workflow now publishes the landing page and, under `app/`, the Flutter web app.
+- Made every build a static export and removed `npm start`. Added the `SITE_URL` build setting next to `PAGES_BASE_PATH`.
+- Added Start recording buttons that open the web app.
+- Added search and social metadata, a social image, a sitemap, a robots file and JSON-LD.
+- Replaced the 2.5 MB editor screenshot with a compressed WebP version (about 220 KB).
+- Expanded the studio tour with capture, layout, editing, asset, library and export details.
+- Added a searchable local MCP tool reference, permission guidance, workflow examples and GitHub source links.
+
+- Redesigned recording setup and timeline editor as interactive screenshot tours with selectable detail views.
