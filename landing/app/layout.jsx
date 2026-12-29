@@ -1,5 +1,9 @@
+import {Inter} from 'next/font/google';
 import './style.css';
 import {basePath,description,siteUrl} from './site.mjs';
+
+// The same family as the Flutter app; Next serves it from the site itself.
+const inter=Inter({subsets:['latin'],variable:'--font-inter'});
 
 const title='RECedit — Free tutorial recorder and video editor';
 const image={url:siteUrl+'/og.jpg',width:1200,height:630,alt:'RECedit — Record it. Edit it. The timeline editor with a vertical tutorial open.'};
@@ -14,4 +18,4 @@ export const metadata={
   // Icon paths get neither metadataBase nor basePath from Next.
   icons:{icon:[{url:basePath+'/favicon.png',sizes:'16x16',type:'image/png'},{url:basePath+'/icon-192.png',sizes:'192x192',type:'image/png'}],apple:basePath+'/icon-192.png'},
 };
-export default function Layout({children}) {return <html lang="en"><body>{children}</body></html>}
+export default function Layout({children}) {return <html lang="en" className={inter.variable}><body>{children}</body></html>}

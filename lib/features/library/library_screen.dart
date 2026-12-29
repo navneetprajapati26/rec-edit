@@ -897,23 +897,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Icon(
-                  isTrash
-                      ? Icons.delete_outline_rounded
-                      : Icons.videocam_rounded,
-                  size: 30,
-                  color: isTrash
-                      ? Theme.of(context).colorScheme.onSurfaceVariant
-                      : accent,
-                ),
-              ),
+              const ExcludeSemantics(child: BrandMark(size: 56)),
               const SizedBox(height: 20),
               Text(
                 query.isNotEmpty

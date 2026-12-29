@@ -15,6 +15,10 @@ Also merged and live (December 2026):
   `/rec-edit/app/`. One workflow publishes both on a push to `master`.
 - Web MP4 export above 720p; the H.264 level is chosen per export.
 - MIT licence.
+- App and landing page both use Inter. Light theme backgrounds use the landing
+  page's cream and a sand selected color; accents and text are as before. Empty states
+  show the logo (branch
+  `feat/light-theme-landing-colors`, not merged).
 
 ## Next
 
@@ -46,3 +50,7 @@ Live site: both deploys passed, the landing page and app load without failed
 requests, and Start recording opens the app. Web engine: 22 tests passed, and real
 Chrome exports from 720p to 4K played with sound. `flutter analyze` and the 159
 Flutter tests and Mac tests last passed before this work; no Dart or Swift changed.
+
+Theme and font branch: `flutter analyze` clean, 159 Flutter tests passed, web app
+and landing page built and checked in light mode (library screen and landing top).
+Editor, studio, settings, dark mode, Mac and Android not checked by eye.

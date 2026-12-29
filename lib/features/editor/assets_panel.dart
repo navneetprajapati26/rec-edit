@@ -2037,19 +2037,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.secondaryContainer,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const Icon(
-                Icons.video_library_outlined,
-                color: accent,
-                size: 26,
-              ),
-            ),
+            const ExcludeSemantics(child: BrandMark(size: 44)),
             const SizedBox(height: 12),
             Text(
               'No assets in this project yet',
