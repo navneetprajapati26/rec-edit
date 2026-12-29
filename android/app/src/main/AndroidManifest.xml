@@ -10,8 +10,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
-    <!-- Loopback-only local MCP server / bridge support -->
+    <!-- Loopback-only local MCP server / bridge support, and sending the camera to a laptop -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- When targetSdk becomes 37, add android.permission.ACCESS_LOCAL_NETWORK here; PhoneWebcam
+         already asks for it. Below 37 it must stay out: declaring it blocks the link on Android 17. -->
+    <!-- Keep sending with the screen off -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -44,6 +49,11 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="mediaProjection|camera|microphone" />
+
+        <service
+            android:name=".WebcamForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
 
         <meta-data
             android:name="flutterEmbedding"

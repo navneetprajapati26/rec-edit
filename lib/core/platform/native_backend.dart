@@ -21,6 +21,7 @@ class NativePlatformCapabilitiesService implements PlatformCapabilitiesService {
       return const PlatformCapabilities(
         platform: PlatformKind.macos,
         displayName: 'macOS',
+        phoneAsCamera: true,
         screenCapture: true,
         cameraCapture: true,
         microphoneCapture: true,
@@ -59,6 +60,7 @@ class NativePlatformCapabilitiesService implements PlatformCapabilitiesService {
       return const PlatformCapabilities(
         platform: PlatformKind.android,
         displayName: 'Android',
+        canBeWebcam: true,
         screenCapture: true,
         cameraCapture: true,
         microphoneCapture: true,
@@ -76,8 +78,7 @@ class NativePlatformCapabilitiesService implements PlatformCapabilitiesService {
         persistentDirectoryAccess: true,
         embeddedMcpServer: true,
         mcpBridgeAvailable: true,
-        backgroundRecordingNote:
-            'Uses a visible foreground service notification while recording in the background.',
+        backgroundRecordingNote: 'Uses a visible foreground service notification while recording in the background.',
         webglAvailable: false,
         webCodecsAvailable: false,
         nativeFrameExtraction: true,
@@ -93,7 +94,8 @@ class NativePlatformCapabilitiesService implements PlatformCapabilitiesService {
         disabledReasons: {
           'hevcEncoding': 'HEVC depends on device hardware encoder support.',
           'revealInFinder': 'Use Gallery or Files app on Android.',
-          'multiClipProjects': 'Multi-clip projects are currently supported on macOS.',
+          'multiClipProjects':
+              'Multi-clip projects are currently supported on macOS.',
         },
       );
     }
@@ -132,7 +134,8 @@ class NativePlatformCapabilitiesService implements PlatformCapabilitiesService {
       fileManagerLabel: 'Show file',
       disabledReasons: {
         'screenCapture': 'Native capture requires macOS, Android, or Web.',
-        'multiClipProjects': 'Multi-clip projects are currently supported on macOS.',
+        'multiClipProjects':
+            'Multi-clip projects are currently supported on macOS.',
       },
     );
   }
@@ -142,6 +145,11 @@ void attachWebRecorderListener(
   RecorderHostApi host,
   RecorderFlutterApi? listener,
 ) {}
+
+PhoneCameraApi createPhoneCameraApi() => PhoneCameraApi();
+
+void attachPhoneCameraEvents(PhoneCameraEvents events) =>
+    PhoneCameraEvents.setUp(events);
 
 RECeditPlatformBundle createPlatformBundle() {
   final capsService = NativePlatformCapabilitiesService();

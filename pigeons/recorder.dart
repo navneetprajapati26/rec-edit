@@ -524,3 +524,84 @@ class FrameSample {
   int height;
   double change;
 }
+
+// Phone as the camera. The laptop shows a code; the phone scans it and connects.
+
+/// reconnecting: the link dropped and the same phone may come back without a new code.
+enum PhoneLinkState { idle, waiting, connected, reconnecting, expired, lost }
+
+class PhoneLinkStatus {
+  PhoneLinkStatus({
+    required this.state,
+    this.code,
+    this.expiresInMs,
+    this.cameraId,
+    this.deviceName,
+    this.message,
+  });
+  PhoneLinkState state;
+  String? code;
+  int? expiresInMs;
+  String? cameraId;
+  String? deviceName;
+  String? message;
+}
+
+/// Laptop side. Only the Mac app sets this up.
+@HostApi()
+abstract class PhoneCameraApi {
+  @async
+  PhoneLinkStatus startPairing();
+  @async
+  void disconnectPhone();
+  @async
+  PhoneLinkStatus phoneLinkStatus();
+
+  /// Asks the phone to change between its front and back camera.
+  @async
+  void switchPhoneCamera();
+}
+
+@FlutterApi()
+abstract class PhoneCameraEvents {
+  void onPhoneLinkChanged(PhoneLinkStatus status);
+}
+
+enum WebcamState { idle, scanning, connecting, sending, reconnecting, failed }
+
+class WebcamStatus {
+  WebcamStatus({
+    required this.state,
+    this.textureId,
+    required this.width,
+    required this.height,
+    this.laptopName,
+    this.message,
+    this.canSwitch = false,
+  });
+  WebcamState state;
+  int? textureId;
+  int width;
+  int height;
+  String? laptopName;
+  String? message;
+
+  /// The phone has both a front and a back camera.
+  bool canSwitch;
+}
+
+/// Phone side. Only the Android app sets this up.
+@HostApi()
+abstract class WebcamApi {
+  @async
+  WebcamStatus startWebcam();
+  @async
+  void stopWebcam();
+  @async
+  void switchCamera();
+}
+
+@FlutterApi()
+abstract class WebcamEvents {
+  void onWebcamChanged(WebcamStatus status);
+}

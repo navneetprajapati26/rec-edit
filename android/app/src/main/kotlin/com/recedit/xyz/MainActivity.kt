@@ -9,6 +9,7 @@ class MainActivity : FlutterActivity() {
     private lateinit var permissionManager: PermissionManager
     private var recordingManager: RecordingManager? = null
     private var projectBridge: ProjectBridge? = null
+    private var webcam: PhoneWebcam? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -36,6 +37,9 @@ class MainActivity : FlutterActivity() {
             RecorderBridge(this, permissionManager, discovery, recorder, flutterApi),
         )
         ProjectApi.setUp(messenger, projBridge)
+        val phoneWebcam = PhoneWebcam(this, flutterEngine.renderer, WebcamEvents(messenger))
+        webcam = phoneWebcam
+        WebcamApi.setUp(messenger, phoneWebcam)
 
         // Lightweight read-only channel exposing actual upright texture dimensions
         // so Flutter never stretches portrait/landscape Android textures into the wrong box.
@@ -104,10 +108,22 @@ class MainActivity : FlutterActivity() {
         when (requestCode) {
             1001 -> permissionManager.handleRuntimePermissionResult(PermissionKind.CAMERA, grantResults)
             1002 -> permissionManager.handleRuntimePermissionResult(PermissionKind.MICROPHONE, grantResults)
+            PhoneWebcam.PERMISSION_REQUEST -> webcam?.onPermissionResult()
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        webcam?.onVisible(true)
+    }
+
+    override fun onStop() {
+        webcam?.onVisible(false)
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        webcam?.dispose()
         projectBridge?.dispose()
         recordingManager?.dispose()
         super.onDestroy()

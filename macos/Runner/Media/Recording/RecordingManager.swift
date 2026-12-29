@@ -2,8 +2,8 @@ import AVFoundation
 import FlutterMacOS
 import AppKit
 
-/// Microphone-only capture session for `screenOnly` recording mode so no camera
-/// device or camera permission is required.
+/// Microphone-only capture session for `screenOnly` recording mode and for a phone
+/// camera, so no camera device or camera permission is required.
 private final class MicrophoneCaptureManager: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
   private let session = AVCaptureSession()
   private let microphone = AVCaptureAudioDataOutput()
@@ -75,6 +75,8 @@ final class RecordingManager {
   private var devices: CameraCaptureManager?
   private var microphoneOnly: MicrophoneCaptureManager?
   private var screen: ScreenCaptureManager?
+  let phone = PhoneLink()
+  private var usesPhone = false
   private var frames: FrameSynchronizer?
   private var stopButton: NSStatusItem?
   private var activity: NSObjectProtocol?
@@ -155,11 +157,13 @@ final class RecordingManager {
       }
       let isCameraOnly = config.captureMode == .cameraOnly
       let isScreenOnly = config.captureMode == .screenOnly
+      let isPhone = !isScreenOnly && PhoneLink.isPhone(config.cameraId)
       let frames = try await Task.detached {
         try FrameSynchronizer(
           layout: CanvasLayout.decode(config.layoutJson),
           cameraOnly: isCameraOnly,
           screenOnly: isScreenOnly,
+          cameraDelay: isPhone ? PhoneCameraSource.delay : 0,
           scriptText: config.scriptText,
           targetProjectId: config.projectId,
           targetAssetId: config.targetAssetId
@@ -174,7 +178,14 @@ final class RecordingManager {
         self.screen = screen
         try await screen.start(config)
       }
-      if isScreenOnly {
+      if isPhone {
+        guard phone.camera?.id == config.cameraId else {
+          throw MediaFailure("The phone is not connected. Show a new code in Media setup.")
+        }
+        usesPhone = true
+        phone.source.attach(frames)
+      }
+      if isScreenOnly || isPhone {
         let mic = MicrophoneCaptureManager(frames)
         self.microphoneOnly = mic
         try await Task.detached { try mic.start(config) }.value
@@ -249,6 +260,7 @@ final class RecordingManager {
     try begin(.previewing)
     guard let frames else { changing = false; throw MediaFailure("Preview missing.") }
     do {
+      if usesPhone { phone.source.lockRotation() }
       try await frames.record()
       transition(.recording)
       changing = false
@@ -263,6 +275,8 @@ final class RecordingManager {
   private func release() async -> VideoWriter? {
     let active = frames
     frames = nil
+    if usesPhone { phone.source.detach() }
+    usesPhone = false
     let writer = await active?.stop()
     texture?.unregister()
     texture = nil
@@ -328,5 +342,6 @@ final class RecordingManager {
     while changing { try? await Task.sleep(for: .milliseconds(50)) }
     if state == .recording { _ = try? await finish() }
     try? await reset()
+    await phone.disconnect()
   }
 }

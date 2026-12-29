@@ -25,6 +25,7 @@ class MainFlutterWindow: NSWindow {
     ProjectApiSetup.setUp(binaryMessenger: messenger, api: projects)
     recorderBridge = bridge
     RecorderHostApiSetup.setUp(binaryMessenger: messenger, api: bridge)
+    PhoneCameraApiSetup.setUp(binaryMessenger: messenger, api: bridge)
 
     super.awakeFromNib()
   }

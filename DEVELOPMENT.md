@@ -33,44 +33,27 @@ MCP bridge zip (release `mcp-bridge-v1.0.0`). Details at the end of HISTORY.
 
 Merged to `master` and released to web (30 December 2026): smooth playhead, a faster editor
 with many clips, faster web export, FrameCast renamed to RECedit, and the bridge zip as release
-`mcp-bridge-v1.1.0`. Release `v1.0.0` (Mac and Android downloads) does not have these yet.
-Details at the end of HISTORY.
+`mcp-bridge-v1.1.0`. Details at the end of HISTORY.
+
+Release `v1.1.0` (30 December 2026, web, Mac and Android): the phone as camera for the Mac app
+and Chrome, with front and back camera, plus everything above. See the
+[plan](docs/PHONE_CAMERA_PLAN.md).
 
 ## Next
 
-- Make silence removal and in/out cuts change the clips (see Known limits), then
-  phase 3 of [docs/TIMELINE_PROMPT.md](docs/TIMELINE_PROMPT.md): the rest of clip dragging.
-- Delete the old `rec-edit-webpage` repository.
-- A custom domain comes later. Browser recordings do not follow to a new domain,
-  so users must export them first.
-
-## Not verified by hand
-
-- Free clip dragging in the Mac app and by touch.
-- Smooth playhead on web and Android, at 0.5× and 2×, and on real recordings.
-- A recording and 1080p export in the live web app.
-- The first start after the rename, on Android with existing projects (Mac: checked).
-- Mac app: tracks and presets, the sources, emptied-timeline and Settings changes.
-- Real devices: recording with camera and screen on Mac, web and Android.
-- A real AI app connected with the setup snippets in Settings → MCP integration.
-- The MCP bridge zip on Windows and Linux, and pairing from the public https site.
+Open work, next phases and checks still to do are in [to-do.md](to-do.md).
 
 ## Known limits
 
+- Phone camera in the browser: Chrome and Edge on a computer only. A reloaded page needs a
+  new code; press Stop on the phone first.
 - Silence removal and in/out cuts do not show on a timeline that has clips.
-- A Mac project emptied before the `sourcesAdopted` marker existed opens showing
-  its recording until it is emptied again.
-- There is no button to restore a removed recording to a project.
 - Web export gives MP4 only when the browser can encode H.264 and AAC at the chosen
   size; otherwise it gives WebM. Only Chrome on a Mac has been checked.
 - An app installed from `/rec-edit/` opens the landing page;
   reinstall it from `/rec-edit/app/`.
-- `TESTING.md` describes Phase 8 and its test counts are old.
 
-## Last checks (December 2026)
+## Last checks (30 December 2026, for v1.1.0)
 
-Live site: both deploys passed, the landing page and app load without failed
-requests, and Start recording opens the app. Real Chrome exports from 720p to 4K
-played with sound.
-Tracks (merged, deploy passed): `flutter analyze` clean, 251 Flutter, 47 web and 38 Mac tests passed,
-and checked in a real browser. The Mac app was not run by hand.
+`flutter analyze` clean; 298 Flutter, 51 Mac, 61 web and all Android unit tests passed. By hand:
+phone camera with a tablet in the Mac app and Chrome. Details at the end of HISTORY.

@@ -16,6 +16,8 @@ import '../editor/layout_controls.dart';
 import '../editor/panels.dart';
 import '../library/workspace.dart';
 import '../mcp/integration.dart';
+import '../phone_camera/pairing_dialog.dart'
+    show PhoneDropPill, SwitchPhoneCameraButton;
 import '../setup/setup_controller.dart';
 import '../setup/setup_screen.dart';
 import 'recording_controller.dart';
@@ -49,6 +51,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   bool properties = false;
   bool leaving = false;
   String? attempted;
+  bool usesPhone = false;
   String? backgroundId;
   Future<String>? background;
   final view = Workbench();
@@ -1019,6 +1022,9 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       if (widget.targetProjectId != null) {
         config.projectId = widget.targetProjectId;
       }
+      usesPhone =
+          config.captureMode != CaptureMode.screenOnly &&
+          config.cameraId.startsWith('phone:');
       ctrl.preview(config);
     }
 
@@ -1184,6 +1190,18 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                   label: 'LIVE',
                   color: success,
                   icon: Icons.circle,
+                ),
+              ),
+            if (usesPhone && (recording || previewing))
+              Positioned(
+                top: full ? 44 : 84,
+                left: 12,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SwitchPhoneCameraButton(),
+                    PhoneDropPill(recording: recording),
+                  ],
                 ),
               ),
             if (_showTeleprompter) _teleprompterOverlay(),
