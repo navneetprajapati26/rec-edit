@@ -14,7 +14,8 @@ multimedia: teach through small, working increments.
   whole. Search them. Tool definitions live in `lib/features/mcp/catalog.dart`.
 - Never read generated code: `lib/generated/`, `*.g.swift`, `*.g.kt`. The source
   is `pigeons/recorder.dart`.
-- Skip `build/`, `.dart_tool/`, `docs/phase_*` unless the task is about them.
+- Skip `build/`, `.dart_tool/`, `docs/phase_*` and, in `landing/`, `node_modules/`,
+  `.next/` and `out/`, unless the task is about them.
 - Keep test output short: send it to a file and show failures and the last line.
 
 ## Code map
@@ -45,6 +46,7 @@ Web engine: `web/framecast_media.js` (record, edit, export),
 `framecast_storage.js` (OPFS and IndexedDB), `framecast_mp4.js`.
 Android: `android/app/src/main/kotlin/com/recedit/xyz/`.
 MCP bridge for web: `tools/framecast_mcp_bridge/`.
+Landing page (Next.js static export): `landing/`; see `landing/DEVELOPMENT.md`.
 "FrameCast" is the old product name and is still used in file names.
 
 ## Commands
@@ -58,13 +60,14 @@ Use `fvm` (Flutter 3.50.1).
 | Mac tests (slow) | `xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug -destination 'platform=macOS,arch=arm64' -parallel-testing-enabled NO` |
 | Bridge test | `fvm dart run tools/framecast_mcp_bridge/test/bridge_test.dart` |
 | Run | `fvm flutter run -d macos` (or `-d chrome`) |
+| Build landing page | `cd landing && npm ci && npm run build` |
 | After editing Pigeon | `fvm dart run pigeon --input pigeons/recorder.dart` |
 | After changing tool contracts | `fvm dart run tool/document_mcp.dart` |
 
 Run independent suites in parallel. Run only the suites your change can affect.
 
-**Every push to `master` publishes the public web app** (GitHub Pages). Work on a
-branch unless the user asks to release.
+**Every push to `master` publishes the public landing page and the web app** at
+`app/` (GitHub Pages). Work on a branch unless the user asks to release.
 
 ## Product rules
 

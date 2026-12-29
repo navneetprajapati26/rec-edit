@@ -8,6 +8,24 @@ Use the project Flutter SDK through FVM. Run `fvm flutter pub get` and `fvm flut
 
 Start in the recording library. Choose New Recording to set up devices or open a layered recording to adjust the canvas and cut linked tracks. Choose Export to save an MP4.
 
+## Website and web app
+
+One push to `master` publishes both to GitHub Pages:
+
+- Landing page: https://navneetprajapati26.github.io/rec-edit/ (Next.js, in [landing/](landing/README.md))
+- Web app: https://navneetprajapati26.github.io/rec-edit/app/ (this Flutter project)
+
+Run them locally, each on its own:
+
+```sh
+cd landing && npm ci && npm run dev   # landing page at http://localhost:3000
+fvm flutter run -d chrome             # web app, from the repository root
+```
+
+The landing page's app link gives a 404 locally, because the two are only combined when they are deployed. Browser recordings belong to the site address (origin) they were made on. They will not appear on a new domain, so export them before a domain change.
+
+## Documentation
+
 - [Development status and verification](DEVELOPMENT.md)
 - [Project guide for coding assistants](AGENTS.md)
 - [Development history](docs/HISTORY.md)
@@ -18,3 +36,7 @@ Start in the recording library. Choose New Recording to set up devices or open a
 - [Editing prompts and batch example](MCP_EXAMPLES.md)
 
 Keep MCP disabled when unused. Regenerate the token if it has been shared. Review image permissions before connecting a third-party client.
+
+## Licence
+
+RECedit is open source under the [MIT License](LICENSE).
