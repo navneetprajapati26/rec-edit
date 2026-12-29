@@ -84,6 +84,40 @@ globalThis.framecast = (() => {
   });
   window.addEventListener('pagehide', () => { flushEditor(); });
 
+  // ---- H.264 profile and level ----
+  // H.264 Table A-1 from level 3.1: [level_idc, macroblocks/s, macroblocks/frame, kbit/s].
+  // The bitrates are the Baseline/Main limits; High allows 25% more.
+  const H264_LEVELS = [
+    [31, 108000, 3600, 14000], [32, 216000, 5120, 20000],
+    [40, 245760, 8192, 20000], [41, 245760, 8192, 50000], [42, 522240, 8704, 50000],
+    [50, 589824, 22080, 135000], [51, 983040, 36864, 240000], [52, 2073600, 36864, 240000],
+    [60, 4177920, 139264, 240000], [61, 8355840, 139264, 480000], [62, 16711680, 139264, 800000],
+  ];
+  const H264_PROFILES = ['6400', '4d00', '4200']; // High, Main, Baseline
+
+  // Lowest level that fits the output, as two hex digits, or null when none does.
+  function h264Level(width, height, fps, bitrate) {
+    const w = Math.ceil(width / 16);
+    const h = Math.ceil(height / 16);
+    const level = H264_LEVELS.find(([, perSecond, perFrame, kbps]) =>
+      w * h <= perFrame && Math.max(w, h) <= Math.sqrt(perFrame * 8) &&
+      w * h * fps <= perSecond && bitrate <= kbps * 1000);
+    return level ? level[0].toString(16) : null;
+  }
+
+  // The encoder config to use for this output, or null when H.264 is unavailable.
+  async function h264Config(width, height, framerate, bitrate) {
+    const level = h264Level(width, height, framerate, bitrate);
+    if (!level) return null;
+    for (const profile of H264_PROFILES) {
+      const config = { codec: `avc1.${profile}${level}`, width, height, framerate, bitrate };
+      try {
+        if ((await VideoEncoder.isConfigSupported(config))?.supported) return config;
+      } catch {}
+    }
+    return null;
+  }
+
   // ---- Capabilities detection ----
   async function detectCapabilities() {
     const hasMedia = !!navigator.mediaDevices;
@@ -95,18 +129,8 @@ globalThis.framecast = (() => {
     let aacEncoding = false;
     let hevcEncoding = false;
     if (webCodecs) {
-      try {
-        const res = await VideoEncoder.isConfigSupported({
-          codec: 'avc1.42001f',
-          width: 1280,
-          height: 720,
-          framerate: 30,
-          bitrate: 4_000_000,
-        });
-        h264Encoding = !!res?.supported;
-      } catch {
-        h264Encoding = false;
-      }
+      // The default export: 1080p, 30 fps, 14 Mbps.
+      h264Encoding = !!(await h264Config(1920, 1080, 30, 14_000_000));
       try {
         const res = await AudioEncoder.isConfigSupported({
           codec: 'mp4a.40.2',
@@ -1821,14 +1845,10 @@ globalThis.framecast = (() => {
     const safeName = (filename || editorProject.name || 'RECedit').replace(/[/\\:]/g, '-');
 
     const canWebCodecsMp4 = !!(globalThis.VideoEncoder && globalThis.RECeditMp4Muxer);
-    let h264Supported = false;
+    let videoConfig = null;
     let aacSupported = false;
     if (canWebCodecsMp4) {
-      try {
-        h264Supported = !!(await VideoEncoder.isConfigSupported({
-          codec: 'avc1.42001f', width: outW, height: outH, framerate: fps, bitrate,
-        }))?.supported;
-      } catch {}
+      videoConfig = await h264Config(outW, outH, fps, bitrate);
       if (includeAudio && globalThis.AudioEncoder) {
         try {
           aacSupported = !!(await AudioEncoder.isConfigSupported({
@@ -1841,8 +1861,8 @@ globalThis.framecast = (() => {
     let blob;
     let ext;
     let formatLabel;
-    if (h264Supported && (!includeAudio || aacSupported)) {
-      blob = await exportWithWebCodecs({ outW, outH, fps, bitrate, ranges, totalMs, layout, includeAudio: includeAudio && aacSupported });
+    if (videoConfig && (!includeAudio || aacSupported)) {
+      blob = await exportWithWebCodecs({ videoConfig, ranges, totalMs, layout, includeAudio: includeAudio && aacSupported });
       ext = 'mp4';
       formatLabel = 'MP4 (H.264' + (includeAudio && aacSupported ? '/AAC' : '') + ')';
     } else {
@@ -1887,7 +1907,8 @@ globalThis.framecast = (() => {
     return savedLocation;
   }
 
-  async function exportWithWebCodecs({ outW, outH, fps, bitrate, ranges, totalMs, layout, includeAudio }) {
+  async function exportWithWebCodecs({ videoConfig, ranges, totalMs, layout, includeAudio }) {
+    const { width: outW, height: outH, framerate: fps } = videoConfig;
     const muxer = globalThis.RECeditMp4Muxer.createMuxer({
       width: outW, height: outH, fps, sampleRate: 48000, channels: 2, hasAudio: includeAudio,
     });
@@ -1905,13 +1926,7 @@ globalThis.framecast = (() => {
       output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
       error: (err) => { editorError = err?.message || String(err); },
     });
-    videoEncoder.configure({
-      codec: 'avc1.42001f',
-      width: outW,
-      height: outH,
-      framerate: fps,
-      bitrate,
-    });
+    videoEncoder.configure(videoConfig);
 
     const totalFrames = Math.max(1, Math.ceil((totalMs / 1000) * fps));
     const frameDurUs = Math.round(1e6 / fps);
