@@ -1,6 +1,6 @@
 # Plan: use a phone as the camera
 
-Status: phases 1, 2 and 3 are built on the branch `feat/phone-camera`, not merged. What was and
+Status: phases 1, 2 and 3 are merged and released in v1.1.0 (30 December 2026). What was and
 was not checked is at the end of [HISTORY.md](HISTORY.md). Next is phase 4. Do one phase at a
 time; each ends working and tested.
 

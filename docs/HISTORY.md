@@ -953,7 +953,7 @@ Not checked: real camera video, a home router, guest Wi-Fi, Windows and other br
 
 ## December 2026: phone camera, phase 1
 
-On the branch `feat/phone-camera`, not merged. An Android phone running RECedit can be the
+Merged to `master` and released in v1.1.0 (web, Mac and Android). An Android phone running RECedit can be the
 camera of the Mac app: **Use phone as camera** in Media setup shows a code, **Use as webcam** on
 the phone scans it, and the live picture appears in the preview.
 
@@ -1003,7 +1003,7 @@ the notification's Stop button, and delay. Recording with it is phase 2.
 
 ## December 2026: phone camera, phases 2 and 3, and camera switching
 
-On the branch `feat/phone-camera`, not merged.
+Merged to `master` and released in v1.1.0 (web, Mac and Android).
 
 **Recording on the Mac (phase 2).** The camera track of a phone is written half a second behind
 the screen and sound, each picture at its capture time. After a drop the last picture stays, the
