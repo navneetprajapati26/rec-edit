@@ -11,6 +11,9 @@ import 'package:recedit/main.dart';
 
 class TestProjects extends ProjectApi {
   @override
+  Future<void> setPreferences(String json) async {}
+
+  @override
   Future<String?> importVisualClip(String projectId) async => null;
 
   @override
@@ -19,14 +22,16 @@ class TestProjects extends ProjectApi {
     String mimeType,
     int expectedBytes,
     String? label,
-  ) async => throw UnsupportedError('Staged visual upload is unavailable in tests.');
+  ) async =>
+      throw UnsupportedError('Staged visual upload is unavailable in tests.');
 
   @override
   Future<int> appendVisualChunk(
     String uploadId,
     int offset,
     Uint8List chunk,
-  ) async => throw UnsupportedError('Staged visual upload is unavailable in tests.');
+  ) async =>
+      throw UnsupportedError('Staged visual upload is unavailable in tests.');
 
   @override
   Future<String> commitVisualUpload(
@@ -34,7 +39,8 @@ class TestProjects extends ProjectApi {
     String origin,
     String? prompt,
     String? transcriptRef,
-  ) async => throw UnsupportedError('Staged visual upload is unavailable in tests.');
+  ) async =>
+      throw UnsupportedError('Staged visual upload is unavailable in tests.');
 
   @override
   Future<void> abortVisualUpload(String uploadId) async {}
@@ -73,6 +79,44 @@ class TestProjects extends ProjectApi {
 }
 
 void main() {
+  testWidgets('Appearance follows the system and accepts an override', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final workspace = Workspace(TestProjects());
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(dispatcher.clearPlatformBrightnessTestValue);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [workspaceProvider.overrideWith((_) => workspace)],
+        child: const RECeditApp(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    Brightness brightness() =>
+        Theme.of(tester.element(find.byType(BrandMark).first)).brightness;
+    expect(brightness(), Brightness.dark);
+    await workspace.setting('appearance', 'light');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(brightness(), Brightness.light);
+    final logo = tester.widget<Image>(
+      find
+          .descendant(of: find.byType(BrandMark), matching: find.byType(Image))
+          .first,
+    );
+    expect((logo.image as AssetImage).assetName, endsWith('recedit_light.png'));
+    await workspace.setting('appearance', 'system');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(brightness(), Brightness.dark);
+  });
+
   testWidgets('Library opens by default and links to studio', (tester) async {
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1;
@@ -165,6 +209,10 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
     }
+    final settings = tester.getRect(
+      find.widgetWithIcon(IconButton, Icons.settings_outlined),
+    );
+    expect(1440 - settings.right, closeTo(14, 1));
     await tester.pumpWidget(const SizedBox());
   });
 }

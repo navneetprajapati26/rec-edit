@@ -169,7 +169,7 @@ void runEdit(
   final layout = state['layout'] as Json;
   switch (action) {
     case 'update_layout':
-      patchLayout(layout, command['changes']);
+      updateCanvas(state, (layout) => patchLayout(layout, command['changes']));
     case 'set_background_color':
       patchLayout(layout, {
         'canvas': {'backgroundColor': command['color']},
@@ -184,11 +184,11 @@ void runEdit(
         },
       });
     case 'reset_layout':
-      state['layout'] = builtins()[tutorial];
+      replaceLayout(state, builtins()[tutorial]!);
     case 'apply_layout_preset':
       final preset = presets[command['name']];
       if (preset == null) invalid('Unknown layout preset');
-      state['layout'] = clone(preset);
+      replaceLayout(state, preset);
     case 'set_audio_volume':
       state['volume'] = command['volume'];
     case 'mute_audio':

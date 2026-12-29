@@ -66,7 +66,9 @@ class ColorPalettePicker extends StatelessWidget {
       (p) => normalizeHexColor(p.hex) == normalizedValue,
     );
     final isCustomSelected = normalizedValue != null && !matchesPreset;
-    final customColor = parseHexColor(normalizedValue) ?? elevated;
+    final customColor =
+        parseHexColor(normalizedValue) ??
+        Theme.of(context).colorScheme.surfaceContainerHigh;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -76,16 +78,23 @@ class ColorPalettePicker extends StatelessWidget {
             children: [
               Text(
                 label!,
-                style: const TextStyle(fontSize: 11, color: muted),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               const Spacer(),
               Container(
                 width: 12,
                 height: 12,
                 decoration: BoxDecoration(
-                  color: parseHexColor(normalizedValue) ?? elevated,
+                  color:
+                      parseHexColor(normalizedValue) ??
+                      Theme.of(context).colorScheme.surfaceContainerHigh,
                   shape: BoxShape.circle,
-                  border: Border.all(color: line),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
                 ),
               ),
             ],
@@ -100,7 +109,9 @@ class ColorPalettePicker extends StatelessWidget {
             for (final preset in presets)
               _PresetSwatch(
                 label: preset.label,
-                color: parseHexColor(preset.hex) ?? elevated,
+                color:
+                    parseHexColor(preset.hex) ??
+                    Theme.of(context).colorScheme.surfaceContainerHigh,
                 selected: normalizeHexColor(preset.hex) == normalizedValue,
                 size: swatchSize,
                 isDefault: preset.hex == null,
@@ -140,7 +151,9 @@ class ColorPalettePicker extends StatelessWidget {
                           ),
                     color: isCustomSelected ? customColor : null,
                     border: Border.all(
-                      color: isCustomSelected ? Colors.white : line,
+                      color: isCustomSelected
+                          ? Colors.white
+                          : Theme.of(context).colorScheme.outlineVariant,
                       width: isCustomSelected ? 2 : 1,
                     ),
                   ),
@@ -195,14 +208,20 @@ class _PresetSwatch extends StatelessWidget {
             color: color,
             shape: BoxShape.circle,
             border: Border.all(
-              color: selected ? Colors.white : line,
+              color: selected
+                  ? Colors.white
+                  : Theme.of(context).colorScheme.outlineVariant,
               width: selected ? 2 : 1,
             ),
           ),
           child: selected
               ? Icon(Icons.check_rounded, size: size * 0.58, color: checkColor)
               : isDefault
-              ? Icon(Icons.block_rounded, size: size * 0.5, color: muted)
+              ? Icon(
+                  Icons.block_rounded,
+                  size: size * 0.5,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                )
               : null,
         ),
       ),
@@ -227,10 +246,7 @@ Future<String?> showCustomColorDialog(
 }
 
 class _CustomColorDialog extends StatefulWidget {
-  const _CustomColorDialog({
-    required this.initialHex,
-    required this.title,
-  });
+  const _CustomColorDialog({required this.initialHex, required this.title});
 
   final String initialHex;
   final String title;
@@ -336,7 +352,7 @@ class _CustomColorDialogState extends State<_CustomColorDialog> {
   Widget build(BuildContext context) {
     final currentHex = colorToHex(_currentColor);
     return AlertDialog(
-      backgroundColor: panel,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       title: Row(
         children: [
           Container(
@@ -428,7 +444,9 @@ class _CustomColorDialogState extends State<_CustomColorDialog> {
                     decoration: BoxDecoration(
                       color: _currentColor,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: line),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -533,9 +551,8 @@ class _SpectrumPainter extends CustomPainter {
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = LinearGradient(
-          colors: [Colors.white, hueColor],
-        ).createShader(rect),
+        ..shader = LinearGradient(colors: [Colors.white, hueColor])
+            .createShader(rect),
     );
     canvas.drawRect(
       rect,

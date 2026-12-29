@@ -95,9 +95,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
         selected = 'screen';
       }
     }
-    _scriptController = TextEditingController(
-      text: setup.scriptText,
-    );
+    _scriptController = TextEditingController(text: setup.scriptText);
   }
 
   @override
@@ -441,7 +439,9 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     Widget modeButton(CaptureMode mode, IconData icon, String label) {
       final active = setup.captureMode == mode;
       return Material(
-        color: active ? elevated : Colors.transparent,
+        color: active
+            ? Theme.of(context).colorScheme.surfaceContainerHigh
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
@@ -455,8 +455,11 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                   icon,
                   size: 14,
                   color: active
-                      ? textPrimary
-                      : (canSwitchMode ? muted : muted.withValues(alpha: 0.45)),
+                      ? Theme.of(context).colorScheme.onSurface
+                      : (canSwitchMode
+                            ? Theme.of(context).colorScheme.onSurfaceVariant
+                            : Theme.of(context).colorScheme.onSurfaceVariant
+                                  .withValues(alpha: 0.45)),
                 ),
                 const SizedBox(width: 5),
                 Flexible(
@@ -468,10 +471,11 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: active
-                          ? textPrimary
+                          ? Theme.of(context).colorScheme.onSurface
                           : (canSwitchMode
-                                ? muted
-                                : muted.withValues(alpha: 0.45)),
+                                ? Theme.of(context).colorScheme.onSurfaceVariant
+                                : Theme.of(context).colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.45)),
                     ),
                   ),
                 ),
@@ -490,7 +494,9 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       bool badge = false,
     }) {
       return Material(
-        color: active ? accentSoft : panel,
+        color: active
+            ? Theme.of(context).colorScheme.secondaryContainer
+            : Theme.of(context).colorScheme.surface,
         borderRadius: radius,
         child: InkWell(
           borderRadius: radius,
@@ -500,20 +506,30 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
             decoration: BoxDecoration(
               borderRadius: radius,
               border: Border.all(
-                color: active ? accent.withValues(alpha: 0.7) : line,
+                color: active
+                    ? accent.withValues(alpha: 0.7)
+                    : Theme.of(context).colorScheme.outlineVariant,
               ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 15, color: active ? accent : muted),
+                Icon(
+                  icon,
+                  size: 15,
+                  color: active
+                      ? accent
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
                 const SizedBox(width: 5),
                 Text(
                   label,
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: active ? textPrimary : muted,
+                    color: active
+                        ? Theme.of(context).colorScheme.onSurface
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 if (badge) ...[
@@ -543,9 +559,11 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
         Container(
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            color: panel,
+            color: Theme.of(context).colorScheme.surface,
             borderRadius: radius,
-            border: Border.all(color: line),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -626,9 +644,9 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 8, 10),
       decoration: BoxDecoration(
-        color: panel,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: radius,
-        border: Border.all(color: line),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -644,7 +662,10 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
               const SizedBox(width: 8),
               Text(
                 '$wordCount ${wordCount == 1 ? "word" : "words"}',
-                style: const TextStyle(fontSize: 11, color: muted),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               const Spacer(),
               TextButton.icon(
@@ -689,19 +710,25 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
               textAlignVertical: TextAlignVertical.top,
               style: const TextStyle(fontSize: 13, height: 1.4),
               decoration: InputDecoration(
-                hintText:
-                    'Write your talking points or script here. It stays out of the camera recording and feeds the teleprompter overlay.',
-                hintStyle: const TextStyle(fontSize: 12, color: muted),
+                hintText: 'Write your talking points or script here. It stays out of the camera recording and feeds the teleprompter overlay.',
+                hintStyle: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
                 filled: true,
-                fillColor: appBackground,
+                fillColor: Theme.of(context).colorScheme.surfaceContainerLowest,
                 contentPadding: const EdgeInsets.all(10),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: line),
+                  borderSide: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: line),
+                  borderSide: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
                 ),
               ),
               onChanged: (text) => _onScriptChanged(setup, text),
@@ -951,7 +978,8 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
         !leaving) {
       leaving = true;
       final movie = ctrl.movie!;
-      final segments = Uri.tryParse(movie.path)?.pathSegments ??
+      final segments =
+          Uri.tryParse(movie.path)?.pathSegments ??
           Uri.file(movie.path).pathSegments;
       final parsedId = segments.length >= 3
           ? segments.reversed.elementAt(2)
@@ -1023,7 +1051,8 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     }
 
     final canLeave = !locked && (idle || failed || previewing);
-    final caps = ref.watch(platformCapabilitiesProvider).asData?.value ??
+    final caps =
+        ref.watch(platformCapabilitiesProvider).asData?.value ??
         ref.read(platformBundleProvider).capabilities;
     final metrics = ResponsiveMetrics.of(context);
     final isCompact = metrics.size.width < 840;
@@ -1076,7 +1105,9 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
         decoration: BoxDecoration(
           color: const Color(0xff0d1721),
           borderRadius: BorderRadius.circular(full ? 0 : 18),
-          border: full ? null : Border.all(color: line),
+          border: full
+              ? null
+              : Border.all(color: Theme.of(context).colorScheme.outlineVariant),
         ),
         child: Stack(
           fit: StackFit.expand,
@@ -1100,8 +1131,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                   color: Color(int.parse('ff${layout['color']}', radix: 16)),
                   child: Center(
                     child: switch (session) {
-                      SessionState.recording ||
-                      SessionState.previewing
+                      SessionState.recording || SessionState.previewing
                           when ctrl.textureId != null =>
                         SizedBox.expand(
                           child: platformPreviewSurface(
@@ -1171,7 +1201,10 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                   ? ctrl.finish
                   : previewing
                   ? _startRecording
-                  : () => openStudioSheet('Media setup', (_, _) => const SetupScreen()))
+                  : () => openStudioSheet(
+                      'Media setup',
+                      (_, _) => const SetupScreen(),
+                    ))
             : null,
         child: Container(
           width: 70,
@@ -1189,7 +1222,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
             decoration: BoxDecoration(
               color: enabled
                   ? (recording || previewing ? recordRed : accent)
-                  : muted,
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
               borderRadius: BorderRadius.circular(recording ? 12 : 999),
             ),
             child: recording
@@ -1209,105 +1242,121 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     Widget rightPanel() => SizedBox(
       width: wideDesktop ? 328 : 292,
       child: Material(
-        color: panel,
+        color: Theme.of(context).colorScheme.surface,
         child: DecoratedBox(
-          decoration: const BoxDecoration(
-            border: Border(left: BorderSide(color: line)),
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
+            ),
           ),
           child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-            child: wideDesktop
-                ? const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                      child: Text(
-                        'Layout & presets',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                child: wideDesktop
+                    ? const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            'Layout & presets',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      )
+                    : Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerLowest,
+                          borderRadius: radius,
+                          border: Border.all(
+                            color: Theme.of(context).colorScheme.outlineVariant,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Material(
+                                color: !(properties || previewing)
+                                    ? Theme.of(context)
+                                          .colorScheme
+                                          .surfaceContainerHigh
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(9),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(9),
+                                  onTap: locked || updating ? null : setupMedia,
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 8),
+                                    child: Center(
+                                      child: Text(
+                                        'Media setup',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Material(
+                                color: (properties || previewing)
+                                    ? Theme.of(context)
+                                          .colorScheme
+                                          .surfaceContainerHigh
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(9),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(9),
+                                  onTap: () =>
+                                      setState(() => properties = true),
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 8),
+                                    child: Center(
+                                      child: Text(
+                                        'Layout',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  )
-                : Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: appBackground,
-                      borderRadius: radius,
-                      border: Border.all(color: line),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Material(
-                            color: !(properties || previewing)
-                                ? elevated
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(9),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(9),
-                              onTap: locked || updating ? null : setupMedia,
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 8),
-                                child: Center(
-                                  child: Text(
-                                    'Media setup',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+              ),
+              Expanded(
+                child: properties || previewing || wideDesktop
+                    ? SingleChildScrollView(
+                        padding: const EdgeInsets.all(14),
+                        child: LayoutControls(
+                          layout: layout,
+                          selected: selected,
+                          select: (v) => setState(() => selected = v),
+                          change: changeLayout,
                         ),
-                        Expanded(
-                          child: Material(
-                            color: (properties || previewing)
-                                ? elevated
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(9),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(9),
-                              onTap: () => setState(() => properties = true),
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 8),
-                                child: Center(
-                                  child: Text(
-                                    'Layout',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                      )
+                    : const SetupScreen(),
+              ),
+            ],
           ),
-          Expanded(
-            child: properties || previewing || wideDesktop
-                ? SingleChildScrollView(
-                    padding: const EdgeInsets.all(14),
-                    child: LayoutControls(
-                      layout: layout,
-                      selected: selected,
-                      select: (v) => setState(() => selected = v),
-                      change: changeLayout,
-                    ),
-                  )
-                : const SetupScreen(),
-          ),
-        ],
-      ),
         ),
       ),
     );
@@ -1322,9 +1371,13 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
               Container(
                 height: isCompact ? 54 : 58,
                 padding: EdgeInsets.symmetric(horizontal: isCompact ? 8 : 14),
-                decoration: const BoxDecoration(
-                  color: panel,
-                  border: Border(bottom: BorderSide(color: line)),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  border: Border(
+                    bottom: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                  ),
                 ),
                 child: Row(
                   children: [
@@ -1419,19 +1472,27 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                 child: Row(
                   children: [
                     if (idle && !full && wideDesktop)
-                      const SizedBox(
+                      SizedBox(
                         width: 300,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: panel,
-                            border: Border(right: BorderSide(color: line)),
+                            color: Theme.of(context).colorScheme.surface,
+                            border: Border(
+                              right: BorderSide(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .outlineVariant,
+                              ),
+                            ),
                           ),
                           child: SetupScreen(),
                         ),
                       ),
                     Expanded(
                       child: Padding(
-                        padding: EdgeInsets.all(full ? 0 : (isCompact ? 10 : 16)),
+                        padding: EdgeInsets.all(
+                          full ? 0 : (isCompact ? 10 : 16),
+                        ),
                         child: Column(
                           children: [
                             if (!full) ...[
@@ -1456,8 +1517,10 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                       ? 'Choose a Display or Window and Microphone in Media setup for live preview'
                                       : 'Choose sources in Media setup for live preview',
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: muted,
+                                  style: TextStyle(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                     fontSize: 12,
                                   ),
                                 ),
@@ -1495,9 +1558,15 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                     vertical: 12,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: panel,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .surface,
                                     borderRadius: cardRadius,
-                                    border: Border.all(color: line),
+                                    border: Border.all(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .outlineVariant,
+                                    ),
                                   ),
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
@@ -1517,7 +1586,10 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                                 child: LinearProgressIndicator(
                                                   value: ctrl.level,
                                                   minHeight: 6,
-                                                  backgroundColor: elevated,
+                                                  backgroundColor:
+                                                      Theme.of(context)
+                                                          .colorScheme
+                                                          .surfaceContainerHigh,
                                                 ),
                                               ),
                                             ),
@@ -1534,7 +1606,10 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                             children: [
                                               IconButton.filledTonal(
                                                 style: IconButton.styleFrom(
-                                                  backgroundColor: elevated,
+                                                  backgroundColor:
+                                                      Theme.of(context)
+                                                          .colorScheme
+                                                          .surfaceContainerHigh,
                                                   minimumSize: const Size(
                                                     48,
                                                     48,
@@ -1552,11 +1627,13 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                                 ),
                                               ),
                                               const SizedBox(height: 4),
-                                              const Text(
+                                              Text(
                                                 'Sources',
                                                 style: TextStyle(
                                                   fontSize: 11,
-                                                  color: muted,
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
                                                 ),
                                               ),
                                             ],
@@ -1567,7 +1644,10 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                             children: [
                                               IconButton.filledTonal(
                                                 style: IconButton.styleFrom(
-                                                  backgroundColor: elevated,
+                                                  backgroundColor:
+                                                      Theme.of(context)
+                                                          .colorScheme
+                                                          .surfaceContainerHigh,
                                                   minimumSize: const Size(
                                                     48,
                                                     48,
@@ -1575,45 +1655,42 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                                 ),
                                                 onPressed: () => openStudioSheet(
                                                   'Layout & presets',
-                                                  (_, setSheetState) =>
-                                                      SingleChildScrollView(
-                                                        padding:
-                                                            const EdgeInsets.all(
-                                                              16,
-                                                            ),
-                                                        child: LayoutControls(
-                                                          layout: layout,
-                                                          selected: selected,
-                                                          select: (v) {
-                                                            setState(
-                                                              () =>
-                                                                  selected = v,
-                                                            );
-                                                            setSheetState(
-                                                              () {},
-                                                            );
-                                                          },
-                                                          change: (mutate) {
-                                                            changeLayout(
-                                                              mutate,
-                                                            );
-                                                            setSheetState(
-                                                              () {},
-                                                            );
-                                                          },
+                                                  (
+                                                    _,
+                                                    setSheetState,
+                                                  ) => SingleChildScrollView(
+                                                    padding:
+                                                        const EdgeInsets.all(
+                                                          16,
                                                         ),
-                                                      ),
+                                                    child: LayoutControls(
+                                                      layout: layout,
+                                                      selected: selected,
+                                                      select: (v) {
+                                                        setState(
+                                                          () => selected = v,
+                                                        );
+                                                        setSheetState(() {});
+                                                      },
+                                                      change: (mutate) {
+                                                        changeLayout(mutate);
+                                                        setSheetState(() {});
+                                                      },
+                                                    ),
+                                                  ),
                                                 ),
                                                 icon: const Icon(
                                                   Icons.dashboard_rounded,
                                                 ),
                                               ),
                                               const SizedBox(height: 4),
-                                              const Text(
+                                              Text(
                                                 'Layout',
                                                 style: TextStyle(
                                                   fontSize: 11,
-                                                  color: muted,
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
                                                 ),
                                               ),
                                             ],
@@ -1630,9 +1707,15 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                     vertical: 10,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: panel,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .surface,
                                     borderRadius: cardRadius,
-                                    border: Border.all(color: line),
+                                    border: Border.all(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .outlineVariant,
+                                    ),
                                   ),
                                   child: Wrap(
                                     spacing: 12,
@@ -1668,9 +1751,15 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                             vertical: 4,
                                           ),
                                           decoration: BoxDecoration(
-                                            color: secondary,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .surfaceContainer,
                                             borderRadius: radius,
-                                            border: Border.all(color: line),
+                                            border: Border.all(
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .outlineVariant,
+                                            ),
                                           ),
                                           child: choices(
                                             height,
@@ -1692,7 +1781,9 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                             child: LinearProgressIndicator(
                                               value: ctrl.level,
                                               minHeight: 6,
-                                              backgroundColor: elevated,
+                                              backgroundColor: Theme.of(context)
+                                                  .colorScheme
+                                                  .surfaceContainerHigh,
                                             ),
                                           ),
                                         ),
@@ -1750,8 +1841,10 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                 '30 fps  ·  AAC 48 kHz  ·  ${caps.storageLabel}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: muted,
+                                style: TextStyle(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                   fontSize: 11,
                                 ),
                               ),

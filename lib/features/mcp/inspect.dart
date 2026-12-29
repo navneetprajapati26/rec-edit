@@ -28,14 +28,16 @@ extension Inspect on Integration {
       state.addAll(clone(snapshot(e, a['snapshotId'])['edit']));
     }
     if (n == 'get_layout_preset_preview') {
-      state['layout'] =
-          workspace.presets[a['name']] ?? invalid('Unknown preset');
+      replaceLayout(
+        state,
+        workspace.presets[a['name']] ?? invalid('Unknown preset'),
+      );
     }
     if (original) {
       state['ranges'] = [
         [0, e.project['duration']],
       ];
-      state['layout'] = e.project['initialLayout'] ?? builtins()[tutorial];
+      replaceLayout(state, e.project['initialLayout'] ?? builtins()[tutorial]!);
     }
     final hasCamera = e.project['flattened'] != true;
     final source = a['source'] ?? 'composite';

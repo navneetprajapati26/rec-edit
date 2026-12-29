@@ -103,7 +103,7 @@ class EditHistory {
   }
 
   void applyPreset(Json layout) =>
-      change((edit) => edit['layout'] = clone(layout));
+      change((edit) => replaceLayout(edit, layout));
   void undo() {
     end();
     if (undoStack.isEmpty) return;
@@ -425,28 +425,52 @@ Map<String, Json> builtins() {
 
 void resizeCanvas(Json layout, double width, double height) {
   for (final key in ['screen', 'camera']) {
-    final frame = layout[key] as Json;
-    for (final field in ['x', 'width']) {
-      frame[field] *= width / layout['width'];
-    }
-    for (final field in ['y', 'height']) {
-      frame[field] *= height / layout['height'];
-    }
-    for (final field in ['padding', 'radius', 'border']) {
-      frame[field] *=
-          min(width, height) /
-          min(layout['width'] as num, layout['height'] as num);
-    }
-    if (frame['shape'] == 'circle') {
-      frame['width'] = frame['height'] = min(
-        frame['width'] as num,
-        frame['height'] as num,
-      );
-    }
+    _resizeFrame(layout[key] as Json, layout['width'], layout['height'], width, height);
   }
   layout['width'] = width;
   layout['height'] = height;
 }
+
+void _resizeFrame(Json frame, num oldWidth, num oldHeight, num width, num height) {
+  final scales = {
+    for (final field in ['x', 'width']) field: width / oldWidth,
+    for (final field in ['y', 'height']) field: height / oldHeight,
+    for (final field in ['padding', 'radius', 'border'])
+      field: min(width, height) / min(oldWidth, oldHeight),
+  };
+  for (final MapEntry(key: field, value: scale) in scales.entries) {
+    frame[field] = ((frame[field] as num?) ?? 0) * scale;
+  }
+  if (frame['shape'] == 'circle') {
+    frame['width'] = frame['height'] = min(
+      frame['width'] as num,
+      frame['height'] as num,
+    );
+  }
+}
+
+/// Changes an edit's canvas layout. Clips keep their own frames in canvas
+/// pixels, so a new canvas size has to scale those frames as well.
+void updateCanvas(Json edit, void Function(Json layout) change) {
+  final num oldWidth = edit['layout']['width'], oldHeight = edit['layout']['height'];
+  change(edit['layout'] as Json);
+  final num width = edit['layout']['width'], height = edit['layout']['height'];
+  if (width == oldWidth && height == oldHeight) return;
+  for (final clip in edit['clips'] as List? ?? const []) {
+    final frame = clip['layerOverride'];
+    if (frame != null) {
+      _resizeFrame(frame as Json, oldWidth, oldHeight, width, height);
+    }
+  }
+}
+
+/// Replaces the whole layout, scaling per-clip frames to its canvas.
+void replaceLayout(Json edit, Json layout) => updateCanvas(
+  edit,
+  (current) => current
+    ..clear()
+    ..addAll(clone(layout)),
+);
 
 // ============================================================================
 // Phase 10: Schema v2 (Multi-Clip Projects, Asset Pool, Timeline Clips, Groups)

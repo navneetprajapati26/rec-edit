@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:recedit/features/editor/assets_panel.dart';
+import 'package:recedit/features/editor/commands.dart';
 import 'package:recedit/features/editor/edit_model.dart';
 import 'package:recedit/features/editor/editor_controller.dart';
 import 'package:recedit/features/editor/panels.dart';
@@ -1320,8 +1321,8 @@ void main() {
       e.addClipFromAsset(camAsset, startMs: 10000);
       final clip2Id = e.clips.last['id'] as String;
 
-      // Default project layout camera is YouTube Tutorial PiP (1646, 810, 262x262).
-      expect(e.effectivePreviewLayout['camera']['x'], 1646.0);
+      // Each camera-only take starts full canvas.
+      expect(e.effectivePreviewLayout['camera']['width'], 1920.0);
 
       // Select clip 1 and move its camera frame to Side-by-Side (1424, 24, 472x1032).
       e.selectClip(clip1Id);
@@ -1334,7 +1335,7 @@ void main() {
 
       // Clip 1 owns the custom frame; project default and clip 2 stay untouched!
       expect(e.clipById(clip1Id)!['layerOverride']['x'], 1424.0);
-      expect(e.clipById(clip2Id)!['layerOverride'], isNull);
+      expect(e.clipById(clip2Id)!['layerOverride']['x'], 0.0);
       expect(e.layout['camera']['x'], 1646.0);
 
       // effectivePreviewLayout reflects clip 1 when selected...
@@ -1343,7 +1344,165 @@ void main() {
 
       // ...and reflects clip 2's layout default when clip 2 is selected.
       e.selectClip(clip2Id);
-      expect(e.effectivePreviewLayout['camera']['x'], 1646.0);
+      expect(e.effectivePreviewLayout['camera']['x'], 0.0);
+    });
+
+    test('a combined take starts in tutorial framing after a full-canvas camera take', () {
+      final e = EditorController(_FakeMultiClipApi(), _emptyV2Project());
+      addTearDown(e.dispose);
+      final first = e.addClipFromAsset(_makeAsset(
+        id: _assetCamOnly, kind: 'camera_only', label: 'Intro', channels: 0,
+      ))!;
+      e.addClipFromAsset(_makeAsset(id: _assetScreenCam, kind: 'screen_camera', label: 'Demo'), append: true);
+      final combined = e.clips.firstWhere((c) => c['track'] == 'camera' && c['assetId'] == _assetScreenCam);
+      expect(combined['layerOverride']['x'], 1646);
+      final saved = clone(combined['layerOverride']);
+      e.selectClip(first);
+      e.applyClipPreset(builtins().values.firstWhere((p) => p['width'] != 1920 || p['height'] != 1080));
+      expect(e.clipById(combined['id'])!['layerOverride'], saved);
+      expect(e.layout['width'], 1920);
+      expect(e.clipById(first)!['layerOverride']['width'], isNot(1920));
+    });
+
+    test('deleting every clip and asset never brings the recording back', () async {
+      Json converted({bool emptied = false}) {
+        final asset = _makeAsset(
+          id: _assetCamOnly, kind: 'camera_only', label: 'Intro', channels: 0,
+        );
+        final seed = EditorController(_FakeMultiClipApi(), _emptyV2Project());
+        seed.addClipFromAsset(asset);
+        final project = _emptyV2Project(
+          assets: emptied ? [] : [asset],
+          clips: emptied ? [] : seed.clips,
+        );
+        seed.dispose();
+        project['edit']['ranges'] = [[0, 10000]];
+        if (emptied) project['sourcesAdopted'] = true;
+        return project;
+      }
+
+      final e = EditorController(_FakeMultiClipApi(), converted());
+      addTearDown(e.dispose);
+      expect(e.duration, 10000);
+      e.removeClip(e.clips.first['id'] as String);
+      await e.deleteAsset(_assetCamOnly);
+
+      final reopened = EditorController(_FakeMultiClipApi(), converted(emptied: true));
+      addTearDown(reopened.dispose);
+      for (final editor in [e, reopened]) {
+        expect(editor.assets, isEmpty);
+        expect(editor.isMultiClipProject, isTrue);
+        expect(editor.isEmptyContainer, isTrue);
+        expect(editor.duration, 0);
+      }
+    });
+
+    test('resizing the canvas scales every clip frame in one undo step', () {
+      final e = EditorController(_FakeMultiClipApi(), _emptyV2Project());
+      addTearDown(e.dispose);
+      e.addClipFromAsset(_makeAsset(
+        id: _assetCamOnly, kind: 'camera_only', label: 'Intro', channels: 0,
+      ));
+      e.addClipFromAsset(
+        _makeAsset(id: _assetScreenCam, kind: 'screen_camera', label: 'Demo'),
+        append: true,
+      );
+      Json frame(String assetId, String track) => e.clips.firstWhere(
+        (c) => c['assetId'] == assetId && c['track'] == track,
+      )['layerOverride'];
+      final before = clone({'clips': e.clips});
+      final undoSteps = e.history.undoStack.length;
+
+      e.changeLayout((layout) => resizeCanvas(layout, 1080, 1920));
+
+      expect(e.history.undoStack.length, undoSteps + 1);
+      final intro = frame(_assetCamOnly, 'camera');
+      expect([intro['x'], intro['y'], intro['width'], intro['height']],
+          [0, 0, 1080, 1920]);
+      for (final track in ['screen', 'camera']) {
+        final f = frame(_assetScreenCam, track);
+        expect(f['x'] + f['width'], lessThanOrEqualTo(1080), reason: track);
+        expect(f['y'] + f['height'], lessThanOrEqualTo(1920), reason: track);
+      }
+      // The visible clip's frame must not become the project default.
+      expect(e.layout['camera']['x'], closeTo(1646 * 1080 / 1920, .001));
+
+      // A colour change leaves frames and project defaults alone.
+      final scaled = clone({'clips': e.clips});
+      e.changeLayout((layout) => layout['color'] = 'FFFFFF');
+      expect(e.layout['color'], 'FFFFFF');
+      expect({'clips': e.clips}, scaled);
+
+      e.undo(false);
+      e.undo(false);
+      expect(e.layout['width'], 1920);
+      expect({'clips': e.clips}, before);
+    });
+
+    test('MCP layout commands scale clip frames to the new canvas', () {
+      final e = EditorController(_FakeMultiClipApi(), _emptyV2Project());
+      addTearDown(e.dispose);
+      e.addClipFromAsset(_makeAsset(
+        id: _assetCamOnly, kind: 'camera_only', label: 'Intro', channels: 0,
+      ));
+      final presets = builtins();
+      final reels = presets['Mobile Reels / Shorts (9:16)']!;
+      for (final command in <Json>[
+        {'action': 'update_layout', 'changes': {
+          'canvas': {'width': 1080, 'height': 1920},
+        }},
+        {'action': 'apply_layout_preset', 'name': 'Mobile Reels / Shorts (9:16)'},
+      ]) {
+        final state = clone(e.edit)..['ranges'] = [[0, 10000]];
+        runEdit(state, command, 10000, presets);
+        final frame = state['clips'].first['layerOverride'];
+        expect(frame['width'], reels['width'], reason: command['action']);
+        expect(frame['height'], reels['height'], reason: command['action']);
+      }
+    });
+
+    test('the frame box always describes the clip in the picture', () {
+      final e = EditorController(_FakeMultiClipApi(), _emptyV2Project());
+      addTearDown(e.dispose);
+      final first = e.addClipFromAsset(_makeAsset(
+        id: _assetCamOnly, kind: 'camera_only', label: 'Intro', channels: 0,
+        durationMs: 10010,
+      ))!;
+      e.seek(0);
+      e.addClipFromAsset(
+        _makeAsset(id: _assetScreenCam, kind: 'screen_camera', label: 'Demo'),
+        append: true,
+      );
+      final second = e.clips.firstWhere(
+        (c) => c['assetId'] == _assetScreenCam && c['track'] == 'camera',
+      )['id'] as String;
+
+      // Placing a take after the playhead brings the picture to it.
+      expect(e.position, greaterThanOrEqualTo(10010));
+      expect(e.effectivePreviewLayout['camera']['width'], 262);
+      expect(e.canvasBoxes['screen']['visible'], isTrue);
+
+      // Scrubbing back shows, and edits, the first clip while the second stays selected.
+      e.seek(2000);
+      expect(e.selectedClipIds, contains(second));
+      expect(e.effectivePreviewLayout['camera']['width'], 1920);
+      expect(e.canvasBoxes['screen']['visible'], isFalse);
+      final untouched = clone(e.clipById(second)!);
+      e.changeLayout((layout) => layout['camera']['width'] = 900.0);
+      expect(e.clipById(first)!['layerOverride']['width'], 900);
+      expect(e.clipById(second), untouched);
+
+      // Selecting inside the picture or from a drag leaves the playhead alone.
+      e.selectClip(first);
+      expect(e.position, 2000);
+      e.selectClip(second, show: false);
+      expect(e.position, 2000);
+      e.selectClip(second);
+      expect(e.position, inInclusiveRange(10010, 10043));
+
+      // The end of the timeline still shows the last clip.
+      e.seek(e.duration);
+      expect(e.effectivePreviewLayout['camera']['width'], 262);
     });
 
     test('detectGroupFrameConflicts ignores cross-track diffs and flags same-track diffs', () {
@@ -1399,7 +1558,7 @@ void main() {
       expect(e.clipById(cam2Id)!['layerOverride']['x'], 1424.0);
       e.undo(false);
       expect(e.groups, isEmpty);
-      expect(e.clipById(cam1Id)!['layerOverride'], isNull);
+      expect(e.clipById(cam1Id)!['layerOverride']['width'], 1920.0);
     });
 
     testWidgets('groupClipsWithConflictCheck opens conflict dialog and applies chosen framing', (tester) async {

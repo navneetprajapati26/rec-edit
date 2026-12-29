@@ -26,7 +26,15 @@ class _RECeditAppState extends ConsumerState<RECeditApp> {
   Widget build(BuildContext context) => MaterialApp(
     title: 'RECedit',
     debugShowCheckedModeBanner: false,
-    theme: desktopTheme(),
+    theme: desktopTheme(Brightness.light),
+    darkTheme: desktopTheme(),
+    themeMode: switch (ref.watch(
+      workspaceProvider.select((w) => w.prefs['appearance']),
+    )) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    },
     home: const LibraryScreen(),
   );
 }

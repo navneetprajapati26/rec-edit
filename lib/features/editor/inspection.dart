@@ -24,7 +24,8 @@ class Inspection {
   static bool _isV2Timeline(EditorController e, Json state) {
     final clips = state['clips'] is List ? state['clips'] as List : e.clips;
     final ranges = state['ranges'] is List ? state['ranges'] as List : const [];
-    return e.isMultiClipProject && (clips.isNotEmpty || ranges.isEmpty);
+    return e.isMultiClipProject && 
+        (clips.isNotEmpty || ranges.isEmpty || e.isEmptyContainer);
   }
 
   static Json _prepareState(EditorController e, Json inputState) {
