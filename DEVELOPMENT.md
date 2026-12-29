@@ -21,6 +21,8 @@ Also merged and live (December 2026):
 
 ## Next
 
+- Landing page formats section, platform logos and MCP tool categories: on
+  `feat/landing-formats-mcp`, built and checked locally, not merged or live.
 - Delete the old `rec-edit-webpage` repository.
 - A custom domain comes later. Browser recordings do not follow to a new domain,
   so users must export them first.

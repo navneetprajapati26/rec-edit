@@ -686,3 +686,16 @@ Linux, and the export dialog itself.
 
 Executed: `flutter analyze`, `flutter test` (159 passed), `flutter build web`,
 `npm run build` in `landing/`, and both viewed in light mode.
+
+## Landing page formats and MCP categories
+
+- New formats section (tutorials, full-length, reels and shorts, social posts) drawn
+  from the built-in layout sizes, with platform logos there and as floating bubbles in the
+  hero artwork. TikTok and Vimeo are left out on request.
+- The MCP section explains the protocol in plain language and groups all 205 tools
+  into 11 categories in `landing/app/toolCategories.mjs`. The landing build stops if
+  a tool in `tools.json` has no category.
+
+Executed: `npm run build` in `landing/`; the built page viewed at 1280 px light and
+375 px dark, with category selection and search. On `feat/landing-formats-mcp`,
+not merged or deployed yet.
