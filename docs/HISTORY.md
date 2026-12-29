@@ -647,7 +647,8 @@ build. The assembled site ran locally at `/rec-edit/`: Start recording opened th
 at `/rec-edit/app/` with no failed requests. Not run: Flutter, web engine and Mac
 test suites (no app code changed), a real recording, and the GitHub workflow.
 
-The live deploy is not verified.
+Released on 2026-12-29. On the live site the landing page and app load without failed
+requests, and Start recording opens the app. A real recording there is not tested.
 
 ## Web MP4 export above 720p
 

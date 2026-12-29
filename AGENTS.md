@@ -121,7 +121,9 @@ Run independent suites in parallel. Run only the suites your change can affect.
    security controls. Discuss architectural changes before making them.
 3. After a change, run the relevant checks and report commands, outcomes and
    blockers, separating executed checks from manual checks still to do.
-4. When status changes, update `DEVELOPMENT.md` (short) and add details to the
-   end of `docs/HISTORY.md`.
+4. Keep every affected Markdown file current without being asked, in the same change
+   as the code. Update `DEVELOPMENT.md` (short) and add details to the end of
+   `docs/HISTORY.md`. After a merge or release, correct status lines that are no
+   longer true ("not merged", "not verified") and push that docs fix.
 5. After completing a **phase** (not a small fix), follow
    [docs/PHASE_HANDOFF.md](docs/PHASE_HANDOFF.md).
