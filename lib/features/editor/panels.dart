@@ -68,7 +68,7 @@ class Monitor extends StatelessWidget {
       }, color: pan ? accent : null),
     ];
     return ColoredBox(
-      color: appBackground,
+      color: Theme.of(context).colorScheme.surfaceContainerLowest,
       child: Column(
         children: [
           if (!full)
@@ -77,9 +77,13 @@ class Monitor extends StatelessWidget {
                 : Container(
                     height: 36,
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    decoration: const BoxDecoration(
-                      color: panel,
-                      border: Border(bottom: BorderSide(color: line)),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      border: Border(
+                        bottom: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                      ),
                     ),
                     child: Row(
                       children: [
@@ -89,12 +93,14 @@ class Monitor extends StatelessWidget {
                           onShowBrowser,
                         ),
                         const SizedBox(width: 4),
-                        const Expanded(
+                        Expanded(
                           child: Text(
                             'Program',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: panelTitle,
+                            style: panelTitle.copyWith(
+                              color: Theme.of(context).colorScheme.onSurface,
+                            ),
                           ),
                         ),
                         ...actions,
@@ -408,14 +414,18 @@ class _SourceBrowserState extends State<SourceBrowser> {
       icon: Icon(
         copied ? Icons.check_rounded : Icons.copy_rounded,
         size: 13,
-        color: copied ? success : muted,
+        color: copied
+            ? success
+            : Theme.of(context).colorScheme.onSurfaceVariant,
       ),
       label: Text(
         copied ? 'Copied' : label,
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w500,
-          color: copied ? success : muted,
+          color: copied
+              ? success
+              : Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
     );
@@ -427,9 +437,9 @@ class _SourceBrowserState extends State<SourceBrowser> {
   }) => Container(
     padding: padding,
     decoration: BoxDecoration(
-      color: secondary,
+      color: Theme.of(context).colorScheme.surfaceContainer,
       borderRadius: radius,
-      border: Border.all(color: line),
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
     ),
     child: child,
   );
@@ -483,26 +493,23 @@ class _SourceBrowserState extends State<SourceBrowser> {
                 '${e.project["width"] ?? "—"} × ${e.project["height"] ?? "—"} · ${e.project["fps"]} fps',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: muted,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontSize: 11,
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 7,
-                  vertical: 2,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
                   color: isCustom
                       ? accent.withValues(alpha: 0.14)
-                      : elevated,
+                      : Theme.of(context).colorScheme.surfaceContainerHigh,
                   borderRadius: pillRadius,
                   border: Border.all(
                     color: isCustom
                         ? accent.withValues(alpha: 0.35)
-                        : line,
+                        : Theme.of(context).colorScheme.outlineVariant,
                   ),
                 ),
                 child: Text(
@@ -510,7 +517,9 @@ class _SourceBrowserState extends State<SourceBrowser> {
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
-                    color: isCustom ? accent : muted,
+                    color: isCustom
+                        ? accent
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -530,8 +539,12 @@ class _SourceBrowserState extends State<SourceBrowser> {
                     vertical: 6,
                   ),
                   minimumSize: const Size(0, 30),
-                  side: const BorderSide(color: line),
-                  backgroundColor: elevated,
+                  side: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                  backgroundColor: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerHigh,
                 ),
                 onPressed: _thumbBusy ? null : _downloadThumbnail,
                 icon: const Icon(Icons.download_rounded, size: 14),
@@ -549,14 +562,17 @@ class _SourceBrowserState extends State<SourceBrowser> {
                     minimumSize: const Size(0, 30),
                   ),
                   onPressed: _thumbBusy ? null : _clearThumbnail,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.restart_alt_rounded,
                     size: 14,
-                    color: muted,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
-                  label: const Text(
+                  label: Text(
                     'Reset to default',
-                    style: TextStyle(fontSize: 11, color: muted),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
             ],
@@ -592,12 +608,12 @@ class _SourceBrowserState extends State<SourceBrowser> {
                 spacing: 6,
                 runSpacing: 2,
                 children: [
-                  const Text(
+                  Text(
                     'Title',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: textPrimary,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   _copyButton(
@@ -650,12 +666,12 @@ class _SourceBrowserState extends State<SourceBrowser> {
                 spacing: 6,
                 runSpacing: 2,
                 children: [
-                  const Text(
+                  Text(
                     'Description',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: textPrimary,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   Row(
@@ -666,9 +682,11 @@ class _SourceBrowserState extends State<SourceBrowser> {
                           '$descLen / $maxDescriptionChars',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10,
-                            color: muted,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                             fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -678,10 +696,7 @@ class _SourceBrowserState extends State<SourceBrowser> {
                         'description',
                         'Copy',
                         () => unawaited(
-                          _copyText(
-                            'description',
-                            _descriptionController.text,
-                          ),
+                          _copyText('description', _descriptionController.text),
                         ),
                       ),
                     ],
@@ -695,13 +710,12 @@ class _SourceBrowserState extends State<SourceBrowser> {
                 minLines: 4,
                 maxLines: 8,
                 maxLength: maxDescriptionChars,
-                buildCounter:
-                    (
-                      _, {
-                      required currentLength,
-                      required isFocused,
-                      maxLength,
-                    }) => null,
+                buildCounter: (
+                  _, {
+                  required currentLength,
+                  required isFocused,
+                  maxLength,
+                }) => null,
                 style: const TextStyle(fontSize: 12, height: 1.4),
                 decoration: const InputDecoration(
                   hintText: 'Write a video description for YouTube…',
@@ -734,20 +748,20 @@ class _SourceBrowserState extends State<SourceBrowser> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text(
+                      Text(
                         'Tags',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: textPrimary,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(width: 6),
                       Text(
                         '${tags.length}/$maxTagCount',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
-                          color: muted,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
@@ -792,8 +806,12 @@ class _SourceBrowserState extends State<SourceBrowser> {
                         label: Text(tag, style: const TextStyle(fontSize: 11)),
                         visualDensity: VisualDensity.compact,
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        backgroundColor: elevated,
-                        side: const BorderSide(color: line),
+                        backgroundColor: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHigh,
+                        side: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
                         deleteIcon: const Icon(Icons.close_rounded, size: 13),
                         onDeleted: () => _removeTag(tag),
                       ),
@@ -811,7 +829,9 @@ class _SourceBrowserState extends State<SourceBrowser> {
     final active = _tab == index;
     return Expanded(
       child: Material(
-        color: active ? elevated : Colors.transparent,
+        color: active
+            ? Theme.of(context).colorScheme.surfaceContainerHigh
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
@@ -824,7 +844,9 @@ class _SourceBrowserState extends State<SourceBrowser> {
                 Icon(
                   icon,
                   size: 14,
-                  color: active ? accent : muted,
+                  color: active
+                      ? accent
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 5),
                 Flexible(
@@ -835,7 +857,9 @@ class _SourceBrowserState extends State<SourceBrowser> {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: active ? textPrimary : muted,
+                      color: active
+                          ? Theme.of(context).colorScheme.onSurface
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -854,7 +878,7 @@ class _SourceBrowserState extends State<SourceBrowser> {
     final hasAssetsTab = widget.assetsPanel != null;
     final showAssets = hasAssetsTab && _tab == 0;
     return Material(
-      color: panel,
+      color: Theme.of(context).colorScheme.surface,
       child: Column(
         children: [
           PanelBar(
@@ -872,9 +896,11 @@ class _SourceBrowserState extends State<SourceBrowser> {
               child: Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: appBackground,
+                  color: Theme.of(context).colorScheme.surfaceContainerLowest,
                   borderRadius: radius,
-                  border: Border.all(color: line),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
                 ),
                 child: Row(
                   children: [
@@ -906,7 +932,9 @@ class TrackHeaders extends StatelessWidget {
         height: audio ? 28 : null,
         padding: const EdgeInsets.only(left: 6, right: 2),
         decoration: BoxDecoration(
-          color: e.view.track == key ? elevated : secondary,
+          color: e.view.track == key
+              ? Theme.of(context).colorScheme.surfaceContainerHigh
+              : Theme.of(context).colorScheme.surfaceContainer,
           borderRadius: BorderRadius.circular(8),
           border: Border(left: BorderSide(color: color, width: 3)),
         ),
@@ -922,10 +950,10 @@ class TrackHeaders extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: textPrimary,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
               ),
@@ -948,7 +976,9 @@ class TrackHeaders extends StatelessWidget {
               },
               icon: Icon(
                 locked ? Icons.lock_rounded : Icons.lock_open_rounded,
-                color: locked ? warn : muted,
+                color: locked
+                    ? warn
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
             IconButton(
@@ -976,7 +1006,9 @@ class TrackHeaders extends StatelessWidget {
                     : (hidden
                           ? Icons.visibility_off_rounded
                           : Icons.visibility_rounded),
-                color: hidden ? muted : textPrimary,
+                color: hidden
+                    ? Theme.of(context).colorScheme.onSurfaceVariant
+                    : Theme.of(context).colorScheme.onSurface,
               ),
             ),
           ],
@@ -997,10 +1029,7 @@ class TrackHeaders extends StatelessWidget {
                 child: row('camera', 'Cam', const Color(0xff8b5cf6)),
               ),
             if (!e.project['flattened']) const SizedBox(height: 6),
-            Expanded(
-              flex: 56,
-              child: row('screen', 'Screen', accent),
-            ),
+            Expanded(flex: 56, child: row('screen', 'Screen', accent)),
             if (e.project['channels'] > 0) ...[
               const SizedBox(height: 6),
               SizedBox(height: 28, child: row('audio', 'Mic', success)),
@@ -1133,7 +1162,7 @@ class _GroupFrameConflictDialogState extends State<_GroupFrameConflictDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: panel,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       title: const Row(
         children: [
           Icon(Icons.compare_arrows_rounded, size: 18, color: warn),
@@ -1153,19 +1182,23 @@ class _GroupFrameConflictDialogState extends State<_GroupFrameConflictDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 'Some clips you are grouping have different frame positions or sizes. '
                 'Choose which layout you want to keep for the group:',
-                style: TextStyle(fontSize: 12, color: muted, height: 1.35),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  height: 1.35,
+                ),
               ),
               const SizedBox(height: 12),
               for (final conflict in widget.conflicts) ...[
                 Text(
                   '${_trackTitle(conflict.track)} track',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: textPrimary,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -1226,10 +1259,14 @@ class _GroupFrameConflictDialogState extends State<_GroupFrameConflictDialog> {
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       decoration: BoxDecoration(
-        color: selected ? accent.withValues(alpha: 0.14) : appBackground,
+        color: selected
+            ? accent.withValues(alpha: 0.14)
+            : Theme.of(context).colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: selected ? accent : line,
+          color: selected
+              ? accent
+              : Theme.of(context).colorScheme.outlineVariant,
           width: selected ? 1.5 : 1,
         ),
       ),
@@ -1245,7 +1282,9 @@ class _GroupFrameConflictDialogState extends State<_GroupFrameConflictDialog> {
                     ? Icons.radio_button_checked_rounded
                     : Icons.radio_button_unchecked_rounded,
                 size: 16,
-                color: selected ? accent : muted,
+                color: selected
+                    ? accent
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
               const SizedBox(width: 8),
               if (canvasW != null && canvasH != null && style != null) ...[
@@ -1284,9 +1323,9 @@ class _GroupFrameConflictDialogState extends State<_GroupFrameConflictDialog> {
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: muted,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -1329,10 +1368,7 @@ class _MiniFramePainter extends CustomPainter {
       (((style['width'] as num?) ?? 0) * sx).clamp(2.0, size.width),
       (((style['height'] as num?) ?? 0) * sy).clamp(2.0, size.height),
     );
-    canvas.drawRect(
-      rect,
-      Paint()..color = highlight.withValues(alpha: 0.35),
-    );
+    canvas.drawRect(rect, Paint()..color = highlight.withValues(alpha: 0.35));
     canvas.drawRect(
       rect,
       Paint()
@@ -1415,9 +1451,7 @@ class _GroupClipsDialogState extends State<_GroupClipsDialog> {
     _nameCtrl = TextEditingController(
       text: 'Group ${widget.editor.groups.length + 1}',
     );
-    _groupById = {
-      for (final g in widget.editor.groups) g['id'] as String: g,
-    };
+    _groupById = {for (final g in widget.editor.groups) g['id'] as String: g};
   }
 
   @override
@@ -1430,7 +1464,7 @@ class _GroupClipsDialogState extends State<_GroupClipsDialog> {
   Widget build(BuildContext context) {
     final canConfirm = _selectedIds.length >= 2;
     return AlertDialog(
-      backgroundColor: panel,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       title: const Row(
         children: [
           Icon(Icons.link_rounded, size: 18, color: accent),
@@ -1457,7 +1491,10 @@ class _GroupClipsDialogState extends State<_GroupClipsDialog> {
               canConfirm
                   ? 'Selected ${_selectedIds.length} clips to move, delete, and prompt together:'
                   : 'Select at least 2 clips to group together:',
-              style: const TextStyle(fontSize: 12, color: muted),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 8),
             ConstrainedBox(
@@ -1472,10 +1509,10 @@ class _GroupClipsDialogState extends State<_GroupClipsDialog> {
                   final track = '${clip['track'] ?? 'main'}';
                   final label =
                       (clip['label'] as String?)?.trim().isNotEmpty == true
-                          ? (clip['label'] as String).trim()
-                          : track;
-                  final startMs =
-                      ((clip['timelineStartMs'] as num?) ?? 0).round();
+                      ? (clip['label'] as String).trim()
+                      : track;
+                  final startMs = ((clip['timelineStartMs'] as num?) ?? 0)
+                      .round();
                   final endMs = ((clip['timelineEndMs'] as num?) ?? 0).round();
                   final gid = clip['groupId'] as String?;
                   final existingGroup = gid != null ? _groupById[gid] : null;
@@ -1506,7 +1543,10 @@ class _GroupClipsDialogState extends State<_GroupClipsDialog> {
                       '${existingGroup != null ? " · in ${existingGroup['name']}" : ""}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11, color: muted),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   );
                 },
@@ -1551,11 +1591,17 @@ class ClipInspector extends StatelessWidget {
   final VoidCallback onCopyAiPrompt;
   final VoidCallback? onBack;
 
-  Widget _kv(String key, String value) => Padding(
+  Widget _kv(BuildContext context, String key, String value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 2),
     child: Row(
       children: [
-        Text(key, style: const TextStyle(fontSize: 11, color: muted)),
+        Text(
+          key,
+          style: TextStyle(
+            fontSize: 11,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
@@ -1563,9 +1609,9 @@ class ClipInspector extends StatelessWidget {
             textAlign: TextAlign.right,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
-              color: textPrimary,
+              color: Theme.of(context).colorScheme.onSurface,
               fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
@@ -1581,21 +1627,25 @@ class ClipInspector extends StatelessWidget {
     final asset = editor.assetById(assetId);
     final kind = asset?['kind'] as String? ?? 'imported_video';
     final origin = asset?['origin'] as String? ?? 'imported';
-    final isPlaceholder = clip['placeholder'] == true || kind == 'ai_placeholder';
+    final isPlaceholder =
+        clip['placeholder'] == true || kind == 'ai_placeholder';
     final isLegacyFlat = kind == 'flattened_legacy';
     final track = clip['track'] as String? ?? 'main';
-    final label = (clip['label'] as String?) ??
-        (asset?['label'] as String?) ??
-        'Clip';
+    final label =
+        (clip['label'] as String?) ?? (asset?['label'] as String?) ?? 'Clip';
     final fitMode = (clip['fitMode'] as String?) ?? 'fit';
     final isMuted = clip['muted'] == true;
-    final volume = ((clip['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0);
+    final volume = ((clip['volume'] as num?)?.toDouble() ?? 1.0).clamp(
+      0.0,
+      1.0,
+    );
     final zIndex = (clip['zIndex'] as int?) ?? 0;
     final tlStart = (clip['timelineStartMs'] as int?) ?? 0;
     final tlEnd = (clip['timelineEndMs'] as int?) ?? 0;
     final srcStart = (clip['sourceStartMs'] as int?) ?? 0;
     final srcEnd = (clip['sourceEndMs'] as int?) ?? 0;
-    final mediaDuration = (asset?['mediaDurationMs'] as int?) ?? (srcEnd - srcStart);
+    final mediaDuration =
+        (asset?['mediaDurationMs'] as int?) ?? (srcEnd - srcStart);
     final groupId = clip['groupId'] as String?;
     final group = groupId != null ? editor.groupById(groupId) : null;
     final meta = asset?['metadata'] is Map ? asset!['metadata'] as Map : null;
@@ -1616,7 +1666,7 @@ class ClipInspector extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(top: 6),
       child: Material(
-        color: secondary,
+        color: Theme.of(context).colorScheme.surfaceContainer,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
           side: BorderSide(color: badgeColor.withValues(alpha: 0.45)),
@@ -1645,10 +1695,10 @@ class ClipInspector extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: textPrimary,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                   ),
@@ -1665,7 +1715,10 @@ class ClipInspector extends StatelessWidget {
                       if (next == null) return;
                       editor.updateClipProps(clipId, (c) => c['label'] = next);
                     },
-                    icon: const Icon(Icons.edit_outlined, color: muted),
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   if (onBack != null)
                     IconButton(
@@ -1677,7 +1730,10 @@ class ClipInspector extends StatelessWidget {
                         height: 24,
                       ),
                       onPressed: onBack,
-                      icon: const Icon(Icons.close_rounded, color: muted),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                 ],
               ),
@@ -1713,13 +1769,18 @@ class ClipInspector extends StatelessWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: elevated,
+                      color: Theme.of(context).colorScheme.surfaceContainerHigh,
                       borderRadius: pillRadius,
-                      border: Border.all(color: line),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
                     ),
                     child: Text(
                       '$track  ·  $origin',
-                      style: const TextStyle(fontSize: 10, color: muted),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ],
@@ -1728,21 +1789,29 @@ class ClipInspector extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: appBackground,
+                  color: Theme.of(context).colorScheme.surfaceContainerLowest,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: line),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
                 ),
                 child: Column(
                   children: [
                     _kv(
+                      context,
                       'Timeline',
                       '${timestamp(tlStart, precise: true)} – ${timestamp(tlEnd, precise: true)}',
                     ),
                     _kv(
+                      context,
                       'Source',
                       '${timestamp(srcStart, precise: true)} – ${timestamp(srcEnd, precise: true)}',
                     ),
-                    _kv('Media', timestamp(mediaDuration, precise: true)),
+                    _kv(
+                      context,
+                      'Media',
+                      timestamp(mediaDuration, precise: true),
+                    ),
                   ],
                 ),
               ),
@@ -1751,27 +1820,40 @@ class ClipInspector extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: elevated,
+                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: line),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Flattened legacy asset — independent layer geometry controls are disabled.',
-                    style: TextStyle(fontSize: 11, color: muted),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
               const SizedBox(height: 10),
-              const Text('Scaling', style: TextStyle(fontSize: 11, color: muted)),
+              Text(
+                'Scaling',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
               const SizedBox(height: 5),
               Opacity(
                 opacity: isLegacyFlat || track == 'audio' ? 0.45 : 1,
                 child: Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    color: appBackground,
+                    color: Theme.of(context).colorScheme.surfaceContainerLowest,
                     borderRadius: radius,
-                    border: Border.all(color: line),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -1779,7 +1861,9 @@ class ClipInspector extends StatelessWidget {
                         Expanded(
                           child: Material(
                             color: fitMode == mode
-                                ? elevated
+                                ? Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHigh
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(8),
                             child: InkWell(
@@ -1791,7 +1875,9 @@ class ClipInspector extends StatelessWidget {
                                       (c) => c['fitMode'] = mode,
                                     ),
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 6,
+                                ),
                                 child: Text(
                                   mode == 'fit' ? 'Fit' : 'Fill',
                                   textAlign: TextAlign.center,
@@ -1799,8 +1885,12 @@ class ClipInspector extends StatelessWidget {
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                     color: fitMode == mode
-                                        ? textPrimary
-                                        : muted,
+                                        ? Theme.of(context)
+                                              .colorScheme
+                                              .onSurface
+                                        : Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
                                   ),
                                 ),
                               ),
@@ -1814,9 +1904,12 @@ class ClipInspector extends StatelessWidget {
               const SizedBox(height: 10),
               Row(
                 children: [
-                  const Text(
+                  Text(
                     'Layer order (Z)',
-                    style: TextStyle(fontSize: 11, color: muted),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   const Spacer(),
                   IconButton(
@@ -1861,9 +1954,12 @@ class ClipInspector extends StatelessWidget {
                   spacing: 6,
                   runSpacing: 4,
                   children: [
-                    const Text(
+                    Text(
                       'Frame position',
-                      style: TextStyle(fontSize: 11, color: muted),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -1873,7 +1969,9 @@ class ClipInspector extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: clip['layerOverride'] != null
                             ? accent.withValues(alpha: 0.16)
-                            : elevated,
+                            : Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerHigh,
                         borderRadius: pillRadius,
                       ),
                       child: Text(
@@ -1883,7 +1981,9 @@ class ClipInspector extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 9,
                           fontWeight: FontWeight.w600,
-                          color: clip['layerOverride'] != null ? accent : muted,
+                          color: clip['layerOverride'] != null
+                              ? accent
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -1902,9 +2002,9 @@ class ClipInspector extends StatelessWidget {
                       children: [
                         Text(
                           'X: $fx, Y: $fy  ·  $fw × $fh',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
-                            color: textPrimary,
+                            color: Theme.of(context).colorScheme.onSurface,
                             fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -1923,7 +2023,9 @@ class ClipInspector extends StatelessWidget {
                                   ),
                                   minimumSize: const Size(0, 26),
                                 ),
-                                onPressed: () => editor.select(track),
+                                onPressed: () => editor
+                                  ..showSelection()
+                                  ..select(track),
                                 icon: const Icon(
                                   Icons.open_with_rounded,
                                   size: 13,
@@ -1964,9 +2066,14 @@ class ClipInspector extends StatelessWidget {
                                 ),
                                 onPressed: () =>
                                     editor.resetClipLayerOverride(clipId),
-                                child: const Text(
+                                child: Text(
                                   'Reset',
-                                  style: TextStyle(fontSize: 10, color: muted),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                           ],
@@ -1978,9 +2085,12 @@ class ClipInspector extends StatelessWidget {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    const Text(
+                    Text(
                       'Visibility',
-                      style: TextStyle(fontSize: 11, color: muted),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                     const Spacer(),
                     TextButton.icon(
@@ -2000,7 +2110,7 @@ class ClipInspector extends StatelessWidget {
                         size: 15,
                         color: EditorController.isClipHidden(clip)
                             ? warn
-                            : textPrimary,
+                            : Theme.of(context).colorScheme.onSurface,
                       ),
                       label: Text(
                         EditorController.isClipHidden(clip) ? 'Show' : 'Hide',
@@ -2008,7 +2118,7 @@ class ClipInspector extends StatelessWidget {
                           fontSize: 11,
                           color: EditorController.isClipHidden(clip)
                               ? warn
-                              : textPrimary,
+                              : Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                     ),
@@ -2018,14 +2128,20 @@ class ClipInspector extends StatelessWidget {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  const Text(
+                  Text(
                     'Clip audio',
-                    style: TextStyle(fontSize: 11, color: muted),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   const Spacer(),
                   Text(
                     isMuted ? 'Muted' : '${(volume * 100).round()}%',
-                    style: const TextStyle(fontSize: 11, color: textPrimary),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
                 ],
               ),
@@ -2033,7 +2149,9 @@ class ClipInspector extends StatelessWidget {
                 children: [
                   tool(
                     isMuted ? 'Unmute clip' : 'Mute clip',
-                    isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                    isMuted
+                        ? Icons.volume_off_rounded
+                        : Icons.volume_up_rounded,
                     () => editor.updateClipProps(
                       clipId,
                       (c) => c['muted'] = !isMuted,
@@ -2044,13 +2162,10 @@ class ClipInspector extends StatelessWidget {
                       value: volume,
                       onChangeStart: (_) => editor.history.begin(),
                       onChangeEnd: (_) => editor.history.end(),
-                      onChanged: (val) => editor.updateClipProps(
-                        clipId,
-                        (c) {
-                          c['volume'] = val;
-                          if (val > 0 && c['muted'] == true) c['muted'] = false;
-                        },
-                      ),
+                      onChanged: (val) => editor.updateClipProps(clipId, (c) {
+                        c['volume'] = val;
+                        if (val > 0 && c['muted'] == true) c['muted'] = false;
+                      }),
                     ),
                   ),
                 ],
@@ -2063,12 +2178,12 @@ class ClipInspector extends StatelessWidget {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: appBackground,
+                    color: Theme.of(context).colorScheme.surfaceContainerLowest,
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: (parseGroupColor(group['color'] as String?) ??
-                              accent)
-                          .withValues(alpha: 0.5),
+                      color:
+                          (parseGroupColor(group['color'] as String?) ?? accent)
+                              .withValues(alpha: 0.5),
                     ),
                   ),
                   child: Row(
@@ -2076,7 +2191,8 @@ class ClipInspector extends StatelessWidget {
                       Icon(
                         Icons.link_rounded,
                         size: 14,
-                        color: parseGroupColor(group['color'] as String?) ??
+                        color:
+                            parseGroupColor(group['color'] as String?) ??
                             accent,
                       ),
                       const SizedBox(width: 6),
@@ -2096,7 +2212,8 @@ class ClipInspector extends StatelessWidget {
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                         ),
-                        onPressed: () => editor.selectGroup(group['id'] as String),
+                        onPressed: () =>
+                            editor.selectGroup(group['id'] as String),
                         child: const Text(
                           'Select',
                           style: TextStyle(fontSize: 11),
@@ -2170,7 +2287,7 @@ class ClipInspector extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: appBackground,
+                    color: Theme.of(context).colorScheme.surfaceContainerLowest,
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: warn.withValues(alpha: 0.35)),
                   ),
@@ -2189,17 +2306,17 @@ class ClipInspector extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           prompt,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
-                            color: textPrimary,
+                            color: Theme.of(context).colorScheme.onSurface,
                             height: 1.3,
                           ),
                         ),
                       ],
                       if (scriptBeatRef != null && scriptBeatRef.isNotEmpty)
-                        _kv('Script beat', scriptBeatRef),
+                        _kv(context, 'Script beat', scriptBeatRef),
                       if (transcriptRef != null && transcriptRef.isNotEmpty)
-                        _kv('Transcript ref', transcriptRef),
+                        _kv(context, 'Transcript ref', transcriptRef),
                     ],
                   ),
                 ),
@@ -2210,8 +2327,7 @@ class ClipInspector extends StatelessWidget {
                 runSpacing: 6,
                 children: [
                   OutlinedButton.icon(
-                    onPressed: () =>
-                        editor.splitClipAtPlayhead(clipId: clipId),
+                    onPressed: () => editor.splitClipAtPlayhead(clipId: clipId),
                     icon: const Icon(Icons.content_cut_rounded, size: 14),
                     label: const Text('Split', style: TextStyle(fontSize: 11)),
                   ),
@@ -2226,7 +2342,10 @@ class ClipInspector extends StatelessWidget {
                   OutlinedButton.icon(
                     onPressed: () => editor.reorderClip(clipId, -1),
                     icon: const Icon(Icons.arrow_back_rounded, size: 14),
-                    label: const Text('Earlier', style: TextStyle(fontSize: 11)),
+                    label: const Text(
+                      'Earlier',
+                      style: TextStyle(fontSize: 11),
+                    ),
                   ),
                   OutlinedButton.icon(
                     onPressed: () => editor.reorderClip(clipId, 1),
@@ -2249,10 +2368,13 @@ class ClipInspector extends StatelessWidget {
                 icon: const Icon(Icons.delete_outline_rounded, size: 15),
                 label: const Text('Remove from timeline'),
               ),
-              const Text(
+              Text(
                 'Source asset remains safe in the Assets pool.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 10, color: muted),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -2294,7 +2416,7 @@ class GroupInspector extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(top: 6),
       child: Material(
-        color: secondary,
+        color: Theme.of(context).colorScheme.surfaceContainer,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
           side: BorderSide(color: groupColor.withValues(alpha: 0.5)),
@@ -2313,10 +2435,10 @@ class GroupInspector extends StatelessWidget {
                       name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: textPrimary,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                   ),
@@ -2333,7 +2455,10 @@ class GroupInspector extends StatelessWidget {
                       if (next == null) return;
                       editor.renameGroup(groupId, next);
                     },
-                    icon: const Icon(Icons.edit_outlined, color: muted),
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   if (onBack != null)
                     IconButton(
@@ -2345,7 +2470,10 @@ class GroupInspector extends StatelessWidget {
                         height: 24,
                       ),
                       onPressed: onBack,
-                      icon: const Icon(Icons.close_rounded, color: muted),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                 ],
               ),
@@ -2362,14 +2490,17 @@ class GroupInspector extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 'Linked clips (${members.length})',
-                style: const TextStyle(fontSize: 11, color: muted),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 6),
               for (final m in members)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: Material(
-                    color: appBackground,
+                    color: Theme.of(context).colorScheme.surfaceContainerLowest,
                     borderRadius: BorderRadius.circular(8),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(8),
@@ -2403,9 +2534,11 @@ class GroupInspector extends StatelessWidget {
                                 (m['timelineEndMs'] as int) -
                                     (m['timelineStartMs'] as int),
                               ),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
-                                color: muted,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                                 fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),

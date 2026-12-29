@@ -41,6 +41,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     super.initState();
     e.view.restore(workspace.prefs['desktop']);
     e.showSilence = e.view.workspace == 'Audio';
+    final firstTakeId = widget.data['firstTakeId'] as String?;
+    if (firstTakeId != null && e.clips.isEmpty) {
+      final asset = e.assetById(firstTakeId);
+      if (asset != null) e.addClipFromAsset(asset, startMs: 0);
+    }
     e.exportConfig.addAll({
       for (final k in ['height', 'codec'])
         if (workspace.prefs.containsKey(k)) k: workspace.prefs[k],
@@ -180,7 +185,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     width: 1,
     height: 20,
     margin: const EdgeInsets.symmetric(horizontal: 6),
-    color: line,
+    color: Theme.of(context).colorScheme.outlineVariant,
   );
 
   Widget _buildMcpAiPill() {
@@ -215,9 +220,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
           decoration: BoxDecoration(
-            color: elevated,
+            color: Theme.of(context).colorScheme.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: line),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -232,14 +239,16 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                       : Icons.play_circle_outline_rounded,
                   integration.changing || !integration.validPort
                       ? null
-                      : () => running ? integration.stop() : integration.start(),
+                      : () =>
+                            running ? integration.stop() : integration.start(),
                   color: running ? success : null,
                 ),
               if (canEmbed)
                 pillIcon(
                   'Copy MCP prompt (includes config & token)',
                   Icons.content_copy_rounded,
-                  () => copyMcpConnectionPrompt(context, integration, workspace),
+                  () =>
+                      copyMcpConnectionPrompt(context, integration, workspace),
                 ),
               pillIcon(
                 'MCP Permissions (${integration.allowed.length}/${rights.length} allowed)',
@@ -265,7 +274,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         decoration: BoxDecoration(
           color: const Color(0xff0d1721),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: line),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
         ),
         child: Center(
           child: Padding(
@@ -273,25 +284,28 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.movie_creation_outlined,
                   size: 36,
-                  color: muted,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'Empty Multi-Clip Project',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: textPrimary,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'Record a screen or camera take, import media, or add an AI Clip Slot from Assets.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: muted),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
@@ -376,29 +390,30 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       mcpRunning: integration.running,
       fetchToken: () => workspace.api.mcpCredential(false),
       copiedMessage: 'AI prompt copied to clipboard.',
-      promptBuilder: ({bool includeConnectionConfig = false, String? bearerToken}) =>
-          buildClipPrompt(
-            projectName: e.project['name'] as String? ?? 'Project',
-            projectId: e.id,
-            editRevision: e.revision,
-            canvasWidth: width,
-            canvasHeight: height,
-            fps: fps,
-            totalTimelineDurationMs: e.duration,
-            mcpEndpoint: integration.endpoint,
-            mcpRunning: integration.running,
-            selectionType: selectionType,
-            groupId: groupId,
-            groupName: groupName,
-            selectedClips: selectedClips,
-            assets: promptAssets,
-            allClips: e.clips,
-            scriptText: scriptText,
-            transcriptExcerpt: transcriptExcerpt,
-            schemaVersion: (e.project['version'] as int?) ?? 2,
-            includeConnectionConfig: includeConnectionConfig,
-            bearerToken: bearerToken,
-          ),
+      promptBuilder:
+          ({bool includeConnectionConfig = false, String? bearerToken}) =>
+              buildClipPrompt(
+                projectName: e.project['name'] as String? ?? 'Project',
+                projectId: e.id,
+                editRevision: e.revision,
+                canvasWidth: width,
+                canvasHeight: height,
+                fps: fps,
+                totalTimelineDurationMs: e.duration,
+                mcpEndpoint: integration.endpoint,
+                mcpRunning: integration.running,
+                selectionType: selectionType,
+                groupId: groupId,
+                groupName: groupName,
+                selectedClips: selectedClips,
+                assets: promptAssets,
+                allClips: e.clips,
+                scriptText: scriptText,
+                transcriptExcerpt: transcriptExcerpt,
+                schemaVersion: (e.project['version'] as int?) ?? 2,
+                includeConnectionConfig: includeConnectionConfig,
+                bearerToken: bearerToken,
+              ),
     );
   }
 
@@ -423,7 +438,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         final asset = await e.registerRecordedAsset(result, autoPlace: false);
         if (!mounted || asset == null) return;
         e.externalBusy = false;
-        e.addClipFromAsset(asset, startMs: e.position);
+        e.addClipFromAsset(asset, append: true);
       }
     } catch (error) {
       if (mounted) message(context, error);
@@ -468,7 +483,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       supportsMultiClip: caps.supportsMultiClipProjects,
       supportsRevealInFileManager: caps.supportsRevealInFileManager,
       fileManagerLabel: caps.fileManagerLabel,
-      onAddAtPlayhead: (asset) => e.addClipFromAsset(asset, startMs: e.position),
+      onAddAtPlayhead: (asset) =>
+          e.addClipFromAsset(asset, startMs: e.position),
       onAppendToEnd: (asset) => e.addClipFromAsset(asset, append: true),
       onRenameAsset: e.renameAsset,
       onDeleteAsset: e.deleteAsset,
@@ -488,13 +504,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         if (e.updateScriptAsset(assetId, scriptText)) return null;
         return e.error ?? 'Could not save the script.';
       },
-      onUpdateAsset: (
-        assetId, {
-        label,
-        prompt,
-        scriptBeatRef,
-        transcriptRef,
-      }) {
+      onUpdateAsset: (assetId, {label, prompt, scriptBeatRef, transcriptRef}) {
         e.updateAssetMetadata(
           assetId,
           label: label,
@@ -524,6 +534,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     if (e.selected == 'screen' || e.selected == 'camera') return e.selected;
     if (e.selected == 'clip' && e.selectedClip != null) {
       final track = e.selectedClip!['track'] as String?;
+      if (track == 'main' || track == 'overlay') return 'screen';
       if (track == 'screen' || track == 'camera') return track!;
     }
     return e.selected;
@@ -541,7 +552,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       dy *= 10;
     }
     e.changeLayout(
-      (layout) => moveLayer(layout[layer], layout, dx.toDouble(), dy.toDouble()),
+      (layout) =>
+          moveLayer(layout[layer], layout, dx.toDouble(), dy.toDouble()),
     );
   }
 
@@ -619,7 +631,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     return SizedBox(
       width: v.right,
       child: Material(
-        color: panel,
+        color: Theme.of(context).colorScheme.surface,
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           children: [
@@ -659,6 +671,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
               LayoutControls(
                 layout: e.effectivePreviewLayout,
                 change: e.changeLayout,
+                applyPreset: e.applyClipPreset,
                 history: e.history,
                 selected: e.selected,
                 select: e.select,
@@ -722,14 +735,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           final isCompact = metrics.size.width < 820;
           final failure = e.saveError ?? e.error;
 
-          void showMobileSheet(
-            String title,
-            WidgetBuilder builder,
-          ) {
+          void showMobileSheet(String title, WidgetBuilder builder) {
             showModalBottomSheet<void>(
               context: context,
               isScrollControlled: true,
-              backgroundColor: panel,
+              backgroundColor: Theme.of(context).colorScheme.surface,
               builder: (ctx) => SafeArea(
                 child: SizedBox(
                   height: size.height * 0.65,
@@ -761,7 +771,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   children: [
                     // Modern mobile top bar
                     Container(
-                      color: panel,
+                      color: Theme.of(context).colorScheme.surface,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 6,
@@ -833,7 +843,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                     ),
                     if (failure != null)
                       Container(
-                        color: secondary,
+                        color: Theme.of(context).colorScheme.surfaceContainer,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 4,
@@ -876,12 +886,18 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                               borderRadius: BorderRadius.circular(
                                 full ? 0 : 16,
                               ),
-                              border: full ? null : Border.all(color: line),
+                              border: full
+                                  ? null
+                                  : Border.all(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .outlineVariant,
+                                    ),
                             ),
                             child: Monitor(
                               v,
                               LayerCanvas(
-                                layout: e.effectivePreviewLayout,
+                                layout: e.canvasBoxes,
                                 selected: full
                                     ? 'layout'
                                     : _effectiveSelectedLayer,
@@ -920,16 +936,21 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: panel,
+                          color: Theme.of(context).colorScheme.surface,
                           borderRadius: pillRadius,
-                          border: Border.all(color: line),
+                          border: Border.all(
+                            color: Theme.of(context).colorScheme.outlineVariant,
+                          ),
                         ),
                         child: Row(
                           children: [
                             IconButton(
                               tooltip: 'Back 5s',
                               onPressed: () => e.seek(e.position - 5000),
-                              icon: const Icon(Icons.replay_5_rounded, size: 20),
+                              icon: const Icon(
+                                Icons.replay_5_rounded,
+                                size: 20,
+                              ),
                             ),
                             Container(
                               width: 38,
@@ -997,9 +1018,15 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                     // Elevated modern bottom editing dock
                     if (!full)
                       Container(
-                        decoration: const BoxDecoration(
-                          color: panel,
-                          border: Border(top: BorderSide(color: line)),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.surface,
+                          border: Border(
+                            top: BorderSide(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .outlineVariant,
+                            ),
+                          ),
                         ),
                         height: 76,
                         child: ListView(
@@ -1031,6 +1058,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                           child: LayoutControls(
                                             layout: e.effectivePreviewLayout,
                                             change: e.changeLayout,
+                                            applyPreset: e.applyClipPreset,
                                             history: e.history,
                                             selected: e.selected,
                                             select: e.select,
@@ -1054,6 +1082,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                             child: LayoutControls(
                                               layout: e.effectivePreviewLayout,
                                               change: e.changeLayout,
+                                              applyPreset: e.applyClipPreset,
                                               history: e.history,
                                               selected: e.selected,
                                               select: e.select,
@@ -1077,6 +1106,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                             child: LayoutControls(
                                               layout: e.effectivePreviewLayout,
                                               change: e.changeLayout,
+                                              applyPreset: e.applyClipPreset,
                                               history: e.history,
                                               selected: e.selected,
                                               select: e.select,
@@ -1140,7 +1170,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                   horizontal: 4,
                                 ),
                                 child: Material(
-                                  color: secondary,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainer,
                                   borderRadius: radius,
                                   child: InkWell(
                                     borderRadius: radius,
@@ -1152,7 +1184,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                       ),
                                       decoration: BoxDecoration(
                                         borderRadius: radius,
-                                        border: Border.all(color: line),
+                                        border: Border.all(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .outlineVariant,
+                                        ),
                                       ),
                                       child: Column(
                                         mainAxisAlignment:
@@ -1219,7 +1255,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
               children: [
                 if (!full)
                   Container(
-                    color: panel,
+                    color: Theme.of(context).colorScheme.surface,
                     padding: EdgeInsets.symmetric(
                       horizontal: size.width < 1040 ? 10 : 14,
                       vertical: 8,
@@ -1239,41 +1275,52 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           e.blocked ? null : () => leaveFor('@record'),
                           color: recordRed,
                         ),
-                        Flexible(
-                          child: TextButton(
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(0, 32),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 6,
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: TextButton(
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(0, 32),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 6,
+                                    ),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: rename,
+                                  child: Text(
+                                    e.project['name'],
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
                               ),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            onPressed: rename,
-                            child: Text(
-                              e.project['name'],
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(0, 32),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 6,
+                                  ),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: save,
+                                child: Text(
+                                  e.saveLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(0, 32),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 6,
-                            ),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          onPressed: save,
-                          child: Text(
-                            e.saveLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: muted),
-                          ),
-                        ),
-                        const Spacer(),
                         _buildMcpAiPill(),
                         _topBarDivider(),
                         if (size.width < 1380)
@@ -1347,7 +1394,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                             context: context,
                             builder: (_) => const Dialog(
                               child: SizedBox(
-                                width: 560,
+                                width: 960,
+                                height: 720,
                                 child: Padding(
                                   padding: EdgeInsets.all(12),
                                   child: SettingsScreen(),
@@ -1361,7 +1409,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   ),
                 if (e.previewEdit != null && !full)
                   ColoredBox(
-                    color: panel,
+                    color: Theme.of(context).colorScheme.surface,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -1465,17 +1513,13 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                           workspace.presets.containsKey(
                                             item.data,
                                           )) {
-                                        e.change(
-                                          (state) => state['layout'] = clone(
-                                            workspace.presets[item.data]!,
-                                          ),
-                                        );
+                                        e.applyClipPreset(workspace.presets[item.data]!);
                                       }
                                     },
                                     builder: (_, _, _) => Monitor(
                                       v,
                                       LayerCanvas(
-                                        layout: e.effectivePreviewLayout,
+                                        layout: e.canvasBoxes,
                                         selected: full
                                             ? 'layout'
                                             : _effectiveSelectedLayer,
@@ -1602,11 +1646,15 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                               thickness: _kRightHandleWidth,
                               onDragUpdate: (dx) {
                                 final maxRight = (size.width * 0.48)
-                                    .clamp(Workbench.minRight, Workbench.maxRight)
+                                    .clamp(
+                                      Workbench.minRight,
+                                      Workbench.maxRight,
+                                    )
                                     .toDouble();
-                                final current = (e.showSilence ? 312.0 : v.right)
-                                    .clamp(Workbench.minRight, maxRight)
-                                    .toDouble();
+                                final current =
+                                    (e.showSilence ? 312.0 : v.right)
+                                        .clamp(Workbench.minRight, maxRight)
+                                        .toDouble();
                                 e.showSilence = false;
                                 v.right = (current - dx).clamp(
                                   Workbench.minRight,
@@ -1617,11 +1665,18 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                               onDragEnd: persist,
                               onDoubleTap: () {
                                 final maxRight = (size.width * 0.48)
-                                    .clamp(Workbench.minRight, Workbench.maxRight)
+                                    .clamp(
+                                      Workbench.minRight,
+                                      Workbench.maxRight,
+                                    )
                                     .toDouble();
-                                final expanded = (maxRight < 420 ? maxRight : 420.0);
+                                final expanded = (maxRight < 420
+                                    ? maxRight
+                                    : 420.0);
                                 e.showSilence = false;
-                                v.right = (v.right - Workbench.defaultRight).abs() < 24
+                                v.right =
+                                    (v.right - Workbench.defaultRight).abs() <
+                                        24
                                     ? expanded
                                     : Workbench.defaultRight;
                                 persist();
@@ -1658,12 +1713,14 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                               },
                               child: Container(
                                 width: 20,
-                                color: panel,
+                                color: Theme.of(context).colorScheme.surface,
                                 alignment: Alignment.center,
-                                child: const Icon(
+                                child: Icon(
                                   Icons.chevron_left_rounded,
                                   size: 16,
-                                  color: muted,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                 ),
                               ),
                             ),
@@ -1696,24 +1753,18 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   ),
                   if (v.maximized == 'timeline')
                     Expanded(
-                      child: TimelineView(
-                        e,
-                        onCopyAiPrompt: _openCopyAiPrompt,
-                      ),
+                      child: TimelineView(e, onCopyAiPrompt: _openCopyAiPrompt),
                     )
                   else
                     SizedBox(
                       height: v.height.clamp(168, size.height * .52),
-                      child: TimelineView(
-                        e,
-                        onCopyAiPrompt: _openCopyAiPrompt,
-                      ),
+                      child: TimelineView(e, onCopyAiPrompt: _openCopyAiPrompt),
                     ),
                 ],
                 if (!full)
                   Container(
                     height: 24,
-                    color: secondary,
+                    color: Theme.of(context).colorScheme.surfaceContainer,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Row(
                       children: [
@@ -1740,7 +1791,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                 ? 'MCP  ●  ${integration.server.clients.length} clients'
                                 : 'MCP  off',
                             style: TextStyle(
-                              color: integration.running ? success : muted,
+                              color: integration.running
+                                  ? success
+                                  : Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                             ),
                           ),
                         ),
@@ -1792,7 +1847,9 @@ class _ResizeHandleState extends State<_ResizeHandle> {
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onHorizontalDragStart: v ? null : (_) => setState(() => _dragging = true),
+        onHorizontalDragStart: v
+            ? null
+            : (_) => setState(() => _dragging = true),
         onHorizontalDragUpdate: v
             ? null
             : (details) => widget.onDragUpdate(details.delta.dx),
@@ -1829,7 +1886,7 @@ class _ResizeHandleState extends State<_ResizeHandle> {
           width: v ? double.infinity : widget.thickness,
           height: v ? widget.thickness : null,
           child: ColoredBox(
-            color: appBackground,
+            color: Theme.of(context).colorScheme.surfaceContainerLowest,
             child: LayoutBuilder(
               builder: (_, constraints) {
                 final maxSpan = v
@@ -1844,7 +1901,9 @@ class _ResizeHandleState extends State<_ResizeHandle> {
                     width: v ? barLength : (active ? 2 : 1.5),
                     height: v ? (active ? 2 : 1.5) : barLength,
                     decoration: BoxDecoration(
-                      color: active ? accent : line,
+                      color: active
+                          ? accent
+                          : Theme.of(context).colorScheme.outlineVariant,
                       borderRadius: active ? BorderRadius.zero : pillRadius,
                     ),
                   ),

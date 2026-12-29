@@ -50,8 +50,7 @@ actor FrameSampler {
     if let assets = payload.assets { draft.assets = assets }
     if let clips = payload.clips { draft.clips = clips }
     if let groups = payload.groups { draft.groups = groups }
-    let allowEmpty = draft.version == 2 && (draft.media.isEmpty || !draft.clips.isEmpty)
-    try draft.edit.validate(draft.duration, allowEmptyRanges: allowEmpty)
+    try draft.edit.validate(draft.duration, allowEmptyRanges: draft.allowsEmptyRanges)
 
     let folder = draft.media.isEmpty
       ? url

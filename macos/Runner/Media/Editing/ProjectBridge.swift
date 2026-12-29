@@ -422,21 +422,57 @@ final class ProjectBridge: @preconcurrency ProjectApi {
     }
     let folder = try await storage.location(projectId)
     var project = try ProjectStorageService.read(folder)
-    if let existing = project.assets.first(where: { $0.id.lowercased() == assetId.lowercased() }) {
-      return try existing.jsonString()
+    func response(_ primary: ProjectAsset, _ value: MovieProject) throws -> String {
+      guard let cameraId = primary.metadata?.takeCameraId,
+            let camera = value.assets.first(where: { $0.id == cameraId }),
+            let take = value.assetFolders.first(where: { $0.id == primary.folderId }) else {
+        return try primary.jsonString()
+      }
+      let encoded = try JSONEncoder().encode(primary)
+      guard var result = try JSONSerialization.jsonObject(with: encoded) as? [String: Any] else {
+        throw MediaFailure("Invalid recorded asset metadata.")
+      }
+      result["takeFolder"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(take))
+      result["takeCamera"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(camera))
+      return String(decoding: try JSONSerialization.data(withJSONObject: result), as: UTF8.self)
     }
-    let relativePath = "Media/Assets/\(assetId).mov"
-    let fileURL = try await storage.validateMediaAssetPath(relative: relativePath, in: folder)
-    let metadata = AssetMetadata(captureMode: captureMode)
-    let asset = try await storage.inspectAsset(
-      at: fileURL,
-      id: assetId,
-      kind: captureMode,
-      label: label,
-      origin: "recorded",
-      relativeMediaPath: relativePath,
-      metadata: metadata
-    )
+    if let existing = project.assets.first(where: { $0.id.lowercased() == assetId.lowercased() }) {
+      return try response(existing, project)
+    }
+    let masterPath = "Media/Assets/\(assetId).mov"
+    let master = try await storage.validateMediaAssetPath(relative: masterPath, in: folder)
+    var primaryPath = masterPath
+    var metadata = AssetMetadata(captureMode: captureMode)
+    var webcam: ProjectAsset?
+    if captureMode == "screen_camera" {
+      let takePath = "Media/Assets/\(assetId)"
+      let takeDir = folder.appendingPathComponent(takePath)
+      try await storage.splitRecordedTake(master: master, directory: takeDir)
+      primaryPath = takePath + "/screen.mov"
+      let cameraId = UUID().uuidString
+      metadata.takeCameraId = cameraId
+      webcam = try await storage.inspectAsset(at: takeDir.appendingPathComponent("webcam.mov"),
+        id: cameraId, kind: "camera_only", label: "Webcam", origin: "recorded",
+        relativeMediaPath: takePath + "/webcam.mov", metadata: AssetMetadata(captureMode: "camera_only"))
+      webcam?.folderId = assetId
+    }
+    var asset = try await storage.inspectAsset(
+      at: folder.appendingPathComponent(primaryPath), id: assetId, kind: captureMode,
+      label: webcam == nil ? label : "Screen", origin: "recorded",
+      relativeMediaPath: primaryPath, metadata: metadata)
+    // Load the latest metadata after asynchronous exports, preserving other saved edits.
+    project = try ProjectStorageService.read(folder)
+    if let existing = project.assets.first(where: { $0.id == assetId }) { return try response(existing, project) }
+    if var webcam {
+      // Both source intervals use the clock of the original multitrack recording.
+      let duration = max(asset.mediaDurationMs, webcam.mediaDurationMs)
+      asset.mediaDurationMs = duration
+      webcam.mediaDurationMs = duration
+      asset.folderId = assetId
+      project.assetFolders.append(AssetFolder(id: assetId, name: label, parentId: nil,
+        createdAt: Date().timeIntervalSince1970))
+      project.assets.append(webcam)
+    }
     project.assets.append(asset)
     try project.validateV2()
     try await storage.saveProject(project, id: project.id)
@@ -444,7 +480,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
       let (reloaded, _) = try await storage.load(projectId)
       try await editor.syncProject(reloaded)
     }
-    return try asset.jsonString()
+    return try response(asset, project)
   }
 
   func getAssetThumbnail(projectId: String, assetId: String, timeMs: Int64) async throws -> String? {

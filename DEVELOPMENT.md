@@ -534,3 +534,69 @@ source files in the selected library, read the duplicated project's camera
 file, and decoded an exported frame showing the screen and the camera inset.
 To check with hardware, choose a library folder, record Screen + Camera, stop,
 then open both resulting video files individually.
+
+### In-project sources, Home and per-clip framing
+
+Home shows the owning web project. On older web libraries, missing Trash flags
+default to false and stored capture records with a known parent are hidden from
+the project list. New in-project capture metadata and source bytes stay under
+the owning project. Opening an older web project with combined source mappings
+restores its Screen and Webcam asset entries.
+
+New combined takes create a folder in the Assets panel on web and Mac. The
+primary asset links to the separate webcam asset by ID. Quick Start places the
+first take on the timeline, and a new take recorded from the editor appends
+after the previous one. Camera-only clips start full canvas; combined clips
+start with tutorial framing. Each clip stores its own frame. Inspector and
+dragged presets target the selection or active clip and scale their coordinates
+to the shared output canvas.
+
+On macOS the capture writer preserves the multitrack master. The storage actor
+uses AVMutableComposition and AVAssetExportSession passthrough to stage the
+screen (with microphone) and webcam MOVs, retaining track time offsets. Both
+files are validated before publishing their directory. ProjectBridge registers
+the folder and both source assets in the same metadata save.
+
+Verification: Flutter regression suite, macOS debug build and Xcode native
+tests. Chrome recorded synthetic camera-only and combined takes, checked the
+Home count and folder contents, duplicated and reopened the project and decoded
+the exported screen and webcam pixels. Physical device permissions and
+appearance with the developer's camera are manual checks.
+
+### Kept takes, web autosave, canvas resize and frame box
+
+- **First take (web).** A recording made from Home stored only raw `sources`, so
+  adding a second take left it out of the timeline. `adoptSources` in
+  `web/framecast_media.js` now gives it assets, a folder (screen + camera) and
+  clips when the project opens, honouring existing cuts, and sets
+  `sourcesAdopted`. Source files stay unchanged. A project that already lost its
+  first take gets it back in Assets; its timeline is left alone. macOS already
+  did this through `migrateToV2`.
+- **Autosave (web).** `updateEdit` saves 450 ms after the last edit, like
+  `EditorSession.swift`. Hiding, closing or leaving the page saves at once, and
+  the browser asks before unloading with unsaved edits. Failures reach the
+  editor through `saveError`.
+- **Canvas resize (all platforms).** `updateCanvas` and `replaceLayout` in
+  `edit_model.dart` scale every clip's `layerOverride` with the canvas in one
+  undo step. The editor and MCP layout commands share them.
+- **Frame box (all platforms).** `activeLayerClipFor` accepts only a clip under
+  the playhead. Selecting or placing a clip elsewhere moves a parked playhead to
+  it; drags and context menus do not. Tracks with no picture show no box.
+- **Emptied projects.** Deleting every clip and asset leaves an empty timeline.
+  Before, `isMultiClipProject` turned false and the editor drew the original
+  recording from `edit.ranges`. Projects stay empty when reopened on web and
+  Mac, also when only the clips were deleted. The Mac model now saves the same
+  `sourcesAdopted` marker as web, and infers it for older files that still hold
+  assets or clips. The original movie is kept on disk. A Mac project emptied
+  before this change has no marker, so it opens as its recording until it is
+  emptied again.
+- The web preview also loads the first frame eagerly, so it is no longer black
+  at 0:00.
+
+Executed: `node --test test/web/framecast_media_test.mjs` (10 passed), `fvm flutter
+analyze` (no issues), `fvm flutter test` (153 passed), `xcodebuild test`
+(succeeded), web release build. In headless Chrome with synthetic devices: Home
+recording, second take, 9:16, refresh, reselect, and an MP4 export decoded for
+picture and sound. Manual: the same flow on the Mac app with a real camera and
+screen, and on web with real devices.
+
