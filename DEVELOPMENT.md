@@ -9,6 +9,8 @@ Phases 0–11, then (December 2026) web take folders, in-project sources with
 per-clip framing, emptied timelines staying empty, and the three-item sidebar with
 a single Settings page. All merged to `master` and released to web.
 
+On a branch, not merged: web MP4 export above 720p (H.264 level chosen per export).
+
 ## In progress: landing page (branch `feat/landing-page`, not released)
 
 - The Next.js landing page now lives in `landing/`; its old repository will be
@@ -30,8 +32,8 @@ a single Settings page. All merged to `master` and released to web.
 - A Mac project emptied before the `sourcesAdopted` marker existed opens showing
   its recording until it is emptied again.
 - There is no button to restore a removed recording to a project.
-- Web export gives MP4 only up to 720p. `web/framecast_media.js` always asks for
-  H.264 level 3.1, so 1080p falls back to WebM.
+- Web export gives MP4 only when the browser can encode H.264 and AAC at the chosen
+  size; otherwise it gives WebM. Only Chrome on a Mac has been checked.
 - An app installed from `/rec-edit/` will open the landing page after the release;
   reinstall it from `/rec-edit/app/`.
 - `TESTING.md` describes Phase 8 and its test counts are old.

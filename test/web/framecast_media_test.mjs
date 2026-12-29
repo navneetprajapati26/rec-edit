@@ -6,6 +6,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../../web/framecast_media.js', import.meta.url), 'utf8');
+const muxerSource = readFileSync(new URL('../../web/framecast_mp4.js', import.meta.url), 'utf8');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const plain = value => JSON.parse(JSON.stringify(value));
 
@@ -43,7 +44,7 @@ function engine(projects, media) {
     },
   });
   vm.runInContext(source, context);
-  return { framecast: context.framecast, db, state };
+  return { framecast: context.framecast, db, state, context };
 }
 
 const id = '11111111-1111-4111-8111-111111111111';
@@ -198,4 +199,104 @@ test('renaming an open project survives the next autosave', async () => {
   await edit(0.1, 1);
   await sleep(600);
   assert.equal(db.get(id).name, 'New name');
+});
+
+// ---- MP4 export ----
+
+// A 2D context whose calls do nothing, and an encoder that records its configs.
+const canvasContext = () => new Proxy({}, {
+  get: (target, key) => key in target ? target[key] : () => ({ addColorStop() {}, width: 0 }),
+});
+
+// `supports(config)` decides what the browser can encode. `avcC` is the decoder config it reports.
+async function exporter({ supports = () => true, canvas = layout(), avcC = [1, 100, 0, 40, 255] } = {}) {
+  const project = recording(['screen', 'camera'], { width: canvas.width, height: canvas.height });
+  project.edit.layout = canvas;
+  const { framecast, state, context } = engine([project], opfs(project));
+  const probed = [];
+  const configured = [];
+  const downloads = [];
+  Object.assign(context, {
+    VideoEncoder: class {
+      static async isConfigSupported(config) { probed.push(plain(config)); return { supported: supports(config) }; }
+      constructor({ output }) { this.output = output; }
+      configure(config) { configured.push(plain(config)); }
+      encode(frame, { keyFrame }) {
+        this.output({ byteLength: 4, copyTo: b => b.set([0, 0, 0, 0]), timestamp: frame.timestamp, duration: frame.duration,
+          type: keyFrame ? 'key' : 'delta' }, { decoderConfig: { description: new Uint8Array(avcC).buffer } });
+      }
+      async flush() {}
+      close() {}
+    },
+    AudioEncoder: class { static async isConfigSupported() { return { supported: true }; } },
+    EncodedVideoChunk: class {}, EncodedAudioChunk: class {},
+    VideoFrame: class { constructor(_, init) { Object.assign(this, init); } close() {} },
+    URL: { createObjectURL: blob => { downloads.push(blob); return 'blob:x'; }, revokeObjectURL() {} },
+  });
+  context.document.createElement = () => ({ ...element(), getContext: canvasContext, click() {} });
+  vm.runInContext(muxerSource, context);
+  await framecast.openProject(id);
+  downloads.length = 0;
+  const run = options => framecast.exportMovie(
+    JSON.stringify({ height: 1080, fps: 30, mbps: 12, rangeJson: '[[0,100]]', ...options }), 'Movie');
+  return { framecast, state, context, probed, configured, downloads, run };
+}
+
+const portrait = () => ({ ...layout(), width: 1080, height: 1920 });
+for (const [name, options, canvas, codec, width, height] of [
+  ['720p', { height: 720, mbps: 8 }, layout(), 'avc1.64001f', 1280, 720],
+  ['720p at 60 fps', { height: 720, mbps: 8, fps: 60 }, layout(), 'avc1.640020', 1280, 720],
+  ['1080p landscape', {}, layout(), 'avc1.640028', 1920, 1080],
+  ['1080p portrait', {}, portrait(), 'avc1.640028', 1080, 1920],
+  ['1080p above 20 Mbps', { mbps: 40 }, layout(), 'avc1.640029', 1920, 1080],
+  ['1080p at 60 fps', { fps: 60 }, layout(), 'avc1.64002a', 1920, 1080],
+  ['4K', { height: 2160, mbps: 44 }, layout(), 'avc1.640033', 3840, 2160],
+  ['4K at 60 fps', { height: 2160, mbps: 44, fps: 60 }, layout(), 'avc1.640034', 3840, 2160],
+]) {
+  test(`${name} exports MP4 with ${codec}, checked and configured alike`, async () => {
+    const { probed, configured, run } = await exporter({ canvas });
+    assert.equal(await run(options), 'Movie.mp4');
+    assert.deepEqual(configured, [{ codec, width, height, framerate: options.fps || 30, bitrate: (options.mbps || 12) * 1e6 }]);
+    assert.deepEqual(probed.at(-1), configured[0]);
+  });
+}
+
+test('export falls to a lower H.264 profile at the same level', async () => {
+  const { configured, run } = await exporter({ supports: c => c.codec.startsWith('avc1.42') });
+  assert.equal(await run(), 'Movie.mp4');
+  assert.equal(configured[0].codec, 'avc1.420028');
+});
+
+test('the MP4 carries the decoder config the encoder reported', async () => {
+  const avcC = [1, 77, 64, 42, 255, 225, 0, 1, 9];
+  const { downloads, run } = await exporter({ avcC });
+  await run();
+  const bytes = Buffer.from(await downloads.at(-1).arrayBuffer());
+  const at = bytes.indexOf('avcC');
+  assert.equal(bytes.readUInt32BE(at - 4), 8 + avcC.length);
+  assert.deepEqual([...bytes.subarray(at + 4, at + 4 + avcC.length)], avcC);
+});
+
+test('without H.264 the export is an honest WebM', async () => {
+  const { context, configured, run, framecast } = await exporter({ supports: () => false });
+  context.MediaRecorder = class {
+    static isTypeSupported(type) { return type.startsWith('video/webm'); }
+    start() {}
+    stop() { this.ondataavailable({ data: new Blob(['x']) }); this.onstop(); }
+  };
+  context.document.createElement = () => ({ ...element(), getContext: canvasContext, click() {},
+    captureStream: () => ({ getTracks: () => [], addTrack() {} }) });
+  assert.equal(await run(), 'Movie.webm');
+  assert.match(JSON.parse(framecast.exportMetadata()).format, /^WebM/);
+  assert.equal(configured.length, 0);
+});
+
+test('MP4 capability follows the default 1080p export', async () => {
+  const full = await exporter();
+  assert.equal(JSON.parse(await full.framecast.detectCapabilities()).h264Encoding, true);
+  assert.ok(full.probed.some(c => c.codec === 'avc1.640028' && c.width === 1920 && c.height === 1080));
+  const small = await exporter({ supports: c => c.height <= 720 });
+  const capabilities = JSON.parse(await small.framecast.detectCapabilities());
+  assert.equal(capabilities.h264Encoding, false);
+  assert.ok(!capabilities.supportedExportFormats.some(f => f.startsWith('MP4')));
 });
