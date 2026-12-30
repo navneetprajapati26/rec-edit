@@ -6,7 +6,7 @@ import {basePath,description,siteUrl} from './site.mjs';
 const inter=Inter({subsets:['latin'],variable:'--font-inter'});
 
 const title='RECedit — Free tutorial recorder and video editor';
-const image={url:siteUrl+'/og.jpg',width:1200,height:630,alt:'RECedit — Record it. Edit it. The timeline editor with a vertical tutorial open.'};
+const image={url:siteUrl+'/og.jpg',width:1200,height:630,alt:'RECedit — Record it. Edit it. The dark timeline editor with a vertical tutorial open.'};
 
 export const metadata={
   metadataBase:new URL(siteUrl+'/'),

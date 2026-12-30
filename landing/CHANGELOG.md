@@ -21,3 +21,6 @@
 - Added a formats section for tutorials, full-length videos, reels, shorts and social posts, with platform logos on each card.
 - Added floating platform logos and a "You’re the creator" message, linked to the MCP section, to the hero artwork.
 - Explained MCP in plain language and grouped the tool reference into 11 categories with example requests.
+- Redesigned the page around new dark-theme screenshots of the Mac app: a full-width hero, a six-step studio tour with close-ups, and feature tiles for the timeline, silence removal, layouts, assets, video details and export.
+- Added sections for the phone camera, downloads (browser, Mac and Android) and common questions, and a header that stays in view on large screens.
+- Replaced the old light screenshots and rebuilt the social image.
