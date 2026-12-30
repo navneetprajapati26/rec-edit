@@ -1065,3 +1065,8 @@ loaded as they come into view).
 Checked: the static build with the `/rec-edit` base path, every local file and anchor, both
 download links, and the page in Chromium at 375, 768 and 1440 px, light at each and dark at 1440.
 Not checked: Safari, Firefox, a real phone, the live site. The teleprompter has no screenshot.
+
+Later the same day: below 1000 px the video formats are one row to swipe instead of a tall stack,
+an "About the developer" button links to the portfolio, and `share.jpg` (logo, headline, editor)
+replaces `og.jpg` as the image for shared links. Not checked: WhatsApp and LinkedIn themselves,
+which need the live site.

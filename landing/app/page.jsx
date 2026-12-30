@@ -2,11 +2,11 @@ import Shot,{Crop} from './Shot';
 import StudioTour from './StudioTour';
 import ToolBrowser from './ToolBrowser';
 import PlatformLogos,{allPlatforms} from './PlatformLogos';
-import {basePath,description,download,github,release,siteUrl} from './site.mjs';
+import {basePath,description,developer,download,github,release,siteUrl} from './site.mjs';
 
 // The Flutter web app is deployed beside this page, so it needs a plain link, not next/link.
 const appUrl=basePath+'/app/';
-const jsonLd={'@context':'https://schema.org','@type':'SoftwareApplication',name:'RECedit',description,url:siteUrl+'/',image:siteUrl+'/og.jpg',screenshot:siteUrl+'/shots/editor.webp',applicationCategory:'MultimediaApplication',operatingSystem:'macOS, Android, Web browser',softwareVersion:release,isAccessibleForFree:true,offers:{'@type':'Offer',price:'0',priceCurrency:'USD'},sameAs:github};
+const jsonLd={'@context':'https://schema.org','@type':'SoftwareApplication',name:'RECedit',description,url:siteUrl+'/',image:siteUrl+'/share.jpg',screenshot:siteUrl+'/shots/editor.webp',applicationCategory:'MultimediaApplication',operatingSystem:'macOS, Android, Web browser',softwareVersion:release,isAccessibleForFree:true,offers:{'@type':'Offer',price:'0',priceCurrency:'USD'},sameAs:github};
 
 // Canvas size, then the screen and camera boxes [x, y, width, height] of the app's built-in layouts.
 const formats=[
@@ -65,7 +65,7 @@ export default function Home(){return <>
 
 <section id="formats" className="block">
   <div className="intro"><div><small>What you can make</small><h2>Reels, shorts or the full lesson.</h2></div><p>Pick a layout, make your cut and export the file. Then upload it wherever your audience is.</p></div>
-  <div className="formatGrid">{formats.map(([title,ratio,width,height,screen,camera,body,names])=><article key={title}><div className="canvasStage" aria-hidden="true"><div className={width>height?'canvas wide':'canvas'} style={{aspectRatio:width+'/'+height}}><span style={box(screen,width,height)}/><span className="cam" style={box(camera,width,height)}/></div></div><h3>{title}</h3><b className="ratio">{ratio}</b><p>{body}</p><PlatformLogos names={names} label={title+' work well on'}/></article>)}</div>
+  <div className="formatGrid" role="group" aria-label="Video formats" tabIndex="0">{formats.map(([title,ratio,width,height,screen,camera,body,names])=><article key={title}><div className="canvasStage" aria-hidden="true"><div className={width>height?'canvas wide':'canvas'} style={{aspectRatio:width+'/'+height}}><span style={box(screen,width,height)}/><span className="cam" style={box(camera,width,height)}/></div></div><h3>{title}</h3><b className="ratio">{ratio}</b><p>{body}</p><PlatformLogos names={names} label={title+' work well on'}/></article>)}</div>
 </section>
 
 <section id="studio" className="panel studio">
@@ -116,5 +116,7 @@ export default function Home(){return <>
 <section className="block faq"><h2>Good to know.</h2><div>{questions.map(([question,answer])=><details key={question}><summary>{question}</summary><p>{answer}</p></details>)}</div></section>
 
 <section className="panel source"><div className="rings" aria-hidden="true"/><small>Open source</small><h2>Your next lesson starts here.</h2><div className="actions"><a className="button" href={appUrl}>Start recording</a><a className="button ghost" href={github}>Explore on GitHub ↗</a></div></section>
+
+<section className="maker"><div><small>Made by</small><h2>Navneet Prajapati</h2><p>RECedit is designed and built by one developer.</p></div><a className="button" href={developer}>About the developer <span aria-hidden="true">↗</span></a></section>
 </main>
-<footer><span>RECedit</span><p>Platform names and logos belong to their owners. RECedit is not affiliated with them.</p><a href={github}>GitHub ↗</a><a href="#">Back to top ↑</a></footer></>}
+<footer><span>RECedit</span><p>Platform names and logos belong to their owners. RECedit is not affiliated with them.</p><a href={developer}>Developer ↗</a><a href={github}>GitHub ↗</a><a href="#">Back to top ↑</a></footer></>}

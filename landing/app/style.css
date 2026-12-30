@@ -203,13 +203,19 @@ details p{margin:0 0 22px;max-width:60ch}
 .source h2{font-size:clamp(48px,8.4vw,116px);max-width:9ch;margin-bottom:.35em}
 .source .button:not(.ghost){background:#241c19;color:#fff7ec}
 .source .ghost{background:var(--orange)}
+.maker{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px 40px;margin-bottom:40px;padding:clamp(24px,3.5vw,44px) clamp(24px,5vw,76px);border-radius:32px;background:var(--soft)}
+.maker h2{font-size:clamp(32px,4vw,54px);margin:.2em 0 .15em}
+.maker p{margin:0}
 footer{display:flex;align-items:center;justify-content:space-between;gap:12px 32px;flex-wrap:wrap;padding:22px 0;border-top:1px solid var(--line)}
 footer span{font-weight:700}
 footer p{margin:0 auto 0 0;font-size:14px;max-width:none}
 
 /* Smaller screens */
 @media(max-width:1000px){
-  .formatGrid,.facts,.downloads,.bento{grid-template-columns:1fr 1fr}
+  .facts,.downloads,.bento{grid-template-columns:1fr 1fr}
+  /* The formats become one row to swipe. It runs to the screen edge, so the next card shows. */
+  .formatGrid{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:min(74vw,300px);gap:18px;margin-inline:-4vw;padding:4px 4vw 14px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:4vw;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:var(--orange) transparent}
+  .formatGrid article{scroll-snap-align:start}
   .downloads .tile:first-child{grid-column:1/-1}
 }
 @media(max-width:820px){
@@ -222,7 +228,9 @@ footer p{margin:0 auto 0 0;font-size:14px;max-width:none}
   .phoneArt{max-width:420px;margin:12px 0 32px}
 }
 @media(max-width:620px){
-  .formatGrid,.downloads,.bento{grid-template-columns:1fr}
+  .downloads,.bento{grid-template-columns:1fr}
+  .canvasStage{height:210px}
+  .canvas{height:170px}
   h1{font-size:19vw}
   .bleed{object-position:21%}
   .panel{border-radius:24px}

@@ -24,3 +24,4 @@
 - Redesigned the page around new dark-theme screenshots of the Mac app: a full-width hero, a six-step studio tour with close-ups, and feature tiles for the timeline, silence removal, layouts, assets, video details and export.
 - Added sections for the phone camera, downloads (browser, Mac and Android) and common questions, and a header that stays in view on large screens.
 - Replaced the old light screenshots and rebuilt the social image.
+- Made the video formats one row to swipe on phones and tablets, added an About the developer section, and replaced the social image with the logo, headline and editor (`share.jpg`).

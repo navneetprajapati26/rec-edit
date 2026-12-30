@@ -38,7 +38,7 @@ relative to `landing/` unless they start with `../`.
 
 - The SVG logos come from `../assets/logo`. The system color scheme selects the
   wordmark. Orange is `#FF5F20` and the light wordmark uses `#393030`.
-- `public/og.jpg` is the 1200 × 630 social image. `favicon.png` and `icon-192.png`
+- `public/share.jpg` is the 1200 × 630 image WhatsApp and LinkedIn show for a shared link. `favicon.png` and `icon-192.png`
   are the site icons.
 - Reduced-motion preferences disable animation and smooth scrolling.
 - `public/shots/` holds the screenshots, all from the Mac app in its dark theme. Whole
@@ -49,13 +49,16 @@ relative to `landing/` unless they start with `../`.
   code, an MCP token, or device, window and file names that are private. When a crop
   changes size, update its `width` and `height` in `app/page.jsx`.
 - The phone in the phone camera section is drawn with CSS; it is not a screenshot.
-- `og.jpg` uses the same editor screenshot. Rebuild it when the editor changes much.
+- `share.jpg` shows the logo, the headline and the editor. Apps keep an old image for days, so
+  save a changed one under a new name and update it in `app/layout.jsx` and `app/page.jsx`.
+- The developer link is `developer` in `app/site.mjs`.
 
 ## Manual checks
 
 - Resize below 720 px, switch the system theme and enable reduced motion.
 - Pick a few MCP tool groups, then search for `webcam`.
+- On a phone, swipe the video formats from left to right.
 - Go through the six tour steps, try a close-up in each and open a full-size screenshot.
 - Open each question, and check that both download links start a download.
 - After a deploy, open the landing page, follow Start recording to `app/`, and
-  check that `og.jpg` and `sitemap.xml` load.
+  check that `share.jpg` and `sitemap.xml` load.
