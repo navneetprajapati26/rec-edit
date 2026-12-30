@@ -57,6 +57,7 @@ relative to `landing/` unless they start with `../`.
 
 - Resize below 720 px, switch the system theme and enable reduced motion.
 - Pick a few MCP tool groups, then search for `webcam`.
+- On a phone, open the menu, follow a link and check that the menu closes.
 - On a phone, swipe the video formats from left to right.
 - Go through the six tour steps, try a close-up in each and open a full-size screenshot.
 - Open each question, and check that both download links start a download.

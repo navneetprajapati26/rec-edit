@@ -1,4 +1,5 @@
 import Shot,{Crop} from './Shot';
+import SiteNav from './SiteNav';
 import StudioTour from './StudioTour';
 import ToolBrowser from './ToolBrowser';
 import PlatformLogos,{allPlatforms} from './PlatformLogos';
@@ -42,7 +43,7 @@ export default function Home(){return <>
 <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(jsonLd).replace(/</g,'\\u003c')}}/>
 <header>
   <a href="#" aria-label="RECedit home"><picture><source media="(prefers-color-scheme: dark)" srcSet="./Logo_for_dark.svg"/><img width="84" height="42" src="./logo_for_light.svg" alt="RECedit"/></picture></a>
-  <nav aria-label="Main"><a href="#studio">Studio</a><a href="#features">Features</a><a href="#phone">Phone camera</a><a href="#mcp">Edit with AI</a><a href="#download">Download</a></nav>
+  <SiteNav/>
   <a className="button start" href={appUrl}>Start recording</a>
 </header>
 <main>

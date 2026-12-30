@@ -1068,5 +1068,6 @@ Not checked: Safari, Firefox, a real phone, the live site. The teleprompter has 
 
 Later the same day: below 1000 px the video formats are one row to swipe instead of a tall stack,
 an "About the developer" button links to the portfolio, and `share.jpg` (logo, headline, editor)
-replaces `og.jpg` as the image for shared links. Not checked: WhatsApp and LinkedIn themselves,
+replaces `og.jpg` as the image for shared links. The phone header is one row with a
+menu button (`SiteNav.jsx`). Not checked: WhatsApp and LinkedIn themselves,
 which need the live site.

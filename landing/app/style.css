@@ -39,6 +39,10 @@ nav{display:flex;flex-wrap:wrap;gap:8px clamp(12px,2.4vw,32px);font-weight:700}
 nav a:hover{text-decoration:underline;text-underline-offset:5px}
 header nav{margin-left:auto;font-size:16px}
 header .button{padding:9px 18px;white-space:nowrap}
+.menuButton{display:none;place-content:center;gap:7px;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:50%;background:none;color:inherit;cursor:pointer}
+.menuButton span{width:18px;height:2px;border-radius:2px;background:currentColor;transition:transform .2s}
+.menuButton[aria-expanded=true] span:first-child{transform:translateY(4.5px) rotate(45deg)}
+.menuButton[aria-expanded=true] span:last-child{transform:translateY(-4.5px) rotate(-45deg)}
 
 /* Hero */
 .hero{padding-top:clamp(36px,5vw,72px)}
@@ -219,9 +223,15 @@ footer p{margin:0 auto 0 0;font-size:14px;max-width:none}
   .downloads .tile:first-child{grid-column:1/-1}
 }
 @media(max-width:820px){
-  header{flex-wrap:wrap;justify-content:space-between;position:static;border-radius:28px}
-  header nav{order:1;width:100%;margin:0;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding:2px 12px 6px 0}
-  html{scroll-padding:24px}
+  /* One slim row: logo, Start recording, menu button. The links open below it. */
+  header{top:8px;gap:8px;margin-top:8px;padding:6px 6px 6px 16px}
+  header .button{margin-left:auto;font-size:16px}
+  .menuButton{display:grid;order:1}
+  header nav{display:none;position:absolute;inset:calc(100% + 8px) 0 auto;padding:8px 20px;border:1px solid var(--line);border-radius:24px;background:var(--paper);box-shadow:0 18px 40px #0003;font-size:18px}
+  header nav.open{display:block}
+  header nav a{display:block;padding:13px 0}
+  header nav a+a{border-top:1px solid var(--line)}
+  html{scroll-padding:80px}
   .intro,.phone,.steps,.connect,.toolLayout,.extras,.faq,.tourText{grid-template-columns:1fr}
   .toolGroups{flex-flow:row wrap;gap:8px}
   .toolGroups button{border:1px solid #897975;border-radius:30px;padding:7px 13px;font-size:14px}
