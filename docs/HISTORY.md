@@ -1075,3 +1075,9 @@ the share image and the web app load. Not checked: the WhatsApp and LinkedIn pre
 The hero buttons then moved from a separate right-hand column to the left edge under the
 introduction (`.heroActions`): larger, with record and download icons, and full width on phones.
 Checked in Chromium at 375, 768, 1020 and 1440 px, and in dark at 1440, with the production build.
+
+## Custom domain recedit.xyz (30 December 2026)
+
+GitHub Pages now uses `recedit.xyz` (DNS at Spaceship). The site is built for the domain root, and
+canonical, social and sitemap links always use `https` (`landing/app/site.mjs`). The old GitHub
+address redirects to the domain, so browser recordings made there are no longer reachable.

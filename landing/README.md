@@ -3,8 +3,8 @@
 The public landing page for RECedit, built with Next.js. It is always exported as
 static files, so there is no server to run and no `npm start`.
 
-- Landing page: https://navneetprajapati26.github.io/rec-edit/
-- Web app: https://navneetprajapati26.github.io/rec-edit/app/ (the Flutter project in the [repository root](../README.md))
+- Landing page: https://recedit.xyz/
+- Web app: https://recedit.xyz/app/ (the Flutter project in the [repository root](../README.md))
 
 ## Run locally
 
@@ -24,11 +24,11 @@ deployed.
 
 | Variable | Meaning | On GitHub Pages |
 | --- | --- | --- |
-| `PAGES_BASE_PATH` | Path the site is served under. Leave empty at a domain root. | `/rec-edit` |
-| `SITE_URL` | Full public URL including the path, used for canonical, social and sitemap links. Defaults to the GitHub Pages address. | `https://navneetprajapati26.github.io/rec-edit` |
+| `PAGES_BASE_PATH` | Path the site is served under. Leave empty at a domain root. | empty |
+| `SITE_URL` | Full public URL including the path, used for canonical, social and sitemap links. `http` becomes `https`. Defaults to the custom domain. | `https://recedit.xyz` |
 
 ```sh
-PAGES_BASE_PATH=/rec-edit SITE_URL=https://navneetprajapati26.github.io/rec-edit npm run build
+SITE_URL=https://recedit.xyz npm run build
 ```
 
 ## Deployment
@@ -39,16 +39,15 @@ page and the Flutter app, puts the app in `app/`, and publishes both through the
 by hand, and do not add a page or folder named `app` to the export: that path is
 reserved for the Flutter app.
 
-## Moving to a custom domain
+## Custom domain
 
-The domain is not set up yet. Set it in the GitHub Pages settings, wait for the
-certificate and turn on Enforce HTTPS. Then run the workflow again so it builds with
-the new path and an `https` address. For a build by hand at
-a domain root, leave `PAGES_BASE_PATH` empty and set `SITE_URL` to the new address.
-Also update the addresses written in the README files.
+`recedit.xyz` is set in the GitHub Pages settings. Its DNS is at Spaceship: four `A`
+records on `@` to GitHub Pages (185.199.108.153 to 185.199.111.153) and a `www`
+`CNAME` to `navneetprajapati26.github.io`. Keep Enforce HTTPS on, because browser
+recording needs it. After changing the domain, run the workflow again so the site is
+built for the new path.
 
-`robots.txt` starts to work only then, because crawlers read it only at a domain
-root. Browser recordings belong to the site origin: a new domain will not show recordings made
-on the old one, so users must export them first.
+Browser recordings belong to the site origin: those made on the old GitHub address do
+not appear on this domain.
 
 More detail: [DEVELOPMENT.md](DEVELOPMENT.md) and [CHANGELOG.md](CHANGELOG.md).

@@ -11,8 +11,8 @@ a single Settings page. All merged to `master` and released to web.
 
 Also merged and live (December 2026):
 
-- Landing page from `landing/` at `/rec-edit/`, with the Flutter app at
-  `/rec-edit/app/`. One workflow publishes both on a push to `master`.
+- Landing page from `landing/` at https://recedit.xyz/, with the Flutter app at
+  `/app/`. One workflow publishes both on a push to `master`.
 - Web MP4 export above 720p; the H.264 level is chosen per export.
 - MIT licence.
 - App and landing page both use Inter. Light surfaces step up like the dark
@@ -53,8 +53,8 @@ Open work, next phases and checks still to do are in [to-do.md](to-do.md).
 - Silence removal and in/out cuts do not show on a timeline that has clips.
 - Web export gives MP4 only when the browser can encode H.264 and AAC at the chosen
   size; otherwise it gives WebM. Only Chrome on a Mac has been checked.
-- An app installed from `/rec-edit/` opens the landing page;
-  reinstall it from `/rec-edit/app/`.
+- A web app installed from the old GitHub address must be reinstalled from
+  https://recedit.xyz/app/. Browser recordings made there do not appear on the new domain.
 
 ## Last checks (30 December 2026, for v1.1.0)
 

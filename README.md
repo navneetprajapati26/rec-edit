@@ -21,8 +21,8 @@ Start in the recording library. Choose New Recording to set up devices or open a
 
 One push to `master` publishes both to GitHub Pages:
 
-- Landing page: https://navneetprajapati26.github.io/rec-edit/ (Next.js, in [landing/](landing/README.md))
-- Web app: https://navneetprajapati26.github.io/rec-edit/app/ (this Flutter project)
+- Landing page: https://recedit.xyz/ (Next.js, in [landing/](landing/README.md))
+- Web app: https://recedit.xyz/app/ (this Flutter project)
 
 Run them locally, each on its own:
 

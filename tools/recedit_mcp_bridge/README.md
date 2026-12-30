@@ -13,7 +13,7 @@ Otherwise follow https://dart.dev/get-dart
 In this folder, run the command shown in RECedit under **Settings → MCP integration**.
 For the public web app it is:
 
-    dart run bin/recedit_mcp_bridge.dart --allow-origin https://navneetprajapati26.github.io
+    dart run bin/recedit_mcp_bridge.dart --allow-origin https://recedit.xyz
 
 Keep the terminal open. It prints a pairing URL, a one-time pairing code (valid for
 5 minutes), the MCP endpoint and a Bearer token.

@@ -3,7 +3,8 @@ const path=(process.env.PAGES_BASE_PATH||'').trim().replace(/^\/+|\/+$/g,'');
 export const basePath=path?'/'+path:'';
 
 // The full public URL. It already includes the base path, so never add basePath to it.
-export const siteUrl=(process.env.SITE_URL||'').trim().replace(/\/+$/,'')||'https://navneetprajapati26.github.io/rec-edit';
+// Always https: GitHub Pages reports http until Enforce HTTPS is on.
+export const siteUrl=(process.env.SITE_URL||'').trim().replace(/\/+$/,'').replace(/^http:/,'https:')||'https://recedit.xyz';
 
 export const github='https://github.com/navneetprajapati26/rec-edit';
 export const developer='https://navneet.asyncapps.com/';
