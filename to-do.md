@@ -50,8 +50,6 @@ Phone camera:
 
 Everything else:
 
-- `recedit.xyz`: turn on Enforce HTTPS once the certificate is issued, verify the domain in the GitHub
-  account settings, then record in the live web app.
 - The redesigned landing page on the live site: Safari, a real phone, WhatsApp and LinkedIn previews, and the Mac and Android
   downloads. Raise `release` in `landing/app/site.mjs` with every new version.
 - Free clip dragging in the Mac app and by touch.

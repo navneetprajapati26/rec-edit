@@ -1081,3 +1081,7 @@ Checked in Chromium at 375, 768, 1020 and 1440 px, and in dark at 1440, with the
 GitHub Pages now uses `recedit.xyz` (DNS at Spaceship). The site is built for the domain root, and
 canonical, social and sitemap links always use `https` (`landing/app/site.mjs`). The old GitHub
 address redirects to the domain, so browser recordings made there are no longer reachable.
+
+The domain went live the same day: verified on GitHub, certificate issued for `recedit.xyz` and
+`www`, and Enforce HTTPS turned on. The home page and web app load. Not checked: a recording and
+export at the new address (still in `to-do.md`).
