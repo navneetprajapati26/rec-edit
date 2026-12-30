@@ -39,7 +39,7 @@ Release `v1.1.0` (30 December 2026, web, Mac and Android): the phone as camera f
 and Chrome, with front and back camera, plus everything above. See the
 [plan](docs/PHONE_CAMERA_PLAN.md).
 
-On branch `feat/landing-redesign`, not merged: the landing page redesigned around dark-theme
+Released on 30 December 2026 (PR 5): the landing page redesigned around dark-theme
 screenshots of the Mac app, with a studio tour, phone camera, download and question sections.
 
 ## Next

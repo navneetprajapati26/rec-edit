@@ -50,7 +50,7 @@ Phone camera:
 
 Everything else:
 
-- The redesigned landing page after its release: Safari, a real phone, and the Mac and Android
+- The redesigned landing page on the live site: Safari, a real phone, WhatsApp and LinkedIn previews, and the Mac and Android
   downloads. Raise `release` in `landing/app/site.mjs` with every new version.
 - Free clip dragging in the Mac app and by touch.
 - Smooth playhead on web and Android, at 0.5× and 2×, and on real recordings.
