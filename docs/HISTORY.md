@@ -1048,3 +1048,26 @@ and the switching fix with the Mac app (same phone code as for Chrome).
 
 Automatic: `flutter analyze`; `flutter test` (298 passed); Mac tests (51 passed); web tests (61
 passed, 8 new); Android unit tests.
+
+## Landing page redesign (30 December 2026)
+
+Branch `feat/landing-redesign`, not merged. Same cream, orange and large type, now built around
+real screenshots of the Mac app in its dark theme (`landing/public/shots/`, 1.3 MB in all,
+loaded as they come into view).
+
+- Full-width hero with the editor, a six-step tour with close-ups (`StudioTour.jsx`, replaces
+  `StudioStage.jsx`), and feature tiles cut from the same screenshots.
+- New sections: phone camera, downloads (browser, Mac, Android) and questions. The page no longer
+  says the Mac app must be built from source.
+- The version and download links come from `release` in `landing/app/site.mjs`.
+- New social image. The style sheet was rewritten in sections.
+
+Checked: the static build with the `/rec-edit` base path, every local file and anchor, both
+download links, and the page in Chromium at 375, 768 and 1440 px, light at each and dark at 1440.
+Not checked: Safari, Firefox, a real phone, the live site. The teleprompter has no screenshot.
+
+Later the same day: below 1000 px the video formats are one row to swipe instead of a tall stack,
+an "About the developer" button links to the portfolio, and `share.jpg` (logo, headline, editor)
+replaces `og.jpg` as the image for shared links. The phone header is one row with a
+menu button (`SiteNav.jsx`). Not checked: WhatsApp and LinkedIn themselves,
+which need the live site.
