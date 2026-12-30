@@ -26,3 +26,4 @@
 - Replaced the old light screenshots and rebuilt the social image.
 - Made the video formats one row to swipe on phones and tablets, added an About the developer section, and replaced the social image with the logo, headline and editor (`share.jpg`).
 - Made the header one slim row on phones and tablets, with a menu button (`SiteNav.jsx`) in place of the sideways link row.
+- Moved the hero buttons under the introduction, made them larger with record and download icons, and made them full width on phones.

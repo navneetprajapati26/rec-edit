@@ -1071,3 +1071,7 @@ an "About the developer" button links to the portfolio, and `share.jpg` (logo, h
 replaces `og.jpg` as the image for shared links. The phone header is one row with a
 menu button (`SiteNav.jsx`). On the live site the page, its files,
 the share image and the web app load. Not checked: the WhatsApp and LinkedIn previews themselves.
+
+The hero buttons then moved from a separate right-hand column to the left edge under the
+introduction (`.heroActions`): larger, with record and download icons, and full width on phones.
+Checked in Chromium at 375, 768, 1020 and 1440 px, and in dark at 1440, with the production build.

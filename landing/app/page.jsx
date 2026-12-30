@@ -53,8 +53,11 @@ export default function Home(){return <>
   <h1><span>Record it.</span> <em>Edit it.</em></h1>
   <div className="heroRow">
     <p>Your screen, camera and voice in one workspace. Make tutorials, full-length videos, reels and shorts from the same recording.</p>
-    <div><div className="actions"><a className="button start" href={appUrl}>Start recording</a><a className="button ghost" href="#download">Get the app <span aria-hidden="true">↓</span></a></div>
-    <p className="note">Works in Chrome or Edge on a computer, with nothing to install.</p></div>
+    <div className="heroActions">
+      <a className="button start" href={appUrl}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none"/></svg>Start recording</a>
+      <a className="button ghost" href="#download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg>Get the app</a>
+      <p className="note">Record in Chrome or Edge on a computer,<br/>with nothing to install.</p>
+    </div>
   </div>
   <div className="poster">
     <div className="rings" aria-hidden="true"/>
