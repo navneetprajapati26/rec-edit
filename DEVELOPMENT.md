@@ -59,7 +59,8 @@ Open work, next phases and checks still to do are in [to-do.md](to-do.md).
 - A web app installed from the old GitHub address must be reinstalled from
   https://recedit.xyz/app/. Browser recordings made there do not appear on the new domain.
 
-## Last checks (30 December 2026, for v1.1.0)
+## Last checks (31 December 2026, for v1.1.1)
 
-`flutter analyze` clean; 298 Flutter, 51 Mac, 61 web and all Android unit tests passed. By hand:
-phone camera with a tablet in the Mac app and Chrome. Details at the end of HISTORY.
+`flutter analyze` clean; 303 Flutter, 52 Mac and 61 web tests passed. Android unit tests were not
+run again (only the version changed there). Not checked by hand: an export with the voice fix, the
+permissions dialog, the APK on a device. Details at the end of HISTORY.
