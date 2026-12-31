@@ -293,6 +293,7 @@ class AssetsPanel extends StatefulWidget {
     this.onMoveAssetToFolder,
     this.onUpdateAsset,
     this.onUpdateScriptAsset,
+    this.onCreateVoice,
   });
 
   final String projectId;
@@ -310,6 +311,9 @@ class AssetsPanel extends StatefulWidget {
   final Future<void> Function(CaptureMode mode) onRecordScreen;
   final Future<void> Function() onRecordCamera;
   final Future<void> Function() onImportMedia;
+
+  /// Null where text cannot be spoken.
+  final Future<void> Function()? onCreateVoice;
   final String fileManagerLabel;
   final String? searchQuery;
   final Future<void> Function(String assetId)? onRevealAsset;
@@ -385,6 +389,11 @@ _KindStyle _kindStyleFor(BuildContext context, String? kind) => switch (kind) {
     Icons.file_upload_outlined,
   ),
   'image' => const _KindStyle('Image', Color(0xff22d3ee), Icons.image_outlined),
+  'audio' => const _KindStyle(
+    'Audio',
+    Color(0xffa78bfa),
+    Icons.graphic_eq_rounded,
+  ),
   'script' => const _KindStyle(
     'Script',
     Color(0xff2dd4bf),
@@ -908,6 +917,13 @@ class _AssetsPanelState extends State<AssetsPanel> {
             warn,
             widget.onCreateAiSlot,
           ),
+          if (widget.onCreateVoice case final create?)
+            item(
+              Icons.record_voice_over_outlined,
+              'Create voice',
+              const Color(0xffa78bfa),
+              () => unawaited(create()),
+            ),
         ],
         if (widget.onCreateFolder != null) ...[
           if (enabled) const PopupMenuDivider(),
@@ -993,7 +1009,16 @@ class _AssetsPanelState extends State<AssetsPanel> {
       (asset['kind'] as String?) == 'image' &&
       (asset['relativeMediaPath'] as String?)?.isNotEmpty == true;
 
-  bool _isVideoAsset(Json asset) {
+  bool _isAudioAsset(Json asset) => asset['kind'] == 'audio';
+
+  String _previewLabel(Json asset) => _isImageAsset(asset)
+      ? 'Preview image'
+      : _isAudioAsset(asset)
+      ? 'Play audio'
+      : 'Preview video';
+
+  /// Video and audio: both play in the preview.
+  bool _isPlayableAsset(Json asset) {
     final kind = asset['kind'] as String?;
     final relativePath = asset['relativeMediaPath'] as String?;
     return kind != 'ai_placeholder' &&
@@ -1020,7 +1045,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
       projectId: widget.projectId,
       asset: asset,
       onAddAtPlayhead: () => widget.onAddAtPlayhead(asset),
-      onCopyAiPrompt: () => widget.onCopyAiPrompt(asset),
+      onCopyAiPrompt: _isAudioAsset(asset)
+          ? null
+          : () => widget.onCopyAiPrompt(asset),
     );
   }
 
@@ -1188,7 +1215,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
 
     final isImg = _isImageAsset(asset);
     return Tooltip(
-      message: isImg ? 'Preview image' : 'Preview video',
+      message: _previewLabel(asset),
       child: InkWell(
         borderRadius: br,
         onTap: () => unawaited(_previewAsset(asset)),
@@ -1198,20 +1225,23 @@ class _AssetsPanelState extends State<AssetsPanel> {
             Stack(
               fit: StackFit.expand,
               children: [
-                FutureBuilder<String?>(
-                  future: _thumbnailFor(id, relativePath),
-                  builder: (_, snapshot) {
-                    final path = snapshot.data;
-                    if (path != null && path.isNotEmpty) {
-                      return platformImage(
-                        path,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => _thumbFallback(style),
-                      );
-                    }
-                    return _thumbFallback(style);
-                  },
-                ),
+                if (_isAudioAsset(asset))
+                  ColoredBox(color: style.color.withValues(alpha: 0.12))
+                else
+                  FutureBuilder<String?>(
+                    future: _thumbnailFor(id, relativePath),
+                    builder: (_, snapshot) {
+                      final path = snapshot.data;
+                      if (path != null && path.isNotEmpty) {
+                        return platformImage(
+                          path,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => _thumbFallback(style),
+                        );
+                      }
+                      return _thumbFallback(style);
+                    },
+                  ),
                 if (fillGrid) kindBadge(),
                 if (!isImg)
                   Center(
@@ -1226,7 +1256,9 @@ class _AssetsPanelState extends State<AssetsPanel> {
                         ),
                       ),
                       child: Icon(
-                        Icons.play_arrow_rounded,
+                        _isAudioAsset(asset)
+                            ? style.icon
+                            : Icons.play_arrow_rounded,
                         size: fillGrid ? 19 : 16,
                         color: Colors.white,
                       ),
@@ -1359,12 +1391,10 @@ class _AssetsPanelState extends State<AssetsPanel> {
         ];
       }
       return [
-        if (_isVideoAsset(asset) || _isImageAsset(asset))
+        if (_isPlayableAsset(asset) || _isImageAsset(asset))
           PopupMenuItem(
             value: _AssetMenuAction.preview,
-            child: Text(
-              _isImageAsset(asset) ? 'Preview image' : 'Preview video',
-            ),
+            child: Text(_previewLabel(asset)),
           ),
         const PopupMenuItem(
           value: _AssetMenuAction.addAtPlayhead,
@@ -1393,10 +1423,11 @@ class _AssetsPanelState extends State<AssetsPanel> {
             value: _AssetMenuAction.reveal,
             child: Text(widget.fileManagerLabel),
           ),
-        const PopupMenuItem(
-          value: _AssetMenuAction.copyPrompt,
-          child: Text('Copy AI Prompt'),
-        ),
+        if (!_isAudioAsset(asset))
+          const PopupMenuItem(
+            value: _AssetMenuAction.copyPrompt,
+            child: Text('Copy AI Prompt'),
+          ),
         const PopupMenuDivider(),
         PopupMenuItem(
           value: _AssetMenuAction.delete,
@@ -1638,7 +1669,7 @@ class _AssetsPanelState extends State<AssetsPanel> {
                           ),
                         ),
                       ),
-                      if (!isScript)
+                      if (!isScript && kind != 'audio')
                         Tooltip(
                           message: 'Copy AI Prompt',
                           child: IconButton(
@@ -1684,6 +1715,8 @@ class _AssetsPanelState extends State<AssetsPanel> {
                             ? '${scriptText.length} chars'
                             : kind == 'image'
                             ? '$width×$height'
+                            : kind == 'audio'
+                            ? formatShortMs(durationMs)
                             : '${formatShortMs(durationMs)} · $width×$height',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1895,6 +1928,8 @@ class _AssetsPanelState extends State<AssetsPanel> {
                             ? '${_wordCountLabel(scriptWords)}  ·  ${scriptText.length} chars'
                             : kind == 'image'
                             ? 'Static (5s default)  ·  $width×$height'
+                            : kind == 'audio'
+                            ? formatShortMs(durationMs)
                             : '${formatShortMs(durationMs)}  ·  $width×$height',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1988,25 +2023,26 @@ class _AssetsPanelState extends State<AssetsPanel> {
                       style: TextStyle(fontSize: 11),
                     ),
                   ),
-                  Tooltip(
-                    message: 'Copy AI Prompt',
-                    child: IconButton(
-                      style: IconButton.styleFrom(
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      constraints: const BoxConstraints.tightFor(
-                        width: 28,
-                        height: 28,
-                      ),
-                      padding: EdgeInsets.zero,
-                      iconSize: 15,
-                      onPressed: () => widget.onCopyAiPrompt(asset),
-                      icon: Icon(
-                        Icons.auto_awesome_outlined,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  if (kind != 'audio')
+                    Tooltip(
+                      message: 'Copy AI Prompt',
+                      child: IconButton(
+                        style: IconButton.styleFrom(
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        constraints: const BoxConstraints.tightFor(
+                          width: 28,
+                          height: 28,
+                        ),
+                        padding: EdgeInsets.zero,
+                        iconSize: 15,
+                        onPressed: () => widget.onCopyAiPrompt(asset),
+                        icon: Icon(
+                          Icons.auto_awesome_outlined,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
           ],
@@ -3092,6 +3128,7 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
     final fps = (widget.asset['fps'] as num?)?.toDouble() ?? 0;
     final relativePath = widget.asset['relativeMediaPath'] as String? ?? '';
     final maxSlider = _durationMs > 0 ? _durationMs.toDouble() : 1.0;
+    final isAudio = kind == 'audio';
     final aspect = (_videoWidth > 0 && _videoHeight > 0)
         ? (_videoWidth / _videoHeight).clamp(0.4, 3.0)
         : 16 / 9;
@@ -3135,14 +3172,18 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
-                  height: (MediaQuery.sizeOf(context).height * 0.44).clamp(
-                    180.0,
-                    360.0,
-                  ),
+                  height: isAudio
+                      ? 120
+                      : (MediaQuery.sizeOf(context).height * 0.44).clamp(
+                          180.0,
+                          360.0,
+                        ),
                   color: Colors.black,
                   alignment: Alignment.center,
                   child: _loading
                       ? const CircularProgressIndicator(strokeWidth: 2)
+                      : isAudio && _error == null
+                      ? Icon(style.icon, size: 44, color: style.color)
                       : (_textureId != null && _textureId! >= 0)
                       ? AspectRatio(
                           aspectRatio: aspect,
@@ -3165,7 +3206,7 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                _error ?? 'Video preview unavailable.',
+                                _error ?? 'Preview unavailable.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 12,
@@ -3269,12 +3310,12 @@ class _AssetVideoPreviewDialogState extends State<_AssetVideoPreviewDialog> {
                 runSpacing: 6,
                 children: [
                   _metaChip(style.label, style.color),
-                  if (_videoWidth > 0 && _videoHeight > 0)
+                  if (!isAudio && _videoWidth > 0 && _videoHeight > 0)
                     _metaChip(
                       '$_videoWidth×$_videoHeight',
                       Theme.of(context).colorScheme.onSurface,
                     ),
-                  if (fps > 0)
+                  if (!isAudio && fps > 0)
                     _metaChip(
                       '${fps.round()} fps',
                       Theme.of(context).colorScheme.onSurface,
@@ -3794,6 +3835,135 @@ class _ScriptAssetDialogState extends State<_ScriptAssetDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+}
+
+/// What the user typed to be spoken.
+typedef VoiceDraft = ({
+  String text,
+  VoiceInfo voice,
+  double rate,
+  bool addToTimeline,
+});
+
+Future<VoiceDraft?> showCreateVoiceDialog(
+  BuildContext context,
+  List<VoiceInfo> voices,
+) => showDialog<VoiceDraft>(
+  context: context,
+  builder: (_) => _CreateVoiceDialog(voices),
+);
+
+class _CreateVoiceDialog extends StatefulWidget {
+  const _CreateVoiceDialog(this.voices);
+  final List<VoiceInfo> voices;
+  @override
+  State<_CreateVoiceDialog> createState() => _CreateVoiceDialogState();
+}
+
+class _CreateVoiceDialogState extends State<_CreateVoiceDialog> {
+  final _text = TextEditingController();
+  late VoiceInfo _voice =
+      widget.voices.where((v) => v.language.startsWith('en')).firstOrNull ??
+      widget.voices.first;
+  double _rate = 1;
+  bool _addToTimeline = true;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = _text.text.trim();
+    return AlertDialog(
+      title: const Text('Create voice'),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _text,
+                autofocus: true,
+                minLines: 4,
+                maxLines: 8,
+                maxLength: 5000,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(labelText: 'Text to speak'),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<VoiceInfo>(
+                initialValue: _voice,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Voice'),
+                items: [
+                  for (final v in widget.voices)
+                    DropdownMenuItem(
+                      value: v,
+                      child: Text(
+                        '${v.name}  ·  ${v.language}'
+                        '${v.quality == 'standard' ? '' : '  ·  ${v.quality}'}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (v) => setState(() => _voice = v ?? _voice),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Text('Speed  ${_rate.toStringAsFixed(1)}×'),
+                  Expanded(
+                    child: Slider(
+                      value: _rate,
+                      min: .5,
+                      max: 2,
+                      divisions: 15,
+                      onChanged: (v) => setState(() => _rate = v),
+                    ),
+                  ),
+                ],
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Add to timeline at playhead'),
+                value: _addToTimeline,
+                onChanged: (v) => setState(() => _addToTimeline = v == true),
+              ),
+              Text(
+                'Uses a voice installed on this Mac. Nothing is sent online.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: text.isEmpty
+              ? null
+              : () => Navigator.pop(context, (
+                  text: text,
+                  voice: _voice,
+                  rate: _rate,
+                  addToTimeline: _addToTimeline,
+                )),
+          child: const Text('Create'),
         ),
       ],
     );

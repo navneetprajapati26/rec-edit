@@ -15,16 +15,20 @@ actor FrameSampler {
     return Double(total) / (255 * Double(a.count))
   }
 
-  static func metadata(_ url: URL) async throws -> String {
+  static func metadata(_ url: URL, loudness: (result: Double, source: Double)? = nil) async throws -> String {
     let asset = AVURLAsset(url: url)
     guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw MediaFailure("Video missing.") }
     let size = try await track.load(.naturalSize)
-    let info: [String: Any] = [
+    var info: [String: Any] = [
       "width": Int(size.width),
       "height": Int(size.height),
       "durationMs": Int(try await asset.load(.duration).seconds * 1000),
       "bytes": try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0,
     ]
+    if let loudness {
+      info["loudnessLufs"] = (loudness.result * 10).rounded() / 10
+      info["sourceLoudnessLufs"] = (loudness.source * 10).rounded() / 10
+    }
     return String(decoding: try JSONSerialization.data(withJSONObject: info), as: UTF8.self)
   }
 

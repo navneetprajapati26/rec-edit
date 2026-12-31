@@ -51,6 +51,7 @@ globalThis.recedit = (() => {
   let editorWrite = Promise.resolve(); // keeps project writes in order
   let lastExportMeta = {};
   let exportProgress = 0;
+  let importNotice = ''; // files an import left out, shown once through editorStatus()
   let exportCancelled = false;
   let activeAnalyses = new Map(); // operationId -> { progress, cancelled }
   let cachedWaveforms = new Map(); // projectId -> number[]
@@ -1499,6 +1500,7 @@ globalThis.recedit = (() => {
     editorEdit = JSON.parse(editJson);
     editorPendingRevision = revision;
     editorDirty = true;
+    cachedWaveforms.delete(id);
     if (Array.isArray(editorEdit.clips)) {
       editorEdit.tracks ??= editorProject.tracks || [];
       for (const field of ['assets', 'tracks', 'clips', 'groups', 'assetFolders']) {
@@ -1570,27 +1572,31 @@ globalThis.recedit = (() => {
   }
 
   function editorStatus() {
+    const notice = importNotice;
+    importNotice = '';
     return JSON.stringify({
       position: Math.round(editorPositionMs),
       playing: editorPlaying,
       saved: editorSavedRevision,
       progress: exportProgress,
       saveError: editorSaveError,
-      error: editorError,
+      error: editorError || notice,
     });
   }
 
   // ---- Import Video & Background ----
-  function pickFile(accept) {
+  function pickFiles(accept, multiple = true) {
     return new Promise((resolve) => {
       const input = document.createElement('input');
       input.type = 'file';
       input.accept = accept;
-      input.onchange = () => resolve(input.files?.[0] || null);
-      input.oncancel = () => resolve(null);
+      input.multiple = multiple;
+      input.onchange = () => resolve([...(input.files || [])]);
+      input.oncancel = () => resolve([]);
       input.click();
     });
   }
+  const pickFile = async accept => (await pickFiles(accept, false))[0] || null;
 
   async function importMovie() {
     const file = await pickFile('video/*,.mp4,.webm,.mov,.m4v');
@@ -1666,32 +1672,52 @@ globalThis.recedit = (() => {
   }
 
   // ---- Audio Analysis & Silence Detection (Web Audio API) ----
-  async function decodeAudioSamples(projectId) {
+  async function decodeSound(data) {
+    const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (!AudioCtx) throw new Error('This browser cannot decode audio.');
+    const ctx = new AudioCtx();
+    try {
+      return await ctx.decodeAudioData(data);
+    } finally {
+      try { await ctx.close(); } catch {}
+    }
+  }
+
+  // The file with an asset's sound. A separate microphone file starts slightly after the recording does.
+  async function assetSound(project, asset) {
+    const microphone = asset.webTrackFiles?.audio;
+    const name = microphone || asset.relativeMediaPath.split('/').pop();
+    const blob = await storage().readMediaBlob(project.id, name, { fileName: name });
+    if (!blob) throw new Error('Missing audio for ' + asset.label);
+    return { data: await blob.arrayBuffer(), offsetMs: microphone ? (asset.tracks?.audio?.offsetSec || 0) * 1000 : 0 };
+  }
+
+  // With `assetId`, the sound of that asset in its own time. Without it, the edited
+  // timeline of a project with clips, or the original recording.
+  async function decodeAudioSamples(projectId, assetId) {
     const project = editorProject?.id === projectId ? editorProject : await readProject(projectId);
     if (!project) return null;
-    if (project.edit?.clips?.length) return mixClipAudio(project);
+    if (assetId) {
+      const asset = project.assets?.find(a => a.id === assetId);
+      if (!asset) throw new Error('Unknown project asset.');
+      if (!asset.channels || !asset.relativeMediaPath) throw new Error(`"${asset.label}" has no sound.`);
+      const { data, offsetMs } = await assetSound(project, asset);
+      return { buffer: await decodeSound(data), offsetMs };
+    }
+    if ((project.edit?.clips || project.clips)?.length) return mixClipAudio(project);
     const sources = legacySources(project);
     const src = sources.find(s => s.kind === 'microphone') || sources.find(s => s.kind === 'composite');
     if (!src) return null;
     const blob = await storage().readMediaBlob(projectId, src.kind, src);
     if (!blob) return null;
-    const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!AudioCtx) return null;
-    const ctx = new AudioCtx();
-    try {
-      const buf = await blob.arrayBuffer();
-      const decoded = await ctx.decodeAudioData(buf);
-      return { buffer: decoded, offsetMs: src.offsetMs || 0 };
-    } finally {
-      try { await ctx.close(); } catch {}
-    }
+    return { buffer: await decodeSound(await blob.arrayBuffer()), offsetMs: src.offsetMs || 0 };
   }
 
   const speechJobs = new Map();
   async function speechAvailability(locale) {
     const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
     let available = false;
-    let reason = 'This browser does not expose on-device speech recognition.';
+    let reason = 'Speech analysis is not supported in this browser, because it has no on-device speech recognition. It is available in the Mac app.';
     if (Recognition?.available && 'processLocally' in Recognition.prototype) {
       try {
         available = await Recognition.available({ langs: [locale], processLocally: true }) === 'available';
@@ -1701,7 +1727,7 @@ globalThis.recedit = (() => {
     return JSON.stringify({ available, supportsOnDevice: available, authorizationStatus: available ? 'authorized' : 'unavailable', reason });
   }
 
-  async function analyzeSpeech(operation, id, rangesJson, locale) {
+  async function analyzeSpeech(operation, id, rangesJson, locale, assetId) {
     const status = JSON.parse(await speechAvailability(locale));
     if (!status.available) return JSON.stringify({ ...status, locale, segments: [] });
     if (speechJobs.has(operation)) throw new Error('Speech analysis already running.');
@@ -1710,7 +1736,7 @@ globalThis.recedit = (() => {
     speechJobs.set(operation, job);
     let context;
     try {
-      const decoded = await decodeAudioSamples(id);
+      const decoded = await decodeAudioSamples(id, assetId);
       if (!decoded) throw new Error('No recorded audio available.');
       context = new AudioContext();
       if (context.state !== 'running') {
@@ -1802,7 +1828,7 @@ globalThis.recedit = (() => {
     const op = { progress: 0, cancelled: false };
     activeAnalyses.set(req.operation, op);
     try {
-      const decoded = await decodeAudioSamples(req.projectId);
+      const decoded = await decodeAudioSamples(req.projectId, req.assetId);
       if (!decoded) return JSON.stringify([]);
       const { buffer, offsetMs } = decoded;
       const ch0 = buffer.getChannelData(0);
@@ -2028,8 +2054,108 @@ globalThis.recedit = (() => {
     return url;
   }
 
+  // ---- Export loudness (ITU-R BS.1770) ----
+  // K-weighting: a high shelf for the head, then a high pass. Each row is b0 b1 b2 a1 a2.
+  function kWeighting(sampleRate) {
+    let k = Math.tan(Math.PI * 1681.974450955533 / sampleRate);
+    let q = 0.7071752369554196;
+    let a0 = 1 + k / q + k * k;
+    const high = 10 ** (3.999843853973347 / 20);
+    const mid = high ** 0.4996667741545416;
+    const shelf = [(high + mid * k / q + k * k) / a0, 2 * (k * k - high) / a0, (high - mid * k / q + k * k) / a0,
+      2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0];
+    k = Math.tan(Math.PI * 38.13547087602444 / sampleRate);
+    q = 0.5003270373238773;
+    a0 = 1 + k / q + k * k;
+    return [shelf, [1, -2, 1, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0]];
+  }
+
+  // Measures sound added piece by piece. Each channel counts fully, as in stereo.
+  function loudnessMeter(sampleRate, channelCount) {
+    const [s, h] = kWeighting(sampleRate);
+    const memory = Array.from({ length: channelCount }, () => [0, 0, 0, 0]);
+    const hopFrames = Math.round(sampleRate / 10); // blocks of 400 ms start every 100 ms
+    const hops = [];
+    let energy = 0;
+    let filled = 0;
+    let peak = 0;
+    const loudness = power => -0.691 + 10 * Math.log10(power);
+    const mean = list => list.reduce((sum, v) => sum + v, 0) / list.length;
+    return {
+      add(channels, start = 0, end = channels[0].length) {
+        while (start < end) {
+          const stop = Math.min(end, start + hopFrames - filled);
+          channels.forEach((samples, c) => {
+            let [s1, s2, h1, h2] = memory[c];
+            for (let i = start; i < stop; i++) {
+              const x = samples[i];
+              if (Math.abs(x) > peak) peak = Math.abs(x);
+              const y = s[0] * x + s1;
+              s1 = s[1] * x - s[3] * y + s2;
+              s2 = s[2] * x - s[4] * y;
+              const z = h[0] * y + h1;
+              h1 = h[1] * y - h[3] * z + h2;
+              h2 = h[2] * y - h[4] * z;
+              energy += z * z;
+            }
+            memory[c] = [s1, s2, h1, h2];
+          });
+          filled += stop - start;
+          start = stop;
+          if (filled === hopFrames) {
+            hops.push(energy / hopFrames);
+            energy = filled = 0;
+          }
+        }
+      },
+      // Integrated loudness is -Infinity for silence and for less than 400 ms.
+      result() {
+        const blocks = [];
+        for (let i = 3; i < hops.length; i++) blocks.push((hops[i - 3] + hops[i - 2] + hops[i - 1] + hops[i]) / 4);
+        const loud = blocks.filter(power => loudness(power) > -70);
+        const gate = loud.length ? loudness(mean(loud)) - 10 : 0;
+        const kept = loud.filter(power => loudness(power) > gate);
+        return { lufs: kept.length ? loudness(mean(kept)) : -Infinity, peak };
+      },
+    };
+  }
+
+  // One constant gain for the whole movie. The peak stays at or below -1 dBFS.
+  function loudnessGain(targetLufs, { lufs, peak }) {
+    if (!Number.isFinite(lufs) || !peak) return null;
+    return Math.min(10 ** ((targetLufs - lufs) / 20), 10 ** (-1 / 20) / peak);
+  }
+
+  async function exportGain(decoded, ranges, targetLufs) {
+    const volume = editorEdit.muted ? 0 : editorEdit.volume ?? 1;
+    if (targetLufs == null || !volume) return volume;
+    const { buffer, offsetMs } = decoded;
+    const left = buffer.getChannelData(0);
+    const channels = [left, buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left]; // mono plays on both sides
+    const meter = loudnessMeter(buffer.sampleRate, 2);
+    const frame = ms => Math.min(left.length, Math.max(0, Math.floor((ms - offsetMs) / 1000 * buffer.sampleRate)));
+    for (const [a, b] of ranges) {
+      for (let at = frame(a); at < frame(b) && !exportCancelled; at += buffer.sampleRate * 10) {
+        meter.add(channels, at, Math.min(frame(b), at + buffer.sampleRate * 10));
+        await nextTask();
+      }
+    }
+    return loudnessGain(targetLufs, meter.result()) ?? volume;
+  }
+
   // ---- Export (WebCodecs MP4 primary, honest WebM fallback) ----
+  // Progress is 1 only once the file is saved, and 0 again after a cancelled or failed export.
   async function exportMovie(optionsJson, filename) {
+    let saved = null;
+    try {
+      saved = await runExport(optionsJson, filename);
+      return saved;
+    } finally {
+      exportProgress = saved ? 1 : 0;
+    }
+  }
+
+  async function runExport(optionsJson, filename) {
     if (!editorProject || !editorEdit) throw new Error('Open a project first.');
     const opt = JSON.parse(optionsJson);
     exportProgress = 0;
@@ -2068,11 +2194,11 @@ globalThis.recedit = (() => {
     let ext;
     let formatLabel;
     if (videoConfig && (!includeAudio || aacSupported)) {
-      blob = await exportWithWebCodecs({ videoConfig, ranges, totalMs, layout, includeAudio: includeAudio && aacSupported });
+      blob = await exportWithWebCodecs({ videoConfig, ranges, totalMs, layout, includeAudio: includeAudio && aacSupported, targetLufs: opt.targetLufs });
       ext = 'mp4';
       formatLabel = 'MP4 (H.264' + (includeAudio && aacSupported ? '/AAC' : '') + ')';
     } else {
-      blob = await exportWithWebMRecorder({ outW, outH, fps, bitrate, ranges, totalMs, layout, includeAudio });
+      blob = await exportWithWebMRecorder({ outW, outH, fps, bitrate, ranges, totalMs, layout, includeAudio, targetLufs: opt.targetLufs });
       ext = 'webm';
       formatLabel = 'WebM (browser recorder fallback)';
     }
@@ -2100,7 +2226,6 @@ globalThis.recedit = (() => {
       triggerDownload(blob, finalName);
     }
 
-    exportProgress = 1;
     lastExportMeta = {
       path: savedLocation,
       format: formatLabel,
@@ -2134,7 +2259,7 @@ globalThis.recedit = (() => {
     }
   }
 
-  async function exportWithWebCodecs({ videoConfig, ranges, totalMs, layout, includeAudio }) {
+  async function exportWithWebCodecs({ videoConfig, ranges, totalMs, layout, includeAudio, targetLufs }) {
     const { width: outW, height: outH, framerate: fps } = videoConfig;
     const muxer = globalThis.RECeditMp4Muxer.createMuxer({
       width: outW, height: outH, fps, sampleRate: 48000, channels: 2, hasAudio: includeAudio,
@@ -2181,7 +2306,7 @@ globalThis.recedit = (() => {
       const vf = new VideoFrame(canvas, { timestamp: i * frameDurUs, duration: frameDurUs });
       videoEncoder.encode(vf, { keyFrame: i % (fps * 2) === 0 });
       vf.close();
-      exportProgress = (i + 1) / (totalFrames * (includeAudio ? 1.15 : 1.0));
+      exportProgress = (i + 1) / (totalFrames * (includeAudio ? 1.15 : 1.01));
       do { await nextTask(); } while (videoEncoder.encodeQueueSize > 8);
     }
     await videoEncoder.flush();
@@ -2203,7 +2328,7 @@ globalThis.recedit = (() => {
         const srcSr = srcBuf.sampleRate;
         const chL = srcBuf.getChannelData(0);
         const chR = srcBuf.numberOfChannels > 1 ? srcBuf.getChannelData(1) : chL;
-        const gain = editorEdit.muted ? 0 : (editorEdit.volume ?? 1);
+        const gain = await exportGain(decoded, ranges, targetLufs);
         const chunkFrames = 1024;
         let outCursor = 0;
         for (const r of ranges) {
@@ -2239,7 +2364,7 @@ globalThis.recedit = (() => {
     return muxer.finalize();
   }
 
-  async function exportWithWebMRecorder({ outW, outH, fps, bitrate, ranges, totalMs, layout, includeAudio }) {
+  async function exportWithWebMRecorder({ outW, outH, fps, bitrate, ranges, totalMs, layout, includeAudio, targetLufs }) {
     const canvas = document.createElement('canvas');
     canvas.width = outW;
     canvas.height = outH;
@@ -2262,7 +2387,7 @@ globalThis.recedit = (() => {
       await audioContext.resume();
       const destination = audioContext.createMediaStreamDestination();
       const gain = audioContext.createGain();
-      gain.gain.value = editorEdit.muted ? 0 : editorEdit.volume ?? 1;
+      gain.gain.value = await exportGain(decoded, ranges, targetLufs);
       gain.connect(destination);
       for (const track of destination.stream.getAudioTracks()) stream.addTrack(track);
       audioSource = { gain, decoded };
@@ -2300,7 +2425,7 @@ globalThis.recedit = (() => {
       }
       renderComposition(ctx, outW, outH, layout, map, editorBgImage);
       await drawExportClips(ctx, outW, outH, layout, srcMs);
-      exportProgress = (i + 1) / totalFrames;
+      exportProgress = (i + 1) / (totalFrames * 1.01);
       await new Promise(r => setTimeout(r, Math.max(0, started + (i+1)*1000/fps - performance.now())));
     }
     recorder.stop();
@@ -2442,14 +2567,14 @@ globalThis.recedit = (() => {
       await updateMetadata(id, JSON.stringify({ assets: project.assets.filter(a => a.id !== assetId) }));
       return null;
     }
-    if (!asset.relativeMediaPath) return null;
+    if (!asset.relativeMediaPath || (action === 'thumbnail' && asset.kind === 'audio')) return null;
     const name = asset.webTrackFiles?.screen || asset.webTrackFiles?.camera || asset.relativeMediaPath.split('/').pop();
     const blob = await storage().readMediaBlob(id, name, { fileName: name });
     if (!blob) throw new Error('Missing media for ' + asset.label);
     if (action === 'preview') {
       closeAssetPlayer();
       assetPlayerUrl = URL.createObjectURL(blob);
-      assetPlayer = document.createElement('video');
+      assetPlayer = document.createElement(asset.kind === 'audio' ? 'audio' : 'video');
       assetPlayer.playsInline = true;
       assetPlayer.style.cssText = 'width:100%;height:100%;object-fit:contain';
       assetPlayer.src = assetPlayerUrl;
@@ -2512,18 +2637,59 @@ globalThis.recedit = (() => {
     return false;
   }
 
+  const MOVIES = ['mp4', 'mov', 'm4v'];
+  const IMAGES = ['png', 'jpg', 'jpeg', 'webp'];
+  const SOUNDS = ['m4a', 'mp3', 'wav', 'aif', 'aiff', 'caf'];
+  const ASSET_FILES = [...MOVIES, ...IMAGES, ...SOUNDS].map(ext => '.' + ext).join(',');
+
+  // Imports several files, one after another. A file that cannot be used does not stop
+  // the others: the editor shows its name and the reason once, through editorStatus().
+  async function importAssets(id, providedFiles) {
+    const assets = [];
+    const failed = [];
+    for (const file of providedFiles || await pickFiles(ASSET_FILES)) {
+      try { assets.push(JSON.parse(await importAsset(id, file))); }
+      catch (error) { failed.push(`${file.name}: ${error?.message || error}`); }
+    }
+    if (failed.length) {
+      const message = 'Could not import ' + failed.join('\n');
+      if (!assets.length) throw new Error(message);
+      importNotice = message;
+    }
+    return JSON.stringify(assets);
+  }
+
+  // Decoding also finds out whether this browser knows the format.
+  async function readSound(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const { duration, numberOfChannels } = await decodeSound(await file.arrayBuffer());
+      const audio = document.createElement('audio');
+      audio.src = url;
+      await waitMetadata(audio);
+      if (!(duration > 0) || !audio.readyState) throw new Error('Not playable.');
+      return { duration: Math.max(1, Math.round(duration * 1000)), channels: numberOfChannels };
+    } catch {
+      throw new Error('This browser cannot read this audio file. Import a copy as MP3, WAV or M4A (AAC).');
+    } finally { URL.revokeObjectURL(url); }
+  }
+
   async function importAsset(id, providedFile, options = {}) {
-    const file = providedFile || await pickFile(options.visual ? '.mp4,.mov,.m4v' : '.mp4,.mov,.m4v,.png,.jpg,.jpeg,.webp');
+    const file = providedFile || await pickFile(options.visual ? '.mp4,.mov,.m4v' : ASSET_FILES);
     if (!file) return null;
     const ext = file.name.split('.').pop().toLowerCase();
-    if (!['mp4','mov','m4v','png','jpg','jpeg','webp'].includes(ext)) throw new Error('Unsupported file format.');
-    const image = ['png','jpg','jpeg','webp'].includes(ext);
+    const image = IMAGES.includes(ext);
+    const sound = SOUNDS.includes(ext) && !options.visual;
+    if (!MOVIES.includes(ext) && !image && !sound) throw new Error('Unsupported file format.');
     const assetId = crypto.randomUUID();
     const name = assetId + '.' + ext;
     let width, height, duration, channels = 0;
     if (image) {
       const bitmap = await createImageBitmap(file);
       width = bitmap.width; height = bitmap.height; bitmap.close(); duration = 5000;
+    } else if (sound) {
+      width = height = 0;
+      ({ duration, channels } = await readSound(file));
     } else {
       const url = URL.createObjectURL(file);
       try {
@@ -2553,10 +2719,10 @@ globalThis.recedit = (() => {
         prompt: options.prompt, transcriptRef: options.transcriptRef });
     }
     return registerAsset(id, {
-      id: assetId, kind: image ? 'image' : options.origin === 'ai_generated' ? 'ai_video' : 'imported_video', label: options.label || file.name,
+      id: assetId, kind: sound ? 'audio' : image ? 'image' : options.origin === 'ai_generated' ? 'ai_video' : 'imported_video', label: options.label || file.name,
       relativeMediaPath: 'Media/Assets/' + name, mediaDurationMs: duration,
-      width, height, fps: image ? 0 : 30, channels, audioRate: channels ? 48000 : 0,
-      tracks: {}, createdAt: Date.now() / 1000, origin: options.origin || 'imported',
+      width, height, fps: image || sound ? 0 : 30, channels, audioRate: channels ? 48000 : 0,
+      tracks: sound ? { audio: { trackID: 1, offsetSec: 0 } } : {}, createdAt: Date.now() / 1000, origin: options.origin || 'imported',
       metadata: { prompt: options.prompt, transcriptRef: options.transcriptRef, scriptBeatRef: options.scriptBeatRef },
     });
   }
@@ -2566,8 +2732,11 @@ globalThis.recedit = (() => {
     if (editorProject?.id !== id) throw new Error('Open the project first.');
     const target = options.replaceClipId && editorProject.clips?.find(c => c.id === options.replaceClipId);
     if (options.replaceClipId && !target) throw new Error('Clip to replace was removed.');
-    const ext = { 'video/mp4':'mp4', 'video/quicktime':'mov','video/x-m4v':'m4v' }[mime];
-    const file = new File([bytes], 'Visual.' + ext, { type: mime });
+    const ext = { 'video/mp4':'mp4', 'video/quicktime':'mov','video/x-m4v':'m4v',
+      'audio/mp4':'m4a', 'audio/mpeg':'mp3', 'audio/wav':'wav' }[mime];
+    const sound = SOUNDS.includes(ext);
+    if (target && sound && target.sourceRole !== 'audio') throw new Error('A sound can only replace an audio clip.');
+    const file = new File([bytes], (sound ? 'Audio.' : 'Visual.') + ext, { type: mime });
     const result = await importAsset(id, file, { ...options, requireOpen: true });
     if (options.visual) return result;
     const asset = JSON.parse(result);
@@ -2635,11 +2804,12 @@ globalThis.recedit = (() => {
       if (clipElements.has(key)) continue;
       const asset = assets.find(a => a.id === clip.assetId);
       if (!asset?.relativeMediaPath) continue;
+      if (asset.kind === 'audio' && purpose !== 'preview') continue; // no picture; mixClipAudio() reads its sound
       const name = asset.webTrackFiles?.[clip.sourceRole] || asset.webTrackFiles?.screen || asset.webTrackFiles?.camera || asset.relativeMediaPath.split('/').pop();
       const blob = await storage().readMediaBlob(project.id, name, { fileName: name });
       if (!blob) throw new Error('Missing media for ' + asset.label);
       const url = URL.createObjectURL(blob);
-      const el = document.createElement(asset.kind === 'image' ? 'img' : 'video');
+      const el = document.createElement({ image: 'img', audio: 'audio' }[asset.kind] || 'video');
       try {
         el.preload = 'auto'; // metadata alone leaves the first frame black
         el.src = url;
@@ -2676,7 +2846,7 @@ globalThis.recedit = (() => {
       if (!current || !(shown.has(clip) || heard.has(clip))) continue;
       active.add(el);
       const seconds = Math.max(0, clip.sourceStartMs + time - clip.timelineStartMs - entry.offsetMs) / 1000;
-      if (el.tagName === 'VIDEO' && purpose === 'preview') {
+      if ((el.tagName === 'VIDEO' || el.tagName === 'AUDIO') && purpose === 'preview') {
         // Seeking again before a seek ends would keep a slow layer black while playing.
         if (!(playing && el.seeking) && Math.abs(el.currentTime - seconds) > (playing ? 0.15 : 0.01)) el.currentTime = seconds;
         el.muted = editorMuted || !!edit.muted || !heard.has(clip);
@@ -2691,7 +2861,7 @@ globalThis.recedit = (() => {
       const el = clipElements.get(key)?.el;
       if (el && !active.has(el)) el.pause?.();
     }
-    return picture.map(clip => layers.get(clip)).filter(Boolean);
+    return picture.map(clip => layers.get(clip)).filter(layer => layer && layer.el.tagName !== 'AUDIO');
   }
 
   function drawClipLayers(ctx, width, height, layout, layers) {
@@ -2726,18 +2896,15 @@ globalThis.recedit = (() => {
       const asset = assets.find(a => a.id === clip.assetId);
       if (!asset?.channels || !asset.relativeMediaPath) continue;
       if (!buffers.has(asset.id)) {
-        const name = asset.webTrackFiles?.audio || asset.relativeMediaPath.split('/').pop();
-        const blob = await storage().readMediaBlob(project.id, name, { fileName: name });
-        if (!blob) throw new Error('Missing audio for ' + asset.label);
-        buffers.set(asset.id, await context.decodeAudioData(await blob.arrayBuffer()));
+        const { data, offsetMs } = await assetSound(project, asset);
+        buffers.set(asset.id, { sound: await context.decodeAudioData(data), late: offsetMs / 1000 });
       }
       const source = context.createBufferSource();
-      source.buffer = buffers.get(asset.id);
+      const { sound, late } = buffers.get(asset.id);
+      source.buffer = sound;
       const gain = context.createGain();
       gain.gain.value = clip.volume;
       source.connect(gain).connect(context.destination);
-      // A separate microphone file starts slightly after the recording does.
-      const late = asset.webTrackFiles?.audio ? asset.tracks?.audio?.offsetSec || 0 : 0;
       const from = clip.sourceStartMs / 1000 - late;
       const wait = Math.max(0, -from);
       const length = (clip.sourceEndMs - clip.sourceStartMs) / 1000 - wait;
@@ -2876,7 +3043,7 @@ globalThis.recedit = (() => {
     cancelSpeech: op => { const job = speechJobs.get(op); if (job) { job.cancelled = true; job.abort?.(); } },
     finalizeRecording, assetPlayerCommand, assetPlayerStatus, closeAssetPlayer,
     finishUpload, importVisual: id => importAsset(id, null, { visual: true }),
-    createContainer, importAsset, registerPlaceholder: (id, json) => registerAsset(id, { ...JSON.parse(json), id: crypto.randomUUID(), createdAt: Date.now() / 1000 }), assetAction,
+    createContainer, importAsset, importAssets, registerPlaceholder: (id, json) => registerAsset(id, { ...JSON.parse(json), id: crypto.randomUUID(), createdAt: Date.now() / 1000 }), assetAction,
     updateMetadata, setThumbnail, customThumbnail, downloadThumbnail,
     clearThumbnail: id => updateMetadata(id, JSON.stringify({ customThumbnailPath: null })),
     importMovie,
@@ -2895,6 +3062,7 @@ globalThis.recedit = (() => {
     sampleFrames,
     exportMovie,
     cancelExport: () => { exportCancelled = true; },
+    loudnessMeter, loudnessGain,
     exportMetadata: () => JSON.stringify(lastExportMeta),
     downloadSource,
     startTestTimer() { testTick = 0; clearInterval(testTimer); testTimer = setInterval(() => { testTick++; }, 1000); },

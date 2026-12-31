@@ -16,7 +16,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   func previewQuality(height:Int64) async throws { try editor?.setQuality(Int(height)) }
   func exportMetadata() async throws -> String {
     guard let exportedURL else { throw MediaFailure("No completed export.") }
-    return try await FrameSampler.metadata(exportedURL)
+    return try await FrameSampler.metadata(exportedURL, loudness: exportedLoudness)
   }
   private let cache = MediaCache()
   private let lifecycle: EditorLifecycle
@@ -25,6 +25,11 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   private var editor: EditorSession?
   private var assetPreview: AssetPreviewSession?
   private var exportedURL: URL?
+  private var exportedLoudness: (result: Double, source: Double)?
+  /// Keeps the last export readable when it is in the approved export folder.
+  private var exportedFolder: FolderAccess?
+  private let folders = MediaFolderStore()
+  private let voice = VoiceService()
   private var opening = false
 
   init(_ registry: FlutterTextureRegistry, messenger: FlutterBinaryMessenger) {
@@ -50,7 +55,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   }
   func speechProgress(operation: String) throws -> Double { speech.fraction(operation) }
   func cancelSpeech(operation: String) throws { speech.cancel(operation) }
-  func speechAvailability() async throws -> String { speech.availability() }
+  func speechAvailability() async throws -> String { await speech.currentAvailability() }
   func previewRanges(id: String, editJson: String?) async throws {
     guard let editor, editor.project.id == id else { throw MediaFailure("Project changed.") }
     try await editor.preview(payload: editJson.map { try EditPayload.decode($0) })
@@ -259,6 +264,11 @@ final class ProjectBridge: @preconcurrency ProjectApi {
     }
     editor.player.pause()
     try await editor.flush()
+    if options.toExportFolder == true {
+      let access = try await folders.open(.exports)
+      let destination = access.url.appendingPathComponent(MediaFolderStore.fileName(name) + ".mp4")
+      return try await export(editor, options: options, to: destination, folder: access)
+    }
     let panel = NSSavePanel()
     panel.allowedContentTypes = [.mpeg4Movie]
     panel.nameFieldStringValue = name + ".mp4"
@@ -266,10 +276,22 @@ final class ProjectBridge: @preconcurrency ProjectApi {
     guard !(UserDefaults.standard.stringArray(forKey: "sourcePaths") ?? []).contains(destination.resolvingSymlinksInPath().path) else {
       throw MediaFailure("Choose a new filename. This is an imported original.")
     }
-    try await storage.protect(destination)
+    return try await export(editor, options: options, to: destination, folder: nil)
+  }
+
+  /// With `folder`, saves under a free name and keeps the folder open for the whole export.
+  private func export(
+    _ editor: EditorSession,
+    options: ExportOptions,
+    to target: URL,
+    folder: FolderAccess?
+  ) async throws -> String? {
+    guard editor.export == nil else { throw MediaFailure("Editor unavailable or already exporting.") }
     let job = MovieExport()
     editor.export = job
-    defer { editor.export = nil }
+    defer { withExtendedLifetime(folder) { editor.export = nil } }
+    try await storage.protect(target)
+    let destination: URL
     do {
       var project = editor.project
       var timeline = editor.timeline
@@ -277,9 +299,12 @@ final class ProjectBridge: @preconcurrency ProjectApi {
         try project.select(JSONDecoder().decode([[Int64]].self, from: Data(json.utf8)))
         timeline = try await EditComposition.make(project, editor.url, projectFolder: editor.folder)
       }
-      try await job.write(timeline, edit: project.edit, options: options, to: destination)
+      destination = try await job.write(
+        timeline, edit: project.edit, options: options, to: target, keepExisting: folder != nil)
     } catch is CancellationError { return nil }
     exportedURL = destination
+    exportedLoudness = job.loudness
+    exportedFolder = folder
     if editor.project.media.isEmpty || EditComposition.usesMultiAssetTimeline(editor.project) {
       var updated = editor.project
       updated.lastExport = destination.path
@@ -351,6 +376,89 @@ final class ProjectBridge: @preconcurrency ProjectApi {
       try await editor.syncProject(reloaded)
     }
     return try asset.jsonString()
+  }
+
+  /// Shows files that were added to the project on disk in the open editor.
+  private func syncEditor(_ projectId: String) async throws {
+    guard let editor, editor.project.id == projectId else { return }
+    let (reloaded, _) = try await storage.load(projectId)
+    try await editor.syncProject(reloaded)
+  }
+
+  private func flushEditor(_ projectId: String) async throws {
+    guard let editor, editor.project.id == projectId else { return }
+    try await editor.flush()
+  }
+
+  func importAssets(projectId: String) async throws -> [String] {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = SchemaV2.allowedExtensions.sorted().compactMap { UTType(filenameExtension: $0) }
+    panel.allowsMultipleSelection = true
+    guard await panel.begin() == .OK, !panel.urls.isEmpty else { return [] }
+    try await flushEditor(projectId)
+    let result = try await storage.importAssets(projectId, from: panel.urls)
+    try await syncEditor(projectId)
+    if !result.failed.isEmpty { showFailedImports(result.failed) }
+    return try result.assets.map { try $0.jsonString() }
+  }
+
+  private func showFailedImports(_ names: [String]) {
+    let alert = NSAlert()
+    alert.messageText = names.count == 1 ? "One file was not imported" : "\(names.count) files were not imported"
+    let more = names.count > 10 ? "\nand \(names.count - 10) more" : ""
+    alert.informativeText = names.prefix(10).joined(separator: "\n") + more
+    if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+  }
+
+  func chooseMediaFolder(folder: MediaFolder) async throws -> MediaFolderInfo? {
+    try await folders.choose(folder)
+  }
+
+  func mediaFolder(folder: MediaFolder) async throws -> MediaFolderInfo? { await folders.info(folder) }
+
+  func forgetMediaFolder(folder: MediaFolder) async throws { folders.forget(folder) }
+
+  func importFolderFiles() async throws -> [FolderFile] {
+    let access = try await folders.open(.imports)
+    return await Task.detached { MediaFolderStore.files(in: access.url) }.value
+  }
+
+  func importFolderFile(projectId: String, path: String, label: String?, origin: String) async throws -> String {
+    guard origin == "imported" || origin == "ai_generated" else { throw MediaFailure("Invalid asset origin.") }
+    let access = try await folders.open(.imports)
+    defer { withExtendedLifetime(access) {} }
+    let file = try MediaFolderStore.resolve(path, in: access.url)
+    try await flushEditor(projectId)
+    let asset = try await storage.importAsset(projectId, from: file, origin: origin, label: label)
+    try await syncEditor(projectId)
+    return try asset.jsonString()
+  }
+
+  func voices() async throws -> [VoiceInfo] { VoiceService.voices() }
+
+  func createVoiceAsset(request: VoiceRequest) async throws -> String {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("voice-\(UUID().uuidString).m4a")
+    defer { try? FileManager.default.removeItem(at: file) }
+    try await voice.synthesize(request, to: file)
+    try await flushEditor(request.projectId)
+    let label = request.label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let asset = try await storage.importAsset(
+      request.projectId,
+      from: file,
+      origin: "ai_generated",
+      label: label.isEmpty ? Self.voiceLabel(request.text) : label,
+      prompt: SchemaV2.clampUTF8(request.text, maxBytes: SchemaV2.maxPromptBytes)
+    )
+    try await syncEditor(request.projectId)
+    return try asset.jsonString()
+  }
+
+  /// The first words of a spoken text, as a name for its asset.
+  static func voiceLabel(_ text: String) -> String {
+    let words = text.split(whereSeparator: \.isWhitespace)
+    let label = words.prefix(6).joined(separator: " ")
+    if label.count > 60 { return label.prefix(59) + "…" }
+    return words.count > 6 ? label + "…" : label.isEmpty ? "Voice" : label
   }
 
   func commitAssetUpload(

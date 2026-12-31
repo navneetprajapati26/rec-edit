@@ -16,6 +16,21 @@ import 'track_model.dart';
 part 'analysis.dart';
 part 'workbench.dart';
 
+/// What went wrong, in words the user can read.
+String errorText(Object error, String fallback) {
+  final message = switch (error) {
+    FormatException(:final message) => message,
+    final PlatformException e => nativeMessage(e),
+    _ => '$error',
+  }.trim();
+  return message.isEmpty ? fallback : message;
+}
+
+/// The Mac app's own errors arrive with their text as the code and only the
+/// name of the Swift type as the message.
+String nativeMessage(PlatformException error) =>
+    error.message == 'MediaFailure' ? error.code : error.message ?? '';
+
 class EditorController extends ChangeNotifier implements EditorLifecycle {
   EditorController(this.api, this.project)
     : history = EditHistory(_seedHistory(project)) {
@@ -64,6 +79,8 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     'fps': 30,
     'selected': false,
     'omitAudio': false,
+    'targetLufs': null,
+    'toExportFolder': false,
   };
 
   final Json project;
@@ -72,8 +89,20 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   Json get edit => history.value;
   Json get layout => edit['layout'];
   EditProposal? proposal, previewEdit;
-  AnalysisOperation? operation;
-  SpeechOperation? speechOperation;
+
+  /// The changed edit while [previewEdit] is shown. Never saved.
+  Json? _previewState;
+
+  /// Waiting, running and finished analyses, oldest first.
+  final _jobs = <OperationJob>[];
+
+  /// The native side is working. A cancelled job holds it until that has stopped,
+  /// because a new analysis would be refused before then.
+  bool _analyzing = false;
+
+  /// The silence and speech analysis the panels show: the running one, else the
+  /// newest one.
+  OperationJob? operation, speechOperation;
   Json? lastTranscript;
   String? _transcriptProjectId;
   String? _previousScriptText;
@@ -148,13 +177,16 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     if (!_closed) notifyListeners();
   }
 
-  Timeline get timeline => Timeline(previewEdit?.retained ?? edit['ranges']);
+  /// Source ranges. In a project with clips they only record the first cuts, so
+  /// use [editedTimeline] there.
+  Timeline get timeline => Timeline(shownEdit['ranges'] ?? const []);
 
   // Reading these lists is cheap and happens many times per frame. They are
   // read-only: take `copyItems` of one before changing it.
   final _assets = ItemCache(), _tracks = ItemCache(), _clips = ItemCache();
   final _groups = ItemCache(), _folders = ItemCache(), _visuals = ItemCache();
-  Object? _stored(String key) => (edit.containsKey(key) ? edit : project)[key];
+  Object? _stored(String key) =>
+      (shownEdit.containsKey(key) ? shownEdit : project)[key];
 
   List<Json> get assets => _assets.read(_stored('assets'));
 
@@ -192,7 +224,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       (project['version'] ?? 1) >= 2 &&
       (assets.isNotEmpty || clips.isNotEmpty || isEmptyContainer);
   int get duration {
-    if (previewEdit != null || !isMultiClipProject) {
+    if (!isMultiClipProject) {
       return previewEdit == null && isEmptyContainer ? 0 : timeline.duration;
     }
     final current = clips;
@@ -225,26 +257,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   }
 
   /// Clips heard on export whose asset carries audio, in timeline order.
-  List<Json> get activeAudioClips {
-    final assetMap = <String, Json>{
-      for (final a in assets)
-        if (a['id'] is String) (a['id'] as String).toLowerCase(): a,
-    };
-    final out = <Json>[];
-    for (final c in audibleClips(tracks, clips)) {
-      final a = assetMap[(c['assetId'] as String? ?? '').toLowerCase()];
-      if (a == null) continue;
-      final channels = (a['channels'] as num?)?.toInt() ?? 0;
-      final tracks = a['tracks'] is Map ? a['tracks'] as Map : const {};
-      if (channels > 0 || tracks.containsKey('audio')) out.add(c);
-    }
-    out.sort(
-      (x, y) => ((x['timelineStartMs'] as int?) ?? 0).compareTo(
-        (y['timelineStartMs'] as int?) ?? 0,
-      ),
-    );
-    return out;
-  }
+  List<Json> get activeAudioClips => soundClipsOf(tracks, clips, assets);
 
   /// Effective canvas dimensions from active layout (falls back to project metadata).
   int get canvasWidth =>
@@ -366,9 +379,18 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       ? 'Saving…'
       : 'Saved';
 
+  int _peaksRevision = 0;
+
+  /// In a project with clips the peaks follow the edited timeline, so an edit
+  /// makes them old. A plain recording's peaks cover its source and never change.
+  bool get waveformOutdated =>
+      peaks.isEmpty || isMultiClipProject && _peaksRevision != revision;
+
   Future<void> _waveform() async {
     try {
+      final version = revision;
       peaks = await api.waveform(id);
+      _peaksRevision = version;
       if (!_closed) notifyListeners();
     } catch (e) {
       debugPrint('Waveform unavailable: $e');
@@ -376,7 +398,11 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   }
 
   /// Reloads waveform peaks from native storage (used by MCP and after clip changes).
-  Future<void> refreshWaveform() => _waveform();
+  Future<void> refreshWaveform() async {
+    // They are read from the saved project.
+    if (isMultiClipProject && isDirty) await flush();
+    await _waveform();
+  }
 
   Set<Object?> _shownClipIds() {
     if (!isMultiClipProject) return const {};
@@ -410,6 +436,9 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       }
       saved = (info['saved'] as num?)?.toInt() ?? saved;
       progress = (info['progress'] as num?)?.toDouble() ?? progress;
+      if (exportStatus['state'] == 'saving') {
+        exportStatus['progress'] = progress;
+      }
       final statusSaveError = info['saveError'] as String? ?? '';
       if (statusSaveError.isNotEmpty) {
         saveError = statusSaveError;
@@ -936,7 +965,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     revision++;
     drafts.clear();
     proposal = null;
-    if (operation?.state != "running") operation = null;
+    if (operation?.active != true) operation = null;
     saveError = null;
     position = position.clamp(0, duration);
     _sending ??= _send();
@@ -1414,6 +1443,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       'screen_camera' => ['screen', 'camera', if (hasAudio) 'audio'],
       'screen_only' => ['screen', if (hasAudio) 'audio'],
       'camera_only' => ['camera', if (hasAudio) 'audio'],
+      'audio' => ['audio'],
       _ => ['video'],
     };
   }
@@ -1489,7 +1519,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       name: uniqueTrackName(nextTracks, switch (role) {
         'screen' => 'Screen',
         'camera' => 'Camera',
-        'audio' => 'Microphone',
+        'audio' => asset['kind'] == 'audio' ? 'Audio' : 'Microphone',
         _ => 'Video',
       }),
       suggestedRole: role,
@@ -1601,13 +1631,17 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     final initialDuration = isImage ? min(5000, mediaDuration) : mediaDuration;
     final label = asset['label'] as String?;
     final roles = _rolesOf(asset);
-    final placed = _placeRoles(
-      asset,
-      roles,
-      nextTracks,
-      nextClips,
-      requested,
-    );
+    // Music or a voice plays along with other sound instead of after it.
+    final placed = kind == 'audio' && requested == null && !append
+        ? {
+            'audio': freeAudioTrack(
+              nextTracks,
+              nextClips,
+              max(0, startMs ?? position),
+              initialDuration,
+            ),
+          }
+        : _placeRoles(asset, roles, nextTracks, nextClips, requested);
     final targetIds = [for (final t in placed.values) t['id'] as String];
 
     // On a new track the take could otherwise cover what is already there.
@@ -2924,6 +2958,172 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     }
   }
 
+  /// Adds the files the user picks. Empty when they cancel or it fails, with the
+  /// reason in [error].
+  Future<List<Json>> importMediaAssets() async {
+    if (blocked) return const [];
+    try {
+      final added = [
+        for (final raw in await api.importAssets(id)) jsonDecode(raw) as Json,
+      ];
+      if (_closed) return const [];
+      added.forEach(_ensureAssetRegisteredLocally);
+      error = null;
+      notifyListeners();
+      return added;
+    } catch (e) {
+      if (!_closed) {
+        error = errorText(e, 'Import failed.');
+        notifyListeners();
+      }
+      return const [];
+    }
+  }
+
+  /// Copies a file of the approved import folder into the project.
+  Future<Json> importFromFolder(
+    String path, {
+    String? label,
+    String origin = 'imported',
+  }) => _addNewAsset(() => api.importFolderFile(id, path, label, origin));
+
+  /// Speaks [text] into a new audio asset, on this device.
+  Future<Json> createVoice(
+    String text, {
+    String? voiceId,
+    String? language,
+    double? rate,
+    double? pitch,
+    String? label,
+  }) => _addNewAsset(
+    () => api.createVoiceAsset(
+      VoiceRequest(
+        projectId: id,
+        text: text,
+        voiceId: voiceId,
+        language: language,
+        rate: rate,
+        pitch: pitch,
+        label: label,
+      ),
+    ),
+  );
+
+  Future<Json> _addNewAsset(Future<String> Function() create) async {
+    if (blocked) throw const FormatException('Editor busy');
+    final asset = jsonDecode(await create()) as Json;
+    if (_closed) throw const FormatException('Project closed');
+    _ensureAssetRegisteredLocally(asset);
+    notifyListeners();
+    return asset;
+  }
+
+  /// An open audio track with nothing between [start] and [start] + [length]:
+  /// the selected one, else the first, else a new one. [name] asks for a track
+  /// with that name.
+  Json freeAudioTrack(
+    List<Json> nextTracks,
+    List<Json> nextClips,
+    int start,
+    int length, {
+    String? name,
+  }) {
+    bool isFree(Json track) =>
+        track['kind'] == 'audio' &&
+        track['locked'] != true &&
+        track['muted'] != true &&
+        (name == null || track['name'] == name) &&
+        !nextClips.any(
+          (c) =>
+              _sameId(c['trackId'], track['id']) &&
+              (c['timelineStartMs'] as int) < start + length &&
+              (c['timelineEndMs'] as int) > start,
+        );
+    final free = nextTracks.where(isFree);
+    final selection = free.where((t) => t['id'] == selectedTrackId);
+    if (selection.firstOrNull ?? free.firstOrNull case final track?) {
+      return track;
+    }
+    final track = makeTrack(
+      id: newUuid(),
+      kind: 'audio',
+      name: uniqueTrackName(nextTracks, name ?? 'Audio'),
+    );
+    nextTracks.insert(newTrackIndex(nextTracks, 'audio'), track);
+    return track;
+  }
+
+  /// Puts the whole sound of [asset] at [startMs] in one undo step and returns
+  /// the new clip. It goes to [trackId], or to a free audio track named
+  /// [trackName], which is added when there is none, so it never overlaps other
+  /// sound on a track. Throws a [FormatException] when it cannot be placed.
+  Json placeAudio(
+    Json asset, {
+    required int startMs,
+    double volume = 1,
+    String? trackId,
+    String? trackName,
+  }) {
+    if (blocked) throw const FormatException('Editor busy');
+    if (!_rolesOf(asset).contains('audio')) {
+      throw const FormatException('This asset has no sound of its own.');
+    }
+    final length = (asset['mediaDurationMs'] as num?)?.toInt() ?? 0;
+    if (length <= 0 || startMs < 0) {
+      throw const FormatException('Invalid start time or asset duration.');
+    }
+    if (volume.isNaN || volume < 0 || volume > 1) {
+      throw const FormatException('Volume must be between 0 and 1.');
+    }
+    final nextTracks = copyItems(tracks);
+    final Json track;
+    if (trackId != null) {
+      final reason = assetTrackError(asset, trackId);
+      if (reason != null) throw FormatException(reason);
+      track = trackById(nextTracks, trackId)!;
+      if (track['kind'] != 'audio') {
+        throw FormatException(
+          'Track "${track['name']}" is not an audio track.',
+        );
+      }
+    } else {
+      track = freeAudioTrack(
+        nextTracks,
+        clips,
+        startMs,
+        length,
+        name: trackName,
+      );
+    }
+    final clip = _makeClip(
+      id: newUuid(),
+      assetId: asset['id'] as String,
+      trackId: track['id'] as String,
+      sourceRole: 'audio',
+      sourceStartMs: 0,
+      sourceEndMs: length,
+      timelineStartMs: startMs,
+      timelineEndMs: startMs + length,
+      label: asset['label'] as String?,
+      muted: false,
+      volume: volume,
+      placeholder: false,
+    );
+    project['version'] = 3;
+    final placed = _commit(
+      nextAssets: [
+        ...assets,
+        if (assetById(asset['id'] as String) == null) clone(asset),
+      ],
+      nextTracks: nextTracks,
+      nextClips: [...copyItems(clips), clip],
+      nextGroups: groups,
+    );
+    if (!placed) throw FormatException(error ?? 'Could not place the sound.');
+    selectClip(clip['id'] as String, show: false);
+    return clone(clip);
+  }
+
   Future<void> deleteAsset(String assetId) async {
     final used = clipUsedCount(clips, assetId);
     if (used > 0) {
@@ -3370,8 +3570,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
   void dispose() {
     if (!kIsWeb) EditorLifecycle.setUp(null);
     _closed = true;
-    cancelAnalysis();
-    cancelSpeechAnalysis();
+    cancelJobs();
     _timer.cancel();
     _refresh?.cancel();
     _resumeSending();

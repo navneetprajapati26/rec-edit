@@ -1,5 +1,6 @@
 import '../editor/commands.dart';
 import '../editor/track_model.dart';
+import 'media_catalog.dart';
 
 typedef Spec = Map<String, dynamic>;
 const flag = {'type': 'boolean'};
@@ -21,6 +22,19 @@ Spec fields(Spec props, [List<String> required = const []]) => {
 };
 final time = intField(0, 864000000), positive = intField(1, 864000000);
 final mode = choice(['edited', 'original']);
+final soundAsset = <String, dynamic>{
+  ...string,
+  'description':
+      'Which asset to listen to, when several are heard. Default: the recorded microphone, else the first one heard.',
+};
+final originalTime = <String, dynamic>{
+  'timelineMode': mode,
+  'assetId': {
+    ...string,
+    'description':
+        'Whose source time "original" means, when the timeline uses several assets.',
+  },
+};
 final source = choice(['screen', 'webcam', 'composite']);
 final extent = intField(32, 3840);
 final range = fields({'start': time, 'end': positive}, ['start', 'end']);
@@ -96,21 +110,21 @@ final commands = <String, Spec>{
       {
         'start': time,
         'end': positive,
-        if (k != 'restore_removed_range') 'timelineMode': mode,
+        if (k != 'restore_removed_range') ...originalTime,
       },
       ['start', 'end'],
     ),
   for (final k in ['remove_ranges', 'keep_only_ranges'])
-    k: fields({'ranges': array(range), 'timelineMode': mode}, ['ranges']),
+    k: fields({'ranges': array(range), ...originalTime}, ['ranges']),
   'split_at_timestamp': fields(
-    {'timestampMs': time, 'timelineMode': mode},
+    {'timestampMs': time, ...originalTime},
     ['timestampMs'],
   ),
   for (final k in ['add_marker', 'update_marker'])
     k: fields(
       {
         'timestampMs': time,
-        'timelineMode': mode,
+        ...originalTime,
         'label': string,
         if (k == 'update_marker') 'markerId': string,
       },
@@ -125,7 +139,7 @@ final commands = <String, Spec>{
 };
 final frameArgs = <String, dynamic>{
   'source': source,
-  'timelineMode': mode,
+  ...originalTime,
   'maximumWidth': extent,
   'maximumHeight': extent,
   'imageFormat': choice(['png', 'jpeg']),
@@ -148,6 +162,18 @@ final exportArgs = <String, dynamic>{
   'codec': choice(['H.264', 'HEVC']),
   'omitAudio': flag,
   'selected': flag,
+  'targetLufs': {
+    'type': ['number', 'null'],
+    'minimum': -30,
+    'maximum': -8,
+    'description':
+        'Loudness of the whole export, for example -14 for YouTube. null keeps the original level.',
+  },
+  'destination': {
+    ...choice(['ask', 'folder']),
+    'description':
+        'ask opens the save dialog. folder saves without a question in the export folder the user approved.',
+  },
 };
 const images = {
   'get_video_frame',
@@ -192,6 +218,8 @@ const capture = {
   'stop_recording',
 };
 const global = {
+  'find_tools',
+  'call_tool',
   'get_application_status',
   'get_available_capabilities',
   'search_projects',
@@ -360,7 +388,140 @@ const projectV2 = <String>{
   ...projectV2Assets,
   ...projectV2Edits,
 };
+/// The tools advertised by default. Every other tool stays callable by name or
+/// through call_tool, and find_tools describes it.
+const coreTools = <String>{
+  'get_application_status',
+  'list_projects',
+  'open_project',
+  'get_active_project',
+  'save_project',
+  'find_tools',
+  'call_tool',
+  'get_timeline',
+  'list_timeline_clips',
+  'list_project_assets',
+  ...mediaToolNames,
+  'begin_visual_upload',
+  'append_visual_chunk',
+  'commit_asset_upload',
+  'add_clip_to_timeline',
+  'move_clip',
+  'update_clip',
+  'split_clip',
+  'remove_clip',
+  'add_track',
+  'update_track',
+  'update_layout',
+  'apply_layout_preset',
+  'execute_edit_plan',
+  'apply_edit_plan',
+  'suggest_silence_cuts',
+  'apply_edits',
+  'analyze_speech',
+  'get_transcript',
+  'get_operation_status',
+  'get_video_frame',
+  'get_video_contact_sheet',
+  'undo_edit',
+  'create_project_snapshot',
+  'restore_project_snapshot',
+  'validate_timeline',
+  'set_export_configuration',
+  'export_video',
+  'get_export_progress',
+};
+
+const _planTools = {
+  'execute_edit_plan',
+  'restore_project_snapshot',
+  'set_background_image',
+  'ripple_delete',
+  'split_at_playhead',
+};
+
+/// Edits that answer with what changed, or with everything for detail "full".
+final detailTools = <String>{
+  ...commands.keys,
+  ..._planTools,
+  'apply_edit_plan',
+  ...trackEdits,
+  'add_clip_to_timeline',
+  'move_clip',
+  'update_clip',
+  'split_clip',
+  'remove_clip',
+  'replace_clip_asset',
+  'group_clips',
+  'ungroup_clips',
+  'update_group',
+  'place_visual_clip',
+  'update_visual_clip',
+  'remove_visual_clip',
+  'propose_visual_plan',
+};
+
+/// Tools that change nothing in a project, its files or the app's settings.
+bool isReadOnlyTool(String n) =>
+    n == 'find_tools' ||
+    n == 'preview_export' ||
+    n == 'suggest_silence_cuts' ||
+    const [
+      'get_',
+      'list_',
+      'search_',
+      'validate_',
+      'compare_',
+      'inspect_',
+      'detect_',
+      'analyze_',
+    ].any(n.startsWith);
+
+/// Tools that delete something. call_tool can reach them, so it counts too.
+bool isDestructiveTool(String n) =>
+    n.startsWith('delete_') ||
+    n == 'clear_project_thumbnail' ||
+    n == 'call_tool';
+
+/// Calling again with the same arguments changes nothing more.
+bool isIdempotentTool(String n) =>
+    n.startsWith('analyze_') || n == 'suggest_silence_cuts'
+    ? false // Each call starts a new job.
+    : isReadOnlyTool(n) ||
+          // A relative layout change moves further each time.
+          n.startsWith('update_') && n != 'update_layout' ||
+          const [
+            'set_',
+            'stop_',
+            'show_',
+            'select_',
+            'clear_',
+            'cancel_',
+            'mute_',
+            'unmute_',
+            'reset_',
+          ].any(n.startsWith) ||
+          const {
+            'open_project',
+            'save_project',
+            'close_project',
+            'open_recording_library',
+            'pause_video',
+            'play_video',
+            'seek_to_timestamp',
+            'switch_workspace',
+            'fit_preview_to_window',
+            'add_project_to_favorites',
+            'remove_project_from_favorites',
+          }.contains(n);
+
 final visualMimeType = choice(['video/mp4', 'video/quicktime', 'video/x-m4v']);
+final uploadMimeType = choice([
+  ...visualMimeType['enum'],
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/wav',
+]);
 final thumbnailMimeType = choice(['image/png', 'image/jpeg', 'image/webp']);
 final folderOnNonEmpty = choice([
   'move_to_root',
@@ -446,6 +607,7 @@ final extraTools = <String>{
   ...projectV2,
   ...projectMetadataTools,
   ...thumbnailTools,
+  ...mediaToolNames,
   ...commands.keys.where(
     (n) => !['trim_video', 'remove_ranges', 'remove_silence'].contains(n),
   ),
@@ -459,6 +621,7 @@ final extraTools = <String>{
 };
 
 Spec extendedSchema(String n) {
+  if (mediaToolNames.contains(n)) return mediaToolSchema(n);
   final args = <String, dynamic>{if (!global.contains(n)) 'projectId': string};
   final required = args.keys.toList();
   void need(String key, Spec type) {
@@ -538,18 +701,39 @@ Spec extendedSchema(String n) {
     );
   }
   if (n == 'apply_edit_plan') need('proposalId', string);
+  if (n == 'get_available_capabilities') {
+    args['includeSchemas'] = {
+      ...flag,
+      'description': 'Also return the description and arguments of each tool.',
+    };
+  }
+  if (n == 'find_tools') {
+    need('query', {
+      ...string,
+      'description': 'Words for what you want to do, such as "group clips".',
+    });
+    args['limit'] = intField(1, 10);
+  }
+  if (n == 'call_tool') {
+    need('name', {...string, 'description': 'A tool name from find_tools.'});
+    args['arguments'] = {
+      'type': 'object',
+      'description': 'The arguments that tool describes.',
+      'additionalProperties': true,
+    };
+  }
+  if (detailTools.contains(n)) {
+    args['detail'] = {
+      ...choice(['changes', 'full']),
+      'description':
+          'changes (default) returns only what changed. full also returns the complete state before and after.',
+    };
+  }
   if (n == 'inspect_silence') {
     args.addAll({'index': time, 'maximumWidth': extent});
   }
   if (n == 'exclude_silence_segment') need('index', time);
-  if (commands.containsKey(n) ||
-      [
-        'execute_edit_plan',
-        'restore_project_snapshot',
-        'set_background_image',
-        'ripple_delete',
-        'split_at_playhead',
-      ].contains(n)) {
+  if (commands.containsKey(n) || _planTools.contains(n)) {
     args.addAll({'previewOnly': flag, 'includeImage': flag, 'revision': time});
   }
   if (['search_projects', 'get_recent_projects'].contains(n)) {
@@ -582,7 +766,12 @@ Spec extendedSchema(String n) {
     args.addAll({'previewOnly': flag, 'revision': time});
   }
   if (n == 'analyze_speech') {
-    args.addAll({'start': time, 'end': positive, 'locale': string});
+    args.addAll({
+      'start': time,
+      'end': positive,
+      'locale': string,
+      'assetId': soundAsset,
+    });
   }
   if (n == 'get_transcript') {
     args['includeCut'] = flag;
@@ -591,7 +780,7 @@ Spec extendedSchema(String n) {
     args.addAll({'includeScriptAlignment': flag, 'includeEnergy': flag});
   }
   if (n == 'begin_visual_upload') {
-    need('mimeType', visualMimeType);
+    need('mimeType', uploadMimeType);
     need('expectedBytes', intField(1, 52428800));
     args['label'] = visualLabel;
   }
@@ -926,11 +1115,11 @@ Spec extendedSchema(String n) {
   if (n == 'select_time_range') {
     need('start', time);
     need('end', positive);
-    args['timelineMode'] = mode;
+    args.addAll(originalTime);
   }
   if (['seek_to_timestamp', 'mark_in_point', 'mark_out_point'].contains(n)) {
     args['timestampMs'] = time;
-    args['timelineMode'] = mode;
+    args.addAll(originalTime);
     if (n == 'seek_to_timestamp') required.add('timestampMs');
   }
   if (['seek_forward', 'seek_backward'].contains(n)) {

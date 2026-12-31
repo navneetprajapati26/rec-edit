@@ -72,3 +72,12 @@ Use this workflow with a **camera-only** recording and an external video/animati
 ```
 
 6. **Apply & verify sync** — After approval, apply with `apply_edit_plan` (using the returned `proposalId`) or re-call `propose_visual_plan` with `previewOnly: false` (one undo step). Call `get_sync_preview` to inspect bounded composite frames before, during, and after each clip boundary, then export via `export_video`.
+
+## Voice, music and files from the import folder
+
+The user first chooses an import folder in **Settings → MCP integration** (Mac app).
+
+1. **Speak a text** — `list_voices` with `language: "hi"`, then `create_voice_clip` with the text, a `voiceId` and `placeAtMs`.
+2. **Use your own voice audio** — Save it in the import folder, then `import_files` with its relative path, `origin: "ai_generated"` and `placeAtMs`.
+3. **Background music** — `import_files` with `volume: 0.15`, `placeAtMs: 0` and `trackName: "Music"`.
+4. **Export for YouTube** — `set_export_configuration` with `targetLufs: -14`, and `destination: "folder"` when an export folder is chosen. Then `export_video` and `get_export_progress`.

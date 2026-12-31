@@ -33,8 +33,8 @@ Flutter UI (`lib/`), state with Riverpod:
 | Editor UI | `features/editor/` `editor_screen`, `timeline_view`, `playhead`, `track_header`, `preset_dialog`, `assets_panel`, `panels`, `layout_controls`, `export_dialog` |
 | Recording setup and studio | `features/setup/`, `features/studio/` |
 | Phone as camera: laptop code dialog, phone screen | `features/phone_camera/` `pairing_dialog`, `webcam_screen` |
-| Silence removal, speech | `features/silence/`, `features/editor/analysis.dart`, `speech.dart` |
-| MCP permissions and calls | `features/mcp/integration.dart`; tools in `catalog`, `tools`, `plans`, `inspect`, `control` |
+| Silence removal, speech, analysis queue | `features/silence/`, `features/editor/analysis.dart`, `speech.dart` |
+| MCP permissions and calls | `features/mcp/integration.dart`; tools in `catalog` (`coreTools` are the ones listed by default), `tools`, `plans`, `inspect`, `control`; folder import and voices in `media_catalog`, `media_tools` |
 | MCP permission groups and dialog | `features/mcp/permissions.dart` (groups, hints, tools per permission), `permissions_dialog.dart` |
 | MCP settings and setup guide | `features/mcp/settings.dart`, `web_connection_guide.dart` |
 | Platform boundary | `core/platform/`: `services.dart`, `native_backend.dart`, `web_backend.dart` |
@@ -43,7 +43,9 @@ Mac engine (`macos/Runner/`): `RecorderBridge.swift` (recording API);
 `Media/Recording`, `Capture`, `Composition`, `Preview`; in `Media/Editing`,
 `Project.swift` (schema and migration), `ProjectStorageService.swift`,
 `EditorSession.swift`, `EditComposition.swift` (timeline rendering),
-`ProjectBridge.swift`, `MovieExport.swift`.
+`ProjectBridge.swift`, `MovieExport.swift`, `LoudnessMeter.swift` (export loudness),
+`MediaFolderStore.swift` (approved import and export folders), `VoiceService.swift` (text to speech),
+`AudioAnalysisService.swift`, `SpeechAnalysisService.swift`.
 
 Web engine: `web/recedit_media.js` (record, edit, export), `recedit_frames.js` (reads movies
 in order for export), `recedit_storage.js` (OPFS and IndexedDB), `recedit_mp4.js`.
@@ -123,11 +125,14 @@ Run independent suites in parallel. Run only the suites your change can affect.
 - MCP is optional and off by default, bound to loopback only, authenticated with
   Keychain-backed credentials (pairing code and Bearer token for the web bridge),
   Origin-checked, scoped to permitted projects, and asks before applying changes
-  unless automatic application is explicitly on.
+  unless automatic application is explicitly on. Starting a recording also asks, unless the user
+  chose "Allow all". Permission choices are saved; a damaged saved value never widens access.
 - Silence detection stays local and incremental. The UI editor and MCP share
   revision checks and one-step undo. Proposals are temporary until accepted.
 - Clients get only bounded, permission-checked stills and derived analysis; never
-  raw media, unrestricted paths, deletion, commands or credentials.
+  raw media, unrestricted paths, deletion of originals, commands or credentials.
+- Clients may import from and export to only the two folders the user chose in Settings, by paths
+  relative to them. Host paths never leave the app. Voices are the ones installed on the Mac.
 
 ## Working agreement
 

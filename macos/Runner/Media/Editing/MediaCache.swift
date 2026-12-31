@@ -106,7 +106,7 @@ actor MediaCache {
     guard let asset = project.assets.first(where: { $0.id.lowercased() == assetId.lowercased() }) else {
       throw MediaFailure("Asset not found.")
     }
-    if asset.kind == "ai_placeholder" {
+    if asset.kind == "ai_placeholder" || asset.kind == "audio" {
       return nil
     }
     guard let relative = asset.relativeMediaPath else {
@@ -189,17 +189,17 @@ actor MediaCache {
     var peaks = [Double](repeating: 0, count: min(16000, max(1, Int(durationMs / 30) + 1)))
     var count = 0
     while let sample = output.copyNextSampleBuffer() {
-      if let buffer = sample.dataBuffer {
-        var size = 0
-        var bytes: UnsafeMutablePointer<Int8>?
-        if CMBlockBufferGetDataPointer(buffer, atOffset: 0, lengthAtOffsetOut: &size, totalLengthOut: nil,
-                                       dataPointerOut: &bytes) == noErr, let bytes {
-          let values = UnsafeRawBufferPointer(start: bytes, count: size).bindMemory(to: Int16.self)
-          let index = Int(sample.presentationTimeStamp.seconds * 1000 * Double(peaks.count) / Double(durationMs))
-          if peaks.indices.contains(index) {
-            for i in stride(from: 0, to: values.count, by: 7) {
-              peaks[index] = max(peaks[index], abs(Double(values[i])) / 32768)
-            }
+      if let data = try sample.dataBuffer?.dataBytes() {
+        // One buffer can be longer than a peak, mostly in uncompressed files.
+        let perSecond = 1000 * Double(peaks.count) / Double(durationMs)
+        let first = sample.presentationTimeStamp.seconds * perSecond
+        let length = sample.duration.seconds * perSecond
+        data.withUnsafeBytes { bytes in
+          let values = bytes.bindMemory(to: Int16.self)
+          for i in stride(from: 0, to: values.count, by: 7) {
+            let position = first + length * Double(i) / Double(values.count)
+            guard position >= 0, position < Double(peaks.count) else { continue }
+            peaks[Int(position)] = max(peaks[Int(position)], abs(Double(values[i])) / 32768)
           }
         }
       }

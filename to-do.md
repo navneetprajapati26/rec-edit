@@ -1,17 +1,15 @@
 # To do
 
-Everything that is left after release 1.1.1 (31 December 2026). Pick one item at a time. When it
+Everything that is left after release 1.2.0 (31 December 2026). Pick one item at a time. When it
 is done, remove it here and add the details to the end of [docs/HISTORY.md](docs/HISTORY.md).
 
 ## Next phases
 
 1. **Phone camera, phase 4: full quality.** The phone also records its own 1080p file and copies
    it to the laptop after the take. See [the plan](docs/PHONE_CAMERA_PLAN.md).
-2. **Silence removal and in/out cuts change the clips.** Today they do not show on a timeline
-   that has clips. Do this before item 3.
-3. **Timeline, phase 3: the rest of clip dragging.** See
+2. **Timeline, phase 3: the rest of clip dragging.** See
    [TIMELINE_PROMPT.md](docs/TIMELINE_PROMPT.md).
-4. **Timeline, phase 4: precision.** Sync lock, ripple, roll, slip, marquee, copy and paste.
+3. **Timeline, phase 4: precision.** Sync lock, ripple, roll, slip, marquee, copy and paste.
 
 ## Bugs and small improvements
 
@@ -24,10 +22,15 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
   goodbye to the phone when the page closes.
 - Add a button to restore a removed recording to a project.
 - A Mac project emptied before the `sourcesAdopted` marker existed opens showing its recording.
+- Mac preview: a video clip followed by a longer image or placeholder probably stops where the video
+  ends (found by reading the code, not tried).
+- Removing silence should also look at voice clips, not only the main sound.
+- Voice clips and approved folders exist only on Mac. Web and Android say so.
 - Rewrite `TESTING.md`; it describes phase 8.
 
 ## Release and accounts
 
+- Release the MCP bridge zip again: it now shows the real tool descriptions and waits longer.
 - Sign and notarize the Mac app (needs a paid Apple Developer account), so it opens without
   **Open Anyway**.
 - Mac release build: leave out the `get-task-allow` entitlement, which lets a debugger attach.
@@ -60,6 +63,14 @@ Everything else:
 - Recording with camera and screen on Mac, web and Android.
 - Mac app: the voice stays equally loud to the end, in playback and in an exported MP4.
 - The new MCP permissions dialog in the Mac app and on web, with a connected AI app.
+- MCP in v1.2.0 (a scripted client in the Mac app passed, see HISTORY):
+  - "Allow all", then start a recording without a question from RECedit (macOS may still ask once).
+  - Transcribe a real recording, longer than two minutes, in English and in Hindi (computer voices only so far).
+  - Choose the import and export folders with the macOS window (the trial skipped it), restart, and use
+    them. Then disconnect the drive.
+  - Listen to voice clips and music in the preview and the MP4.
+  - Create voice and the export window, by hand.
+  - An export with "Even out loudness", by ear, and in Safari or Firefox.
 - A real AI app connected with the setup snippets in Settings → MCP integration.
 - The MCP bridge zip on Windows and Linux, and pairing from the public site.
 

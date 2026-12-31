@@ -535,6 +535,35 @@ actor ProjectStorageService {
     return durationMs
   }
 
+  /// Checks that a file really holds sound, and only sound.
+  func validateAudioAsset(at url: URL) async throws {
+    let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey])
+    guard values.isSymbolicLink != true, values.isRegularFile == true else {
+      throw MediaFailure("Choose a regular audio file (symlinks are not allowed).")
+    }
+    guard SchemaV2.isAudioFile(url.path) else {
+      throw MediaFailure("Unsupported audio format. Choose an M4A, MP3, WAV, AIFF, or CAF file.")
+    }
+    let fileSize = Int64(values.fileSize ?? 0)
+    guard fileSize > 0, fileSize <= Self.maxVisualBytes else {
+      throw MediaFailure("Audio file must be non-empty and under 500 MB.")
+    }
+    let asset = SchemaV2.mediaAsset(url)
+    guard let playable = try? await asset.load(.isPlayable), playable,
+          let length = try? await asset.load(.duration),
+          let sound = try? await asset.loadTracks(withMediaType: .audio),
+          let pictures = try? await asset.loadTracks(withMediaType: .video) else {
+      throw MediaFailure("Audio file is unreadable or unplayable.")
+    }
+    guard !sound.isEmpty else { throw MediaFailure("The file has no sound.") }
+    guard pictures.isEmpty else {
+      throw MediaFailure("The file also contains video. Import it as a video instead.")
+    }
+    guard length.isNumeric, length.seconds > 0.04, length.seconds <= 3600 else {
+      throw MediaFailure("Audio duration must be between 0.04 and 3600 seconds.")
+    }
+  }
+
   func importVisualClip(
     _ projectId: String,
     from sourceURL: URL,
@@ -674,7 +703,7 @@ actor ProjectStorageService {
     guard SchemaV2.isValidRelativeMediaPath(relativeMediaPath) else {
       throw MediaFailure("Invalid asset relativeMediaPath.")
     }
-    let asset = AVURLAsset(url: url)
+    let asset = SchemaV2.mediaAsset(url)
     let length = try await asset.load(.duration)
     guard length.isNumeric, length.seconds >= 0.04, length.seconds < 1e8,
           try await asset.load(.isPlayable) else {
@@ -696,6 +725,9 @@ actor ProjectStorageService {
       height = Int(abs(dimensions.height))
       let nominal = Double(try await firstVideo.load(.nominalFrameRate))
       if nominal.isFinite && nominal > 0 { fps = nominal }
+    }
+    guard kind == "audio" || (width > 0 && height > 0) else {
+      throw MediaFailure("The asset has no picture.")
     }
 
     var audioRate = 0.0
@@ -752,6 +784,28 @@ actor ProjectStorageService {
     return result
   }
 
+  /// Imports files one after another and keeps the good ones. Throws only when none could be used.
+  func importAssets(
+    _ projectId: String,
+    from urls: [URL]
+  ) async throws -> (assets: [ProjectAsset], failed: [String]) {
+    var assets: [ProjectAsset] = []
+    var failed: [String] = []
+    var firstError: Error?
+    for url in urls {
+      let scoped = url.startAccessingSecurityScopedResource()
+      defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+      do {
+        assets.append(try await importAsset(projectId, from: url))
+      } catch {
+        failed.append(url.lastPathComponent)
+        firstError = firstError ?? error
+      }
+    }
+    if assets.isEmpty, let firstError { throw firstError }
+    return (assets, failed)
+  }
+
   func importAsset(
     _ projectId: String,
     from sourceURL: URL,
@@ -771,6 +825,7 @@ actor ProjectStorageService {
     }
     let ext = sourceURL.pathExtension.lowercased()
     let isImage = SchemaV2.imageExtensions.contains(ext)
+    let isAudio = SchemaV2.audioExtensions.contains(ext)
     var imageWidth = 0
     var imageHeight = 0
     if isImage {
@@ -796,6 +851,8 @@ actor ProjectStorageService {
       }
       imageWidth = w
       imageHeight = h
+    } else if isAudio {
+      try await validateAudioAsset(at: sourceURL)
     } else {
       _ = try await validateVisualAsset(at: sourceURL)
     }
@@ -851,17 +908,19 @@ actor ProjectStorageService {
           metadata: metadata
         )
       } else {
-        let kind = origin == "ai_generated" ? "ai_video" : "imported_video"
+        let kind = isAudio ? "audio" : origin == "ai_generated" ? "ai_video" : "imported_video"
         asset = try await inspectAsset(
           at: destURL,
           id: assetId,
           kind: kind,
           label: resolvedLabel,
-          origin: origin,
+          origin: isAudio && origin == "recorded" ? "imported" : origin,
           relativeMediaPath: relativePath,
           metadata: metadata
         )
       }
+      // Another import or an edit may have been saved while this file was read.
+      project = try Self.read(folder)
       project.assets.append(asset)
       project.modified = Date().timeIntervalSince1970
       try project.validateV2()

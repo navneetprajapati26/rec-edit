@@ -170,7 +170,12 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         await showDialog<void>(
           context: context,
           barrierDismissible: false,
-          builder: (_) => ExportDialog(e, workspace, texture),
+          builder: (_) => ExportDialog(
+            e,
+            workspace,
+            texture,
+            capabilities: ref.read(platformBundleProvider).capabilities,
+          ),
         );
       }
     } finally {
@@ -475,6 +480,39 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     }
   }
 
+  Future<void> _createVoice() async {
+    if (e.blocked) return;
+    try {
+      final voices = await e.api.voices();
+      if (!mounted) return;
+      if (voices.isEmpty) {
+        message(context, 'No voices are installed on this Mac.');
+        return;
+      }
+      final draft = await showCreateVoiceDialog(context, voices);
+      if (draft == null || !mounted) return;
+      message(context, 'Creating the voice…');
+      final asset = await e.createVoice(
+        draft.text,
+        voiceId: draft.voice.id,
+        rate: draft.rate,
+      );
+      if (!mounted) return;
+      if (draft.addToTimeline) {
+        e.placeAudio(asset, startMs: e.position, trackName: 'Voice');
+      }
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      message(
+        context,
+        draft.addToTimeline
+            ? 'Added the voice to the timeline.'
+            : 'Added the voice to Assets.',
+      );
+    } catch (error) {
+      if (mounted) message(context, error);
+    }
+  }
+
   Widget _buildAssetsPanel() {
     final caps = ref.read(platformBundleProvider).capabilities;
     return AssetsPanel(
@@ -524,8 +562,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       onRecordScreen: _recordInProject,
       onRecordCamera: () => _recordInProject(CaptureMode.cameraOnly),
       onImportMedia: () async {
-        await e.importMediaAsset();
+        await e.importMediaAssets();
       },
+      onCreateVoice: caps.supportsVoiceClips ? _createVoice : null,
       onRevealAsset: e.revealAsset,
     );
   }

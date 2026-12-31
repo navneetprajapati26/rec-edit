@@ -2,15 +2,86 @@ import AVFoundation
 import os
 
 final class MovieExport: @unchecked Sendable {
-  private let state = OSAllocatedUnfairLock(initialState: (progress: 0.0, cancelled: false))
+  private let state = OSAllocatedUnfairLock(initialState: (progress: 0.0, cancelled: false, start: 0.0))
   var progress: Double { state.withLock { $0.progress } }
   func cancel() { state.withLock { $0.cancelled = true } }
+
+  /// Loudness of the exported sound and of the mix before it. Set by exports with a target.
+  private(set) var loudness: (result: Double, source: Double)?
 
   private func check() throws {
     if state.withLock({ $0.cancelled }) { throw CancellationError() }
   }
 
-  func write(_ composition: EditComposition, edit: EditState, options: ExportOptions, to destination: URL) async throws {
+  /// `fraction` counts from the start of rendering, after any loudness measurement.
+  private func report(_ fraction: Double) {
+    state.withLock { $0.progress = min(0.99, max(0, $0.start + (1 - $0.start) * fraction)) }
+  }
+
+  private static func pcm(float: Bool) -> [String: Any] {
+    [
+      AVFormatIDKey: kAudioFormatLinearPCM,
+      AVSampleRateKey: LoudnessMeter.rate,
+      AVNumberOfChannelsKey: 2,
+      AVLinearPCMBitDepthKey: float ? 32 : 16,
+      AVLinearPCMIsFloatKey: float,
+      AVLinearPCMIsBigEndianKey: false,
+      AVLinearPCMIsNonInterleaved: false,
+    ]
+  }
+
+  private static func firstFrame(_ sample: CMSampleBuffer) -> Int {
+    Int((sample.presentationTimeStamp.seconds * Double(LoudnessMeter.rate)).rounded())
+  }
+
+  /// Reads the whole mix once before the export. Nil when it is silent.
+  private func measure(
+    _ composition: EditComposition,
+    _ tracks: [AVAssetTrack],
+    edit: EditState,
+    target: Double
+  ) async throws -> LoudnessLeveler? {
+    let reader = try AVAssetReader(asset: composition.asset)
+    let output = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: Self.pcm(float: true))
+    output.audioMix = composition.mix(edit)
+    guard reader.canAdd(output) else { throw MediaFailure("Incompatible audio tracks.") }
+    reader.add(output)
+    defer { reader.cancelReading() }
+    guard reader.startReading() else { throw reader.error ?? MediaFailure("Unable to measure the sound.") }
+    var leveler = LoudnessLeveler()
+    let share = 0.1
+    while let sample = autoreleasepool(invoking: { output.copyNextSampleBuffer() }) {
+      try check()
+      guard let data = try sample.dataBuffer?.dataBytes() else { continue }
+      data.withUnsafeBytes { leveler.measure($0.bindMemory(to: Float.self), at: Self.firstFrame(sample)) }
+      let fraction = sample.presentationTimeStamp.seconds / composition.duration.seconds
+      state.withLock { $0.progress = share * min(1, max(0, fraction)) }
+      await Task.yield()
+    }
+    guard reader.status == .completed else { throw reader.error ?? MediaFailure("Unable to measure the sound.") }
+    state.withLock { $0.start = share }
+    return leveler.prepare(target: target) ? leveler : nil
+  }
+
+  /// Changes the level of the samples themselves: an audio mix is not reliable above 1.
+  private static func level(_ sample: CMSampleBuffer, with leveler: inout LoudnessLeveler?) throws {
+    guard leveler != nil, let buffer = sample.dataBuffer else { return }
+    var data = try buffer.dataBytes()
+    try data.withUnsafeMutableBytes { bytes in
+      leveler?.apply(bytes.bindMemory(to: Float.self), at: firstFrame(sample))
+      try buffer.replaceDataBytes(with: UnsafeRawBufferPointer(bytes))
+    }
+  }
+
+  /// With `keepExisting` the movie gets a free name next to `destination`. Returns the saved file.
+  @discardableResult
+  func write(
+    _ composition: EditComposition,
+    edit: EditState,
+    options: ExportOptions,
+    to destination: URL,
+    keepExisting: Bool = false
+  ) async throws -> URL {
     guard !composition.isEmpty, composition.duration > .zero else {
       throw MediaFailure("Add at least one clip to the timeline before exporting.")
     }
@@ -18,6 +89,9 @@ final class MovieExport: @unchecked Sendable {
           (1...120).contains(options.fps),
           (1...200).contains(options.mbps) else {
       throw MediaFailure("Invalid export settings.")
+    }
+    if let target = options.targetLufs, !LoudnessLeveler.targets.contains(target) {
+      throw MediaFailure("Choose a loudness between -30 and -8 LUFS.")
     }
     let fm = FileManager.default
     let temp = try fm.url(
@@ -50,6 +124,11 @@ final class MovieExport: @unchecked Sendable {
     let video = AVAssetWriterInput(mediaType: .video, outputSettings: encoding)
     let allAudio = try await composition.asset.loadTracks(withMediaType: .audio)
     let includesAudio = !allAudio.isEmpty && options.omitAudio != true
+    var leveler: LoudnessLeveler?
+    if includesAudio, let target = options.targetLufs {
+      leveler = try await measure(composition, allAudio, edit: edit, target: target)
+    }
+    let pcmSettings = Self.pcm(float: leveler != nil)
 
     if composition.hasNoVideoTracks {
       // Placeholder-only timeline: render directly with MultiAssetFrameRenderer into an adaptor.
@@ -66,18 +145,9 @@ final class MovieExport: @unchecked Sendable {
 
       var reader: AVAssetReader?
       var audioPair: (AVAssetReaderAudioMixOutput, AVAssetWriterInput)?
-      let canonicalPCMSettings: [String: Any] = [
-        AVFormatIDKey: kAudioFormatLinearPCM,
-        AVSampleRateKey: 48000,
-        AVNumberOfChannelsKey: 2,
-        AVLinearPCMBitDepthKey: 16,
-        AVLinearPCMIsFloatKey: false,
-        AVLinearPCMIsBigEndianKey: false,
-        AVLinearPCMIsNonInterleaved: false,
-      ]
       if includesAudio {
         let r = try AVAssetReader(asset: composition.asset)
-        let pcm = AVAssetReaderAudioMixOutput(audioTracks: allAudio, audioSettings: canonicalPCMSettings)
+        let pcm = AVAssetReaderAudioMixOutput(audioTracks: allAudio, audioSettings: pcmSettings)
         pcm.audioMix = composition.mix(edit)
         let aac = AVAssetWriterInput(mediaType: .audio, outputSettings: [
           AVFormatIDKey: kAudioFormatMPEG4AAC,
@@ -126,7 +196,7 @@ final class MovieExport: @unchecked Sendable {
               }
               frameIndex += 1
               let fraction = Double(frameIndex) / Double(totalFrames)
-              state.withLock { $0.progress = min(0.99, max(0, fraction)) }
+              report(fraction)
               if frameIndex >= totalFrames {
                 video.markAsFinished()
               }
@@ -140,6 +210,7 @@ final class MovieExport: @unchecked Sendable {
                 audioFinished = true
                 return
               }
+              try Self.level(sample, with: &leveler)
               guard aac.append(sample) else { throw writer.error ?? MediaFailure("Audio encoding failed.") }
             }
           }
@@ -172,16 +243,7 @@ final class MovieExport: @unchecked Sendable {
         : nil
       var pairs: [(AVAssetReaderOutput, AVAssetWriterInput)] = [(source, video)]
       if includesAudio {
-        let canonicalPCMSettings: [String: Any] = [
-          AVFormatIDKey: kAudioFormatLinearPCM,
-          AVSampleRateKey: 48000,
-          AVNumberOfChannelsKey: 2,
-          AVLinearPCMBitDepthKey: 16,
-          AVLinearPCMIsFloatKey: false,
-          AVLinearPCMIsBigEndianKey: false,
-          AVLinearPCMIsNonInterleaved: false,
-        ]
-        let pcm = AVAssetReaderAudioMixOutput(audioTracks: allAudio, audioSettings: canonicalPCMSettings)
+        let pcm = AVAssetReaderAudioMixOutput(audioTracks: allAudio, audioSettings: pcmSettings)
         pcm.audioMix = composition.mix(edit)
         let aac = AVAssetWriterInput(mediaType: .audio, outputSettings: [
           AVFormatIDKey: kAudioFormatMPEG4AAC,
@@ -271,13 +333,14 @@ final class MovieExport: @unchecked Sendable {
                 }
               }
               let fraction = Double(nextFrameIndex) / Double(totalFrames)
-              state.withLock { $0.progress = min(0.99, max(0, fraction)) }
+              report(fraction)
             } else {
               try autoreleasepool {
+                if input !== video { try Self.level(sample, with: &leveler) }
                 guard input.append(sample) else { throw writer.error ?? MediaFailure("Encoding failed.") }
                 if input === video {
                   let fraction = sample.presentationTimeStamp.seconds / composition.duration.seconds
-                  state.withLock { $0.progress = min(0.99, max(0, fraction)) }
+                  report(fraction)
                 }
               }
             }
@@ -295,7 +358,7 @@ final class MovieExport: @unchecked Sendable {
                 }
                 nextFrameIndex += 1
                 let fraction = Double(nextFrameIndex) / Double(totalFrames)
-                state.withLock { $0.progress = min(0.99, max(0, fraction)) }
+                report(fraction)
               }
               if nextFrameIndex >= totalFrames {
                 video.markAsFinished()
@@ -334,11 +397,18 @@ final class MovieExport: @unchecked Sendable {
       }
     }
     try check()
-    if fm.fileExists(atPath: destination.path) {
+    if let source = leveler?.source.integrated, let result = leveler?.result.integrated {
+      loudness = (result, source)
+    }
+    var saved = destination
+    if keepExisting {
+      saved = try MediaFolderStore.moveWithoutReplacing(url, to: destination)
+    } else if fm.fileExists(atPath: destination.path) {
       _ = try fm.replaceItemAt(destination, withItemAt: url)
     } else {
       try fm.moveItem(at: url, to: destination)
     }
     state.withLock { $0.progress = 1 }
+    return saved
   }
 }

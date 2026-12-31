@@ -59,12 +59,23 @@ Future<void> main() async {
     // 4. Valid WebSocket pairing + MCP tool call + image forwarding
     final ws = await WebSocket.connect('ws://127.0.0.1:$port/ws');
     final paired = Completer<String>();
+    var oldApp = false;
     ws.listen((raw) {
       final msg = jsonDecode(raw.toString()) as Map<String, dynamic>;
       if (msg['type'] == 'paired') {
         paired.complete(msg['sessionId'] as String);
       } else if (msg['type'] == 'tool_call') {
-        if (msg['name'] == 'get_available_capabilities') {
+        final described = msg['arguments']['includeSchemas'] == true;
+        if (described && oldApp) {
+          ws.add(
+            jsonEncode({
+              'type': 'tool_result',
+              'requestId': msg['requestId'],
+              'ok': false,
+              'error': 'Invalid arguments',
+            }),
+          );
+        } else if (msg['name'] == 'get_available_capabilities') {
           ws.add(
             jsonEncode({
               'type': 'tool_result',
@@ -72,6 +83,26 @@ Future<void> main() async {
               'ok': true,
               'result': {
                 'tools': ['get_video_frame', 'get_active_project'],
+                if (described)
+                  'toolList': [
+                    {
+                      'name': 'get_video_frame',
+                      'description': 'See the video at one time.',
+                      'inputSchema': {
+                        'type': 'object',
+                        'properties': {
+                          'timestampMs': {'type': 'integer'},
+                        },
+                      },
+                      'annotations': {'readOnlyHint': true},
+                    },
+                    {
+                      'name': 'call_tool',
+                      'description': 'Run any tool by name.',
+                      'inputSchema': {'type': 'object'},
+                      'annotations': {'readOnlyHint': false},
+                    },
+                  ],
               },
             }),
           );
@@ -131,9 +162,26 @@ Future<void> main() async {
       'id': 2,
       'method': 'tools/list',
     });
+    final tools = list['result']['tools'] as List;
     expect(
-      (list['result']['tools'] as List).length == 2,
-      'tools/list forwards paired web tools',
+      tools.map((t) => t['name']).join(',') == 'get_video_frame,call_tool',
+      'tools/list advertises what the paired app advertises',
+    );
+    expect(
+      tools.first['description'] == 'See the video at one time.' &&
+          tools.first['inputSchema']['properties']['timestampMs'] != null &&
+          tools.first['annotations']['readOnlyHint'] == true,
+      'tools/list keeps descriptions, arguments and hints',
+    );
+    oldApp = true;
+    final older = await postMcp({
+      'jsonrpc': '2.0',
+      'id': 21,
+      'method': 'tools/list',
+    });
+    expect(
+      (older['result']['tools'] as List).length == 2,
+      'tools/list still works with an app that sends only names',
     );
 
     final call = await postMcp({

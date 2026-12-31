@@ -2046,6 +2046,14 @@ class _TimelineViewState extends State<TimelineView> {
                         ),
                       ),
 
+                      ..._silenceCuts(
+                        e,
+                        (ms) => pad + x(ms),
+                        top: _rulerH,
+                        bottom: _lanesBottomPad,
+                      ),
+                      ..._markers(e, (ms) => pad + x(ms)),
+
                       // Start time of the dragged clip
                       if (movingIds.isNotEmpty)
                         Positioned(
@@ -2120,6 +2128,55 @@ class _TimelineViewState extends State<TimelineView> {
       },
     );
   }
+
+  /// The selected cuts of the silence proposal. [left] gives the place of a time.
+  List<Widget> _silenceCuts(
+    EditorController e,
+    double Function(int ms) left, {
+    required double top,
+    required double bottom,
+  }) => [
+    if (e.previewEdit == null)
+      for (final r in e.proposal?.includedCuts ?? const <List<int>>[])
+        Positioned(
+          key: ValueKey('silence-cut-${r.first}'),
+          left: left(r.first),
+          width: max(2, left(r.last) - left(r.first)),
+          top: top,
+          bottom: bottom,
+          child: IgnorePointer(
+            child: Container(
+              decoration: BoxDecoration(
+                color: warn.withValues(alpha: 0.28),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: warn.withValues(alpha: 0.65)),
+              ),
+            ),
+          ),
+        ),
+  ];
+
+  List<Widget> _markers(EditorController e, double Function(int ms) left) => [
+    for (final marker in List<Json>.from(e.shownEdit['markers'] ?? const []))
+      if (e.markerMs(marker) case final ms?)
+        Positioned(
+          key: ValueKey('marker-${marker['id']}'),
+          left: left(ms) - 8,
+          top: 2,
+          child: GestureDetector(
+            onTap: () => e.seek(ms),
+            onSecondaryTap: () => applyMarker(e, marker['id']),
+            child: Tooltip(
+              message: marker['label'],
+              child: Icon(
+                Icons.bookmark_rounded,
+                color: Theme.of(context).colorScheme.legible(warn),
+                size: 16,
+              ),
+            ),
+          ),
+        ),
+  ];
 
   static String _dragTimeLabel(int ms) {
     final tenths = (ms / 100).round();
@@ -3307,71 +3364,13 @@ class _TimelineViewState extends State<TimelineView> {
                                     ),
                                   ),
 
-                                  // Silence proposal highlights
-                                  if (e.previewEdit == null &&
-                                      e.proposal != null)
-                                    for (final (i, r)
-                                        in e.proposal!.cuts.indexed)
-                                      if (!e.proposal!.excluded.contains(i))
-                                        Positioned(
-                                          left: pad + x(r.first),
-                                          width: max(2, x(r.last) - x(r.first)),
-                                          top: rulerH,
-                                          bottom: 10,
-                                          child: IgnorePointer(
-                                            child: Container(
-                                              decoration: BoxDecoration(
-                                                color: warn.withValues(
-                                                  alpha: 0.28,
-                                                ),
-                                                borderRadius:
-                                                    BorderRadius.circular(6),
-                                                border: Border.all(
-                                                  color: warn.withValues(
-                                                    alpha: 0.65,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-
-                                  // Timeline markers
-                                  if (e.timeline.ranges.isNotEmpty)
-                                    for (final marker
-                                        in e.edit['markers'] ?? [])
-                                      if (e.timeline.editedAt(
-                                            marker['sourceMs'],
-                                          ) !=
-                                          null)
-                                        Positioned(
-                                          left:
-                                              pad +
-                                              x(
-                                                e.timeline.editedAt(
-                                                  marker['sourceMs'],
-                                                )!,
-                                              ) -
-                                              8,
-                                          top: 2,
-                                          child: GestureDetector(
-                                            onTap: () => e.seek(
-                                              e.timeline.editedAt(
-                                                marker['sourceMs'],
-                                              )!,
-                                            ),
-                                            onSecondaryTap: () =>
-                                                applyMarker(e, marker['id']),
-                                            child: Tooltip(
-                                              message: marker['label'],
-                                              child: Icon(
-                                                Icons.bookmark_rounded,
-                                                color: Theme.of(context).colorScheme.legible(warn),
-                                                size: 16,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
+                                  ..._silenceCuts(
+                                    e,
+                                    (ms) => pad + x(ms),
+                                    top: rulerH,
+                                    bottom: 10,
+                                  ),
+                                  ..._markers(e, (ms) => pad + x(ms)),
 
                                   // Selected clip rounded border + floating duration pill (Clipchamp style!)
                                   if (hasMarks) ...[

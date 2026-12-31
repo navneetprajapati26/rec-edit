@@ -1,43 +1,97 @@
 part of 'integration.dart';
 
 extension Control on Integration {
-  Future<void> confirm(String question, String details) async {
+  /// Asks the user once. "Always allow" runs [always], or by default turns on
+  /// applying edits without asking; it never ends calls already in progress.
+  Future<void> confirm(
+    String question,
+    String details, {
+    void Function()? always,
+    bool canAlwaysAllow = true,
+  }) async {
     final c = screen ?? libraryContext;
     if (c == null || !c.mounted) invalid('No visible RECedit window');
-    final approved = await showDialog<bool>(
+    // Applying without asking needs "Apply timeline changes", as in Settings.
+    final onAlways = !canAlwaysAllow
+        ? null
+        : always ?? (allowed.contains(4) ? () => automatic = true : null);
+    final String? answer;
+    var expired = false;
+    final navigator = Navigator.of(c, rootNavigator: true);
+    final route = DialogRoute<String>(
       context: c,
+      themes: InheritedTheme.capture(from: c, to: navigator.context),
       builder: (ctx) => AlertDialog(
         title: Text(question),
         content: Text(details),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
+            onPressed: () => Navigator.pop(ctx, 'reject'),
             child: const Text('Reject'),
           ),
+          if (onAlways != null)
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'always'),
+              child: const Text('Always allow'),
+            ),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
+            onPressed: () => Navigator.pop(ctx, 'approve'),
             child: const Text('Approve'),
           ),
         ],
       ),
     );
-    if (approved != true) invalid('Permission denied');
+    _prompting = true;
+    _rejectWaiting(
+      'RECedit is waiting for the user to answer a question in the app. Ask them to answer it, then try again.',
+    );
+    // The client gives up after two minutes, so a late answer must not change
+    // anything. The time also runs while a hidden window draws nothing.
+    final timer = Timer(const Duration(seconds: 110), () {
+      expired = true;
+      if (route.isActive) navigator.removeRoute(route);
+    });
+    try {
+      answer = await navigator.push(route);
+    } finally {
+      timer.cancel();
+      _prompting = false;
+    }
+    if (expired) {
+      invalid(
+        'Permission denied. The user did not answer in RECedit in time. Ask them to look at the app, then try again.',
+      );
+    }
+    if (answer == 'always') {
+      onAlways!();
+      _accessWidened();
+    } else if (answer != 'approve') {
+      invalid('Permission denied. The user rejected this request in RECedit.');
+    }
   }
 
   Future<void> authorize(Set<int> permissions, String name) async {
-    final prompts = <String>[];
+    final asked = <int>{};
     for (final permission in permissions) {
       if (allowed.contains(permission) || granted.contains(permission)) {
         continue;
       }
-      if (!ask.contains(permission)) {
-        invalid('Permission denied. ${rights[permission]}');
-      }
-      prompts.add(rights[permission]);
+      if (!ask.contains(permission)) _denied(permission);
+      asked.add(permission);
     }
-    if (prompts.isNotEmpty) {
+    if (asked.isNotEmpty) {
       final generation = epoch;
-      await confirm('Allow $name?', prompts.join('\n'));
+      await confirm(
+        'Allow $name?',
+        [for (final permission in asked) rights[permission]].join('\n'),
+        always: () {
+          ask.removeAll(asked);
+          allowed.addAll(asked);
+          _touched.addAll([for (final permission in asked) rights[permission]]);
+        },
+        // Starting a recording would still ask next time.
+        canAlwaysAllow: name != 'start_preview' && name != 'start_recording',
+      );
       if (epoch != generation) invalid('Access changed');
       granted.addAll(permissions);
     }
@@ -48,7 +102,15 @@ extension Control on Integration {
       return {
         'application': 'RECedit',
         'version': 7,
-        'tools': descriptions.keys.toList(),
+        'tools': advertisedTools(showAll: showAllTools),
+        'toolCount': descriptions.length,
+        'moreTools':
+            'Use find_tools to look up any other tool, and call_tool to run it.',
+        if (a['includeSchemas'] == true)
+          'toolList': [
+            for (final name in advertisedTools(showAll: showAllTools))
+              toolSummary(name),
+          ],
         'timebase': 'edited milliseconds unless original selected',
         'active': editor == null || !permits(editor!.id)
             ? null
@@ -70,6 +132,7 @@ extension Control on Integration {
         },
       };
     }
+    if (n == 'find_tools') return findTools(a['query'], a['limit'] ?? 10);
     if (n == 'list_layout_presets') {
       return {
         'names': workspace.presets.keys.toList(),
@@ -114,11 +177,18 @@ extension Control on Integration {
     }
     if (capture.contains(n)) {
       await authorize({15}, n);
-      if (n == 'start_preview' || n == 'start_recording') {
+      // One question is enough when the permission itself was just asked.
+      if (!neverAsks &&
+          !granted.contains(15) &&
+          (n == 'start_preview' || n == 'start_recording')) {
+        final generation = epoch;
+        // Recording without a question needs "Allow all" in Settings.
         await confirm(
           'Allow ${n.replaceAll('_', ' ')}?',
           'RECedit will use the selected screen, camera and microphone.',
+          canAlwaysAllow: false,
         );
+        if (epoch != generation) invalid('Access changed');
       }
       if (recorder == null) invalid('Open New Recording first');
       return recorder!(n, a);
@@ -128,15 +198,11 @@ extension Control on Integration {
       invalid('Open this authorized project first');
     }
     final version = e.revision, generation = epoch;
-    final t = e.timeline;
     if (n == 'get_export_progress' || n == 'get_export_result') {
-      return {...e.exportStatus, 'progress': e.progress};
+      return _exportState(e);
     }
     if (n == 'cancel_export') {
-      await authorize({14}, n);
-      if (e.exportStatus['state'] != 'saving') invalid('No running MCP export');
-      await e.api.cancelExport();
-      return {'cancelRequested': true};
+      return _cancelExport(e, n);
     }
     if (n == 'get_project_script') {
       final script = e.projectScript;
@@ -169,10 +235,7 @@ extension Control on Integration {
         };
       }
       final includeCut = a['includeCut'] == true;
-      final mapped = mapSpeechSegmentsToTimeline(
-        e.cachedSpeechSegments(),
-        e.timeline,
-      );
+      final mapped = e.mapSpeech(e.cachedSpeechSegments());
       final segments = includeCut
           ? mapped
           : [
@@ -185,6 +248,7 @@ extension Control on Integration {
         'available': cache['available'],
         'locale': cache['locale'],
         'reason': cache['reason'],
+        ..._speechCoverage(cache),
         'includeCut': includeCut,
         'segments': segments,
       };
@@ -205,10 +269,7 @@ extension Control on Integration {
       }
       final includeScriptAlignment = a['includeScriptAlignment'] ?? true;
       final includeEnergy = a['includeEnergy'] ?? true;
-      final mapped = mapSpeechSegmentsToTimeline(
-        e.cachedSpeechSegments(),
-        e.timeline,
-      );
+      final mapped = e.mapSpeech(e.cachedSpeechSegments());
       final active = [
         for (final s in mapped)
           if (s['inEditedTimeline'] == true) s,
@@ -228,6 +289,7 @@ extension Control on Integration {
         'available': cache['available'],
         'locale': cache['locale'],
         'reason': cache['reason'],
+        ..._speechCoverage(cache),
         'beats': beats,
       };
     }
@@ -238,10 +300,13 @@ extension Control on Integration {
       return readProjectV2(e, n, a, version);
     }
     if (e.externalBusy || e.transition || e.scrubbing || e.history.grouping) {
-      invalid('Editor busy');
+      invalid('Editor busy. Try again in a few seconds.');
     }
     if (visuals.contains(n)) {
       return handleVisual(e, n, a, version, generation);
+    }
+    if (mediaToolNames.contains(n)) {
+      return handleMedia(e, n, a, version, generation);
     }
     if (projectV2Assets.contains(n) || projectV2Edits.contains(n)) {
       return handleProjectV2(e, n, a, version, generation);
@@ -276,9 +341,7 @@ extension Control on Integration {
     }
     if (n == 'analyze_speech') {
       await authorize({20}, n);
-      if (e.blocked || e.speechOperation?.state == 'running') {
-        invalid('Editor busy');
-      }
+      if (e.blocked) invalid('Editor busy. Restore the preview first.');
       return e.analyzeSpeech(a, remote: true).status;
     }
     if (images.contains(n) ||
@@ -321,7 +384,7 @@ extension Control on Integration {
         return e.operation?.status ?? {'state': 'idle'};
       }
       if (n.startsWith('get_audio_')) {
-        if (e.peaks.isEmpty && e.hasAudioTrack) {
+        if (e.waveformOutdated && e.hasAudioTrack) {
           await e.refreshWaveform();
         }
         final peaks = e.peaks;
@@ -339,8 +402,10 @@ extension Control on Integration {
             ? e.duration
             : ((e.project['duration'] as int?) ?? 0);
         final sampleMs = audioDuration > 0
-            ? (e.isMultiClipProject ? e.position : t.sourceAt(e.position))
-                .clamp(0, audioDuration)
+            ? (e.isMultiClipProject
+                      ? e.position
+                      : e.timeline.sourceAt(e.position))
+                  .clamp(0, audioDuration)
             : 0;
         return {
           'channels': channels,
@@ -478,7 +543,12 @@ extension Control on Integration {
       final previous = snapshotsFor(e);
       if (previous.length >= 50) invalid('Snapshot limit reached');
       await workspace.setting('snapshots-${e.id}', [item, ...previous]);
-      return item;
+      return {
+        'snapshotId': item['id'],
+        'id': item['id'],
+        'name': item['name'],
+        'created': item['created'],
+      };
     }
     if (n == 'get_project_snapshot' || n == 'compare_project_snapshots') {
       return {
@@ -486,13 +556,23 @@ extension Control on Integration {
         if (a['otherId'] != null) 'other': snapshot(e, a['otherId']),
       };
     }
-    if (e.blocked || e.operation?.state == 'running') {
-      invalid('Restore preview or finish analysis first');
-    }
+    _requireEditable(e);
     if (exports.contains(n)) {
       await authorize({14}, n);
       if (n == 'set_export_configuration') {
-        final next = {...e.exportConfig, ...a}..remove('projectId');
+        final next = {...e.exportConfig, ...a}
+          ..remove('projectId')
+          ..remove('destination');
+        if (a['destination'] != null) {
+          final toFolder = a['destination'] == 'folder';
+          if (toFolder && !await _hasExportFolder()) {
+            invalid(
+              'No export folder is approved or available. Ask the user to choose one in Settings → MCP integration, or use destination ask.',
+            );
+          }
+          if (generation != epoch || editor != e) invalid('Access changed');
+          next['toExportFolder'] = toFolder;
+        }
         final reqW = a['width'] as int?;
         final reqH = a['height'] as int?;
         if (reqW != null && reqH != null) {
@@ -529,7 +609,7 @@ extension Control on Integration {
           invalid('Select a range first');
         }
         unawaited(e.exportJob());
-        return e.exportStatus;
+        return _exportState(e);
       }
       if (n == 'reveal_exported_video') {
         if (e.exportStatus['state'] != 'completed') {
@@ -571,16 +651,116 @@ extension Control on Integration {
         },
         'format': 'MP4',
         'codecs': ['H.264', 'HEVC'],
-        'destination': 'macOS save panel',
+        'destination': e.exportConfig['toExportFolder'] == true
+            ? 'folder'
+            : 'ask',
       };
     }
     return plan(e, n, a);
   }
 
+  Future<bool> _hasExportFolder() async =>
+      capabilities?.supportsMediaFolders != false &&
+      (await workspace.api.mediaFolder(MediaFolder.exports))?.available == true;
+
+  void _requireEditable(EditorController e) {
+    if (e.operation?.active == true) invalid(_analysisRunning);
+    if (e.previewEdit != null) {
+      invalid('Restore the preview first: preview_edits with restore true.');
+    }
+    if (e.blocked) invalid('Editor busy. Try again in a few seconds.');
+  }
+
+  /// Progress is the export's own: `editor.progress` also serves other work.
+  Json _exportState(EditorController e) {
+    final status = Json.from(e.exportStatus)
+      // Files are named, never located.
+      ..remove('path');
+    final state = status['state'] ?? 'idle';
+    return {
+      ...status,
+      'state': state,
+      'progress': state == 'completed'
+          ? 1.0
+          : status['progress'] ?? (state == 'saving' ? e.progress : 0.0),
+    };
+  }
+
+  /// How much sound was transcribed, how much of it holds speech, and whether
+  /// some of the sound on the timeline was not transcribed yet.
+  Json _speechCoverage(Json transcript) {
+    var requested = 0, covered = 0;
+    final segments = transcript['segments'] as List;
+    for (final MapEntry(:key, value: spans)
+        in (transcript['analyzedSpans'] as Map<String, List<Span>>).entries) {
+      final spoken = SilenceRemovalService.merge(
+        [
+          for (final s in segments)
+            if ((s['assetId'] ?? '') == key &&
+                s['start'] >= 0 &&
+                s['end'] > s['start'])
+              [s['start'], s['end']],
+        ],
+        segments.fold(0, (last, s) => max(last, s['end'] as int)),
+      );
+      for (final r in spans) {
+        requested += r.last - r.first;
+        for (final s in spoken) {
+          covered += max(0, min(s.last, r.last) - max(s.first, r.first));
+        }
+      }
+    }
+    return {
+      'requestedMs': requested,
+      'coveredMs': covered,
+      'partial': transcript['partial'],
+    };
+  }
+
+  Future<Json> _cancelExport(EditorController e, String name) async {
+    await authorize({14}, name);
+    if (e.exportStatus['state'] != 'saving') invalid('No running MCP export');
+    await e.api.cancelExport();
+    return {'cancelRequested': true};
+  }
+
+  /// Reads or cancels an analysis or export by id, also when queued or finished.
+  Future<Json> _operation(EditorController e, String name, String id) async {
+    final cancel = name == 'cancel_operation';
+    final job = e.jobById(id);
+    if (job != null) {
+      await authorize({job.kind == 'speech' ? 20 : 1}, name);
+      if (cancel && job.active) {
+        if (!job.remote) invalid('Only the user can cancel this analysis.');
+        e.cancelJob(id);
+      }
+      final result = job.result;
+      final known = e.cachedTranscript;
+      if (job.kind != 'speech' || result == null) return job.status;
+      return {
+        ...job.status,
+        'result': {
+          ...result,
+          // Only the latest transcription says whether text is still missing.
+          if (known?['assetId'] == result['assetId'])
+            'partial': known?['partial'],
+        },
+      };
+    }
+    if (e.exportStatus['operationId'] == id) {
+      if (cancel) await _cancelExport(e, name);
+      return _exportState(e);
+    }
+    invalid(
+      'Unknown operation. Ids are kept while the project is open: start the analysis again.',
+    );
+  }
+
   Future<Json> controlPlayback(EditorController e, String n, Json a) async {
     int position(int time) {
       if (a['timelineMode'] == 'original') {
-        return e.timeline.editedAt(time) ?? invalid('Removed source position');
+        return e.editedAtSource(time, assetId: a['assetId']) ??
+            invalid('This source time is not on the timeline');
       }
       if (time > e.duration) invalid('Time outside timeline');
       return time;

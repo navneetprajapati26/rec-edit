@@ -1851,70 +1851,74 @@ class ClipInspector extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 10),
-              Text(
-                'Scaling',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 5),
-              Opacity(
-                opacity: isLegacyFlat || isAudio ? 0.45 : 1,
-                child: Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surfaceContainerLowest,
-                    borderRadius: radius,
-                    border: Border.all(
-                      color: Theme.of(context).colorScheme.outlineVariant,
-                    ),
+              if (!isAudio) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Scaling',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
-                  child: Row(
-                    children: [
-                      for (final mode in ['fit', 'fill'])
-                        Expanded(
-                          child: Material(
-                            color: fitMode == mode
-                                ? Theme.of(context).colorScheme.surfaceBright
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(8),
-                            child: InkWell(
+                ),
+                const SizedBox(height: 5),
+                Opacity(
+                  opacity: isLegacyFlat ? 0.45 : 1,
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerLowest,
+                      borderRadius: radius,
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        for (final mode in ['fit', 'fill'])
+                          Expanded(
+                            child: Material(
+                              color: fitMode == mode
+                                  ? Theme.of(context).colorScheme.surfaceBright
+                                  : Colors.transparent,
                               borderRadius: BorderRadius.circular(8),
-                              onTap: isLegacyFlat || isAudio
-                                  ? null
-                                  : () => editor.updateClipProps(
-                                      clipId,
-                                      (c) => c['fitMode'] = mode,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: isLegacyFlat
+                                    ? null
+                                    : () => editor.updateClipProps(
+                                        clipId,
+                                        (c) => c['fitMode'] = mode,
+                                      ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 6,
+                                  ),
+                                  child: Text(
+                                    mode == 'fit' ? 'Fit' : 'Fill',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: fitMode == mode
+                                          ? Theme.of(context)
+                                                .colorScheme
+                                                .onSurface
+                                          : Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
                                     ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 6,
-                                ),
-                                child: Text(
-                                  mode == 'fit' ? 'Fit' : 'Fill',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: fitMode == mode
-                                        ? Theme.of(context)
-                                              .colorScheme
-                                              .onSurface
-                                        : Theme.of(context)
-                                              .colorScheme
-                                              .onSurfaceVariant,
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
               const SizedBox(height: 10),
               Row(
                 children: [

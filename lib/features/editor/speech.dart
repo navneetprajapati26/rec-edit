@@ -50,6 +50,20 @@ List<Json> mapSpeechSegmentsToTimeline(
   return mapped;
 }
 
+/// Timeline ranges with those that continue each other joined, as when a cut
+/// inside a sentence was closed.
+List<List<int>> joinedRanges(List<List<int>> ranges) {
+  final result = <List<int>>[];
+  for (final r in ranges) {
+    if (result.isNotEmpty && result.last.last == r.first) {
+      result.last.last = r.last;
+    } else {
+      result.add([...r]);
+    }
+  }
+  return result;
+}
+
 List<String> _splitScriptBeats(String? scriptText) {
   if (scriptText == null) return const [];
   final beats = <String>[];

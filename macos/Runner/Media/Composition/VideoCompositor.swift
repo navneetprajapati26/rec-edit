@@ -1,9 +1,11 @@
 import CoreImage
 import AVFoundation
 
-struct MediaFailure: LocalizedError {
+struct MediaFailure: LocalizedError, CustomStringConvertible {
   let errorDescription: String?
   init(_ message: String) { errorDescription = message }
+  /// Pigeon sends this as the error code, and only the type name as its message.
+  var description: String { errorDescription ?? "Media operation failed." }
 }
 
 final class VideoCompositor {

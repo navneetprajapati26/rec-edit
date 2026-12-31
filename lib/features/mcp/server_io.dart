@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:stream_channel/stream_channel.dart';
 
 import '../editor/edit_model.dart';
+import '../editor/editor_controller.dart' show nativeMessage;
 import '../silence/proposal.dart';
+import 'catalog.dart';
 import 'tools.dart';
 
 Json _structuredToolError(
@@ -25,7 +27,16 @@ Json _structuredToolError(
   if (err is FormatException) {
     message = err.message;
     final lower = message.toLowerCase();
-    if (lower.contains('permission denied') ||
+    if (lower.startsWith('invalid arguments')) {
+      // It lists argument names, so the words below must not decide.
+      code = 'invalid_argument';
+      suggestion = 'Use only the arguments in the tool schema.';
+    } else if (lower.contains('waiting for the user')) {
+      code = 'waiting_for_user';
+      retryable = true;
+      suggestion =
+          'Ask the user to answer the question in RECedit, then retry.';
+    } else if (lower.contains('permission denied') ||
         lower.contains('approval denied')) {
       code = 'permission_denied';
       suggestion =
@@ -36,7 +47,8 @@ Json _structuredToolError(
       suggestion =
           'Call get_active_project or list_timeline_clips to fetch the latest revision and retry.';
     } else if (lower.contains('editor busy') ||
-        lower.contains('another operation')) {
+        lower.contains('another request') ||
+        lower.contains('analysis is running')) {
       code = 'editor_busy';
       retryable = true;
       suggestion = 'Wait for the current operation to finish and retry.';
@@ -53,9 +65,12 @@ Json _structuredToolError(
       suggestion = 'Check parameter values, ranges, and units in the tool schema.';
     }
   } else if (err is PlatformException) {
-    code = err.code.isNotEmpty ? 'native_${err.code}' : 'native_error';
-    message = (err.message?.trim().isNotEmpty == true)
-        ? err.message!.trim()
+    final text = nativeMessage(err).trim();
+    code = err.code.isEmpty || err.code == text
+        ? 'native_error'
+        : 'native_${err.code}';
+    message = text.isNotEmpty
+        ? text
         : 'Native media operation failed (${err.code}).';
     reason = err.details?.toString();
     retryable = false;
@@ -94,7 +109,17 @@ Json _structuredToolError(
 }
 
 final class _Protocol extends MCPServer with ToolsSupport, ResourcesSupport {
-  _Protocol(super.channel, String client, Invoke invoke)
+  final bool Function() showAllTools;
+
+  @override
+  FutureOr<ListToolsResult> listTools([ListToolsRequest? request]) async {
+    final all = await super.listTools(request);
+    final names = advertisedTools(showAll: showAllTools());
+    final byName = {for (final tool in all.tools) tool.name: tool};
+    return ListToolsResult(tools: [for (final name in names) byName[name]!]);
+  }
+
+  _Protocol(super.channel, String client, Invoke invoke, this.showAllTools)
     : super.fromStreamChannel(
         implementation: Implementation(name: 'RECedit', version: '1.0.0'),
       ) {
@@ -131,10 +156,10 @@ final class _Protocol extends MCPServer with ToolsSupport, ResourcesSupport {
           name: name,
           description: entry.value,
           annotations: ToolAnnotations(
-            readOnlyHint: name.startsWith('get_') || name.startsWith('list_'),
-            destructiveHint: false,
+            readOnlyHint: isReadOnlyTool(name),
+            destructiveHint: isDestructiveTool(name),
             openWorldHint: false,
-            idempotentHint: name.startsWith('get_'),
+            idempotentHint: isIdempotentTool(name),
           ),
           outputSchema: ObjectSchema.fromMap(responseSchema(name)),
           inputSchema: ObjectSchema.fromMap(schema(name)),
@@ -183,11 +208,11 @@ class _Session {
   String? version;
   DateTime last = DateTime.now();
   final String name;
-  _Session(this.name, Invoke invoke) {
+  _Session(this.name, Invoke invoke, bool Function() showAllTools) {
     protocol = _Protocol(channel.local, name, (c, n, a) {
       if (closed || !initialized) throw const FormatException('Session closed');
       return invoke(c, n, a);
-    });
+    }, showAllTools);
     channel.foreign.stream.listen((line) {
       final id = jsonDecode(line)['id'];
       pending.remove(id)?.complete(line);
@@ -199,7 +224,7 @@ class _Session {
       channel.foreign.sink.add(jsonEncode(packet));
       return '';
     }
-    if (pending.containsKey(id) || pending.length >= 8) {
+    if (pending.containsKey(id) || pending.length >= 32) {
       throw const FormatException('Duplicate or busy');
     }
     final reply = pending[id] = Completer<String>();
@@ -222,14 +247,16 @@ class _Session {
 }
 
 class McpServerService {
-  McpServerService(this.invoke);
+  McpServerService(this.invoke, {bool Function()? showAllTools})
+    : showAllTools = showAllTools ?? (() => false);
   final Invoke invoke;
+  final bool Function() showAllTools;
   HttpServer? _http;
   final _sessions = <String, _Session>{};
   List<String> get clients => _sessions.values.map((s) => s.name).toList();
   Future<String> testConnection() async {
     if (port == null) throw StateError('Start server first');
-    final test = _Session('Local diagnostics', invoke);
+    final test = _Session('Local diagnostics', invoke, showAllTools);
     try {
       final response = jsonDecode(
         await test.send({
@@ -385,6 +412,7 @@ class McpServerService {
           session = _sessions[key] = _Session(
             client.length <= 48 ? client : 'MCP client',
             invoke,
+            showAllTools,
           );
           res.headers.set('Mcp-Session-Id', key);
         } else {

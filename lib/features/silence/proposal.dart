@@ -59,8 +59,10 @@ class EditProposal {
     this.revision,
     this.base,
     List<Span> cuts,
-    this.settings,
-  ) : cuts = SilenceRemovalService.merge(cuts, base.duration) {
+    this.settings, {
+    this.assetId,
+    this.sourceOf,
+  }) : cuts = SilenceRemovalService.merge(cuts, base.duration) {
     if (this.cuts.isEmpty) throw const FormatException('No removable ranges');
     if (retained.isEmpty) {
       throw const FormatException('Cannot remove the entire recording');
@@ -68,9 +70,19 @@ class EditProposal {
   }
   final String id = uniqueId(), projectId;
   final int revision;
+
+  /// What the project plays now: source ranges, or for clips one stretch of
+  /// timeline time.
   final Timeline base;
   final Json settings;
   final List<Span> cuts;
+
+  /// The asset that was analyzed, in a project with clips.
+  final String? assetId;
+
+  /// In a project with clips, the source ranges playing in a timeline range.
+  final List<Span> Function(int start, int end)? sourceOf;
+  bool get forClips => sourceOf != null;
   final excluded = <int>{};
   List<Span> get retained {
     final result = <Span>[];
@@ -83,6 +95,11 @@ class EditProposal {
     result.addAll(base.slice(cursor, base.duration));
     return result;
   }
+
+  List<Span> get includedCuts => [
+    for (final (i, r) in cuts.indexed)
+      if (!excluded.contains(i)) r,
+  ];
 
   int get after =>
       base.duration -
@@ -107,6 +124,8 @@ class EditProposal {
     'beforeMs': base.duration,
     'afterMs': after,
     'removedMs': base.duration - after,
+    if (assetId != null) 'assetId': assetId,
+    'rangesTimebase': forClips ? 'edited milliseconds' : 'source milliseconds',
     'currentSourceRanges': base.ranges,
     'retainedSourceRanges': retained,
     'cuts': [
@@ -114,7 +133,7 @@ class EditProposal {
         {
           'index': i,
           'edited': r,
-          'source': base.slice(r.first, r.last),
+          'source': (sourceOf ?? base.slice)(r.first, r.last),
           'included': !excluded.contains(i),
         },
     ],

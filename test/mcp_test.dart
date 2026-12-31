@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dart_mcp/client.dart';
 import 'package:dart_mcp/stdio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:recedit/features/mcp/catalog.dart';
 import 'package:recedit/features/mcp/server.dart';
 import 'package:recedit/features/mcp/tools.dart';
 import 'package:recedit/features/silence/proposal.dart';
@@ -53,6 +54,7 @@ void main() {
     'SDK client via real stdio bridge, HTTP authorization, discovery and stop',
     () async {
       final token = uniqueId();
+      var showAll = false;
       final server = McpServerService((client, name, args) async {
         validate(args, schema(name));
         if (name == 'get_video_frame') {
@@ -66,7 +68,7 @@ void main() {
           };
         }
         return {'tool': name, 'client': client};
-      });
+      }, showAllTools: () => showAll);
       await server.start(0, token);
       addTearDown(server.stop);
       final port = server.port!;
@@ -114,9 +116,27 @@ void main() {
           .timeout(const Duration(seconds: 8));
       expect(result.capabilities.tools, isNotNull);
       connection.notifyInitialized();
+      final core = (await connection.listTools(ListToolsRequest())).tools;
+      expect(core.map((t) => t.name), coreTools);
+      final hints = {for (final t in core) t.name: t.toolAnnotations};
+      expect(hints['validate_timeline']?.readOnlyHint, true);
+      expect(hints['find_tools']?.readOnlyHint, true);
+      expect(hints['call_tool']?.readOnlyHint, false);
+      showAll = true;
+      final all = (await connection.listTools(ListToolsRequest())).tools;
+      expect(all.length, descriptions.length);
       expect(
-        (await connection.listTools(ListToolsRequest())).tools.length,
-        descriptions.length,
+        [
+          for (final t in all)
+            if (t.toolAnnotations?.destructiveHint == true) t.name,
+        ],
+        unorderedEquals([
+          'call_tool',
+          'clear_project_thumbnail',
+          'delete_asset',
+          'delete_asset_folder',
+          'delete_track',
+        ]),
       );
       final call = await connection.callTool(
         CallToolRequest(name: 'list_projects', arguments: {}),

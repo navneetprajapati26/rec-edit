@@ -44,7 +44,8 @@ class PairedSession {
     String client,
     String name,
     Map<String, dynamic> arguments, {
-    Duration timeout = const Duration(seconds: 60),
+    // A call can wait its turn or for the user to answer a question.
+    Duration timeout = const Duration(seconds: 130),
   }) async {
     final requestId = generateSecret(8);
     final completer = Completer<Map<String, dynamic>>();
@@ -312,6 +313,36 @@ class RECeditBridgeServer {
     return sessions.values.first;
   }
 
+  /// The tools the app advertises, with their descriptions and arguments. The
+  /// app decides: its core tools, or all of them when the user asked for that.
+  Future<List<Map<String, dynamic>>> _advertisedTools(
+    PairedSession session,
+    String client,
+  ) async {
+    Future<Map<String, dynamic>> read(Map<String, dynamic> args) =>
+        session.callTool(client, 'get_available_capabilities', args);
+    Map<String, dynamic> caps;
+    try {
+      caps = await read({'includeSchemas': true});
+    } on FormatException catch (e) {
+      // An app from before this argument existed.
+      if (!e.message.contains('Invalid arguments')) rethrow;
+      caps = await read({});
+    }
+    final described = caps['toolList'];
+    if (described is List) {
+      return [for (final tool in described) Map<String, dynamic>.from(tool)];
+    }
+    return [
+      for (final name in caps['tools'] as List? ?? const [])
+        {
+          'name': '$name',
+          'description': 'RECedit tool forwarded to ${session.label}.',
+          'inputSchema': {'type': 'object'},
+        },
+    ];
+  }
+
   Future<Map<String, dynamic>> handleJsonRpc(
     Map<String, dynamic> packet, {
     String clientName = 'MCP Client',
@@ -357,24 +388,12 @@ class RECeditBridgeServer {
         };
       }
       try {
-        final caps = await session.callTool(
-          clientName,
-          'get_available_capabilities',
-          {},
-        );
-        final names = List<String>.from(caps['tools'] ?? const []);
+        final tools = await _advertisedTools(session, clientName);
         return {
           'jsonrpc': '2.0',
           'id': id,
           'result': {
-            'tools': [
-              for (final name in names)
-                {
-                  'name': name,
-                  'description': 'RECedit tool forwarded to ${session.label}.',
-                  'inputSchema': {'type': 'object'},
-                },
-            ],
+            'tools': tools,
           },
         };
       } catch (e) {

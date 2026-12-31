@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -6,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/platform/platform_selection.dart';
+import '../../generated/recorder.g.dart';
 import '../library/workspace.dart';
 import 'integration.dart';
 import 'permissions_dialog.dart';
@@ -573,12 +575,13 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
             'Auto-apply edits without asking',
             'Needs “Apply timeline changes” set to Allow',
             m.automatic,
-            !m.allowed.contains(4)
-                ? null
-                : (v) {
-                    m.automatic = v;
-                    m.update();
-                  },
+            !m.allowed.contains(4) ? null : m.setAutomatic,
+          ),
+          toggle(
+            'Show every tool',
+            'Off: AI apps see the main tools and look up the others when needed',
+            m.showAllTools,
+            m.setShowAllTools,
           ),
           if (!m.library)
             ExpansionTile(
@@ -783,8 +786,137 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
         const SizedBox(height: 12),
         access,
         const SizedBox(height: 12),
+        if (caps.supportsMediaFolders) ...[
+          card(McpMediaFolders(w.api)),
+          const SizedBox(height: 12),
+        ],
         advanced,
       ],
     );
   }
+}
+
+/// The two folders AI apps may use, chosen in the system dialog.
+class McpMediaFolders extends StatefulWidget {
+  const McpMediaFolders(this.api, {super.key});
+  final ProjectApi api;
+  @override
+  State<McpMediaFolders> createState() => _McpMediaFoldersState();
+}
+
+class _McpMediaFoldersState extends State<McpMediaFolders> {
+  final _folders = <MediaFolder, MediaFolderInfo?>{};
+  bool _busy = true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      _run(() async {
+        for (final folder in MediaFolder.values) {
+          _folders[folder] = await widget.api.mediaFolder(folder);
+        }
+      }),
+    );
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    _busy = true;
+    try {
+      await action();
+    } catch (error) {
+      if (mounted) message(context, error);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  void _change(Future<void> Function() action) {
+    unawaited(_run(action));
+    setState(() {});
+  }
+
+  void _choose(MediaFolder folder) => _change(() async {
+    final chosen = await widget.api.chooseMediaFolder(folder);
+    if (chosen != null) _folders[folder] = chosen;
+  });
+
+  void _remove(MediaFolder folder) => _change(() async {
+    await widget.api.forgetMediaFolder(folder);
+    _folders[folder] = null;
+  });
+
+  Widget _row(MediaFolder folder, String title, String purpose) {
+    final scheme = Theme.of(context).colorScheme;
+    final small = TextStyle(
+      color: scheme.onSurfaceVariant,
+      fontSize: 12,
+      height: 1.4,
+    );
+    final info = _folders[folder];
+    final missing = info != null && !info.available;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(fontSize: 13)),
+          Text(purpose, style: small),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Icon(
+                missing ? Icons.folder_off_outlined : Icons.folder_outlined,
+                size: 16,
+                color: missing ? scheme.legible(warn) : scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  info == null
+                      ? 'No folder'
+                      : missing
+                      ? '${info.name} · Folder not available'
+                      : info.name,
+                  overflow: TextOverflow.ellipsis,
+                  style: small.copyWith(
+                    color: missing ? scheme.legible(warn) : scheme.onSurface,
+                  ),
+                ),
+              ),
+              if (info != null)
+                TextButton(
+                  onPressed: _busy ? null : () => _remove(folder),
+                  child: const Text('Remove'),
+                ),
+              TextButton(
+                onPressed: _busy ? null : () => _choose(folder),
+                child: const Text('Choose…'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Text(
+        'Folders for AI apps',
+        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+      ),
+      _row(
+        MediaFolder.imports,
+        'Import folder',
+        'AI apps can list the media in it and copy files into a project.',
+      ),
+      _row(
+        MediaFolder.exports,
+        'Export folder',
+        'AI apps can save exported videos in it without a save window.',
+      ),
+    ],
+  );
 }

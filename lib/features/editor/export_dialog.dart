@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/platform/capabilities.dart';
 import '../../core/platform/media_widgets.dart';
 import '../../generated/recorder.g.dart';
 import '../library/workspace.dart';
@@ -10,10 +12,17 @@ import 'edit_model.dart';
 import 'editor_controller.dart';
 
 class ExportDialog extends StatefulWidget {
-  const ExportDialog(this.editor, this.workspace, this.texture, {super.key});
+  const ExportDialog(
+    this.editor,
+    this.workspace,
+    this.texture, {
+    super.key,
+    this.capabilities,
+  });
   final EditorController editor;
   final Workspace workspace;
   final int texture;
+  final PlatformCapabilities? capabilities;
   @override
   State<ExportDialog> createState() => _ExportDialogState();
 }
@@ -27,6 +36,29 @@ class _ExportDialogState extends State<ExportDialog> {
   late bool selected = e.exportConfig['selected'],
       omit = e.exportConfig['omitAudio'];
   late String name = e.exportConfig['filename'];
+  late num? lufs = e.exportConfig['targetLufs'] as num?;
+  late bool toFolder = e.exportConfig['toExportFolder'] == true;
+
+  /// The approved export folder, while it can be used.
+  MediaFolderInfo? folder;
+  bool get saveInFolder => toFolder && folder != null;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadFolder());
+  }
+
+  Future<void> _loadFolder() async {
+    if (widget.capabilities?.supportsMediaFolders != true) return;
+    try {
+      final info = await e.api.mediaFolder(MediaFolder.exports);
+      if (mounted && info?.available == true) setState(() => folder = info);
+    } catch (_) {
+      // Without the folder, the export asks where to save as usual.
+    }
+  }
+
   Json get config => {
     'filename': name,
     'fps': fps,
@@ -35,6 +67,8 @@ class _ExportDialogState extends State<ExportDialog> {
     'mbps': bitrate,
     'selected': selected,
     'omitAudio': omit,
+    'targetLufs': lufs,
+    'toExportFolder': toFolder,
   };
   @override
   void dispose() {
@@ -60,7 +94,7 @@ class _ExportDialogState extends State<ExportDialog> {
         ..reset()
         ..start();
       e.exportConfig = config;
-      result = await e.render(config);
+      result = await e.render({...config, 'toExportFolder': saveInFolder});
       e.exportStatus = result == null
           ? {'state': 'cancelled'}
           : {'state': 'completed', ...await _metadata()};
@@ -178,7 +212,7 @@ class _ExportDialogState extends State<ExportDialog> {
                       'Source   ${e.project["width"]} × ${e.project["height"]}    ·    ${e.project["fps"]} fps    ·    ${timestamp(e.project["duration"], precise: true)}',
                     ),
                     subtitle: Text(
-                      'Edited    ${timestamp(e.duration, precise: true)}    ·    Choose location in macOS Save panel',
+                      'Edited    ${timestamp(e.duration, precise: true)}    ·    ${saveInFolder ? 'Saves in ${folder!.name}' : 'Choose location in macOS Save panel'}',
                     ),
                     trailing: OutlinedButton(
                       onPressed: () => setState(() {
@@ -233,6 +267,21 @@ class _ExportDialogState extends State<ExportDialog> {
                       value: !omit,
                       onChanged: (v) => setState(() => omit = !v),
                     ),
+                  if (widget.capabilities?.supportsLoudness == true && !omit)
+                    CheckboxListTile(
+                      title: const Text(
+                        'Even out loudness (-14 LUFS, for YouTube)',
+                      ),
+                      value: lufs != null,
+                      onChanged: (v) =>
+                          setState(() => lufs = v == true ? -14 : null),
+                    ),
+                  if (folder != null)
+                    CheckboxListTile(
+                      title: Text('Save in ${folder!.name} without asking'),
+                      value: toFolder,
+                      onChanged: (v) => setState(() => toFolder = v == true),
+                    ),
                   Text(
                     '$w × $h   ·   $bitrate Mbps   ·   ≈ ${(e.exportEstimate(config)['estimatedBytes'] / 1000000).toStringAsFixed(1)} MB',
                   ),
@@ -272,7 +321,9 @@ class _ExportDialogState extends State<ExportDialog> {
             if (result == null)
               FilledButton(
                 onPressed: export,
-                child: const Text('Choose destination & export…'),
+                child: Text(
+                  saveInFolder ? 'Export' : 'Choose destination & export…',
+                ),
               )
             else ...[
               TextButton(

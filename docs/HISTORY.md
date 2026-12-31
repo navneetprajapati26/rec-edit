@@ -1118,3 +1118,69 @@ gaps and between clips with different volumes. Recordings themselves were never 
 
 Checked: the new test fails with the old mix and passes with the new one, and
 the whole Mac suite passes. Not checked: the running app.
+
+## MCP reliability, folders and voices (31 December 2026)
+
+Released in v1.2.0 (web, Mac and Android). It fixes a review of the MCP tools and the
+questions that still appeared after every permission was allowed.
+
+Why it failed:
+
+- In a project with clips `edit['ranges']` is empty, but silence analysis, cuts and the waveform read
+  it. That gave "No element", "Invalid edited range" and "Cannot remove complete recording".
+- Permissions were never saved, "Allow all" left auto-apply off, and a recording always asked.
+- macOS speech recognition gives several results for a long sound and only the last one was kept.
+
+What changed:
+
+- **Questions.** Permissions and auto-apply are saved. "Allow all" also applies edits and starts
+  recordings without asking, and the dialog says so. Questions have "Always allow". While one is open,
+  clients get `waiting_for_user` instead of a long silence.
+- **Clips.** Silence, cuts, trims, markers, waveform, frames and speech use the clips. A cut removes that
+  time from every track. `sourceMs` is the time in the asset, given with its `assetId`.
+- **Speech.** Long sound is transcribed in pieces of about 50 seconds, joined at pauses. A newer Apple
+  engine is used on macOS 26, which adds Hindi; macOS may download the model. Results report
+  `requestedMs`, `coveredMs` and `partial`. Old transcripts are made again (cache key `|v2`).
+- **Queue.** Calls wait their turn (16 waiting, 60 seconds). Analyses wait in a queue and keep their
+  result by operation id. After a cancel the next one starts when the native job has ended.
+- **Smaller answers.** Edits return `changed` and `createdIds`; `detail: "full"` gives the old form.
+  `tools/list` shows the core tools; `find_tools` and `call_tool` reach the others, and every old name
+  still works. Settings has "Show every tool".
+- **Folders.** The user chooses an import and an export folder in Settings → MCP integration
+  (security-scoped bookmarks). `list_import_files` and `import_files` use relative paths; links, hidden
+  files and paths that leave the folder are refused. An export there never replaces a file. The app's own
+  import takes several files at once.
+- **Sound.** New asset kind `audio` (M4A, MP3, WAV, AIFF, CAF). `list_voices` and `create_voice_clip`
+  speak text with the voices installed on the Mac, offline; the Assets menu has **Create voice**. An AI
+  app can also import its own voice or music and place it on an audio track.
+- **Loudness.** An export can be brought to a target such as -14 LUFS (BS.1770, peaks under -1 dBFS).
+- **Also.** A finished export reports progress 1. A contact sheet's `maximumWidth` limits the whole
+  image. Mac preview plays sound under pictures and placeholders. Imports at the same time no longer
+  overwrite each other. Waveforms have no gaps with long audio buffers.
+
+Found in the final review and fixed: a cancelled analysis let the next one start while the native job
+still ran; a queued silence job could close an open preview; auto-apply for edits also started
+recordings without a question (now only "Allow all" does); silence removal failed on a timeline with
+only a camera; new tracks for audio files were named "Microphone".
+
+Checked: `flutter analyze`, 372 Flutter, 68 Mac (1 skipped), 74 web, bridge and Android unit tests, and
+builds of the web app and landing page. A synthesized English recording of 171 seconds was transcribed
+completely by the new engine.
+
+**Trial in the Mac app (31 December 2026).** A separate copy (own id, library, Keychain item and port)
+was driven by a scripted MCP client, with real taps in Settings and the permissions dialog. Passed:
+Approve, Reject and Always allow; "Allow all" and both folders kept after a restart, then no question;
+import of MP4, MP3, M4A and PNG, with a link and a text file left out; silence cuts, trims, undo, waveform
+and frames in a project with clips; a full transcript of 173 seconds; English and Hindi voices; a 720p
+export to the folder measured at -14.0 LUFS. The trial found these, now fixed:
+
+- A question asked while the window was hidden did not get its time limit until the window was drawn, so
+  every later call was refused. The time now starts with the question.
+- Music under a voice clip was refused as overlapping. Without a named track it now gets a free audio track.
+- Errors from the Mac app arrived as "MediaFailure". Their text now reaches the client and the user.
+- Apple's on-device Hindi model counts time at half speed. RECedit corrects it (`correctHindiTimes`).
+- An argument that a tool does not have is named in the error.
+
+After these fixes: 376 Flutter, 70 Mac (1 skipped), 74 web, bridge and Android unit tests passed; the
+Mac and Android releases, web app and landing page build. The trial set the folders without the macOS folder window. Not checked: a real AI app, real recordings, starting a
+recording, and listening to the result. These are in `to-do.md`.
