@@ -1085,3 +1085,36 @@ address redirects to the domain, so browser recordings made there are no longer 
 The domain went live the same day: verified on GitHub, certificate issued for `recedit.xyz` and
 `www`, and Enforce HTTPS turned on. The home page and web app load. Not checked: a recording and
 export at the new address (still in `to-do.md`).
+
+## MCP permissions in groups (31 December 2026)
+
+Released in v1.1.1 (web, Mac and Android). The dialog listed 23 permissions with no sign that they cover all 210 tools. No
+permission was missing; what each one unlocks was not shown.
+
+- The 23 permissions are in six groups. Allow, Ask or Off can be set for everything, one group or
+  one permission. Each permission lists its tools, and search finds permissions and tools.
+- "Ask" for everything now sets every permission to Ask. The old "Ask all" button left four allowed.
+- MCP settings opens the same dialog instead of a second list.
+- Names, order, defaults and checks of the permissions are unchanged. `permissions.dart` is for
+  display only; `Integration.authorize` still decides.
+- `test/mcp_permissions_test.dart` calls every tool with permissions removed and compares what the
+  app asks for with the list. The 15 tools in `_notReached` are only partly covered.
+
+Checked: `flutter analyze`, `flutter test` (303 passed), and rendered pictures of the dialog in dark,
+light and at phone width. Not checked: the running app.
+
+## Voice fading towards the end on Mac (31 December 2026)
+
+Released in v1.1.1 (web, Mac and Android). The sound mix set volume 0 where a clip's sound ends, about 25 ms before the picture
+ends in a normal recording. AVFoundation slides between two `setVolume` points instead of jumping, so
+the voice faded over the whole clip and was almost silent in the last second. The same happened before
+gaps and between clips with different volumes. Recordings themselves were never changed.
+
+- `EditComposition.mix` now holds each level with a flat `setVolumeRamp` and adds nothing for gaps,
+  which have no sound. Playback and export share this mix. Web uses constant gains and is not affected.
+- `getVolumeRamp` reports steady levels even when the sound fades, so the new test
+  `soundKeepsItsLevelUntilTheEndOfEveryClip` measures the mixed samples.
+- The test movie helper feeds sound and picture as each is ready; longer movies used to hang it.
+
+Checked: the new test fails with the old mix and passes with the new one, and
+the whole Mac suite passes. Not checked: the running app.

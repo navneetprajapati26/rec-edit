@@ -42,6 +42,9 @@ and Chrome, with front and back camera, plus everything above. See the
 Released on 30 December 2026 (PR 5): the landing page redesigned around dark-theme
 screenshots of the Mac app, with a studio tour, phone camera, download and question sections.
 
+Release `v1.1.1` (31 December 2026, web, Mac and Android): on Mac the voice no longer fades towards
+the end of a clip, and MCP permissions are in six groups with the tools each one unlocks.
+
 ## Next
 
 Open work, next phases and checks still to do are in [to-do.md](to-do.md).

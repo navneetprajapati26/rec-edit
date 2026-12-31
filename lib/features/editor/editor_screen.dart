@@ -12,6 +12,7 @@ import '../library/settings.dart';
 import '../library/workspace.dart';
 import '../mcp/clip_prompt.dart';
 import '../mcp/integration.dart';
+import '../mcp/permissions_dialog.dart';
 import '../mcp/settings.dart';
 import '../silence/panel.dart';
 import '../studio/studio_screen.dart';

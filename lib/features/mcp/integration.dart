@@ -7,6 +7,7 @@ import 'catalog.dart';
 import '../editor/commands.dart';
 import '../editor/inspection.dart';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,6 +20,7 @@ import '../editor/track_model.dart';
 import '../library/workspace.dart';
 import '../silence/proposal.dart';
 import 'bridge_client.dart';
+import 'permissions.dart';
 import 'tools.dart';
 import 'server.dart';
 
@@ -84,27 +86,27 @@ class Integration extends ChangeNotifier implements McpLifecycle {
   final ask = <int>{...defaultAsk};
   final granted = <int>{};
   bool get allPermissionsAllowed => allowed.length == rights.length;
-  void allowAllPermissions() {
-    ask.clear();
-    for (var i = 0; i < rights.length; i++) {
-      allowed.add(i);
-    }
+  bool get defaultPermissions =>
+      setEquals(allowed, defaultAllowed) && setEquals(ask, defaultAsk);
+
+  McpAccess accessOf(int right) => allowed.contains(right)
+      ? McpAccess.allow
+      : ask.contains(right)
+      ? McpAccess.ask
+      : McpAccess.off;
+
+  /// Gives every permission in [changed] the same access, in one update.
+  void setAccess(Iterable<int> changed, McpAccess access) {
+    allowed.removeAll(changed);
+    ask.removeAll(changed);
+    if (access == McpAccess.allow) allowed.addAll(changed);
+    if (access == McpAccess.ask) ask.addAll(changed);
+    if (access != McpAccess.allow) automatic = false;
     update();
   }
 
-  void askAllPermissions() {
-    allowed
-      ..clear()
-      ..addAll(defaultAllowed);
-    ask
-      ..clear()
-      ..addAll([
-        for (var i = 0; i < rights.length; i++)
-          if (!defaultAllowed.contains(i)) i,
-      ]);
-    automatic = false;
-    update();
-  }
+  void allowAllPermissions() =>
+      setAccess([for (final (i, _) in rights.indexed) i], McpAccess.allow);
 
   void resetPermissions() {
     allowed
