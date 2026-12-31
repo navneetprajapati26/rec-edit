@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/platform/platform_selection.dart';
 import '../library/workspace.dart';
 import 'integration.dart';
+import 'permissions_dialog.dart';
 import 'tools.dart';
 import 'web_connection_guide.dart';
 
@@ -29,118 +30,6 @@ Future<void> copyMcpConnectionPrompt(
     }
   } catch (_) {
     if (context.mounted) message(context, 'Keychain unavailable');
-  }
-}
-
-Future<void> showMcpPermissionsDialog(BuildContext context) => showDialog<void>(
-  context: context,
-  builder: (_) => const Dialog(
-    child: SizedBox(
-      width: 500,
-      height: 560,
-      child: Padding(
-        padding: EdgeInsets.all(16),
-        child: McpPermissionsDialogBody(),
-      ),
-    ),
-  ),
-);
-
-class McpPermissionsDialogBody extends ConsumerWidget {
-  const McpPermissionsDialogBody({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final m = ref.watch(integrationProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const Icon(Icons.verified_user_outlined, size: 20),
-            const SizedBox(width: 8),
-            const Expanded(
-              child: Text(
-                'MCP Permissions',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-              ),
-            ),
-            Text(
-              '${m.allowed.length}/${rights.length} allowed',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 12,
-              ),
-            ),
-            IconButton(
-              tooltip: 'Close',
-              icon: const Icon(Icons.close_rounded, size: 18),
-              onPressed: () => Navigator.pop(context),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        const Expanded(
-          child: SingleChildScrollView(child: McpPermissionsList()),
-        ),
-      ],
-    );
-  }
-}
-
-class McpPermissionsList extends ConsumerWidget {
-  const McpPermissionsList({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final m = ref.watch(integrationProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.icon(
-              icon: const Icon(Icons.done_all_rounded, size: 16),
-              onPressed: m.allPermissionsAllowed ? null : m.allowAllPermissions,
-              label: const Text('Allow all'),
-            ),
-            OutlinedButton(
-              onPressed: m.askAllPermissions,
-              child: const Text('Ask all'),
-            ),
-            TextButton(
-              onPressed: m.resetPermissions,
-              child: const Text('Reset defaults'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        for (final (i, name) in rights.indexed)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(name, style: const TextStyle(fontSize: 12)),
-            trailing: SizedBox(
-              width: 112,
-              child: choices<String>(
-                m.allowed.contains(i)
-                    ? 'allow'
-                    : m.ask.contains(i)
-                    ? 'ask'
-                    : 'off',
-                const {'allow': 'Allowed', 'ask': 'Ask', 'off': 'Disabled'},
-                (v) {
-                  m.allowed.remove(i);
-                  m.ask.remove(i);
-                  if (v == 'allow') m.allowed.add(i);
-                  if (v == 'ask') m.ask.add(i);
-                  if (v != 'allow') m.automatic = false;
-                  m.update();
-                },
-              ),
-            ),
-          ),
-      ],
-    );
   }
 }
 
@@ -682,7 +571,7 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
           ),
           toggle(
             'Auto-apply edits without asking',
-            'Needs the editing permission set to Allowed',
+            'Needs “Apply timeline changes” set to Allow',
             m.automatic,
             !m.allowed.contains(4)
                 ? null
@@ -716,12 +605,15 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
                   ),
               ],
             ),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: Text(
-              'Permissions (${m.allowed.length}/${rights.length} allowed)',
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Permissions'),
+            subtitle: Text(
+              accessSummary(m, [for (final (i, _) in rights.indexed) i]),
+              style: muted,
             ),
-            children: const [McpPermissionsList()],
+            trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+            onTap: () => showMcpPermissionsDialog(context),
           ),
         ],
       ),

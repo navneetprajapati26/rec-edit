@@ -1,6 +1,6 @@
 # To do
 
-Everything that is left after release 1.1.0 (30 December 2026). Pick one item at a time. When it
+Everything that is left after release 1.1.1 (31 December 2026). Pick one item at a time. When it
 is done, remove it here and add the details to the end of [docs/HISTORY.md](docs/HISTORY.md).
 
 ## Next phases
@@ -58,6 +58,8 @@ Everything else:
 - The first start after the rename, on Android with existing projects.
 - Mac app: tracks and presets, the sources, emptied-timeline and Settings changes.
 - Recording with camera and screen on Mac, web and Android.
+- Mac app: the voice stays equally loud to the end, in playback and in an exported MP4.
+- The new MCP permissions dialog in the Mac app and on web, with a connected AI app.
 - A real AI app connected with the setup snippets in Settings → MCP integration.
 - The MCP bridge zip on Windows and Linux, and pairing from the public site.
 

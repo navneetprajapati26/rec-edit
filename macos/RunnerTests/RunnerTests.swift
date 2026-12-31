@@ -191,12 +191,16 @@ struct RunnerTests {
     #expect(!RecordingManager.allows(.finalizing, .idle))
   }
 
-  private func silence(at time: CMTime) throws -> CMSampleBuffer {
+  private func silence(at time: CMTime, tone: Bool = false) throws -> CMSampleBuffer {
     let format = try #require(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 44100,
                                             channels: 1, interleaved: true))
     let pcm = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1470))
     pcm.frameLength = 1470
     memset(pcm.int16ChannelData![0], 0, 2940)
+    if tone {
+      // Ten whole waves, so buffers join without a click.
+      for n in 0..<1470 { pcm.int16ChannelData![0][n] = Int16(10000 * sin(Double(n) * 20 * .pi / 1470)) }
+    }
     var sample: CMSampleBuffer?
     var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 44100),
                                      presentationTimeStamp: time, decodeTimeStamp: .invalid)
@@ -666,7 +670,7 @@ struct RunnerTests {
 
   private func writeSolidMP4(to url: URL, color: CIColor, durationSeconds: Double = 0.6,
                              fps: Int = 30, size: CGSize = CGSize(width: 320, height: 180),
-                             includeAudio: Bool = false) async throws {
+                             includeAudio: Bool = false, tone: Bool = false) async throws {
     let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
     let videoSettings: [String: Any] = [
       AVVideoCodecKey: AVVideoCodecType.h264,
@@ -708,20 +712,26 @@ struct RunnerTests {
       bounds: CGRect(origin: .zero, size: size),
       colorSpace: VideoLayout.space
     )
-    for index in 0..<frameCount {
-      while !videoInput.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
-      let pts = CMTime(value: Int64(index), timescale: CMTimeScale(fps))
-      #expect(adaptor.append(pixelBuffer, withPresentationTime: pts))
-    }
-    videoInput.markAsFinished()
-    if let audioInput {
-      let audioChunks = max(1, Int((durationSeconds * 30).rounded()))
-      for index in 0..<audioChunks {
-        while !audioInput.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
-        let pts = CMTime(value: Int64(index), timescale: 30)
-        #expect(audioInput.append(try silence(at: pts)))
+    // Each input can wait for the other, so feed whichever is ready.
+    let audioChunks = audioInput == nil ? 0 : max(1, Int((durationSeconds * 30).rounded()))
+    var (frame, chunk) = (0, 0)
+    while frame < frameCount || chunk < audioChunks {
+      guard writer.status == .writing else { throw writer.error ?? MediaFailure("Test MP4 writer stopped.") }
+      var advanced = false
+      if frame < frameCount, videoInput.isReadyForMoreMediaData {
+        let pts = CMTime(value: Int64(frame), timescale: CMTimeScale(fps))
+        #expect(adaptor.append(pixelBuffer, withPresentationTime: pts))
+        frame += 1
+        advanced = true
+        if frame == frameCount { videoInput.markAsFinished() }
       }
-      audioInput.markAsFinished()
+      if chunk < audioChunks, let audioInput, audioInput.isReadyForMoreMediaData {
+        #expect(audioInput.append(try silence(at: CMTime(value: Int64(chunk), timescale: 30), tone: tone)))
+        chunk += 1
+        advanced = true
+        if chunk == audioChunks { audioInput.markAsFinished() }
+      }
+      if !advanced { try await Task.sleep(for: .milliseconds(2)) }
     }
     await writer.finishWriting()
     guard writer.status == .completed else {
@@ -1842,6 +1852,63 @@ struct RunnerTests {
       return clip
     }
     return project
+  }
+
+  /// Measures the mixed samples: `getVolumeRamp` reports steady levels even when the sound fades.
+  @Test func soundKeepsItsLevelUntilTheEndOfEveryClip() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let storage = ProjectStorageService(base: base, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    var project = try await solidProject(storage, base: base)
+    let url = base.appendingPathComponent("Tone.mp4")
+    try await writeSolidMP4(to: url, color: .white, durationSeconds: 4, includeAudio: true, tone: true)
+    let tone = try await storage.importAsset(project.id, from: url, label: "Tone")
+    let clips = project.clips
+    project = try await storage.load(project.id).0
+    project.tracks = clips.map { TimelineTrack(id: $0.trackId, kind: "video", name: "Track") }
+    func clip(_ start: Int64, _ end: Int64, _ volume: Double) -> TimelineClip {
+      var clip = clips[0]
+      clip.id = UUID().uuidString
+      clip.assetId = tone.id
+      (clip.sourceStartMs, clip.sourceEndMs) = (start, end)
+      (clip.timelineStartMs, clip.timelineEndMs) = (start, end)
+      clip.volume = volume
+      return clip
+    }
+    // The picture of the last clip outlasts the sound, as in every real recording.
+    var picture = clips[1]
+    (picture.timelineStartMs, picture.timelineEndMs) = (3600, 4100)
+    picture.muted = true
+    project.clips = [clip(0, 1000, 1), clip(1000, 2000, 0.5), clip(2500, 3900, 1), picture]
+
+    let folder = try await storage.location(project.id)
+    let timeline = try await EditComposition.make(project, folder, projectFolder: folder)
+    let reader = try AVAssetReader(asset: timeline.asset)
+    let output = AVAssetReaderAudioMixOutput(
+      audioTracks: try await timeline.asset.loadTracks(withMediaType: .audio),
+      audioSettings: [
+        AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 1,
+        AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false,
+        AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
+      ])
+    output.audioMix = timeline.mix(project.edit)
+    reader.add(output)
+    #expect(reader.startReading())
+    var samples: [Int16] = []
+    while let sample = output.copyNextSampleBuffer() {
+      guard let data = try sample.dataBuffer?.dataBytes() else { continue }
+      data.withUnsafeBytes { samples.append(contentsOf: $0.bindMemory(to: Int16.self)) }
+    }
+    func level(_ seconds: Double) throws -> Double {
+      let start = Int(seconds * 48000)
+      try #require(samples.count >= start + 2400)
+      return sqrt(samples[start..<(start + 2400)].reduce(0) { $0 + Double($1) * Double($1) } / 2400)
+    }
+    let full = try level(0.3)
+    #expect(full > 1000)
+    for (time, volume) in [(0.6, 1.0), (0.9, 1), (1.2, 0.5), (1.9, 0.5), (2.2, 0), (2.6, 1), (3.2, 1), (3.8, 1)] {
+      #expect(abs(try level(time) / full - volume) < 0.03, "at \(time) s")
+    }
   }
 
   @Test func largeTimelineHasTheExpectedSegmentsAndSound() async throws {

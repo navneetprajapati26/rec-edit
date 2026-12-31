@@ -1399,20 +1399,18 @@ struct EditComposition {
       for spec in audioTracks {
         let params = AVMutableAudioMixInputParameters(track: spec.track)
         let ordered = spec.slices.sorted { $0.range.start < $1.range.start }
-        // Every point makes the next one slower to add, so repeated volumes are left out.
-        var current: Float?
-        func set(_ volume: Float, at time: CMTime) {
-          guard volume != current else { return }
-          params.setVolume(volume, at: time)
-          current = volume
-        }
-        set(0, at: .zero)
+        // AVFoundation slides between two `setVolume` points, which faded the voice towards
+        // the next change. A flat ramp holds the level. Gaps have no sound, so they need none.
+        // Every ramp makes the next one slower to add, so equal neighbours share one.
+        var start = CMTime.zero
         for (idx, slice) in ordered.enumerated() {
-          set(master * slice.volume, at: slice.range.start)
-          let nextStartsImmediately = idx + 1 < ordered.count && ordered[idx + 1].range.start <= slice.range.end
-          if !nextStartsImmediately && slice.range.end < duration {
-            set(0, at: slice.range.end)
-          }
+          let next = idx + 1 < ordered.count ? ordered[idx + 1] : nil
+          if let next, next.volume == slice.volume { continue }
+          let end = next == nil ? max(duration, slice.range.end) : slice.range.end
+          let level = master * slice.volume
+          params.setVolumeRamp(
+            fromStartVolume: level, toEndVolume: level, timeRange: CMTimeRange(start: start, end: end))
+          start = end
         }
         parameters.append(params)
       }

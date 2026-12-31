@@ -35,6 +35,7 @@ Flutter UI (`lib/`), state with Riverpod:
 | Phone as camera: laptop code dialog, phone screen | `features/phone_camera/` `pairing_dialog`, `webcam_screen` |
 | Silence removal, speech | `features/silence/`, `features/editor/analysis.dart`, `speech.dart` |
 | MCP permissions and calls | `features/mcp/integration.dart`; tools in `catalog`, `tools`, `plans`, `inspect`, `control` |
+| MCP permission groups and dialog | `features/mcp/permissions.dart` (groups, hints, tools per permission), `permissions_dialog.dart` |
 | MCP settings and setup guide | `features/mcp/settings.dart`, `web_connection_guide.dart` |
 | Platform boundary | `core/platform/`: `services.dart`, `native_backend.dart`, `web_backend.dart` |
 
