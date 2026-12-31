@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:recedit/core/platform/native_backend.dart';
 import 'package:recedit/core/platform/platform_selection.dart';
 import 'package:recedit/core/platform/portable_project.dart';
 import 'package:recedit/core/platform/responsive.dart';
@@ -233,6 +234,21 @@ void main() {
     expect(ResponsiveMetrics.classify(1599), ScreenClass.desktop);
     expect(ResponsiveMetrics.classify(1600), ScreenClass.largeDesktop);
     expect(ResponsiveMetrics.classify(2560), ScreenClass.largeDesktop);
+  });
+
+  test('Media folders, voices and loudness are off unless a platform has them', () {
+    final json = _bundle(PlatformKind.android).capabilities.toJson();
+    for (final key in [
+      'supportsMediaFolders',
+      'supportsVoiceClips',
+      'supportsLoudness',
+    ]) {
+      expect(json[key], isFalse, reason: key);
+    }
+    final native = NativePlatformCapabilitiesService().current();
+    expect(native.supportsMediaFolders, native.isMacOS);
+    expect(native.supportsVoiceClips, native.isMacOS);
+    expect(native.toJson()['supportsLoudness'], native.isMacOS);
   });
 
   test('Mobile Reels / Shorts (9:16) preset has non-overlapping screen and camera inside bounds', () {

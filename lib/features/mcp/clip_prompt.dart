@@ -560,33 +560,46 @@ String buildClipPrompt({
     'Follow this safe, revision-guarded workflow against the local RECedit MCP server:',
   );
   buffer.writeln(
+    'Your tool list shows the most useful tools. Look up any other one with '
+    '`find_tools` and run it with `call_tool`.',
+  );
+  buffer.writeln(
     '1. Inspect current project state before making changes: call '
-    '`list_project_assets`, `get_clip_details`, `list_timeline_clips`, '
-    '`list_tracks`, and `list_clip_groups`. Tracks are listed front to back.',
+    '`list_project_assets` and `list_timeline_clips`; `get_clip_details`, '
+    '`list_tracks` and `list_clip_groups` give more. Tracks are listed front '
+    'to back.',
   );
   buffer.writeln(
-    '2. To plan or replace generated visuals, use `create_ai_placeholder` '
-    'for placeholders, then upload generated media in bounded chunks via '
+    '2. To bring in media, ask the user to put files in the import folder '
+    'chosen in Settings → MCP integration, then use `list_import_files` and '
+    '`import_files`. For a file only you have, upload it: '
     '`begin_visual_upload` -> `append_visual_chunk` -> `commit_asset_upload` '
-    '(pass `replaceClipId` to replace a placeholder or clip atomically).',
+    '(pass `replaceClipId` to replace a placeholder or clip atomically). '
+    'Plan visuals that do not exist yet with `create_ai_placeholder`.',
   );
   buffer.writeln(
-    '3. To edit timeline placement or grouping, use `add_clip_to_timeline`, '
+    '3. For narration, speak text with a voice of this device: `list_voices`, '
+    'then `create_voice_clip`. Your own voice audio goes in like other media.',
+  );
+  buffer.writeln(
+    '4. To edit timeline placement or grouping, use `add_clip_to_timeline`, '
     '`move_clip`, `update_clip`, `split_clip`, `remove_clip` (timeline-only, '
     'non-destructive), `replace_clip_asset`, `group_clips`, `ungroup_clips`, '
     'and `update_group`. Pass `trackId` to choose a track, and change stacking '
-    'with `reorder_track`.',
+    'with `reorder_track`. To cut time out of every track at once, use '
+    '`execute_edit_plan` with `trim_video` or `remove_ranges`.',
   );
   buffer.writeln(
-    '4. Always default mutating calls to `previewOnly: true` first to verify '
-    'timing and layout before applying.',
+    '5. Always default mutating calls to `previewOnly: true` first to verify '
+    'timing and layout before applying. Results list only what changed; pass '
+    '`detail: "full"` when you need the whole state.',
   );
   buffer.writeln(
-    '5. Guard every edit call with `revision: $editRevision` (re-read the '
+    '6. Guard every edit call with `revision: $editRevision` (re-read the '
     'latest revision if a conflict is returned).',
   );
   buffer.writeln(
-    '6. After applying and verifying edits, call `save_project` to persist '
+    '7. After applying and verifying edits, call `save_project` to persist '
     'changes safely.',
   );
 

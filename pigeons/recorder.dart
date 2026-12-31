@@ -234,6 +234,8 @@ class ExportOptions {
     required this.mbps,
     this.rangeJson,
     this.omitAudio,
+    this.targetLufs,
+    this.toExportFolder,
   });
   int height;
   int fps;
@@ -241,6 +243,76 @@ class ExportOptions {
   int mbps;
   String? rangeJson;
   bool? omitAudio;
+
+  /// Integrated loudness of the exported sound, for example -14. Null keeps the mix.
+  double? targetLufs;
+
+  /// Save in the approved export folder, under a free name, without a save panel.
+  bool? toExportFolder;
+}
+
+/// A folder the user approved in a system dialog. Its path never leaves the app.
+enum MediaFolder { imports, exports }
+
+class MediaFolderInfo {
+  MediaFolderInfo({required this.name, required this.available});
+  String name;
+  bool available;
+}
+
+class FolderFile {
+  FolderFile({
+    required this.path,
+    required this.kind,
+    required this.bytes,
+    required this.modifiedMs,
+  });
+
+  /// Relative to the approved folder.
+  String path;
+
+  /// video, audio or image.
+  String kind;
+  int bytes;
+  int modifiedMs;
+}
+
+class VoiceInfo {
+  VoiceInfo({
+    required this.id,
+    required this.name,
+    required this.language,
+    required this.quality,
+  });
+  String id;
+  String name;
+  String language;
+
+  /// standard, enhanced or premium.
+  String quality;
+}
+
+class VoiceRequest {
+  VoiceRequest({
+    required this.projectId,
+    required this.text,
+    this.voiceId,
+    this.language,
+    this.rate,
+    this.pitch,
+    this.label,
+  });
+  String projectId;
+  String text;
+  String? voiceId;
+  String? language;
+
+  /// Speed relative to the voice's normal speed, 0.5 to 2.
+  double? rate;
+
+  /// 0.5 to 2.
+  double? pitch;
+  String? label;
 }
 
 @HostApi()
@@ -350,6 +422,35 @@ abstract class ProjectApi {
   );
   @async
   String? importAsset(String projectId);
+
+  /// Like [importAsset], for several files. Returns the added assets.
+  @async
+  List<String> importAssets(String projectId);
+
+  /// Asks the user for a folder. Null when they cancel.
+  @async
+  MediaFolderInfo? chooseMediaFolder(MediaFolder folder);
+  @async
+  MediaFolderInfo? mediaFolder(MediaFolder folder);
+  @async
+  void forgetMediaFolder(MediaFolder folder);
+
+  /// Usable media in the approved import folder.
+  @async
+  List<FolderFile> importFolderFiles();
+  @async
+  String importFolderFile(
+    String projectId,
+    String path,
+    String? label,
+    String origin,
+  );
+  @async
+  List<VoiceInfo> voices();
+
+  /// Speaks the text with a system voice, on this device, into an audio asset.
+  @async
+  String createVoiceAsset(VoiceRequest request);
   @async
   String commitAssetUpload(
     String uploadId,
@@ -434,6 +535,7 @@ class AudioRequest {
     required this.after,
     required this.pause,
     required this.adaptive,
+    this.assetId,
   });
   String operation;
   String projectId;
@@ -444,6 +546,9 @@ class AudioRequest {
   int after;
   int pause;
   bool adaptive;
+
+  /// The asset the spans belong to. Null uses the first audible clip.
+  String? assetId;
 }
 
 class QuietSection {
@@ -469,11 +574,15 @@ class SpeechRequest {
     required this.projectId,
     required this.spans,
     this.locale,
+    this.assetId,
   });
   String operation;
   String projectId;
   List<AudioSpan> spans;
   String? locale;
+
+  /// The asset the spans belong to. Null uses the first audible clip.
+  String? assetId;
 }
 
 class SpeechSegment {

@@ -36,7 +36,7 @@ async function open(p) {
       async play() { this.paused = false; }, pause() { this.paused = true; },
       addEventListener(name, fn) { if (name === 'seeked') queueMicrotask(fn); },
       getContext: () => ctx, toDataURL: () => 'data:,x' };
-    if (tag === 'video') elements.push(el);
+    if (tag === 'video' || tag === 'audio') elements.push(el);
     return el;
   };
   context.OfflineAudioContext = class {
@@ -230,6 +230,72 @@ test('replacing a placeholder keeps the tracks', async () => {
   assert.equal(result.replacedClip.trackId, c.tracks[0].id);
   const saved = run.db.get(id);
   assert.deepEqual(plain([saved.tracks, saved.edit.tracks]), [c.tracks, c.tracks]);
+});
+
+// ---- Audio assets ----
+// A picture on a video track, with a sound of kind `audio` from 200 ms to 800 ms.
+function withSound() {
+  const video = { id: uuid(101), kind: 'video', name: 'Video', frame: null };
+  const audio = { id: uuid(102), kind: 'audio', name: 'Voice', frame: null };
+  const p = project([
+    { id: uuid(1), trackId: video.id, sourceRole: 'video', sourceStartMs: 0, sourceEndMs: 1000, timelineStartMs: 0, timelineEndMs: 1000, muted: true, volume: 0 },
+    { id: uuid(2), trackId: audio.id, sourceRole: 'audio', sourceStartMs: 100, sourceEndMs: 700, timelineStartMs: 200, timelineEndMs: 800, muted: false, volume: 0.4 },
+  ], [video, audio]);
+  Object.assign(p.assets[1], { kind: 'audio', width: 0, height: 0, fps: 0, tracks: { audio: { trackID: 1, offsetSec: 0 } } });
+  return p;
+}
+
+test('an audio asset is heard at the clip volume and never drawn', async () => {
+  const run = await open(withSound());
+  const sound = run.el(uuid(2));
+  assert.equal(sound.tagName, 'AUDIO');
+  const loaded = run.elements.length;
+  assert.deepEqual(await run.sample(500), [uuid(1)]);
+  assert.equal(run.elements.slice(loaded).filter(e => e.tagName === 'AUDIO').length, 0, 'no picture work');
+  await run.recedit.editorCommand('seek', 500);
+  run.recedit.previewQuality(720);
+  assert.equal(sound.currentTime, 0.4);
+  await run.recedit.editorCommand('playPause', 0);
+  run.take();
+  run.recedit.previewQuality(720);
+  assert.deepEqual([sound.paused, sound.muted, sound.volume], [false, false, 0.4]);
+  assert.deepEqual(run.take(), [uuid(1)]);
+  assert.deepEqual(await mixed(run), [uuid(2)], 'export mix');
+  await run.recedit.closeProject();
+});
+
+test('the export mix places an audio asset at its time and volume', async () => {
+  const run = await open(withSound());
+  const starts = [];
+  const gains = [];
+  const Offline = run.context.OfflineAudioContext;
+  run.context.OfflineAudioContext = class extends Offline {
+    createGain() { const g = { gain: {}, connect() {} }; gains.push(g); return g; }
+    createBufferSource() { return { connect: gain => gain, start: (...args) => starts.push(args) }; }
+  };
+  await run.recedit.waveform(id);
+  assert.deepEqual([starts, gains[0].gain.value], [[[0.2, 0.1, 0.6]], 0.4]);
+});
+
+test('silence analysis reads the chosen asset, else the edited timeline', async () => {
+  const run = await open(withSound());
+  const rate = 1000;
+  // The asset: loud, then quiet from 1000 ms to 2000 ms. The mix: loud throughout.
+  const asset = Float32Array.from({ length: 3000 }, (_, i) => i >= 1000 && i < 2000 ? 0 : 0.5);
+  const buffer = data => ({ sampleRate: rate, numberOfChannels: 1, duration: data.length / rate, getChannelData: () => data });
+  run.context.AudioContext = class { async decodeAudioData() { return buffer(asset); } async close() {} };
+  const Offline = run.context.OfflineAudioContext;
+  run.context.OfflineAudioContext = class extends Offline {
+    async startRendering() { return buffer(new Float32Array(3000).fill(0.5)); }
+  };
+  const analyze = async assetId => JSON.parse(await run.recedit.analyzeAudio(JSON.stringify({ operation: 'op', projectId: id, assetId,
+    spans: [{ start: 0, end: 3000 }], threshold: -40, minimum: 300, before: 100, after: 100, pause: 0, adaptive: false })));
+  assert.deepEqual((await analyze('asset-' + uuid(2))).map(q => [q.start, q.end, q.cutStart, q.cutEnd]), [[1000, 2000, 1100, 1900]]);
+  assert.deepEqual(await analyze(null), []);
+  await assert.rejects(analyze('gone'), /Unknown project asset/);
+  run.db.get(id).assets[0].channels = 0;
+  await run.recedit.openProject(id);
+  await assert.rejects(analyze('asset-' + uuid(1)), /has no sound/);
 });
 
 // ---- Real storage on a tiny IndexedDB ----

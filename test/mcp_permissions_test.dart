@@ -20,6 +20,7 @@ class _Api extends ProjectApi {
 }
 
 dynamic _example(String key, Map rule) {
+  if (rule['type'] is List) return null;
   if (rule['enum'] != null) return rule['enum'].first;
   if (key == 'commands') {
     return [
@@ -114,6 +115,8 @@ void main() {
       final args = <String, dynamic>{
         ..._example('', rule) as Map<String, dynamic>,
         if (props.containsKey('projectId')) 'projectId': 'p',
+        // Optional, and asks for one more permission.
+        if (props.containsKey('placeAtMs')) 'placeAtMs': 0,
         if (props.containsKey('timelineMode') && props.containsKey('source'))
           'timelineMode': 'original',
       };
@@ -128,7 +131,7 @@ void main() {
             error = '$e';
           }
           final right = rights.indexWhere(
-            (r) => error.endsWith('Permission denied. $r'),
+            (r) => error.contains('Permission denied. $r is off'),
           );
           if (right < 0 || !asked.add(right)) break;
           m.allowed.add(right);

@@ -158,6 +158,250 @@ List<Span> editedCuts(
   return result;
 }
 
+/// The state plays clips. Its `ranges` then only record the first cuts.
+bool playsClips(Json state) =>
+    clipsOf(state).isNotEmpty ||
+    assetsOf(state).isNotEmpty ||
+    (state['ranges'] as List? ?? const []).isEmpty;
+
+/// How long [state] plays.
+int editDuration(Json state) => playsClips(state)
+    ? timelineDurationOf(clipsOf(state))
+    : Timeline(state['ranges']).duration;
+
+/// Clips whose asset carries sound and that are heard on export, in timeline order.
+List<Json> soundClipsOf(List<Json> tracks, List<Json> clips, List<Json> assets) {
+  final withSound = {
+    for (final a in assets)
+      if (((a['channels'] as num?)?.toInt() ?? 0) > 0 ||
+          a['tracks'] is Map && (a['tracks'] as Map).containsKey('audio'))
+        (a['id'] as String? ?? '').toLowerCase(),
+  };
+  return [
+    for (final c in audibleClips(tracks, clips))
+      if (withSound.contains((c['assetId'] as String? ?? '').toLowerCase())) c,
+  ]..sort(
+    (a, b) =>
+        (a['timelineStartMs'] as int).compareTo(b['timelineStartMs'] as int),
+  );
+}
+
+bool isClipOf(Json clip, String? assetId) =>
+    (clip['assetId'] as String?)?.toLowerCase() == assetId?.toLowerCase();
+
+/// The asset an analysis listens to: the recorded microphone, else the first one
+/// heard. [sounds] comes from [soundClipsOf].
+String? mainSoundAsset(List<Json> sounds, List<Json> assets) {
+  final recorded = {
+    for (final a in assets)
+      if (a['origin'] == 'recorded') (a['id'] as String).toLowerCase(),
+  };
+  bool isRecorded(Json c) =>
+      recorded.contains((c['assetId'] as String).toLowerCase());
+  final clip =
+      sounds.where((c) => isRecorded(c) && isAudioClip(c)).firstOrNull ??
+      sounds.where(isRecorded).firstOrNull ??
+      sounds.firstOrNull;
+  return clip?['assetId'] as String?;
+}
+
+/// Where the asset [assetId] plays. Its sound counts; a silent asset, or one that
+/// is muted, is found by its picture.
+List<SourceRun> assetRuns(Json state, String? assetId) {
+  final clips = clipsOf(state);
+  final sounds = [
+    for (final c in soundClipsOf(tracksOf(state), clips, assetsOf(state)))
+      if (isClipOf(c, assetId)) c,
+  ];
+  return sourceRunsOf(
+    sounds.isNotEmpty ? sounds : clips.where((c) => isClipOf(c, assetId)),
+  );
+}
+
+/// The picture in front at [ms] and the time in its source. Null in a gap.
+({String assetId, int sourceMs})? pictureSourceAt(
+  Json state,
+  int ms, {
+  String? role,
+}) {
+  final clip = pictureClipsAt(
+    tracksOf(state),
+    clipsOf(state),
+    ms,
+  ).where((c) => role == null || c['sourceRole'] == role).lastOrNull;
+  return clip == null
+      ? null
+      : (
+          assetId: clip['assetId'] as String,
+          sourceMs:
+              (clip['sourceStartMs'] as int) +
+              ms -
+              (clip['timelineStartMs'] as int),
+        );
+}
+
+/// Which asset "original" time means in a project with clips.
+String _originalAsset(Json state, String? requested) {
+  final clips = clipsOf(state), assets = assetsOf(state);
+  if (requested != null) {
+    if (!clips.any((c) => isClipOf(c, requested))) {
+      invalid('Asset $requested is not on the timeline.');
+    }
+    return requested;
+  }
+  final recorded = {
+    for (final a in assets)
+      if (a['origin'] == 'recorded') a['id'],
+  };
+  final sounds = soundClipsOf(tracksOf(state), clips, assets);
+  final voices = {
+    for (final c in sounds)
+      if (isAudioClip(c) && recorded.contains(c['assetId']))
+        c['assetId'] as String,
+  };
+  if (voices.length == 1) return voices.single;
+  final still = {
+    for (final a in assets)
+      if (a['kind'] == 'image' || a['kind'] == 'ai_placeholder') a['id'],
+  };
+  final moving = {
+    for (final c in clips)
+      if (!still.contains(c['assetId'])) c['assetId'] as String,
+  };
+  if (moving.length == 1) return moving.single;
+  invalid(
+    'Original time is not clear here: the timeline uses several sources. '
+    'Pass assetId, or use timelineMode "edited".',
+  );
+}
+
+const _timelineActions = {
+  'add_marker',
+  'update_marker',
+  'split_at_timestamp',
+  'reset_timeline_edits',
+  'restore_removed_range',
+  'trim_start',
+  'trim_end',
+  'trim_video',
+  'remove_range',
+  'remove_ranges',
+  'keep_only_ranges',
+};
+
+/// The parts of [0, duration) outside [cuts], which are sorted and separate.
+List<Span> _outside(List<Span> cuts, int duration) {
+  final result = <Span>[];
+  var cursor = 0;
+  for (final r in [...cuts, [duration, duration]]) {
+    if (r.first > cursor) result.add([cursor, r.first]);
+    cursor = r.last;
+  }
+  return result;
+}
+
+/// Timeline commands on a project with clips. Removing time cuts every track and
+/// moves later clips left. A marker's `sourceMs` is timeline time here.
+void _runClipEdit(Json state, Json command) {
+  final action = command['action'] as String;
+  final total = editDuration(state);
+  final original = command['timelineMode'] == 'original';
+  if (action == 'reset_timeline_edits' || action == 'restore_removed_range') {
+    invalid(
+      'This project is made of clips, so there are no removed ranges to bring '
+      'back. Use undo_edit or restore a project snapshot.',
+    );
+  }
+  if (total < 1) invalid('Empty timeline');
+
+  late final runs = assetRuns(
+    state,
+    _originalAsset(state, command['assetId'] as String?),
+  );
+  int onTimeline(int ms) {
+    if (!original) return ms;
+    final played = playedRanges(runs, ms, ms + 1);
+    if (played.isEmpty) invalid('That source time is not on the timeline');
+    return played.first.first;
+  }
+
+  void keep(List<Span> sections) {
+    if (sections.isEmpty) invalid('Cannot remove complete recording');
+    keepTimelineSections(state, sections, newId: newUuid);
+    if (editDuration(state) < 1) invalid('Cannot remove complete recording');
+    final error = validateState(
+      assets: assetsOf(state),
+      tracks: tracksOf(state),
+      clips: clipsOf(state),
+      groups: groupsOf(state),
+      assetFolders: assetFoldersOf(state),
+    );
+    if (error != null) invalid(error);
+  }
+
+  switch (action) {
+    case 'add_marker':
+    case 'update_marker':
+      final ms = onTimeline(command['timestampMs']);
+      if (ms < 0 || ms >= total) invalid('Marker outside timeline');
+      _putMarker(state, command, ms);
+    case 'split_at_timestamp':
+      final ms = onTimeline(command['timestampMs']);
+      if (ms <= 0 || ms >= total) invalid('Split outside the timeline');
+      final before = clipsOf(state).length;
+      keep([
+        [0, ms],
+        [ms, total],
+      ]);
+      if (clipsOf(state).length == before) {
+        invalid('No clip can be split there');
+      }
+    case 'trim_start':
+    case 'trim_end':
+      final int n = command['durationMs'];
+      if (n >= total) invalid('Cannot remove complete recording');
+      keep([
+        action == 'trim_start' ? [n, total] : [0, total - n],
+      ]);
+    default:
+      final input = [
+        for (final r in command['ranges'] ?? [command])
+          [r['start'] as int, r['end'] as int],
+      ];
+      final ranges = SilenceRemovalService.merge(
+        original
+            ? [
+                for (final r in input) ...playedRanges(runs, r.first, r.last),
+              ]
+            : input,
+        total,
+      );
+      if (ranges.isEmpty) invalid('No retained media at that time');
+      keep(
+        action == 'keep_only_ranges' || action == 'trim_video'
+            ? ranges
+            : _outside(ranges, total),
+      );
+  }
+}
+
+void _putMarker(Json state, Json command, int sourceMs) {
+  final markers = state['markers'] ??= <dynamic>[];
+  final item = {
+    'id': command['markerId'] ?? uniqueId(),
+    'label': command['label'] ?? 'Marker',
+    'sourceMs': sourceMs,
+  };
+  if (command['action'] == 'add_marker') {
+    markers.add(item);
+  } else {
+    markers[markers.indexWhere(
+          (dynamic v) => v['id'] == command['markerId'],
+        )] =
+        item;
+  }
+}
+
 String newUuid() {
   final random = Random.secure();
   final bytes = List<int>.generate(16, (_) => random.nextInt(256));
@@ -230,6 +474,7 @@ List<String> clipRolesOf(Json asset) {
       'screen_camera' => ['screen', 'camera'],
       'screen_only' => ['screen'],
       'camera_only' => ['camera'],
+      'audio' => const <String>[],
       _ => ['video'],
     },
     if (hasAudio) 'audio',
@@ -279,7 +524,7 @@ Json addTrackForRole(
     name: uniqueTrackName(tracks, switch (role) {
       'screen' => 'Screen',
       'camera' => 'Camera',
-      'audio' => 'Microphone',
+      'audio' => asset['kind'] == 'audio' ? 'Audio' : 'Microphone',
       _ => 'Video',
     }),
     suggestedRole: role,
@@ -403,7 +648,16 @@ void runEdit(
   Map<String, Json> presets,
 ) {
   final action = command['action'] as String;
-  final t = Timeline(state['ranges']);
+  if (action == 'update_marker' || action == 'remove_marker') {
+    final markers = state['markers'] as List? ?? const [];
+    if (!markers.any((dynamic v) => v['id'] == command['markerId'])) {
+      invalid('Unknown marker');
+    }
+  }
+  if (_timelineActions.contains(action) && playsClips(state)) {
+    return _runClipEdit(state, command);
+  }
+  final t = Timeline(state['ranges'] ?? const []);
   final original = command['timelineMode'] == 'original';
   final layout = state['layout'] as Json;
   switch (action) {
@@ -448,32 +702,17 @@ void runEdit(
     case 'reset_audio_settings':
       state['muted'] = false;
       state['volume'] = 1.0;
-    case 'add_marker':
-    case 'update_marker':
     case 'remove_marker':
-      final markers = state['markers'] ??= <dynamic>[];
-      final index = markers.indexWhere(
+      (state['markers'] as List).removeWhere(
         (dynamic v) => v['id'] == command['markerId'],
       );
-      if (action != 'add_marker' && index < 0) invalid('Unknown marker');
-      if (action == 'remove_marker') {
-        markers.removeAt(index);
-        return;
-      }
+    case 'add_marker':
+    case 'update_marker':
       final int ms = command['timestampMs'];
       if (ms >= (original ? duration : t.duration)) {
         invalid('Marker outside timeline');
       }
-      final item = {
-        'id': command['markerId'] ?? uniqueId(),
-        'label': command['label'] ?? 'Marker',
-        'sourceMs': original ? ms : t.sourceAt(ms),
-      };
-      if (action == 'add_marker') {
-        markers.add(item);
-      } else {
-        markers[index] = item;
-      }
+      _putMarker(state, command, original ? ms : t.sourceAt(ms));
     case 'split_at_timestamp':
       final int time = command['timestampMs'];
       final pos = original ? t.editedAt(time) : time;

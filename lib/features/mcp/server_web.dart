@@ -5,8 +5,9 @@ import 'tools.dart';
 /// the standalone local Dart MCP bridge (tools/recedit_mcp_bridge/) paired
 /// through an authenticated WebSocket session.
 class McpServerService {
-  McpServerService(this.invoke);
+  McpServerService(this.invoke, {this.showAllTools});
   final Invoke invoke;
+  final bool Function()? showAllTools;
 
   final List<String> _clients = [];
   int? get port => null;

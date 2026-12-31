@@ -4,10 +4,12 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'catalog.dart';
+import 'media_catalog.dart';
 import '../editor/commands.dart';
 import '../editor/inspection.dart';
 
 import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +29,7 @@ import 'server.dart';
 part 'control.dart';
 part 'plans.dart';
 part 'inspect.dart';
+part 'media_tools.dart';
 
 final integrationProvider = ChangeNotifierProvider(
   (ref) => Integration(
@@ -65,12 +68,17 @@ class Integration extends ChangeNotifier implements McpLifecycle {
     if (capabilities?.isWeb != true) {
       McpLifecycle.setUp(this);
     }
+    workspace.addListener(_restoreAccess);
+    if (workspace.prefs.isNotEmpty) _restoreAccess();
   }
   @override
   Future<void> stopServer() => stop();
   final Workspace workspace;
   final PlatformCapabilities? capabilities;
-  late final server = McpServerService(invoke);
+  late final server = McpServerService(
+    invoke,
+    showAllTools: () => showAllTools,
+  );
   bool _disposed = false;
   late final bridge = McpBridgeClient(
     invoke,
@@ -89,19 +97,145 @@ class Integration extends ChangeNotifier implements McpLifecycle {
   bool get defaultPermissions =>
       setEquals(allowed, defaultAllowed) && setEquals(ask, defaultAsk);
 
+  /// Every permission is allowed and edits apply without a question.
+  bool get neverAsks => allPermissionsAllowed && automatic;
+
   McpAccess accessOf(int right) => allowed.contains(right)
       ? McpAccess.allow
       : ask.contains(right)
       ? McpAccess.ask
       : McpAccess.off;
 
+  static McpAccess _defaultAccess(int right) => defaultAllowed.contains(right)
+      ? McpAccess.allow
+      : defaultAsk.contains(right)
+      ? McpAccess.ask
+      : McpAccess.off;
+
+  // Preferences load after this object exists. Until then nothing is saved, and
+  // _touched remembers what the user already chose so loading cannot undo it.
+  bool _restored = false;
+  String? _savedAccess;
+  final _touched = <String>{};
+  bool _activeScope = true,
+      _library = false,
+      _automatic = false,
+      _showAllTools = false;
+
+  bool get activeScope => _activeScope;
+  set activeScope(bool value) {
+    _activeScope = value;
+    _touched.add('activeScope');
+  }
+
+  bool get library => _library;
+  set library(bool value) {
+    _library = value;
+    _touched.add('library');
+  }
+
+  /// Apply edits without asking for each one.
+  bool get automatic => _automatic;
+  set automatic(bool value) {
+    _automatic = value;
+    _touched.add('automatic');
+  }
+
+  /// Advertise every tool instead of the core ones.
+  bool get showAllTools => _showAllTools;
+
+  /// Needs "Apply timeline changes" set to allow, as in the settings page.
+  void setAutomatic(bool value) {
+    automatic = value && allowed.contains(4);
+    update();
+  }
+
+  void setShowAllTools(bool value) {
+    _showAllTools = value;
+    _touched.add('showAllTools');
+    _accessWidened();
+  }
+
+  Json get _accessJson => {
+    'rights': {
+      for (final (i, name) in rights.indexed) name: accessOf(i).name,
+    },
+    'automatic': automatic,
+    'library': library,
+    'activeScope': activeScope,
+    'showAllTools': showAllTools,
+    'projects': authorized.toList()..sort(),
+  };
+
+  void _restoreAccess() {
+    final loaded =
+        !workspace.loading &&
+        (workspace.prefs.isNotEmpty || workspace.error == null);
+    if (_restored || !loaded) return;
+    _restored = true;
+    workspace.removeListener(_restoreAccess);
+    final before = jsonEncode(_accessJson);
+    if (workspace.prefs['mcpAccess'] case final Map saved) {
+      final savedRights = saved['rights'];
+      for (final (i, name) in rights.indexed) {
+        if (savedRights is! Map ||
+            !savedRights.containsKey(name) ||
+            _touched.contains(name) ||
+            accessOf(i) != _defaultAccess(i)) {
+          continue;
+        }
+        // A damaged value never widens access.
+        final access =
+            McpAccess.values.asNameMap()[savedRights[name]] ??
+            (_defaultAccess(i) == McpAccess.off
+                ? McpAccess.off
+                : McpAccess.ask);
+        allowed.remove(i);
+        ask.remove(i);
+        if (access == McpAccess.allow) allowed.add(i);
+        if (access == McpAccess.ask) ask.add(i);
+      }
+      bool read(String key, bool current) =>
+          !_touched.contains(key) && saved[key] is bool ? saved[key] : current;
+      _library = read('library', _library);
+      _activeScope = read('activeScope', _activeScope);
+      _showAllTools = read('showAllTools', _showAllTools);
+      _automatic = read('automatic', _automatic) && allowed.contains(4);
+      if (saved['projects'] case final List ids) {
+        authorized.addAll(ids.whereType<String>());
+      }
+    }
+    final chosenEarly = _touched.isNotEmpty;
+    _savedAccess = chosenEarly ? null : jsonEncode(_accessJson);
+    if (chosenEarly) _saveAccess();
+    if (jsonEncode(_accessJson) != before) {
+      epoch++;
+      notifyListeners();
+    }
+  }
+
+  void _saveAccess() {
+    _restoreAccess();
+    if (!_restored) return;
+    final next = _accessJson, text = jsonEncode(next);
+    if (text == _savedAccess) return;
+    _savedAccess = text;
+    unawaited(workspace.setting('mcpAccess', next));
+  }
+
   /// Gives every permission in [changed] the same access, in one update.
+  /// Allowing everything also turns automatic application on.
   void setAccess(Iterable<int> changed, McpAccess access) {
     allowed.removeAll(changed);
     ask.removeAll(changed);
     if (access == McpAccess.allow) allowed.addAll(changed);
     if (access == McpAccess.ask) ask.addAll(changed);
-    if (access != McpAccess.allow) automatic = false;
+    _touched.addAll([for (final right in changed) rights[right]]);
+    if (access != McpAccess.allow) {
+      automatic = false;
+    } else if (changed.toSet().length == rights.length) {
+      automatic = true;
+    }
     update();
   }
 
@@ -115,6 +249,7 @@ class Integration extends ChangeNotifier implements McpLifecycle {
     ask
       ..clear()
       ..addAll(defaultAsk);
+    _touched.addAll(rights);
     automatic = false;
     update();
   }
@@ -150,9 +285,13 @@ How to connect:
    - Content-Type: application/json
    - After initialize, include Mcp-Session-Id from the response header and Mcp-Protocol-Version: 2025-11-25.
 2. First call initialize, then send notifications/initialized, then call tools/call.
-3. Start by calling get_application_status and get_active_project (and get_project_script / get_timeline if a project is open).
-4. For narration & AI visual sync: use analyze_speech / get_narration_segments, upload MP4 clips in <= 48 KB raw base64 chunks via begin_visual_upload -> append_visual_chunk -> commit_visual_upload, place with propose_visual_plan, verify with get_sync_preview, and flush with save_project.
-5. For multi-clip projects (Schema v3): inspect with list_project_assets, list_tracks, list_timeline_clips, get_clip_details, and list_clip_groups. Create placeholders with create_ai_placeholder, upload assets via begin_visual_upload -> append_visual_chunk -> commit_asset_upload (optionally passing replaceClipId), and edit with add_clip_to_timeline / move_clip / update_clip / split_clip / remove_clip / replace_clip_asset / group_clips / ungroup_clips / update_group, and tracks with add_track / update_track / reorder_track / delete_track (all previewOnly: true by default). Tracks are listed top to bottom; index 0 is the front of the picture.''';
+3. Start by calling get_application_status and get_active_project. If a call says RECedit is waiting for the user, ask them to answer the question in the app and try again.
+4. tools/list shows the ${coreTools.length} most useful tools. Search the other ones with find_tools and run them with call_tool.
+5. Media: list_import_files and import_files copy files from the import folder the user chose in Settings → MCP integration. For a file only you have, upload it in base64 chunks of up to 64 KB with begin_visual_upload -> append_visual_chunk -> commit_asset_upload (video, or audio as audio/mp4, audio/mpeg or audio/wav). Never send host file paths.
+6. Voice: list_voices, then create_voice_clip speaks text on this Mac. For what the recording says, use analyze_speech, poll get_operation_status, then get_transcript.
+7. Edit: list_timeline_clips, then add_clip_to_timeline, move_clip, update_clip, split_clip or remove_clip. Cut time from the whole video with execute_edit_plan (trim_video, remove_ranges, remove_silence); this works on every project, also those made of clips. Tracks are listed top to bottom; index 0 is the front of the picture.
+8. Edits are previews by default: pass previewOnly false to apply. Results list only what changed. Check pictures with get_video_frame or get_video_contact_sheet, and the timeline with validate_timeline.
+9. Finish with save_project. To export, use set_export_configuration, export_video, then poll get_export_progress.''';
   }
   final Map<String, Map<String, Json>> stagedVisualClips = {};
   final Map<String, String> activeUploads = {};
@@ -160,15 +299,17 @@ How to connect:
   Future<void> Function()? close;
   Future<Json> Function(String, Json)? recorder;
   final authorized = <String>{};
-  bool activeScope = true;
-  bool library = false, automatic = false, changing = false;
+  bool changing = false;
   int port = 8787, epoch = 0;
   String? problem;
   final activity = <String>[];
   EditorController? editor;
   Future<void> Function(String)? open;
   BuildContext? screen;
-  bool _busy = false;
+  // One request runs at a time. Others wait here in order.
+  bool _busy = false, _prompting = false;
+  final _waiting = <Completer<void>>[];
+  static const maxWaiting = 16, maxWait = Duration(seconds: 60);
   bool validPort = true;
   bool get running => server.port != null;
   String get endpoint => 'http://127.0.0.1:${server.port ?? port}/mcp';
@@ -177,10 +318,73 @@ How to connect:
     activeUploads.removeWhere((_, pid) => pid == projectId);
   }
 
-  void update() {
-    epoch++;
+  /// Nothing was taken away, so calls in progress stay valid.
+  void _accessWidened() {
+    _saveAccess();
     notifyListeners();
   }
+
+  /// Access or the open project changed: calls in progress are rejected.
+  void update() {
+    epoch++;
+    if (editor case final e? when !permits(e.id)) _cancelRemoteJobs();
+    _saveAccess();
+    notifyListeners();
+  }
+
+  Never _waitingForUser() => invalid(
+    'RECedit is waiting for the user to answer a question in the app. Ask them to answer it, then try again.',
+  );
+
+  /// Waits until this request may run.
+  Future<void> _takeTurn() async {
+    if (_prompting) _waitingForUser();
+    if (!_busy) {
+      _busy = true;
+      return;
+    }
+    if (_waiting.length >= maxWaiting) {
+      invalid(
+        'Another request is in progress and $maxWaiting more are waiting. Try again in a few seconds.',
+      );
+    }
+    final turn = Completer<void>();
+    _waiting.add(turn);
+    final timer = Timer(maxWait, () {
+      if (_waiting.remove(turn)) {
+        turn.completeError(
+          const FormatException(
+            'Another request is still in progress. Try again in a few seconds.',
+          ),
+        );
+      }
+    });
+    try {
+      await turn.future;
+    } finally {
+      timer.cancel();
+    }
+  }
+
+  void _endTurn() {
+    granted.clear();
+    if (_waiting.isEmpty) {
+      _busy = false;
+    } else {
+      _waiting.removeAt(0).complete();
+    }
+  }
+
+  void _rejectWaiting(String reason) {
+    final turns = [..._waiting];
+    _waiting.clear();
+    for (final turn in turns) {
+      turn.completeError(FormatException(reason));
+    }
+  }
+
+  /// Stops the running and the waiting analyses that clients started.
+  void _cancelRemoteJobs() => editor?.cancelJobs(remoteOnly: true);
 
   Future<void> start({bool rotate = false}) async {
     if (changing || !validPort) return;
@@ -189,10 +393,8 @@ How to connect:
     update();
     final generation = epoch;
     try {
-      if (editor?.operation?.remote == true) editor?.cancelAnalysis();
-      if (editor?.speechOperation?.remote == true) {
-        editor?.cancelSpeechAnalysis();
-      }
+      _rejectWaiting('The RECedit MCP server restarted.');
+      _cancelRemoteJobs();
       await server.stop();
       final token = await workspace.api.mcpCredential(rotate);
       if (generation != epoch) return;
@@ -208,11 +410,9 @@ How to connect:
 
   Future<void> stop() async {
     epoch++;
+    _rejectWaiting('The RECedit MCP server stopped.');
     activeUploads.clear();
-    if (editor?.operation?.remote == true) editor?.cancelAnalysis();
-    if (editor?.speechOperation?.remote == true) {
-      editor?.cancelSpeechAnalysis();
-    }
+    _cancelRemoteJobs();
     await server.stop();
     notifyListeners();
   }
@@ -221,6 +421,8 @@ How to connect:
   void dispose() {
     _disposed = true;
     epoch++;
+    workspace.removeListener(_restoreAccess);
+    _rejectWaiting('RECedit closed.');
     if (capabilities?.isWeb != true) {
       McpLifecycle.setUp(null);
     }
@@ -235,9 +437,13 @@ How to connect:
       workspace.projects.where((p) => p['trash'] != true && permits(p['id']));
   void require(int right) {
     if (!allowed.contains(right) && !granted.contains(right)) {
-      throw FormatException('Permission denied. ${rights[right]}');
+      _denied(right);
     }
   }
+
+  Never _denied(int right) => invalid(
+    'Permission denied. ${rights[right]} is off for AI apps. Ask the user to set it to Allow or Ask in RECedit: Settings → MCP integration → Permissions.',
+  );
 
   Future<Json> invoke(String client, String name, Json args) async {
     final watch = Stopwatch()..start();
@@ -247,24 +453,32 @@ How to connect:
         ? client
         : 'Client';
     try {
+      if (name == 'call_tool') {
+        validate(args, schema(name));
+        // From here on this is the inner call, with its own checks and log line.
+        name = args['name'];
+        args = Map<String, dynamic>.from(args['arguments'] ?? {});
+        if (name == 'call_tool') invalid('call_tool cannot call itself');
+      }
       if (!descriptions.containsKey(name)) {
-        throw const FormatException("Unknown tool");
+        throw const FormatException(
+          'Unknown tool. Use find_tools to look up tool names',
+        );
       }
       rejectRemovedArguments(name, args);
       validate(args, schema(name));
-      if (_busy) invalid("Another operation in progress");
-      final id = args['projectId'] as String?;
-      if (id != null && !permits(id)) {
-        throw const FormatException('Project unavailable or unauthorized');
-      }
-      title = id == null
-          ? '—'
-          : editor?.id == id
-          ? editor!.project['name']
-          : projects.where((p) => p['id'] == id).firstOrNull?['name'] ?? '—';
-      if (_busy) throw const FormatException('Another request is in progress');
-      _busy = true;
+      await _takeTurn();
       try {
+        // Access and project are those of now, not of when the call arrived.
+        final id = args['projectId'] as String?;
+        if (id != null && !permits(id)) {
+          throw const FormatException('Project unavailable or unauthorized');
+        }
+        title = id == null
+            ? '—'
+            : editor?.id == id
+            ? editor!.project['name']
+            : projects.where((p) => p['id'] == id).firstOrNull?['name'] ?? '—';
         final generation = epoch;
         await authorize({
           0,
@@ -299,8 +513,7 @@ How to connect:
         outcome = 'OK';
         return result;
       } finally {
-        granted.clear();
-        _busy = false;
+        _endTurn();
       }
     } finally {
       activity.insert(
@@ -397,8 +610,8 @@ How to connect:
     if (name == 'get_project_details' || name == 'open_project') {
       return details(e);
     }
-    final t = Timeline(e.edit['ranges']);
     if (name == 'get_timeline') {
+      final t = Timeline(e.edit['ranges']);
       if (e.isMultiClipProject && e.clips.isNotEmpty) {
         final allClips = e.clips;
         final totalMs = timelineDurationOf(allClips);
@@ -459,28 +672,18 @@ How to connect:
       };
     }
     if (name == 'get_operation_status' || name == 'cancel_operation') {
-      final opId = a['operationId'];
-      final silenceOp = e.operation;
-      if (silenceOp != null && silenceOp.remote && silenceOp.id == opId) {
-        await authorize({1}, name);
-        if (name == 'cancel_operation') e.cancelAnalysis();
-        return silenceOp.status;
-      }
-      final speechOp = e.speechOperation;
-      if (speechOp != null && speechOp.remote && speechOp.id == opId) {
-        await authorize({20}, name);
-        if (name == 'cancel_operation') e.cancelSpeechAnalysis();
-        return speechOp.status;
-      }
-      throw const FormatException('Unknown operation');
+      return _operation(e, name, a['operationId']);
     }
     if (e.externalBusy ||
         e.transition ||
         e.scrubbing ||
-        e.history.grouping ||
-        screen == null ||
-        ModalRoute.of(screen!)?.isCurrent != true) {
-      throw const FormatException('Editor busy');
+        e.history.grouping) {
+      throw const FormatException('Editor busy. Try again in a few seconds.');
+    }
+    if (screen == null || ModalRoute.of(screen!)?.isCurrent != true) {
+      throw const FormatException(
+        'Editor busy: a dialog or another page is open in RECedit. Ask the user to close it, then try again.',
+      );
     }
     if (name == 'preview_edits' && a['restore'] == true) {
       require(3);
@@ -493,9 +696,6 @@ How to connect:
     if (e.previewEdit != null && name != 'apply_edits') {
       throw const FormatException('Restore preview first');
     }
-    if (e.operation?.state == 'running') {
-      throw const FormatException('Analysis running');
-    }
     if (name == 'analyze_silence' || name == 'suggest_silence_cuts') {
       require(1);
       if (name == 'suggest_silence_cuts') require(2);
@@ -503,22 +703,36 @@ How to connect:
           .analyze(a, suggest: name == 'suggest_silence_cuts', remote: true)
           .status;
     }
+    if (e.operation?.active == true) invalid(_analysisRunning);
     if (name == 'trim_video' || name == 'remove_ranges') {
       require(2);
+      final base = e.editedTimeline;
       final cuts = <Span>[];
       if (name == 'trim_video') {
         final int start = a['start'], end = a['end'];
-        if (start >= end || end > t.duration) {
-          throw const FormatException('Invalid trim');
+        if (start >= end || end > base.duration) {
+          throw FormatException(
+            'Invalid trim. The timeline is ${base.duration} ms long',
+          );
         }
         if (start > 0) cuts.add([0, start]);
-        if (end < t.duration) cuts.add([end, t.duration]);
+        if (end < base.duration) cuts.add([end, base.duration]);
       } else {
         for (final r in a['ranges']) {
           cuts.add([r['start'], r['end']]);
         }
       }
-      final p = EditProposal(e.id, e.revision, t, cuts, {'mode': name});
+      final p = EditProposal(
+        e.id,
+        e.revision,
+        base,
+        cuts,
+        {'mode': name},
+        assetId: e.isMultiClipProject ? _mainSound(e) : null,
+        sourceOf: e.isMultiClipProject
+            ? (start, end) => _soundSource(e, start, end)
+            : null,
+      );
       e.operation = null;
       e.present(p);
       return p.json;
@@ -558,26 +772,10 @@ How to connect:
       throw const FormatException('Select at least one cut');
     }
     if (!automatic) {
-      final approved = await showDialog<bool>(
-        context: screen!,
-        builder: (c) => AlertDialog(
-          title: Text('Allow $name?'),
-          content: Text(
-            '${e.project["name"]}\n${name == "apply_edits" ? "Apply ${p!.cuts.length - {...p.excluded, ...exclude}.length} cuts to this timeline. Undo is available." : "Change the current edit history."}',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Reject'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Approve'),
-            ),
-          ],
-        ),
+      await confirm(
+        'Allow $name?',
+        '${e.project["name"]}\n${name == "apply_edits" ? "Apply ${p!.cuts.length - {...p.excluded, ...exclude}.length} cuts to this timeline. Undo is available." : "Change the current edit history."}',
       );
-      if (approved != true) throw const FormatException('Approval denied');
     }
     if (DateTime.now().isAfter(deadline) ||
         epoch != generation ||
@@ -602,3 +800,6 @@ How to connect:
     return details(e);
   }
 }
+
+const _analysisRunning =
+    'Audio analysis is running, so the timeline must not change. Wait until get_operation_status reports completed, or use cancel_operation, then try again.';

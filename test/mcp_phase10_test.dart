@@ -901,6 +901,7 @@ void main() {
       final keptCanvas = await mcp.invoke('test', 'apply_layout_preset', {
         'projectId': _projectId,
         'name': 'Portrait Post (4:5)',
+        'detail': 'full',
       });
       expect(keptCanvas['proposed']['layout']['width'], 1080.0);
       expect(keptCanvas['proposed']['layout']['height'], 1920.0);
@@ -909,6 +910,7 @@ void main() {
         'name': 'Portrait Post (4:5)',
         'changeCanvas': true,
         'previewOnly': false,
+        'detail': 'full',
       });
       expect(layoutRes['proposed']['layout']['width'], 1080.0);
       expect(layoutRes['proposed']['layout']['height'], 1350.0);
@@ -1040,7 +1042,11 @@ void main() {
         final before = jsonEncode(editor.edit);
 
         // Preview is the default and changes nothing.
-        final preview = await call(name, args);
+        final compact = await call(name, args);
+        expect(compact['preview'], isTrue);
+        expect(compact['changed'], contains('tracks'));
+        expect(compact.keys, isNot(contains('proposedTracks')));
+        final preview = await call(name, {...args, 'detail': 'full'});
         expect(preview['preview'], isTrue);
         expect(jsonEncode(editor.edit), before);
         expect(editor.revision, 0);
@@ -1076,7 +1082,7 @@ void main() {
         expect(jsonEncode(editor.edit), before);
 
         // An applied proposal gives the previewed result, also in one step.
-        final proposal = await call(name, args);
+        final proposal = await call(name, {...args, 'detail': 'full'});
         await call('apply_edit_plan', {'proposalId': proposal['proposalId']});
         check(editor);
         expect(
@@ -1397,7 +1403,10 @@ void main() {
           ],
         },
       };
-      final preview = await call('apply_layout_preset', {'name': 'Two cameras'});
+      final preview = await call('apply_layout_preset', {
+        'name': 'Two cameras',
+        'detail': 'full',
+      });
       expect(jsonEncode(editor.edit), before);
       final diff = preview['trackChanges'] as Json;
       expect([for (final t in diff['added']) t['name']], ['Hands']);

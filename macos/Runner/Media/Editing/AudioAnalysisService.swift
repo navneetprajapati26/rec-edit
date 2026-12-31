@@ -77,10 +77,11 @@ final class AudioAnalysisService {
     guard options.projectId == project.id else {
       throw MediaFailure("Project identity mismatch for audio analysis.")
     }
-    guard let resolvedAudio = SpeechAnalysisService.resolvePrimaryAudioSource(
+    guard let resolvedAudio = try SpeechAnalysisService.resolvePrimaryAudioSource(
       project: project,
       fallbackURL: url,
-      folder: folder
+      folder: folder,
+      assetId: options.assetId
     ) else {
       throw MediaFailure("No readable audio track found on the project timeline.")
     }

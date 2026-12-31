@@ -56,8 +56,39 @@ final class EditorSession {
     install(at: currentPosition())
   }
 
+  /// Without video or sound there is no media to play, so the session keeps the time itself.
+  /// Pictures with sound follow the player, like a movie, until the last sound has ended.
+  private var usesVirtualClock: Bool {
+    timeline.hasNoVideoTracks && (timeline.audioTracks.isEmpty || soundEnded)
+  }
+  private var soundEnded = false
+  private var endObserver: NSObjectProtocol?
+
+  /// A composition cannot end with empty time, so the player stops at the last sound. Any
+  /// pictures after it are played by the virtual clock.
+  private func watchEndOfSound(_ item: AVPlayerItem) {
+    endObserver = NotificationCenter.default.addObserver(
+      forName: .AVPlayerItemDidPlayToEndTime,
+      object: item,
+      queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self, self.player.currentItem === item, self.timeline.asset.duration < self.timeline.duration else { return }
+        self.soundEnded = true
+        self.virtualTime = self.timeline.asset.duration
+        self.virtualPlaying = true
+        self.virtualLastTick = Date()
+      }
+    }
+  }
+
+  private func stopWatchingSound() {
+    if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+    endObserver = nil
+  }
+
   private func currentPosition() -> CMTime {
-    if timeline.hasNoVideoTracks {
+    if usesVirtualClock {
       return virtualTime
     }
     let t = player.currentTime()
@@ -84,7 +115,9 @@ final class EditorSession {
 
   private func install(at time: CMTime) {
     let activeEdit = previewEdit ?? project.edit
-    if timeline.hasNoVideoTracks {
+    soundEnded = false
+    stopWatchingSound()
+    if usesVirtualClock {
       player.pause()
       player.replaceCurrentItem(with: nil)
       output = nil
@@ -99,12 +132,20 @@ final class EditorSession {
     virtualPlaying = false
     virtualLastTick = nil
     let item = AVPlayerItem(asset: timeline.asset)
+    item.audioMix = timeline.mix(activeEdit)
+    if timeline.hasNoVideoTracks {
+      output = nil
+      player.replaceCurrentItem(with: item)
+      watchEndOfSound(item)
+      seek(time)
+      if playing { player.rate = speed }
+      return
+    }
     item.videoComposition = timeline.video(
       activeEdit.layout,
       height: quality,
       fps: max(1, Int(max(1, project.fps).rounded()))
     )
-    item.audioMix = timeline.mix(activeEdit)
     let video = AVPlayerItemVideoOutput(pixelBufferAttributes: [
       kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
     ])
@@ -117,7 +158,7 @@ final class EditorSession {
   }
 
   private func display() {
-    if timeline.hasNoVideoTracks {
+    if usesVirtualClock {
       if virtualPlaying && timeline.duration > .zero {
         let now = Date()
         let dt = virtualLastTick.map { now.timeIntervalSince($0) } ?? (1.0 / 30.0)
@@ -135,6 +176,10 @@ final class EditorSession {
       return
     }
     let time = player.currentTime()
+    if timeline.hasNoVideoTracks {
+      if player.rate != 0, time.isNumeric { renderStaticFrame(at: min(time, timeline.duration)) }
+      return
+    }
     guard time.isNumeric,
           let output,
           output.hasNewPixelBuffer(forItemTime: time),
@@ -144,14 +189,19 @@ final class EditorSession {
   }
 
   private func seek(_ time: CMTime) {
-    if timeline.hasNoVideoTracks {
+    let soundEnd = timeline.asset.duration
+    soundEnded = timeline.hasNoVideoTracks && !timeline.audioTracks.isEmpty
+      && soundEnd < timeline.duration && time >= soundEnd
+    if usesVirtualClock {
       let clamped = max(.zero, min(timeline.duration, time))
       virtualTime = clamped
       renderStaticFrame(at: clamped)
       return
     }
     let limit = max(.zero, timeline.duration - CMTime(value: 1, timescale: 1000))
-    player.seek(to: max(.zero, min(limit, time)), toleranceBefore: .zero, toleranceAfter: .zero)
+    let target = max(.zero, min(limit, time))
+    player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+    if timeline.hasNoVideoTracks { renderStaticFrame(at: target) }
   }
 
   private var original: EditComposition?
@@ -274,11 +324,12 @@ final class EditorSession {
         sound: next.edit
       )
       guard number > revision else { return }
+      let position = currentPosition()
       timeline = updated
       project = next
       preferClips = nextPreferClips
       usesV2Save = usesV2Save || hasV2Fields || next.media.isEmpty || updated.isMultiAsset
-      install(at: currentPosition())
+      install(at: position)
     } else {
       if pictureChanged && timeline.isMultiAsset {
         timeline = timeline.withUpdatedPicture(tracks: next.tracks, clips: next.clips)
@@ -286,7 +337,7 @@ final class EditorSession {
       project = next
       if layoutChanged || pictureChanged {
         if timeline.hasNoVideoTracks {
-          renderStaticFrame(at: virtualTime)
+          renderStaticFrame(at: currentPosition())
         } else {
           player.currentItem?.videoComposition = timeline.video(
             edit.layout,
@@ -296,7 +347,7 @@ final class EditorSession {
           if player.rate == 0 { seek(player.currentTime()) }
         }
       }
-      if !timeline.hasNoVideoTracks && audioMixChanged {
+      if audioMixChanged {
         player.currentItem?.audioMix = timeline.mix(edit)
       }
       if hasV2Fields {
@@ -405,7 +456,7 @@ final class EditorSession {
   }
 
   func command(_ action: EditorAction, _ value: Double) {
-    if timeline.hasNoVideoTracks {
+    if usesVirtualClock {
       switch action {
       case .playPause:
         if virtualPlaying {
@@ -413,7 +464,12 @@ final class EditorSession {
           virtualLastTick = nil
         } else if timeline.duration > .zero {
           if virtualTime >= timeline.duration {
-            virtualTime = .zero
+            seek(.zero)
+            // The start has sound again, so the player takes over.
+            if !usesVirtualClock {
+              player.rate = speed
+              return
+            }
           }
           virtualPlaying = true
           virtualLastTick = Date()
@@ -456,8 +512,8 @@ final class EditorSession {
 
   func status() throws -> String {
     let seconds = currentPosition().seconds
-    let playing = timeline.hasNoVideoTracks ? virtualPlaying : (player.rate != 0)
-    let errorMsg = timeline.hasNoVideoTracks ? "" : (player.currentItem?.error?.localizedDescription ?? "")
+    let playing = usesVirtualClock ? virtualPlaying : (player.rate != 0)
+    let errorMsg = usesVirtualClock ? "" : (player.currentItem?.error?.localizedDescription ?? "")
     let data: [String: Any] = [
       "position": seconds.isFinite ? Int(seconds * 1000) : 0,
       "playing": playing,
@@ -475,6 +531,7 @@ final class EditorSession {
     debounce?.cancel()
     timer?.invalidate()
     virtualPlaying = false
+    stopWatchingSound()
     player.pause()
     player.replaceCurrentItem(with: nil)
     output = nil

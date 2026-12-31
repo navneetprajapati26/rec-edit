@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../editor/commands.dart' show mainSoundAsset;
 import '../editor/edit_model.dart';
 import '../editor/editor_controller.dart';
 import '../library/workspace.dart';
@@ -17,7 +18,21 @@ class _SilencePanelState extends State<SilencePanel> {
   @override
   Widget build(BuildContext context) {
     final e = widget.e, p = e.proposal, op = e.operation;
-    final running = op?.state == 'running', preview = e.previewEdit != null;
+    final running = op?.state == 'running', waiting = op?.state == 'queued';
+    final preview = e.previewEdit != null;
+    final muted = TextStyle(
+      fontSize: 12,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    // With clips one sound is analyzed, and a cut shortens the whole timeline.
+    final heard = !e.isMultiClipProject
+        ? null
+        : e.assetById(
+            p?.assetId ??
+                op?.result?['assetId'] as String? ??
+                mainSoundAsset(e.activeAudioClips, e.assets) ??
+                '',
+          );
     Future<void> run(Future<void> Function() action) async {
       try {
         await action();
@@ -148,7 +163,16 @@ class _SilencePanelState extends State<SilencePanel> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (p == null && !running) ...[
+                    if (heard != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          'Listens to “${heard['label']}”. A cut removes that '
+                          'time from every track. Times are timeline times.',
+                          style: muted,
+                        ),
+                      ),
+                    if (p == null && !running && !waiting) ...[
                       ModernCard(
                         padding: const EdgeInsets.all(12),
                         child: Column(
@@ -210,6 +234,18 @@ class _SilencePanelState extends State<SilencePanel> {
                           e.analyze(config);
                         }),
                         label: const Text('Analyze audio'),
+                      ),
+                    ],
+                    if (waiting) ...[
+                      Text(
+                        'Waiting for another analysis to finish',
+                        style: muted,
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.stop_rounded, size: 16),
+                        onPressed: e.cancelAnalysis,
+                        label: const Text('Cancel'),
                       ),
                     ],
                     if (running)

@@ -258,6 +258,12 @@ enum EditorAction: Int, CaseIterable {
   case revealExport = 8
 }
 
+/// A folder the user approved in a system dialog. Its path never leaves the app.
+enum MediaFolder: Int, CaseIterable {
+  case imports = 0
+  case exports = 1
+}
+
 /// reconnecting: the link dropped and the same phone may come back without a new code.
 enum PhoneLinkState: Int, CaseIterable {
   case idle = 0
@@ -810,6 +816,10 @@ struct ExportOptions: Hashable, CustomStringConvertible {
   var mbps: Int64
   var rangeJson: String? = nil
   var omitAudio: Bool? = nil
+  /// Integrated loudness of the exported sound, for example -14. Null keeps the mix.
+  var targetLufs: Double? = nil
+  /// Save in the approved export folder, under a free name, without a save panel.
+  var toExportFolder: Bool? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -820,6 +830,8 @@ struct ExportOptions: Hashable, CustomStringConvertible {
     let mbps = pigeonVar_list[3] as! Int64
     let rangeJson: String? = nilOrValue(pigeonVar_list[4])
     let omitAudio: Bool? = nilOrValue(pigeonVar_list[5])
+    let targetLufs: Double? = nilOrValue(pigeonVar_list[6])
+    let toExportFolder: Bool? = nilOrValue(pigeonVar_list[7])
 
     return ExportOptions(
       height: height,
@@ -827,7 +839,9 @@ struct ExportOptions: Hashable, CustomStringConvertible {
       hevc: hevc,
       mbps: mbps,
       rangeJson: rangeJson,
-      omitAudio: omitAudio
+      omitAudio: omitAudio,
+      targetLufs: targetLufs,
+      toExportFolder: toExportFolder
     )
   }
   func toList() -> [Any?] {
@@ -838,13 +852,15 @@ struct ExportOptions: Hashable, CustomStringConvertible {
       mbps,
       rangeJson,
       omitAudio,
+      targetLufs,
+      toExportFolder,
     ]
   }
   static func == (lhs: ExportOptions, rhs: ExportOptions) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return RecorderPigeonInternal.deepEquals(lhs.height, rhs.height) && RecorderPigeonInternal.deepEquals(lhs.fps, rhs.fps) && RecorderPigeonInternal.deepEquals(lhs.hevc, rhs.hevc) && RecorderPigeonInternal.deepEquals(lhs.mbps, rhs.mbps) && RecorderPigeonInternal.deepEquals(lhs.rangeJson, rhs.rangeJson) && RecorderPigeonInternal.deepEquals(lhs.omitAudio, rhs.omitAudio)
+    return RecorderPigeonInternal.deepEquals(lhs.height, rhs.height) && RecorderPigeonInternal.deepEquals(lhs.fps, rhs.fps) && RecorderPigeonInternal.deepEquals(lhs.hevc, rhs.hevc) && RecorderPigeonInternal.deepEquals(lhs.mbps, rhs.mbps) && RecorderPigeonInternal.deepEquals(lhs.rangeJson, rhs.rangeJson) && RecorderPigeonInternal.deepEquals(lhs.omitAudio, rhs.omitAudio) && RecorderPigeonInternal.deepEquals(lhs.targetLufs, rhs.targetLufs) && RecorderPigeonInternal.deepEquals(lhs.toExportFolder, rhs.toExportFolder)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -855,10 +871,222 @@ struct ExportOptions: Hashable, CustomStringConvertible {
     RecorderPigeonInternal.deepHash(value: mbps, hasher: &hasher)
     RecorderPigeonInternal.deepHash(value: rangeJson, hasher: &hasher)
     RecorderPigeonInternal.deepHash(value: omitAudio, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: targetLufs, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: toExportFolder, hasher: &hasher)
   }
 
   public var description: String {
-    return "ExportOptions(height: \(String(describing: height)), fps: \(String(describing: fps)), hevc: \(String(describing: hevc)), mbps: \(String(describing: mbps)), rangeJson: \(String(describing: rangeJson)), omitAudio: \(String(describing: omitAudio)))"
+    return "ExportOptions(height: \(String(describing: height)), fps: \(String(describing: fps)), hevc: \(String(describing: hevc)), mbps: \(String(describing: mbps)), rangeJson: \(String(describing: rangeJson)), omitAudio: \(String(describing: omitAudio)), targetLufs: \(String(describing: targetLufs)), toExportFolder: \(String(describing: toExportFolder)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct MediaFolderInfo: Hashable, CustomStringConvertible {
+  var name: String
+  var available: Bool
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> MediaFolderInfo? {
+    let name = pigeonVar_list[0] as! String
+    let available = pigeonVar_list[1] as! Bool
+
+    return MediaFolderInfo(
+      name: name,
+      available: available
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      name,
+      available,
+    ]
+  }
+  static func == (lhs: MediaFolderInfo, rhs: MediaFolderInfo) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.name, rhs.name) && RecorderPigeonInternal.deepEquals(lhs.available, rhs.available)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("MediaFolderInfo")
+    RecorderPigeonInternal.deepHash(value: name, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: available, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "MediaFolderInfo(name: \(String(describing: name)), available: \(String(describing: available)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct FolderFile: Hashable, CustomStringConvertible {
+  /// Relative to the approved folder.
+  var path: String
+  /// video, audio or image.
+  var kind: String
+  var bytes: Int64
+  var modifiedMs: Int64
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> FolderFile? {
+    let path = pigeonVar_list[0] as! String
+    let kind = pigeonVar_list[1] as! String
+    let bytes = pigeonVar_list[2] as! Int64
+    let modifiedMs = pigeonVar_list[3] as! Int64
+
+    return FolderFile(
+      path: path,
+      kind: kind,
+      bytes: bytes,
+      modifiedMs: modifiedMs
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      path,
+      kind,
+      bytes,
+      modifiedMs,
+    ]
+  }
+  static func == (lhs: FolderFile, rhs: FolderFile) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.path, rhs.path) && RecorderPigeonInternal.deepEquals(lhs.kind, rhs.kind) && RecorderPigeonInternal.deepEquals(lhs.bytes, rhs.bytes) && RecorderPigeonInternal.deepEquals(lhs.modifiedMs, rhs.modifiedMs)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("FolderFile")
+    RecorderPigeonInternal.deepHash(value: path, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: kind, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: bytes, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: modifiedMs, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "FolderFile(path: \(String(describing: path)), kind: \(String(describing: kind)), bytes: \(String(describing: bytes)), modifiedMs: \(String(describing: modifiedMs)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct VoiceInfo: Hashable, CustomStringConvertible {
+  var id: String
+  var name: String
+  var language: String
+  /// standard, enhanced or premium.
+  var quality: String
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> VoiceInfo? {
+    let id = pigeonVar_list[0] as! String
+    let name = pigeonVar_list[1] as! String
+    let language = pigeonVar_list[2] as! String
+    let quality = pigeonVar_list[3] as! String
+
+    return VoiceInfo(
+      id: id,
+      name: name,
+      language: language,
+      quality: quality
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      id,
+      name,
+      language,
+      quality,
+    ]
+  }
+  static func == (lhs: VoiceInfo, rhs: VoiceInfo) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.id, rhs.id) && RecorderPigeonInternal.deepEquals(lhs.name, rhs.name) && RecorderPigeonInternal.deepEquals(lhs.language, rhs.language) && RecorderPigeonInternal.deepEquals(lhs.quality, rhs.quality)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("VoiceInfo")
+    RecorderPigeonInternal.deepHash(value: id, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: name, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: language, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: quality, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "VoiceInfo(id: \(String(describing: id)), name: \(String(describing: name)), language: \(String(describing: language)), quality: \(String(describing: quality)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct VoiceRequest: Hashable, CustomStringConvertible {
+  var projectId: String
+  var text: String
+  var voiceId: String? = nil
+  var language: String? = nil
+  /// Speed relative to the voice's normal speed, 0.5 to 2.
+  var rate: Double? = nil
+  /// 0.5 to 2.
+  var pitch: Double? = nil
+  var label: String? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> VoiceRequest? {
+    let projectId = pigeonVar_list[0] as! String
+    let text = pigeonVar_list[1] as! String
+    let voiceId: String? = nilOrValue(pigeonVar_list[2])
+    let language: String? = nilOrValue(pigeonVar_list[3])
+    let rate: Double? = nilOrValue(pigeonVar_list[4])
+    let pitch: Double? = nilOrValue(pigeonVar_list[5])
+    let label: String? = nilOrValue(pigeonVar_list[6])
+
+    return VoiceRequest(
+      projectId: projectId,
+      text: text,
+      voiceId: voiceId,
+      language: language,
+      rate: rate,
+      pitch: pitch,
+      label: label
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      projectId,
+      text,
+      voiceId,
+      language,
+      rate,
+      pitch,
+      label,
+    ]
+  }
+  static func == (lhs: VoiceRequest, rhs: VoiceRequest) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.projectId, rhs.projectId) && RecorderPigeonInternal.deepEquals(lhs.text, rhs.text) && RecorderPigeonInternal.deepEquals(lhs.voiceId, rhs.voiceId) && RecorderPigeonInternal.deepEquals(lhs.language, rhs.language) && RecorderPigeonInternal.deepEquals(lhs.rate, rhs.rate) && RecorderPigeonInternal.deepEquals(lhs.pitch, rhs.pitch) && RecorderPigeonInternal.deepEquals(lhs.label, rhs.label)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("VoiceRequest")
+    RecorderPigeonInternal.deepHash(value: projectId, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: text, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: voiceId, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: language, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: rate, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: pitch, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: label, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "VoiceRequest(projectId: \(String(describing: projectId)), text: \(String(describing: text)), voiceId: \(String(describing: voiceId)), language: \(String(describing: language)), rate: \(String(describing: rate)), pitch: \(String(describing: pitch)), label: \(String(describing: label)))"
   }
 }
 
@@ -913,6 +1141,8 @@ struct AudioRequest: Hashable, CustomStringConvertible {
   var after: Int64
   var pause: Int64
   var adaptive: Bool
+  /// The asset the spans belong to. Null uses the first audible clip.
+  var assetId: String? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -926,6 +1156,7 @@ struct AudioRequest: Hashable, CustomStringConvertible {
     let after = pigeonVar_list[6] as! Int64
     let pause = pigeonVar_list[7] as! Int64
     let adaptive = pigeonVar_list[8] as! Bool
+    let assetId: String? = nilOrValue(pigeonVar_list[9])
 
     return AudioRequest(
       operation: operation,
@@ -936,7 +1167,8 @@ struct AudioRequest: Hashable, CustomStringConvertible {
       before: before,
       after: after,
       pause: pause,
-      adaptive: adaptive
+      adaptive: adaptive,
+      assetId: assetId
     )
   }
   func toList() -> [Any?] {
@@ -950,13 +1182,14 @@ struct AudioRequest: Hashable, CustomStringConvertible {
       after,
       pause,
       adaptive,
+      assetId,
     ]
   }
   static func == (lhs: AudioRequest, rhs: AudioRequest) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return RecorderPigeonInternal.deepEquals(lhs.operation, rhs.operation) && RecorderPigeonInternal.deepEquals(lhs.projectId, rhs.projectId) && RecorderPigeonInternal.deepEquals(lhs.spans, rhs.spans) && RecorderPigeonInternal.deepEquals(lhs.threshold, rhs.threshold) && RecorderPigeonInternal.deepEquals(lhs.minimum, rhs.minimum) && RecorderPigeonInternal.deepEquals(lhs.before, rhs.before) && RecorderPigeonInternal.deepEquals(lhs.after, rhs.after) && RecorderPigeonInternal.deepEquals(lhs.pause, rhs.pause) && RecorderPigeonInternal.deepEquals(lhs.adaptive, rhs.adaptive)
+    return RecorderPigeonInternal.deepEquals(lhs.operation, rhs.operation) && RecorderPigeonInternal.deepEquals(lhs.projectId, rhs.projectId) && RecorderPigeonInternal.deepEquals(lhs.spans, rhs.spans) && RecorderPigeonInternal.deepEquals(lhs.threshold, rhs.threshold) && RecorderPigeonInternal.deepEquals(lhs.minimum, rhs.minimum) && RecorderPigeonInternal.deepEquals(lhs.before, rhs.before) && RecorderPigeonInternal.deepEquals(lhs.after, rhs.after) && RecorderPigeonInternal.deepEquals(lhs.pause, rhs.pause) && RecorderPigeonInternal.deepEquals(lhs.adaptive, rhs.adaptive) && RecorderPigeonInternal.deepEquals(lhs.assetId, rhs.assetId)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -970,10 +1203,11 @@ struct AudioRequest: Hashable, CustomStringConvertible {
     RecorderPigeonInternal.deepHash(value: after, hasher: &hasher)
     RecorderPigeonInternal.deepHash(value: pause, hasher: &hasher)
     RecorderPigeonInternal.deepHash(value: adaptive, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: assetId, hasher: &hasher)
   }
 
   public var description: String {
-    return "AudioRequest(operation: \(String(describing: operation)), projectId: \(String(describing: projectId)), spans: \(String(describing: spans)), threshold: \(String(describing: threshold)), minimum: \(String(describing: minimum)), before: \(String(describing: before)), after: \(String(describing: after)), pause: \(String(describing: pause)), adaptive: \(String(describing: adaptive)))"
+    return "AudioRequest(operation: \(String(describing: operation)), projectId: \(String(describing: projectId)), spans: \(String(describing: spans)), threshold: \(String(describing: threshold)), minimum: \(String(describing: minimum)), before: \(String(describing: before)), after: \(String(describing: after)), pause: \(String(describing: pause)), adaptive: \(String(describing: adaptive)), assetId: \(String(describing: assetId)))"
   }
 }
 
@@ -1043,6 +1277,8 @@ struct SpeechRequest: Hashable, CustomStringConvertible {
   var projectId: String
   var spans: [AudioSpan]
   var locale: String? = nil
+  /// The asset the spans belong to. Null uses the first audible clip.
+  var assetId: String? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -1051,12 +1287,14 @@ struct SpeechRequest: Hashable, CustomStringConvertible {
     let projectId = pigeonVar_list[1] as! String
     let spans = pigeonVar_list[2] as! [AudioSpan]
     let locale: String? = nilOrValue(pigeonVar_list[3])
+    let assetId: String? = nilOrValue(pigeonVar_list[4])
 
     return SpeechRequest(
       operation: operation,
       projectId: projectId,
       spans: spans,
-      locale: locale
+      locale: locale,
+      assetId: assetId
     )
   }
   func toList() -> [Any?] {
@@ -1065,13 +1303,14 @@ struct SpeechRequest: Hashable, CustomStringConvertible {
       projectId,
       spans,
       locale,
+      assetId,
     ]
   }
   static func == (lhs: SpeechRequest, rhs: SpeechRequest) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return RecorderPigeonInternal.deepEquals(lhs.operation, rhs.operation) && RecorderPigeonInternal.deepEquals(lhs.projectId, rhs.projectId) && RecorderPigeonInternal.deepEquals(lhs.spans, rhs.spans) && RecorderPigeonInternal.deepEquals(lhs.locale, rhs.locale)
+    return RecorderPigeonInternal.deepEquals(lhs.operation, rhs.operation) && RecorderPigeonInternal.deepEquals(lhs.projectId, rhs.projectId) && RecorderPigeonInternal.deepEquals(lhs.spans, rhs.spans) && RecorderPigeonInternal.deepEquals(lhs.locale, rhs.locale) && RecorderPigeonInternal.deepEquals(lhs.assetId, rhs.assetId)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -1080,10 +1319,11 @@ struct SpeechRequest: Hashable, CustomStringConvertible {
     RecorderPigeonInternal.deepHash(value: projectId, hasher: &hasher)
     RecorderPigeonInternal.deepHash(value: spans, hasher: &hasher)
     RecorderPigeonInternal.deepHash(value: locale, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: assetId, hasher: &hasher)
   }
 
   public var description: String {
-    return "SpeechRequest(operation: \(String(describing: operation)), projectId: \(String(describing: projectId)), spans: \(String(describing: spans)), locale: \(String(describing: locale)))"
+    return "SpeechRequest(operation: \(String(describing: operation)), projectId: \(String(describing: projectId)), spans: \(String(describing: spans)), locale: \(String(describing: locale)), assetId: \(String(describing: assetId)))"
   }
 }
 
@@ -1433,56 +1673,70 @@ private class RecorderPigeonCodecReader: FlutterStandardReader {
     case 138:
       let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
       if let enumResultAsInt = enumResultAsInt {
-        return PhoneLinkState(rawValue: enumResultAsInt)
+        return MediaFolder(rawValue: enumResultAsInt)
       }
       return nil
     case 139:
       let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
       if let enumResultAsInt = enumResultAsInt {
-        return WebcamState(rawValue: enumResultAsInt)
+        return PhoneLinkState(rawValue: enumResultAsInt)
       }
       return nil
     case 140:
-      return SystemInformation.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return WebcamState(rawValue: enumResultAsInt)
+      }
+      return nil
     case 141:
-      return RecorderPermissions.fromList(self.readValue() as! [Any?])
+      return SystemInformation.fromList(self.readValue() as! [Any?])
     case 142:
-      return CameraDevice.fromList(self.readValue() as! [Any?])
+      return RecorderPermissions.fromList(self.readValue() as! [Any?])
     case 143:
-      return MicrophoneDevice.fromList(self.readValue() as! [Any?])
+      return CameraDevice.fromList(self.readValue() as! [Any?])
     case 144:
-      return DisplayDevice.fromList(self.readValue() as! [Any?])
+      return MicrophoneDevice.fromList(self.readValue() as! [Any?])
     case 145:
-      return WindowDevice.fromList(self.readValue() as! [Any?])
+      return DisplayDevice.fromList(self.readValue() as! [Any?])
     case 146:
-      return DeviceInventory.fromList(self.readValue() as! [Any?])
+      return WindowDevice.fromList(self.readValue() as! [Any?])
     case 147:
-      return RecordingConfiguration.fromList(self.readValue() as! [Any?])
+      return DeviceInventory.fromList(self.readValue() as! [Any?])
     case 148:
-      return RecordingResult.fromList(self.readValue() as! [Any?])
+      return RecordingConfiguration.fromList(self.readValue() as! [Any?])
     case 149:
-      return RecordingStatus.fromList(self.readValue() as! [Any?])
+      return RecordingResult.fromList(self.readValue() as! [Any?])
     case 150:
-      return RecordingError.fromList(self.readValue() as! [Any?])
+      return RecordingStatus.fromList(self.readValue() as! [Any?])
     case 151:
-      return ExportOptions.fromList(self.readValue() as! [Any?])
+      return RecordingError.fromList(self.readValue() as! [Any?])
     case 152:
-      return AudioSpan.fromList(self.readValue() as! [Any?])
+      return ExportOptions.fromList(self.readValue() as! [Any?])
     case 153:
-      return AudioRequest.fromList(self.readValue() as! [Any?])
+      return MediaFolderInfo.fromList(self.readValue() as! [Any?])
     case 154:
-      return QuietSection.fromList(self.readValue() as! [Any?])
+      return FolderFile.fromList(self.readValue() as! [Any?])
     case 155:
-      return SpeechRequest.fromList(self.readValue() as! [Any?])
+      return VoiceInfo.fromList(self.readValue() as! [Any?])
     case 156:
-      return SpeechSegment.fromList(self.readValue() as! [Any?])
+      return VoiceRequest.fromList(self.readValue() as! [Any?])
     case 157:
-      return SpeechResult.fromList(self.readValue() as! [Any?])
+      return AudioSpan.fromList(self.readValue() as! [Any?])
     case 158:
-      return FrameSample.fromList(self.readValue() as! [Any?])
+      return AudioRequest.fromList(self.readValue() as! [Any?])
     case 159:
-      return PhoneLinkStatus.fromList(self.readValue() as! [Any?])
+      return QuietSection.fromList(self.readValue() as! [Any?])
     case 160:
+      return SpeechRequest.fromList(self.readValue() as! [Any?])
+    case 161:
+      return SpeechSegment.fromList(self.readValue() as! [Any?])
+    case 162:
+      return SpeechResult.fromList(self.readValue() as! [Any?])
+    case 163:
+      return FrameSample.fromList(self.readValue() as! [Any?])
+    case 164:
+      return PhoneLinkStatus.fromList(self.readValue() as! [Any?])
+    case 165:
       return WebcamStatus.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -1519,74 +1773,89 @@ private class RecorderPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? EditorAction {
       super.writeByte(137)
       super.writeValue(value.rawValue)
-    } else if let value = value as? PhoneLinkState {
+    } else if let value = value as? MediaFolder {
       super.writeByte(138)
       super.writeValue(value.rawValue)
-    } else if let value = value as? WebcamState {
+    } else if let value = value as? PhoneLinkState {
       super.writeByte(139)
       super.writeValue(value.rawValue)
-    } else if let value = value as? SystemInformation {
+    } else if let value = value as? WebcamState {
       super.writeByte(140)
-      super.writeValue(value.toList())
-    } else if let value = value as? RecorderPermissions {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? SystemInformation {
       super.writeByte(141)
       super.writeValue(value.toList())
-    } else if let value = value as? CameraDevice {
+    } else if let value = value as? RecorderPermissions {
       super.writeByte(142)
       super.writeValue(value.toList())
-    } else if let value = value as? MicrophoneDevice {
+    } else if let value = value as? CameraDevice {
       super.writeByte(143)
       super.writeValue(value.toList())
-    } else if let value = value as? DisplayDevice {
+    } else if let value = value as? MicrophoneDevice {
       super.writeByte(144)
       super.writeValue(value.toList())
-    } else if let value = value as? WindowDevice {
+    } else if let value = value as? DisplayDevice {
       super.writeByte(145)
       super.writeValue(value.toList())
-    } else if let value = value as? DeviceInventory {
+    } else if let value = value as? WindowDevice {
       super.writeByte(146)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingConfiguration {
+    } else if let value = value as? DeviceInventory {
       super.writeByte(147)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingResult {
+    } else if let value = value as? RecordingConfiguration {
       super.writeByte(148)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingStatus {
+    } else if let value = value as? RecordingResult {
       super.writeByte(149)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingError {
+    } else if let value = value as? RecordingStatus {
       super.writeByte(150)
       super.writeValue(value.toList())
-    } else if let value = value as? ExportOptions {
+    } else if let value = value as? RecordingError {
       super.writeByte(151)
       super.writeValue(value.toList())
-    } else if let value = value as? AudioSpan {
+    } else if let value = value as? ExportOptions {
       super.writeByte(152)
       super.writeValue(value.toList())
-    } else if let value = value as? AudioRequest {
+    } else if let value = value as? MediaFolderInfo {
       super.writeByte(153)
       super.writeValue(value.toList())
-    } else if let value = value as? QuietSection {
+    } else if let value = value as? FolderFile {
       super.writeByte(154)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechRequest {
+    } else if let value = value as? VoiceInfo {
       super.writeByte(155)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechSegment {
+    } else if let value = value as? VoiceRequest {
       super.writeByte(156)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechResult {
+    } else if let value = value as? AudioSpan {
       super.writeByte(157)
       super.writeValue(value.toList())
-    } else if let value = value as? FrameSample {
+    } else if let value = value as? AudioRequest {
       super.writeByte(158)
       super.writeValue(value.toList())
-    } else if let value = value as? PhoneLinkStatus {
+    } else if let value = value as? QuietSection {
       super.writeByte(159)
       super.writeValue(value.toList())
-    } else if let value = value as? WebcamStatus {
+    } else if let value = value as? SpeechRequest {
       super.writeByte(160)
+      super.writeValue(value.toList())
+    } else if let value = value as? SpeechSegment {
+      super.writeByte(161)
+      super.writeValue(value.toList())
+    } else if let value = value as? SpeechResult {
+      super.writeByte(162)
+      super.writeValue(value.toList())
+    } else if let value = value as? FrameSample {
+      super.writeByte(163)
+      super.writeValue(value.toList())
+    } else if let value = value as? PhoneLinkStatus {
+      super.writeByte(164)
+      super.writeValue(value.toList())
+    } else if let value = value as? WebcamStatus {
+      super.writeByte(165)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -2202,6 +2471,18 @@ protocol ProjectApi {
   func createEmptyProject(name: String, layoutJson: String?, scriptText: String?) async throws -> String
   func createAiPlaceholder(projectId: String, label: String, durationMs: Int64, width: Int64, height: Int64, prompt: String?, scriptBeatRef: String?, transcriptRef: String?) async throws -> String
   func importAsset(projectId: String) async throws -> String?
+  /// Like [importAsset], for several files. Returns the added assets.
+  func importAssets(projectId: String) async throws -> [String]
+  /// Asks the user for a folder. Null when they cancel.
+  func chooseMediaFolder(folder: MediaFolder) async throws -> MediaFolderInfo?
+  func mediaFolder(folder: MediaFolder) async throws -> MediaFolderInfo?
+  func forgetMediaFolder(folder: MediaFolder) async throws
+  /// Usable media in the approved import folder.
+  func importFolderFiles() async throws -> [FolderFile]
+  func importFolderFile(projectId: String, path: String, label: String?, origin: String) async throws -> String
+  func voices() async throws -> [VoiceInfo]
+  /// Speaks the text with a system voice, on this device, into an audio asset.
+  func createVoiceAsset(request: VoiceRequest) async throws -> String
   func commitAssetUpload(uploadId: String, origin: String, prompt: String?, scriptBeatRef: String?, transcriptRef: String?, replaceClipId: String?) async throws -> String
   func revealAsset(projectId: String, assetId: String) async throws
   func deleteAsset(projectId: String, assetId: String) async throws
@@ -2893,6 +3174,145 @@ class ProjectApiSetup {
       }
     } else {
       importAssetChannel.setMessageHandler(nil)
+    }
+    /// Like [importAsset], for several files. Returns the added assets.
+    let importAssetsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.importAssets\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      importAssetsChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.importAssets(projectId: projectIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      importAssetsChannel.setMessageHandler(nil)
+    }
+    /// Asks the user for a folder. Null when they cancel.
+    let chooseMediaFolderChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.chooseMediaFolder\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      chooseMediaFolderChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let folderArg = args[0] as! MediaFolder
+        Task { @MainActor in
+          do {
+            let result = try await api.chooseMediaFolder(folder: folderArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      chooseMediaFolderChannel.setMessageHandler(nil)
+    }
+    let mediaFolderChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.mediaFolder\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      mediaFolderChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let folderArg = args[0] as! MediaFolder
+        Task { @MainActor in
+          do {
+            let result = try await api.mediaFolder(folder: folderArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      mediaFolderChannel.setMessageHandler(nil)
+    }
+    let forgetMediaFolderChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.forgetMediaFolder\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      forgetMediaFolderChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let folderArg = args[0] as! MediaFolder
+        Task { @MainActor in
+          do {
+            try await api.forgetMediaFolder(folder: folderArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      forgetMediaFolderChannel.setMessageHandler(nil)
+    }
+    /// Usable media in the approved import folder.
+    let importFolderFilesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.importFolderFiles\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      importFolderFilesChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.importFolderFiles()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      importFolderFilesChannel.setMessageHandler(nil)
+    }
+    let importFolderFileChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.importFolderFile\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      importFolderFileChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let pathArg = args[1] as! String
+        let labelArg: String? = nilOrValue(args[2])
+        let originArg = args[3] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.importFolderFile(projectId: projectIdArg, path: pathArg, label: labelArg, origin: originArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      importFolderFileChannel.setMessageHandler(nil)
+    }
+    let voicesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.voices\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      voicesChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.voices()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      voicesChannel.setMessageHandler(nil)
+    }
+    /// Speaks the text with a system voice, on this device, into an audio asset.
+    let createVoiceAssetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.createVoiceAsset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      createVoiceAssetChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let requestArg = args[0] as! VoiceRequest
+        Task { @MainActor in
+          do {
+            let result = try await api.createVoiceAsset(request: requestArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      createVoiceAssetChannel.setMessageHandler(nil)
     }
     let commitAssetUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.commitAssetUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {

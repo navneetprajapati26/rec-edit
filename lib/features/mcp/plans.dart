@@ -13,10 +13,7 @@ extension Plans on Integration {
     }
     final draft = existing != null ? clone(existing['edit']) : clone(before);
     final isV2 = e.isMultiClipProject;
-    if (isV2) {
-      draft['tracks'] ??= copyItems(e.tracks);
-      draft['clips'] ??= copyItems(e.clips);
-    }
+    if (isV2) _addClipState(e, draft);
     Json? restoredExport = existing?["export"];
     final bool preview = !applying && (args['previewOnly'] ?? true);
     final rightsNeeded = <int>{};
@@ -50,7 +47,8 @@ extension Plans on Integration {
           if (e.project['flattened']) invalid('Flattened recording');
           rightsNeeded.add(10);
         } else if (op.contains('audio')) {
-          if (e.project['channels'] == 0) invalid('No microphone track');
+          // Clip projects keep their sound in assets.
+          if (!e.hasAudioTrack) invalid('No sound on the timeline');
           rightsNeeded.add(11);
         } else {
           if (e.view.locks.isNotEmpty) invalid('Linked tracks locked');
@@ -63,7 +61,7 @@ extension Plans on Integration {
       await authorize({2, ...rightsNeeded}, name);
       for (final c in commandsList) {
         final String op = c['action'];
-        final t = Timeline(draft['ranges']);
+        final beforeCommandMs = editDuration(draft);
         if (op == 'restore_project_snapshot') {
           final saved = snapshot(e, args['snapshotId']);
           restoredExport = clone(saved["export"]);
@@ -71,8 +69,7 @@ extension Plans on Integration {
             ..clear()
             ..addAll(clone(saved['edit']));
           if (isV2) {
-            draft['tracks'] ??= copyItems(e.tracks);
-            draft['clips'] ??= copyItems(e.clips);
+            _addClipState(e, draft);
             // A snapshot may not unlock or restyle a track locked since.
             for (final t in e.tracks.where((t) => t['locked'] == true)) {
               final saved = (draft['tracks'] as List)
@@ -91,45 +88,23 @@ extension Plans on Integration {
           if (key == null) invalid('Cancelled');
           draft['layout']['imageID'] = key;
         } else if (op == 'remove_silence') {
-          final request = AudioRequest(
-            operation: uniqueId(),
-            projectId: e.id,
-            spans: [
-              for (final r in t.ranges) AudioSpan(start: r.first, end: r.last),
-            ],
-            threshold: (c['threshold'] ?? -40) + 0.0,
-            minimum: c['minimumDurationMs'] ?? 2000,
-            before: 200,
-            after: 250,
-            pause: 300,
-            adaptive: true,
-          );
-          final quiet = await e.api.analyzeAudio(request);
-          final cuts = <Span>[];
-          for (final q in quiet) {
+          final cuts = await _stillSilence(e, draft, c, () {
             if (generation != epoch || e.revision != version || editor != e) {
               invalid('Stale operation');
             }
-            final start = t.editedAt(q.start)!;
-            final probe = Inspection(e, draft, {
-              'source': 'screen',
-              'startMs': start,
-              'endMs': start + q.duration,
-              'maximumFrames': min(40, max(3, q.duration ~/ 350)),
-              'threshold': c['staticThreshold'] ?? .002,
-            });
-            final stats = await probe.activity();
-            if ((stats['samples'] as List).every(
-              (row) => row['static'] == true,
-            )) {
-              cuts.add([
-                start + q.cutStart - q.start,
-                start + q.cutEnd - q.start,
-              ]);
-            }
-          }
+          });
           if (cuts.isNotEmpty) {
-            draft['ranges'] = EditProposal(e.id, version, t, cuts, {}).retained;
+            runEdit(
+              draft,
+              {
+                'action': 'remove_ranges',
+                'ranges': [
+                  for (final r in cuts) {'start': r.first, 'end': r.last},
+                ],
+              },
+              e.project['duration'],
+              workspace.presets,
+            );
           }
         } else {
           final cmd = op == 'split_at_playhead'
@@ -145,8 +120,8 @@ extension Plans on Integration {
         }
         changes.add({
           'action': op,
-          'beforeMs': t.duration,
-          'afterMs': Timeline(draft['ranges']).duration,
+          'beforeMs': beforeCommandMs,
+          'afterMs': editDuration(draft),
         });
       }
     } else {
@@ -177,12 +152,8 @@ extension Plans on Integration {
           );
       if (error != null) invalid(error);
     }
-    final beforeDurationMs = isV2
-        ? (e.clips.isEmpty ? 0 : timelineDurationOf(e.clips))
-        : Timeline(before['ranges']).duration;
-    final afterDurationMs = isV2
-        ? (draftClips.isEmpty ? 0 : timelineDurationOf(draftClips))
-        : Timeline(draft['ranges']).duration;
+    final beforeDurationMs = e.duration;
+    final afterDurationMs = editDuration(draft);
     final visualError = validateVisualClips(
       visualClipsOf(draft),
       isV2 ? afterDurationMs : ((e.project['duration'] as int?) ?? 0),
@@ -208,11 +179,13 @@ extension Plans on Integration {
       invalid('Empty timeline');
     }
     final key = uniqueId();
+    final previousState = isV2 ? _addClipState(e, clone(before)) : before;
     final result = <String, dynamic>{
       'projectId': e.id,
       'revision': version,
-      'previous': before,
-      'proposed': draft,
+      'preview': preview,
+      if (args['detail'] == 'full') ...{'previous': before, 'proposed': draft},
+      ..._changesBetween(previousState, draft),
       'beforeMs': beforeDurationMs,
       'afterMs': afterDurationMs,
       'warnings': [],
@@ -228,13 +201,7 @@ extension Plans on Integration {
     if (args['includeImage'] == true && afterDurationMs > 0) {
       await authorize({6, if (!e.project['flattened']) 8}, name);
       final previewState = isV2
-          ? {
-              ...draft,
-              'assets': e.assets,
-              'clips': draftClips,
-              'tracks': draftTracks,
-              'groups': e.groups,
-            }
+          ? {...draft, 'clips': draftClips, 'tracks': draftTracks}
           : draft;
       result.addAll(
         await Inspection(
@@ -262,7 +229,7 @@ extension Plans on Integration {
       if (!automatic) {
         await confirm(
           'Apply $name to ${e.project["name"]}?',
-          '${result["beforeMs"]} → ${result["afterMs"]} ms · one undo step',
+          '${timestamp(beforeDurationMs)} → ${timestamp(afterDurationMs)} · one undo step',
         );
       }
       if (generation != epoch || editor != e || version != e.revision) {
@@ -279,6 +246,79 @@ extension Plans on Integration {
       result['revision'] = e.revision;
     }
     return result;
+  }
+
+  /// Quiet parts of [draft] in edited time where the screen also stays still.
+  Future<List<Span>> _stillSilence(
+    EditorController e,
+    Json draft,
+    Json c,
+    void Function() checkCurrent,
+  ) async {
+    final List<Span> spans;
+    // Where a source range plays, in edited time.
+    final List<Span> Function(int start, int end) played;
+    String? assetId;
+    if (playsClips(draft)) {
+      final assets = assetsOf(draft);
+      assetId = mainSoundAsset(
+        soundClipsOf(tracksOf(draft), clipsOf(draft), assets),
+        assets,
+      );
+      if (assetId == null) invalid('No sound on the timeline');
+      final runs = assetRuns(draft, assetId);
+      played = (start, end) => playedRanges(runs, start, end);
+      spans = SilenceRemovalService.merge([
+        for (final r in runs) [r.sourceStart, r.sourceEnd],
+      ], runs.map((r) => r.sourceEnd).reduce(max));
+    } else {
+      final t = Timeline(draft['ranges']);
+      spans = t.ranges;
+      played = (start, end) {
+        final from = t.editedAt(start);
+        return [
+          if (from != null) [from, from + end - start],
+        ];
+      };
+    }
+    final quiet = await e.api.analyzeAudio(
+      AudioRequest(
+        operation: uniqueId(),
+        projectId: e.id,
+        spans: [for (final r in spans) AudioSpan(start: r.first, end: r.last)],
+        threshold: (c['threshold'] ?? -40) + 0.0,
+        minimum: c['minimumDurationMs'] ?? 2000,
+        before: 200,
+        after: 250,
+        pause: 300,
+        adaptive: true,
+        assetId: assetId,
+      ),
+    );
+    final still = _watchedSource(draft);
+    final cuts = <Span>[];
+    for (final q in quiet) {
+      for (final part in played(q.start, q.end)) {
+        checkCurrent();
+        final length = part.last - part.first;
+        if (length < 100) continue;
+        final stats = await Inspection(e, draft, {
+          'source': still,
+          'startMs': part.first,
+          'endMs': part.last,
+          'maximumFrames': min(40, max(3, length ~/ 350)),
+          'threshold': c['staticThreshold'] ?? .002,
+        }).activity();
+        if ((stats['samples'] as List).any((row) => row['static'] != true)) {
+          continue;
+        }
+        cuts.addAll([
+          for (final cut in played(q.cutStart, q.cutEnd))
+            if (cut.first >= part.first && cut.last <= part.last) cut,
+        ]);
+      }
+    }
+    return cuts;
   }
 
   List<Json> snapshotsFor(EditorController e) =>
@@ -304,6 +344,131 @@ extension Plans on Integration {
     }
     return item;
   }
+}
+
+/// A project with clips draws from these too, wherever they are stored.
+Json _addClipState(EditorController e, Json state) => state
+  ..['assets'] ??= copyItems(e.assets)
+  ..['tracks'] ??= copyItems(e.tracks)
+  ..['clips'] ??= copyItems(e.clips)
+  ..['groups'] ??= copyItems(e.groups);
+
+/// The edit as the editor shows it, with a previewed proposal applied.
+Json _shownEdit(EditorController e) {
+  final state = clone(e.shownEdit);
+  return e.isMultiClipProject ? _addClipState(e, state) : state;
+}
+
+/// The picture that must stay still for a pause to count as silence. Without a
+/// screen or video clip, that is the finished picture.
+String _watchedSource(Json state) =>
+    !playsClips(state) ||
+        clipsOf(
+          state,
+        ).any((c) => c['sourceRole'] == 'screen' || c['sourceRole'] == 'video')
+    ? 'screen'
+    : 'composite';
+
+/// The asset that is mainly heard in a project with clips.
+String? _mainSound(EditorController e) =>
+    mainSoundAsset(e.activeAudioClips, e.assets);
+
+/// What [_mainSound] plays between two times on the timeline, in source time.
+List<Span> _soundSource(EditorController e, int start, int end) => [
+  if (_mainSound(e) case final asset?)
+    for (final r in sourceRunsOf(
+      e.activeAudioClips.where((c) => isClipOf(c, asset)),
+      from: start,
+      to: end,
+    ))
+      [r.sourceStart, r.sourceEnd],
+];
+
+/// Longer lists of changes are cut here and their full length is returned too.
+const _maxListedChanges = 50;
+
+Json _bounded(String name, List<dynamic> items) => {
+  name: items.take(_maxListedChanges).toList(),
+  if (items.length > _maxListedChanges) '${name}Count': items.length,
+};
+
+/// The fields of [after] that differ from [before]. A removed field is null.
+Json _changedFields(Json before, Json after) => {
+  for (final key in {...before.keys, ...after.keys})
+    if (jsonEncode(before[key]) != jsonEncode(after[key])) key: after[key],
+};
+
+/// What differs between two edit states: `changed`, and the ids of new items.
+/// Lists give created items in full, changed fields of the others, and the ids
+/// of removed ones.
+Json _changesBetween(Json before, Json after) {
+  final changed = <String, dynamic>{};
+  final createdIds = <String>[];
+  Json track(Json t, List<Json> all) =>
+      _publicTrack(t, all, const [])..remove('clipCount');
+  final lists = <String, Json Function(Json, List<Json>)>{
+    'tracks': track,
+    'clips': (c, _) => _sanitizeTimelineClip(c),
+    'groups': (g, _) => _sanitizeClipGroup(g),
+    'assets': (a, _) => _sanitizeProjectAsset(a),
+    'visualClips': (c, _) => _sanitizeVisualClip(c),
+    'markers': (m, _) => m,
+    'assetFolders': (f, _) => f,
+  };
+  List<Json> items(Json state, String name) => [
+    for (final item in state[name] as List? ?? const [])
+      if (item is Map) Map<String, dynamic>.from(item),
+  ];
+  for (final MapEntry(key: name, value: public) in lists.entries) {
+    if (!before.containsKey(name) && !after.containsKey(name)) continue;
+    final old = items(before, name), next = items(after, name);
+    String id(Json item) => '${item['id']}'.toLowerCase();
+    final oldById = {for (final x in old) id(x): x};
+    final nextIds = {for (final x in next) id(x)};
+    final created = [
+      for (final x in next)
+        if (!oldById.containsKey(id(x))) public(x, next),
+    ];
+    final updated = [
+      for (final x in next)
+        if (oldById[id(x)] case final was?)
+          if (_changedFields(public(was, old), public(x, next))
+              case final fields when fields.isNotEmpty)
+            {'id': x['id'], ...fields},
+    ];
+    final removed = [
+      for (final x in old)
+        if (!nextIds.contains(id(x))) x['id'],
+    ];
+    if (created.isEmpty && updated.isEmpty && removed.isEmpty) continue;
+    createdIds.addAll([for (final x in created) '${x['id']}']);
+    changed[name] = {
+      if (created.isNotEmpty) ..._bounded('created', created),
+      if (updated.isNotEmpty) ..._bounded('updated', updated),
+      if (removed.isNotEmpty) ..._bounded('removed', removed),
+    };
+  }
+  if (_changedFields(
+        before['layout'] as Json? ?? const {},
+        after['layout'] as Json? ?? const {},
+      )
+      case final fields when fields.isNotEmpty) {
+    changed['layout'] = {
+      for (final MapEntry(:key, :value) in fields.entries)
+        key: value is Json && before['layout']?[key] is Json
+            ? _changedFields(before['layout'][key], value)
+            : value,
+    };
+  }
+  for (final MapEntry(:key, :value) in _changedFields(before, after).entries) {
+    if (key == 'layout' || lists.containsKey(key)) continue;
+    if (value is List) {
+      changed.addAll(_bounded(key, value));
+    } else {
+      changed[key] = value;
+    }
+  }
+  return {'changed': changed, ..._bounded('createdIds', createdIds)};
 }
 
 bool _sameTrackId(Object? a, Object? b) =>
@@ -777,9 +942,7 @@ extension Visuals on Integration {
     int version,
     int generation,
   ) async {
-    if (e.blocked || e.operation?.state == 'running') {
-      invalid('Restore preview or finish analysis first');
-    }
+    _requireEditable(e);
     final bool preview = a['previewOnly'] ?? true;
     await authorize({2, if (!preview) 21}, name);
     if (a['revision'] != null && a['revision'] != version) {
@@ -867,12 +1030,16 @@ extension Visuals on Integration {
       invalid('Stale project or permissions');
     }
 
-    final previousPublic = [
-      for (final c in existing) _sanitizeVisualClip(c),
-    ];
-    final proposedPublic = [
-      for (final c in nextClips) _sanitizeVisualClip(c),
-    ];
+    final summary = <String, dynamic>{
+      if (a['detail'] == 'full') ...{
+        'previousClips': [for (final c in existing) _sanitizeVisualClip(c)],
+        'proposedClips': [for (final c in nextClips) _sanitizeVisualClip(c)],
+      },
+      ..._changesBetween(e.edit, draft),
+      'beforeMs': e.duration,
+      'afterMs': e.duration,
+      'count': nextClips.length,
+    };
 
     if (preview) {
       final proposalId = uniqueId();
@@ -886,9 +1053,7 @@ extension Visuals on Integration {
         'projectId': e.id,
         'proposalId': proposalId,
         'preview': true,
-        'previousClips': previousPublic,
-        'proposedClips': proposedPublic,
-        'count': proposedPublic.length,
+        ...summary,
         'revision': version,
       };
     }
@@ -908,9 +1073,7 @@ extension Visuals on Integration {
     return {
       'projectId': e.id,
       'preview': false,
-      'previousClips': previousPublic,
-      'proposedClips': proposedPublic,
-      'count': proposedPublic.length,
+      ...summary,
       'revision': e.revision,
     };
   }
@@ -923,17 +1086,10 @@ extension Visuals on Integration {
   ) async {
     final hasCamera = e.project['flattened'] != true;
     await authorize({6, if (hasCamera) 8}, 'get_sync_preview');
-    final state = clone(e.edit);
-    if (e.previewEdit != null) state['ranges'] = e.previewEdit!.retained;
+    final state = _shownEdit(e);
     final isV2 = e.isMultiClipProject;
-    if (isV2) {
-      state['assets'] = e.assets;
-      state['clips'] = e.clips;
-      state['tracks'] = e.tracks;
-      state['groups'] = e.groups;
-    }
-    final timeline = Timeline(state['ranges']);
-    final editedDuration = isV2 ? e.duration : timeline.duration;
+    final timeline = isV2 ? e.editedTimeline : Timeline(state['ranges']);
+    final editedDuration = editDuration(state);
     if (editedDuration < 1) invalid('Empty timeline');
 
     final projectDuration = isV2
@@ -941,9 +1097,9 @@ extension Visuals on Integration {
         : ((e.project['duration'] as int?) ?? 0);
     final int paddingMs = (a['paddingMs'] as int?) ?? 250;
     final int maxWidth = (a['maximumWidth'] as int?) ?? 640;
-    final allClips = isV2 && e.clips.isNotEmpty
+    final allClips = isV2
         ? [
-            for (final c in e.clips)
+            for (final c in clipsOf(state))
               if (c['sourceRole'] == 'video' || c['sourceRole'] == 'screen') c,
           ]
         : visualClipsOf(state);
@@ -1470,7 +1626,7 @@ extension ProjectV2Tools on Integration {
     final canvasW = e.canvasWidth;
     final canvasH = e.canvasHeight;
     final canvasRatio = canvasW / max(1, canvasH);
-    final totalMs = isV2 ? e.duration : Timeline(e.edit['ranges']).duration;
+    final totalMs = e.duration;
     final issues = <Json>[];
 
     void addIssue(
@@ -1856,9 +2012,7 @@ extension ProjectV2Tools on Integration {
       };
     }
 
-    if (e.blocked || e.operation?.state == 'running') {
-      invalid('Restore preview or finish analysis first');
-    }
+    _requireEditable(e);
     await e.flush();
     if (generation != epoch || editor != e) {
       invalid('Access changed during operation');
@@ -1958,9 +2112,7 @@ extension ProjectV2Tools on Integration {
         ],
       };
     }
-    if (e.blocked || e.operation?.state == 'running') {
-      invalid('Restore preview or finish analysis first');
-    }
+    _requireEditable(e);
     await e.flush();
     final created = <Json>[];
     for (final item in rawItems) {
@@ -2117,27 +2269,17 @@ extension ProjectV2Tools on Integration {
     int version,
     int generation,
   ) async {
-    if (e.blocked || e.operation?.state == 'running') {
-      invalid('Restore preview or finish analysis first');
-    }
+    _requireEditable(e);
     final bool preview = a['previewOnly'] ?? true;
     await authorize({2, if (!preview) 22}, name);
     if (a['revision'] != null && a['revision'] != version) {
       invalid('Stale revision');
     }
 
-    final previousClips = [
-      for (final c in _sortClipsByTimeline(e.clips)) _sanitizeTimelineClip(c),
-    ];
-    final previousGroups = [
-      for (final g in e.groups) _sanitizeClipGroup(g),
-    ];
-
     final nextAssets = copyItems(e.assets);
     final nextClips = copyItems(e.clips);
     final nextGroups = copyItems(e.groups);
     final nextTracks = copyItems(e.tracks);
-    final previousTracks = _publicTracks(nextTracks, nextClips);
     final extra = <String, dynamic>{};
     if (trackEdits.contains(name) && !e.isMultiClipProject) {
       invalid('This project does not support tracks');
@@ -2253,7 +2395,7 @@ extension ProjectV2Tools on Integration {
         detachFromGroups({for (final id in removedIds) id.toLowerCase()});
         extra.addAll({
           'trackId': track['id'],
-          'removedClipIds': removedIds,
+          ..._bounded('removedClipIds', removedIds),
           'removedClipCount': removedIds.length,
           'assetPreserved': true,
         });
@@ -2281,10 +2423,27 @@ extension ProjectV2Tools on Integration {
           requested,
           nextClips,
         );
-        final usual = requested ?? trackForRole(nextTracks, nextClips, role);
+        var usual = requested ?? trackForRole(nextTracks, nextClips, role);
+        final trackCount = nextTracks.length;
+        // Music under a voice needs a second track when the usual one is taken.
+        if (usual != null && requested == null && role == 'audio') {
+          final start = (a['timelineStartMs'] as int?) ?? e.position;
+          final end = (a['timelineEndMs'] as int?) ?? start + clipDuration;
+          final taken = nextClips.any(
+            (c) =>
+                _sameTrackId(c['trackId'], usual!['id']) &&
+                (c['timelineStartMs'] as int) < end &&
+                (c['timelineEndMs'] as int) > start,
+          );
+          if (taken) {
+            usual = e.freeAudioTrack(nextTracks, nextClips, start, end - start);
+          }
+        }
         final track =
             usual ?? addTrackForRole(role, asset, nextTracks, e.layout);
-        if (usual == null) extra['createdTrackId'] = track['id'];
+        if (nextTracks.length > trackCount) {
+          extra['createdTrackId'] = track['id'];
+        }
         if (requested?['locked'] == true) {
           invalid(_lockedTrackMessage(requested!));
         }
@@ -2545,7 +2704,7 @@ extension ProjectV2Tools on Integration {
           (c) => removeIdsLower.contains((c['id'] as String).toLowerCase()),
         );
         detachFromGroups(removeIdsLower);
-        extra['removedClipIds'] = removedIds;
+        extra.addAll(_bounded('removedClipIds', removedIds));
         extra['assetPreserved'] = true;
 
       case 'replace_clip_asset':
@@ -2672,15 +2831,30 @@ extension ProjectV2Tools on Integration {
       invalid('Stale project or permissions');
     }
 
-    final orderedNext = _sortClipsByTimeline(nextClips);
-    final proposedClips = [
-      for (final c in orderedNext) _sanitizeTimelineClip(c),
-    ];
-    final proposedGroups = [
-      for (final g in nextGroups) _sanitizeClipGroup(g),
-    ];
     final timelineDurationMs = timelineDurationOf(nextClips);
-    final proposedTracks = _publicTracks(nextTracks, nextClips);
+    final summary = <String, dynamic>{
+      if (a['detail'] == 'full') ...{
+        'previousClips': [
+          for (final c in _sortClipsByTimeline(e.clips))
+            _sanitizeTimelineClip(c),
+        ],
+        'proposedClips': [
+          for (final c in _sortClipsByTimeline(nextClips))
+            _sanitizeTimelineClip(c),
+        ],
+        'previousGroups': [for (final g in e.groups) _sanitizeClipGroup(g)],
+        'proposedGroups': [for (final g in nextGroups) _sanitizeClipGroup(g)],
+        'previousTracks': _publicTracks(e.tracks, e.clips),
+        'proposedTracks': _publicTracks(nextTracks, nextClips),
+      },
+      ..._changesBetween(
+        {'clips': e.clips, 'tracks': e.tracks, 'groups': e.groups},
+        {'clips': nextClips, 'tracks': nextTracks, 'groups': nextGroups},
+      ),
+      'beforeMs': timelineDurationOf(e.clips),
+      'afterMs': timelineDurationMs,
+      'timelineDurationMs': timelineDurationMs,
+    };
     final changedTrack = trackById(nextTracks, extra['trackId']);
     if (changedTrack != null) {
       extra['track'] = _publicTrack(changedTrack, nextTracks, nextClips);
@@ -2704,13 +2878,7 @@ extension ProjectV2Tools on Integration {
         'revision': version,
         'proposalId': proposalId,
         'preview': true,
-        'previousClips': previousClips,
-        'proposedClips': proposedClips,
-        'previousGroups': previousGroups,
-        'proposedGroups': proposedGroups,
-        'previousTracks': previousTracks,
-        'proposedTracks': proposedTracks,
-        'timelineDurationMs': timelineDurationMs,
+        ...summary,
         ...extra,
       };
     }
@@ -2727,13 +2895,7 @@ extension ProjectV2Tools on Integration {
       'projectId': e.id,
       'revision': e.revision,
       'preview': false,
-      'previousClips': previousClips,
-      'proposedClips': proposedClips,
-      'previousGroups': previousGroups,
-      'proposedGroups': proposedGroups,
-      'previousTracks': previousTracks,
-      'proposedTracks': proposedTracks,
-      'timelineDurationMs': timelineDurationMs,
+      ...summary,
       ...extra,
     };
   }
@@ -2749,9 +2911,7 @@ extension ProjectV2Tools on Integration {
     int version,
     int generation,
   ) async {
-    if (e.blocked || e.operation?.state == 'running') {
-      invalid('Restore preview or finish analysis first');
-    }
+    _requireEditable(e);
     final bool preview = a['previewOnly'] ?? true;
     await authorize({2, if (!preview) 22}, name);
     if (a['revision'] != null && a['revision'] != version) {
@@ -3001,8 +3161,8 @@ extension ProjectV2Tools on Integration {
           'revision': preview ? version : e.revision,
           'preview': preview,
           'folderId': folderId,
-          'deletedFolderIds': result.deletedFolderIds,
-          'deletedAssetIds': result.deletedAssetIds,
+          ..._bounded('deletedFolderIds', result.deletedFolderIds),
+          ..._bounded('deletedAssetIds', result.deletedAssetIds),
           'count': result.folders.length,
         };
 

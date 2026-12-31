@@ -565,6 +565,7 @@ const validAssetKinds = {
   'ai_placeholder',
   'imported_video',
   'image',
+  'audio',
   'flattened_legacy',
   'script',
 };
@@ -578,7 +579,11 @@ const validAssetOrigins = {
 
 const validAssetTrackRoles = {'screen', 'camera', 'audio', 'video'};
 
+/// Files that hold only sound.
+const audioExtensions = {'m4a', 'mp3', 'wav', 'aif', 'aiff', 'caf'};
+
 const _validAssetExtensions = {
+  ...audioExtensions,
   'webm',
   'mp4',
   'mov',
@@ -1060,6 +1065,185 @@ int timelineDurationOf(List<Json> clips) {
   return maxEnd;
 }
 
+/// The shortest piece an edit leaves of a clip that was longer.
+const minClipMs = 100;
+
+/// A stretch of source media that plays without a break.
+typedef SourceRun = ({int sourceStart, int sourceEnd, int timelineStart});
+
+/// Where [clips] of one asset play between [from] and [to], in timeline order.
+/// Clips that continue each other, like the halves of a split, make one run, and
+/// so do picture and sound playing together. An asset used twice has two runs.
+List<SourceRun> sourceRunsOf(Iterable<Json> clips, {int from = 0, int? to}) {
+  final parts = <SourceRun>[];
+  for (final c in clips) {
+    final start = c['timelineStartMs'] as int;
+    final end = c['timelineEndMs'] as int;
+    final a = max(from, start), b = min(to ?? end, end);
+    if (b <= a) continue;
+    final source = (c['sourceStartMs'] as int) + a - start;
+    parts.add((sourceStart: source, sourceEnd: source + b - a, timelineStart: a));
+  }
+  int offset(SourceRun r) => r.timelineStart - r.sourceStart;
+  parts.sort((a, b) {
+    final byOffset = offset(a).compareTo(offset(b));
+    return byOffset != 0 ? byOffset : a.sourceStart.compareTo(b.sourceStart);
+  });
+  final runs = <SourceRun>[];
+  for (final part in parts) {
+    final last = runs.lastOrNull;
+    if (last != null &&
+        offset(last) == offset(part) &&
+        part.sourceStart <= last.sourceEnd) {
+      runs.last = (
+        sourceStart: last.sourceStart,
+        sourceEnd: max(last.sourceEnd, part.sourceEnd),
+        timelineStart: last.timelineStart,
+      );
+    } else {
+      runs.add(part);
+    }
+  }
+  return runs..sort((a, b) => a.timelineStart.compareTo(b.timelineStart));
+}
+
+/// The timeline times at which the source range [start, end) plays in [runs].
+List<List<int>> playedRanges(List<SourceRun> runs, int start, int end) {
+  final result = <List<int>>[];
+  for (final r in runs) {
+    final int a = max(start, r.sourceStart), b = min(end, r.sourceEnd);
+    final offset = r.timelineStart - r.sourceStart;
+    if (b > a) result.add([a + offset, b + offset]);
+  }
+  return result;
+}
+
+/// Cuts every clip of [state] at the edges of [sections], drops what lies between
+/// them and closes the gaps, so later clips move left. Sections are sorted
+/// timeline ranges; two that touch split the clips there and remove nothing.
+///
+/// Pieces shorter than [minClipMs] are dropped when time is removed, and not cut
+/// off in a split. Linked clips stay linked within each section, as after a
+/// split. Markers move along. Throws when a clip on a locked track would change.
+void keepTimelineSections(
+  Json state,
+  List<List<int>> sections, {
+  required String Function() newId,
+}) {
+  final kept = sections.fold(0, (sum, s) => sum + s.last - s.first);
+  final splitOnly = kept == timelineDurationOf(clipsOf(state));
+  final tracks = tracksOf(state);
+  // The pieces of each clip: section index, start and end on the old timeline.
+  final cut = <(Json, List<(int, int, int)>)>[];
+  for (final clip in clipsOf(state)) {
+    final start = clip['timelineStartMs'] as int;
+    final end = clip['timelineEndMs'] as int;
+    final shortest = min(minClipMs, end - start);
+    var pieces = [
+      for (final (i, s) in sections.indexed)
+        if (min(end, s.last) > max(start, s.first))
+          (i, max(start, s.first), min(end, s.last)),
+    ];
+    if (splitOnly && pieces.any((p) => p.$3 - p.$2 < shortest)) {
+      pieces.sort((a, b) => (b.$3 - b.$2).compareTo(a.$3 - a.$2));
+      pieces = [(pieces.first.$1, start, end)];
+    } else if (!splitOnly) {
+      pieces.removeWhere((p) => p.$3 - p.$2 < shortest);
+    }
+    cut.add((clip, pieces));
+  }
+
+  // A sliver between two cuts that no clip fills would only leave a gap.
+  final starts = <int>[];
+  var cursor = 0;
+  for (final (i, s) in sections.indexed) {
+    starts.add(cursor);
+    final length = s.last - s.first;
+    final empty = !cut.any((c) => c.$2.any((p) => p.$1 == i));
+    if (length >= minClipMs || !empty) cursor += length;
+  }
+
+  final groups = groupsOf(state);
+  final dividedGroups = {
+    for (final (clip, pieces) in cut)
+      if (clip['groupId'] case final String id)
+        if (pieces.length > 1) id.toLowerCase(),
+  };
+  final members = <String, Map<int, List<String>>>{};
+  final nextClips = <Json>[];
+  for (final (clip, pieces) in cut) {
+    final start = clip['timelineStartMs'] as int;
+    final end = clip['timelineEndMs'] as int;
+    final untouched =
+        pieces.length == 1 &&
+        pieces.first.$2 == start &&
+        pieces.first.$3 == end &&
+        starts[pieces.first.$1] == sections[pieces.first.$1].first;
+    final track = trackById(tracks, clip['trackId']);
+    if (!untouched && track?['locked'] == true) {
+      throw FormatException(
+        'Track "${track!['name']}" is locked. Unlock it to change clips there.',
+      );
+    }
+    for (final (n, (section, a, b)) in pieces.indexed) {
+      final source = (clip['sourceStartMs'] as int) + a - start;
+      final piece = clone(clip)
+        ..['id'] = n == 0 ? clip['id'] : newId()
+        ..['timelineStartMs'] = starts[section] + a - sections[section].first
+        ..['timelineEndMs'] = starts[section] + b - sections[section].first
+        ..['sourceStartMs'] = source;
+      // An uncut end keeps its value: a clip may play less than its source range.
+      if (b != end) piece['sourceEndMs'] = source + b - a;
+      if (clip['groupId'] case final String id) {
+        final key = id.toLowerCase();
+        final part = dividedGroups.contains(key) ? section : 0;
+        (members[key] ??= {}).putIfAbsent(part, () => []).add(piece['id']);
+      }
+      nextClips.add(piece);
+    }
+  }
+
+  // The first part keeps the group; each later one becomes a group of its own.
+  final nextGroups = <Json>[];
+  for (final group in groups) {
+    final key = (group['id'] as String).toLowerCase();
+    final parts = members[key];
+    if (parts == null) continue;
+    for (final (n, part) in (parts.keys.toList()..sort()).indexed) {
+      final id = n == 0 ? group['id'] as String : newId();
+      final suffix = ' (${n + 1})';
+      nextGroups.add({
+        ...group,
+        'id': id,
+        if (n > 0)
+          'name':
+              '${_clampUtf8(group['name'] as String, maxLabelBytes - suffix.length)}$suffix',
+        'clipIds': parts[part]!,
+      });
+      final ids = parts[part]!.toSet();
+      for (final clip in nextClips) {
+        if (ids.contains(clip['id'])) clip['groupId'] = id;
+      }
+    }
+  }
+  state['clips'] = nextClips;
+  state['groups'] = nextGroups;
+
+  if (state['markers'] case final List markers) {
+    state['markers'] = [
+      for (final marker in markers)
+        if (sections.indexWhere(
+              (s) =>
+                  marker['sourceMs'] >= s.first && marker['sourceMs'] < s.last,
+            )
+            case final i when i >= 0)
+          clone(marker as Json)
+            ..['sourceMs'] =
+                starts[i] + (marker['sourceMs'] as int) - sections[i].first,
+    ];
+  }
+}
+
 bool hasSameTrackOverlap(List<Json> clips) {
   final byTrack = <String, List<Json>>{};
   for (final clip in clips) {
@@ -1399,6 +1583,10 @@ String? validateState({
       if (path is! String || !isValidAssetRelativePath(path)) {
         return 'Invalid asset relativeMediaPath: $path';
       }
+      final extension = path.split('.').last.toLowerCase();
+      if ((kind == 'audio') != audioExtensions.contains(extension)) {
+        return 'Asset "$id" has a kind that does not match its file type.';
+      }
     }
     final duration = asset['mediaDurationMs'];
     if (duration is! int || duration <= 0) {
@@ -1412,6 +1600,17 @@ String? validateState({
     }
     if (channels is! int || channels < 0) {
       return 'Asset channels must be a non-negative integer.';
+    }
+    if (kind == 'audio') {
+      final streams = asset['tracks'];
+      if (width != 0 ||
+          height != 0 ||
+          streams is! Map ||
+          streams.length != 1 ||
+          !streams.containsKey('audio') ||
+          (origin != 'imported' && origin != 'ai_generated')) {
+        return 'Invalid audio asset "$id".';
+      }
     }
     final fps = asset['fps'];
     if (fps is! num || !fps.isFinite || fps < 0) {
@@ -1467,6 +1666,9 @@ String? validateState({
     }
     if (asset['kind'] == 'script') {
       return 'Clip "$id" cannot reference script asset "$assetId".';
+    }
+    if (asset['kind'] == 'audio' && clip['sourceRole'] != 'audio') {
+      return 'Clip "$id" can only use the sound of asset "$assetId".';
     }
     for (final field in ['track', 'zIndex']) {
       if (clip.containsKey(field)) {

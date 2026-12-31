@@ -37,7 +37,7 @@ class RecorderBridge(
         availableDisplayCount = 1L,
     )
 
-    override fun getNativeVersion(): String = "1.1.1-android"
+    override fun getNativeVersion(): String = "1.2.0-android"
 
     override fun checkPermissions(): RecorderPermissions = permissions.checkPermissions()
 
@@ -463,6 +463,28 @@ class ProjectBridge(
     }
 
     override suspend fun importAsset(projectId: String): String? = null
+
+    override suspend fun importAssets(projectId: String): List<String> = emptyList()
+
+    override suspend fun chooseMediaFolder(folder: MediaFolder): MediaFolderInfo? = null
+
+    override suspend fun mediaFolder(folder: MediaFolder): MediaFolderInfo? = null
+
+    override suspend fun forgetMediaFolder(folder: MediaFolder) {}
+
+    override suspend fun importFolderFiles(): List<FolderFile> = emptyList()
+
+    override suspend fun importFolderFile(
+        projectId: String,
+        path: String,
+        label: String?,
+        origin: String,
+    ): String = throw FlutterError("unsupported", "Folder import is available on macOS.", null)
+
+    override suspend fun voices(): List<VoiceInfo> = emptyList()
+
+    override suspend fun createVoiceAsset(request: VoiceRequest): String =
+        throw FlutterError("unsupported", "Voice clips are available on macOS.", null)
 
     override suspend fun commitAssetUpload(
         uploadId: String,

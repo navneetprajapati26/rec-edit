@@ -10,6 +10,9 @@ actor VisualUploadService {
     "video/mp4": "mp4",
     "video/quicktime": "mov",
     "video/x-m4v": "m4v",
+    "audio/mp4": "m4a",
+    "audio/mpeg": "mp3",
+    "audio/wav": "wav",
   ]
   static let thumbnailMimeToExt: [String: String] = [
     "image/png": "png",
@@ -78,7 +81,7 @@ actor VisualUploadService {
       throw MediaFailure("Too many concurrent visual uploads (maximum \(Self.maxConcurrentSessions)).")
     }
     guard let ext = Self.mimeToExt[mimeType] else {
-      throw MediaFailure("Unsupported visual upload MIME type. Use video/mp4, video/quicktime, or video/x-m4v.")
+      throw MediaFailure("Unsupported visual upload MIME type. Use video/mp4, video/quicktime, video/x-m4v, audio/mp4, audio/mpeg, or audio/wav.")
     }
     guard expectedBytes > 0, expectedBytes <= Self.maxUploadBytes else {
       throw MediaFailure("Visual upload size must be between 1 byte and 50 MB.")
@@ -286,7 +289,12 @@ actor VisualUploadService {
       throw MediaFailure("Upload staging file verification failed.")
     }
 
-    _ = try await storage.validateVisualAsset(at: session.stagingURL)
+    let isAudio = SchemaV2.audioExtensions.contains(session.ext)
+    if isAudio {
+      try await storage.validateAudioAsset(at: session.stagingURL)
+    } else {
+      _ = try await storage.validateVisualAsset(at: session.stagingURL)
+    }
     let folder = try await storage.location(session.projectId)
     var project = try ProjectStorageService.read(folder)
     guard project.assets.count < SchemaV2.maxAssets else {
@@ -325,7 +333,7 @@ actor VisualUploadService {
       throw MediaFailure("Asset destination verification failed.")
     }
 
-    let kind = origin == "ai_generated" ? "ai_video" : "imported_video"
+    let kind = isAudio ? "audio" : origin == "ai_generated" ? "ai_video" : "imported_video"
     let metadata = (prompt != nil || scriptBeatRef != nil || transcriptRef != nil)
       ? AssetMetadata(prompt: prompt, scriptBeatRef: scriptBeatRef, transcriptRef: transcriptRef)
       : nil
@@ -339,6 +347,8 @@ actor VisualUploadService {
       metadata: metadata
     )
 
+    // Another import or an edit may have been saved while this file was read.
+    project = try ProjectStorageService.read(folder)
     project.assets.append(asset)
     var replacedClip: TimelineClip?
     if let replaceClipId {
@@ -347,6 +357,9 @@ actor VisualUploadService {
         throw MediaFailure("Clip to replace was not found on the timeline.")
       }
       var clip = project.clips[index]
+      guard !isAudio || clip.isAudio else {
+        throw MediaFailure("An audio file can only replace a clip on an audio track.")
+      }
       let slotDuration = max(1, clip.timelineEndMs - clip.timelineStartMs)
       clip.assetId = asset.id
       clip.placeholder = false

@@ -283,8 +283,10 @@ void main() {
       'rows': 2,
       'imageFormat': 'png',
     });
-    await expectLater(call('get_current_layout'), throwsFormatException);
+    // A call made meanwhile waits for its turn instead of failing.
+    final layout = call('get_current_layout');
     final sheet = await first;
+    expect((await layout)['layout'], isNotNull);
     expect(sheet['timestamps'].length, 4);
     expect(base64Decode(sheet['_images'][0]['data']).first, 137);
     final graph = await Inspection(

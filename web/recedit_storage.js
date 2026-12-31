@@ -162,9 +162,12 @@ globalThis.RECeditStorage = (() => {
     return { storage: 'indexeddb', fileName };
   }
 
+  // Browsers know no type for some of these extensions.
+  const AUDIO_TYPES = { m4a: 'audio/mp4', mp3: 'audio/mpeg', wav: 'audio/wav', aif: 'audio/aiff', aiff: 'audio/aiff', caf: 'audio/x-caf' };
+
   async function readMediaBlob(projectId, kind, sourceMeta) {
     const fileName = sourceMeta?.fileName;
-    const mimeType = sourceMeta?.mime || (kind === 'microphone' ? 'audio/webm' : 'video/webm');
+    const mimeType = sourceMeta?.mime || AUDIO_TYPES[fileName?.split('.').pop()] || (kind === 'microphone' ? 'audio/webm' : 'video/webm');
     let prefix;
     if (fileName) {
       try {

@@ -17,8 +17,8 @@ extension Inspect on Integration {
     }
     final original = a['timelineMode'] == 'original';
     final command = images.contains(n);
-    final state = clone(e.edit);
-    if (e.previewEdit != null) state['ranges'] = e.previewEdit!.retained;
+    final clipProject = e.isMultiClipProject;
+    var state = _shownEdit(e);
     if (a['proposalId'] != null) {
       final draft = e.drafts[a['proposalId']];
       if (draft == null) invalid('Unknown or stale proposal');
@@ -34,7 +34,15 @@ extension Inspect on Integration {
       if (error != null) invalid(error);
       applyPresetToEdit(state, preset);
     }
-    if (original) {
+    if (original && clipProject) {
+      final shown = _pictureAt(state, e.position);
+      final assetId = a['assetId'] as String? ?? shown?.assetId;
+      if (assetId == null) {
+        invalid('Pass assetId: there is no picture at the playhead.');
+      }
+      state = _originalState(state, assetId);
+      if (shown?.assetId == assetId) a['timestampMs'] ??= shown!.sourceMs;
+    } else if (original) {
       state['ranges'] = [
         [0, e.project['duration']],
       ];
@@ -73,12 +81,19 @@ extension Inspect on Integration {
       final int index = a['index'] ?? 0;
       if (index >= rows.length) invalid('Analyze silence first');
       final row = rows[index];
-      final int start = e.timeline.editedAt(row['sourceStart'])!;
+      // Its edited times are those of the timeline that was analyzed.
+      if (e.previewEdit != null) {
+        invalid('Restore the preview first: preview_edits with restore true.');
+      }
+      if (e.operation?.result?['revision'] != e.revision) {
+        invalid('The timeline changed. Analyze silence again.');
+      }
+      final List edited = row['edited'];
       final scan = Inspection(e, state, {
-        'startMs': start,
-        'endMs': start + row['duration'],
+        'startMs': edited.first,
+        'endMs': edited.last,
         'maximumWidth': a['maximumWidth'] ?? 480,
-        'source': 'screen',
+        'source': _watchedSource(state),
       });
       return {
         'section': row,
@@ -98,21 +113,31 @@ extension Inspect on Integration {
     }
     if (n == 'get_video_contact_sheet') return inspect.sheet();
     final int pos =
-        a['timestampMs'] ?? min(e.position, inspect.timeline.duration - 1);
+        a['timestampMs'] ?? min(e.position, inspect.effectiveDuration - 1);
     if (n == 'get_before_after_frame') {
-      if (original || pos >= inspect.timeline.duration) {
+      if (original || pos >= inspect.effectiveDuration) {
         invalid('Use edited time for comparison');
       }
-      final src = inspect.timeline.sourceAt(pos);
-      final first = await Inspection(
-        e,
-        {
+      final Json before;
+      final int src;
+      if (clipProject) {
+        final shown = _pictureAt(state, pos);
+        if (shown == null) invalid('There is no picture at that time.');
+        before = _originalState(state, shown.assetId);
+        src = shown.sourceMs;
+      } else {
+        src = inspect.timeline.sourceAt(pos);
+        before = {
           ...state,
           'ranges': [
             [0, e.project['duration']],
           ],
           'layout': e.project['initialLayout'] ?? builtins()[tutorial],
-        },
+        };
+      }
+      final first = await Inspection(
+        e,
+        before,
         {...a, 'timelineMode': 'original'},
       ).images([src]);
       final second = await inspect.images([pos]);
@@ -128,4 +153,29 @@ extension Inspect on Integration {
         : [pos];
     return inspect.images(times);
   }
+}
+
+/// The recorded screen at [ms] of a project with clips, or the picture in front.
+({String assetId, int sourceMs})? _pictureAt(Json state, int ms) =>
+    pictureSourceAt(state, ms, role: 'screen') ?? pictureSourceAt(state, ms);
+
+/// A project with clips showing only the whole source of [assetId], uncut.
+Json _originalState(Json state, String assetId) {
+  final asset = assetsOf(state).where((a) => a['id'] == assetId).firstOrNull;
+  if (asset == null) invalid('Asset not found: $assetId');
+  final roles = <Object?>{};
+  final clips = [
+    for (final c in clipsOf(state))
+      if (isClipOf(c, assetId) && !isAudioClip(c) && roles.add(c['sourceRole']))
+        {
+          ...c,
+          'groupId': null,
+          'sourceStartMs': 0,
+          'sourceEndMs': asset['mediaDurationMs'],
+          'timelineStartMs': 0,
+          'timelineEndMs': asset['mediaDurationMs'],
+        },
+  ];
+  if (clips.isEmpty) invalid('Asset $assetId has no picture on the timeline.');
+  return {...state, 'clips': clips, 'groups': const <Json>[]};
 }

@@ -25,6 +25,8 @@
 		A7F100000000000000000002 /* track_migration.json in Resources */ = {isa = PBXBuildFile; fileRef = A7F200000000000000000002 /* track_migration.json */; };
 		A7F100000000000000000003 /* phone_link_v1.json in Resources */ = {isa = PBXBuildFile; fileRef = A7F200000000000000000003 /* phone_link_v1.json */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
+		AA9B1BA139B3F8BE8EF1713E /* ImportExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB9B1BA139B3F8BE8EF1713E /* ImportExportTests.swift */; };
+		AAB341316090AF825BE6B559 /* SpeechVoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBB341316090AF825BE6B559 /* SpeechVoiceTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
 		33CC10F32044A3C60003C045 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F22044A3C60003C045 /* Assets.xcassets */; };
@@ -36,6 +38,9 @@
 		AA23A35A27930D5B8BA7AF72 /* FrameSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB23A35A27930D5B8BA7AF72 /* FrameSampler.swift */; };
 		AA23A35A27930D5B8BA7AF61 /* AudioAnalysisService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB23A35A27930D5B8BA7AF61 /* AudioAnalysisService.swift */; };
 		AA23A35A27930D5B8BA7AF83 /* SpeechAnalysisService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB23A35A27930D5B8BA7AF83 /* SpeechAnalysisService.swift */; };
+		AA8DFED942140039A6E23871 /* LoudnessMeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB8DFED942140039A6E23871 /* LoudnessMeter.swift */; };
+		AA4F65A4A6BEA1D08CEDA765 /* MediaFolderStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB4F65A4A6BEA1D08CEDA765 /* MediaFolderStore.swift */; };
+		AADC2841016DE170499F8458 /* VoiceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBDC2841016DE170499F8458 /* VoiceService.swift */; };
 		AA88497A31017B5F029F4ED3 /* ProjectBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB88497A31017B5F029F4ED3 /* ProjectBridge.swift */; };
 		AA3C29DF93E0E95ECA90DB63 /* EditComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB3C29DF93E0E95ECA90DB63 /* EditComposition.swift */; };
 		AAC30F980873585D39840075 /* MovieExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBC30F980873585D39840075 /* MovieExport.swift */; };
@@ -97,6 +102,8 @@
 		A7F200000000000000000003 /* phone_link_v1.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = phone_link_v1.json; path = ../test/fixtures/phone_link_v1.json; sourceTree = SOURCE_ROOT; };
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
+		BB9B1BA139B3F8BE8EF1713E /* ImportExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportExportTests.swift; sourceTree = "<group>"; };
+		BBB341316090AF825BE6B559 /* SpeechVoiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechVoiceTests.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
 		335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GeneratedPluginRegistrant.swift; sourceTree = "<group>"; };
 		33CC10ED2044A3C60003C045 /* RECedit.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "RECedit.app"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -111,6 +118,9 @@
 		BB23A35A27930D5B8BA7AF72 /* FrameSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/FrameSampler.swift; sourceTree = "<group>"; };
 		BB23A35A27930D5B8BA7AF61 /* AudioAnalysisService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/AudioAnalysisService.swift; sourceTree = "<group>"; };
 		BB23A35A27930D5B8BA7AF83 /* SpeechAnalysisService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/SpeechAnalysisService.swift; sourceTree = "<group>"; };
+		BB8DFED942140039A6E23871 /* LoudnessMeter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/LoudnessMeter.swift; sourceTree = "<group>"; };
+		BB4F65A4A6BEA1D08CEDA765 /* MediaFolderStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/MediaFolderStore.swift; sourceTree = "<group>"; };
+		BBDC2841016DE170499F8458 /* VoiceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/VoiceService.swift; sourceTree = "<group>"; };
 		BB88497A31017B5F029F4ED3 /* ProjectBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/ProjectBridge.swift; sourceTree = "<group>"; };
 		BB3C29DF93E0E95ECA90DB63 /* EditComposition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/EditComposition.swift; sourceTree = "<group>"; };
 		BBC30F980873585D39840075 /* MovieExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/MovieExport.swift; sourceTree = "<group>"; };
@@ -167,6 +177,8 @@
 			isa = PBXGroup;
 			children = (
 				331C80D7294CF71000263BE5 /* RunnerTests.swift */,
+				BB9B1BA139B3F8BE8EF1713E /* ImportExportTests.swift */,
+				BBB341316090AF825BE6B559 /* SpeechVoiceTests.swift */,
 				A7F200000000000000000001 /* track_stacking.json */,
 				A7F200000000000000000002 /* track_migration.json */,
 				A7F200000000000000000003 /* phone_link_v1.json */,
@@ -239,6 +251,9 @@
 				BB23A35A27930D5B8BA7AF72 /* FrameSampler.swift */,
 				BB23A35A27930D5B8BA7AF61 /* AudioAnalysisService.swift */,
 				BB23A35A27930D5B8BA7AF83 /* SpeechAnalysisService.swift */,
+				BB8DFED942140039A6E23871 /* LoudnessMeter.swift */,
+				BB4F65A4A6BEA1D08CEDA765 /* MediaFolderStore.swift */,
+				BBDC2841016DE170499F8458 /* VoiceService.swift */,
 				BB88497A31017B5F029F4ED3 /* ProjectBridge.swift */,
 				BB3C29DF93E0E95ECA90DB63 /* EditComposition.swift */,
 				BBC30F980873585D39840075 /* MovieExport.swift */,
@@ -443,6 +458,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */,
+				AA9B1BA139B3F8BE8EF1713E /* ImportExportTests.swift in Sources */,
+				AAB341316090AF825BE6B559 /* SpeechVoiceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -457,6 +474,9 @@
 				AA23A35A27930D5B8BA7AF72 /* FrameSampler.swift in Sources */,
 				AA23A35A27930D5B8BA7AF61 /* AudioAnalysisService.swift in Sources */,
 				AA23A35A27930D5B8BA7AF83 /* SpeechAnalysisService.swift in Sources */,
+				AA8DFED942140039A6E23871 /* LoudnessMeter.swift in Sources */,
+				AA4F65A4A6BEA1D08CEDA765 /* MediaFolderStore.swift in Sources */,
+				AADC2841016DE170499F8458 /* VoiceService.swift in Sources */,
 				AA88497A31017B5F029F4ED3 /* ProjectBridge.swift in Sources */,
 				AA3C29DF93E0E95ECA90DB63 /* EditComposition.swift in Sources */,
 				AAC30F980873585D39840075 /* MovieExport.swift in Sources */,

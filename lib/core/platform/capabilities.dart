@@ -37,6 +37,9 @@ class PlatformCapabilities {
     required this.disabledReasons,
     this.phoneAsCamera = false,
     this.canBeWebcam = false,
+    this.supportsMediaFolders = false,
+    this.supportsVoiceClips = false,
+    this.supportsLoudness = false,
   });
 
   final PlatformKind platform;
@@ -78,6 +81,15 @@ class PlatformCapabilities {
 
   /// This device can be the camera of a computer running RECedit.
   final bool canBeWebcam;
+
+  /// The user can choose fixed folders for imports and exports.
+  final bool supportsMediaFolders;
+
+  /// Text can be turned into a spoken audio clip.
+  final bool supportsVoiceClips;
+
+  /// An export can be brought to a chosen loudness (`ExportOptions.targetLufs`).
+  final bool supportsLoudness;
 
   bool get isWeb => platform == PlatformKind.web;
   bool get isMacOS => platform == PlatformKind.macos;
@@ -123,6 +135,9 @@ class PlatformCapabilities {
     'disabledReasons': disabledReasons,
     'phoneAsCamera': phoneAsCamera,
     'canBeWebcam': canBeWebcam,
+    'supportsMediaFolders': supportsMediaFolders,
+    'supportsVoiceClips': supportsVoiceClips,
+    'supportsLoudness': supportsLoudness,
   };
 }
 

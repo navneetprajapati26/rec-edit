@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'catalog.dart';
+import 'media_catalog.dart';
 import 'tools.dart';
 
 /// What a client may do with one permission.
@@ -93,6 +94,7 @@ Set<int> rightsFor(String tool) {
 }
 
 Set<int> _specificRights(String n) {
+  if (mediaToolNames.contains(n)) return mediaToolRights(n);
   if (capture.contains(n)) return {15};
   if (playback.contains(n)) return {12};
   if (presetWrites.contains(n)) return {16};

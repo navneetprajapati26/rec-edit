@@ -72,6 +72,7 @@ external JSPromise<JSString> _analyzeSpeech(
   String id,
   String ranges,
   String locale,
+  String? assetId,
 );
 @JS('recedit.cancelSpeech')
 external void _cancelSpeech(String operation);
@@ -85,6 +86,8 @@ external JSPromise<JSString> _createContainer(
 );
 @JS('recedit.importAsset')
 external JSPromise<JSString?> _importAsset(String projectId);
+@JS('recedit.importAssets')
+external JSPromise<JSString> _importAssets(String projectId);
 @JS('recedit.registerPlaceholder')
 external JSPromise<JSString> _registerPlaceholder(String id, String asset);
 @JS('recedit.assetAction')
@@ -293,6 +296,7 @@ class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {
             : 'Browser IndexedDB',
         fileManagerLabel: 'Download project JSON',
         phoneAsCamera: phoneUnavailable == null,
+        supportsLoudness: true,
         disabledReasons: disabled,
       );
     } catch (_) {
@@ -304,6 +308,7 @@ class WebPlatformCapabilitiesService implements PlatformCapabilitiesService {
   static PlatformCapabilities _defaultWebCapabilities() =>
       const PlatformCapabilities(
         platform: PlatformKind.web,
+        supportsLoudness: true,
         displayName: 'Web Browser',
         screenCapture: true,
         cameraCapture: true,
@@ -402,7 +407,7 @@ class WebRecorderHostApi implements RecorderHostApi {
   );
 
   @override
-  Future<String> getNativeVersion() async => '1.1.1-web';
+  Future<String> getNativeVersion() async => '1.2.0-web';
 
   @override
   Future<RecorderPermissions> checkPermissions() async {
@@ -641,6 +646,9 @@ class WebProjectApi implements ProjectApi {
           'video/mp4',
           'video/quicktime',
           'video/x-m4v',
+          'audio/mp4',
+          'audio/mpeg',
+          'audio/wav',
         }.contains(mimeType)) {
       throw const FormatException('Invalid visual upload.');
     }
@@ -735,6 +743,40 @@ class WebProjectApi implements ProjectApi {
   @override
   Future<String?> importAsset(String projectId) async =>
       (await _importAsset(projectId).toDart)?.toDart;
+
+  @override
+  Future<List<String>> importAssets(String projectId) async {
+    final raw = (await _importAssets(projectId).toDart).toDart;
+    return [for (final asset in jsonDecode(raw) as List) jsonEncode(asset)];
+  }
+
+  @override
+  Future<MediaFolderInfo?> chooseMediaFolder(MediaFolder folder) async => null;
+
+  @override
+  Future<MediaFolderInfo?> mediaFolder(MediaFolder folder) async => null;
+
+  @override
+  Future<void> forgetMediaFolder(MediaFolder folder) async {}
+
+  @override
+  Future<List<FolderFile>> importFolderFiles() async => const [];
+
+  @override
+  Future<String> importFolderFile(
+    String projectId,
+    String path,
+    String? label,
+    String origin,
+  ) async =>
+      throw UnsupportedError('Folder import is available in the Mac app.');
+
+  @override
+  Future<List<VoiceInfo>> voices() async => const [];
+
+  @override
+  Future<String> createVoiceAsset(VoiceRequest request) async =>
+      throw UnsupportedError('Voice clips are available in the Mac app.');
 
   @override
   Future<String> commitAssetUpload(
@@ -997,6 +1039,7 @@ class WebProjectApi implements ProjectApi {
       'mbps': options.mbps,
       'rangeJson': options.rangeJson,
       'omitAudio': options.omitAudio ?? false,
+      'targetLufs': options.targetLufs,
     });
     return (await _exportMovie(json, name).toDart)?.toDart;
   }
@@ -1035,6 +1078,7 @@ class WebProjectApi implements ProjectApi {
       'after': request.after,
       'pause': request.pause,
       'adaptive': request.adaptive,
+      'assetId': request.assetId,
     });
     final raw = (await _analyzeAudio(reqJson).toDart).toDart;
     final list = jsonDecode(raw) as List;
@@ -1069,6 +1113,7 @@ class WebProjectApi implements ProjectApi {
         for (final span in request.spans) [span.start, span.end],
       ]),
       locale,
+      request.assetId,
     ).toDart;
     final result = jsonDecode(raw.toDart) as Map;
     return SpeechResult(

@@ -105,7 +105,7 @@ actor EditAssetCache {
       }
       return existing.asset
     }
-    let fresh = AVURLAsset(url: resolved)
+    let fresh = SchemaV2.mediaAsset(resolved)
     entries[key] = (modified, size, fresh, nil)
     order.removeAll { $0 == key }
     order.append(key)

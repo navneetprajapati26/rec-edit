@@ -179,6 +179,12 @@ class _McpPermissionsPanelState extends ConsumerState<McpPermissionsPanel> {
                       ),
                     ),
                     Text(accessSummary(m, _all), style: small),
+                    Text(
+                      m.neverAsks
+                          ? 'Edits apply and recordings start without asking.'
+                          : 'Allow also applies edits and starts recordings without asking.',
+                      style: small,
+                    ),
                   ],
                 ),
               ),
@@ -232,7 +238,9 @@ class _McpPermissionsPanelState extends ConsumerState<McpPermissionsPanel> {
             children: [
               Expanded(
                 child: Text(
-                  m.automatic
+                  m.neverAsks
+                      ? 'RECedit will not ask.'
+                      : m.automatic
                       ? 'Auto-apply is on: allowed edits apply without asking.'
                       : 'RECedit still asks before it applies an edit or starts recording.',
                   style: small,

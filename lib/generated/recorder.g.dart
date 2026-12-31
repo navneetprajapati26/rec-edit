@@ -177,6 +177,12 @@ enum EditorAction {
   revealExport;
 }
 
+/// A folder the user approved in a system dialog. Its path never leaves the app.
+enum MediaFolder {
+  imports,
+  exports;
+}
+
 /// reconnecting: the link dropped and the same phone may come back without a new code.
 enum PhoneLinkState {
   idle,
@@ -839,6 +845,8 @@ class ExportOptions {
     required this.mbps,
     this.rangeJson,
     this.omitAudio,
+    this.targetLufs,
+    this.toExportFolder,
   });
 
   int height;
@@ -853,6 +861,12 @@ class ExportOptions {
 
   bool? omitAudio;
 
+  /// Integrated loudness of the exported sound, for example -14. Null keeps the mix.
+  double? targetLufs;
+
+  /// Save in the approved export folder, under a free name, without a save panel.
+  bool? toExportFolder;
+
   List<Object?> _toList() {
     return <Object?>[
       height,
@@ -861,6 +875,8 @@ class ExportOptions {
       mbps,
       rangeJson,
       omitAudio,
+      targetLufs,
+      toExportFolder,
     ];
   }
 
@@ -876,6 +892,8 @@ class ExportOptions {
       mbps: result[3]! as int,
       rangeJson: result[4] as String?,
       omitAudio: result[5] as bool?,
+      targetLufs: result[6] as double?,
+      toExportFolder: result[7] as bool?,
     );
   }
 
@@ -888,7 +906,7 @@ class ExportOptions {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(height, other.height) && _deepEquals(fps, other.fps) && _deepEquals(hevc, other.hevc) && _deepEquals(mbps, other.mbps) && _deepEquals(rangeJson, other.rangeJson) && _deepEquals(omitAudio, other.omitAudio);
+    return _deepEquals(height, other.height) && _deepEquals(fps, other.fps) && _deepEquals(hevc, other.hevc) && _deepEquals(mbps, other.mbps) && _deepEquals(rangeJson, other.rangeJson) && _deepEquals(omitAudio, other.omitAudio) && _deepEquals(targetLufs, other.targetLufs) && _deepEquals(toExportFolder, other.toExportFolder);
   }
 
   @override
@@ -897,7 +915,257 @@ class ExportOptions {
 
   @override
   String toString() {
-    return 'ExportOptions(height: $height, fps: $fps, hevc: $hevc, mbps: $mbps, rangeJson: $rangeJson, omitAudio: $omitAudio)';
+    return 'ExportOptions(height: $height, fps: $fps, hevc: $hevc, mbps: $mbps, rangeJson: $rangeJson, omitAudio: $omitAudio, targetLufs: $targetLufs, toExportFolder: $toExportFolder)';
+  }
+}
+
+class MediaFolderInfo {
+  MediaFolderInfo({
+    required this.name,
+    required this.available,
+  });
+
+  String name;
+
+  bool available;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      name,
+      available,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static MediaFolderInfo decode(Object result) {
+    result as List<Object?>;
+    return MediaFolderInfo(
+      name: result[0]! as String,
+      available: result[1]! as bool,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! MediaFolderInfo || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(name, other.name) && _deepEquals(available, other.available);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'MediaFolderInfo(name: $name, available: $available)';
+  }
+}
+
+class FolderFile {
+  FolderFile({
+    required this.path,
+    required this.kind,
+    required this.bytes,
+    required this.modifiedMs,
+  });
+
+  /// Relative to the approved folder.
+  String path;
+
+  /// video, audio or image.
+  String kind;
+
+  int bytes;
+
+  int modifiedMs;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      path,
+      kind,
+      bytes,
+      modifiedMs,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static FolderFile decode(Object result) {
+    result as List<Object?>;
+    return FolderFile(
+      path: result[0]! as String,
+      kind: result[1]! as String,
+      bytes: result[2]! as int,
+      modifiedMs: result[3]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! FolderFile || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(path, other.path) && _deepEquals(kind, other.kind) && _deepEquals(bytes, other.bytes) && _deepEquals(modifiedMs, other.modifiedMs);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'FolderFile(path: $path, kind: $kind, bytes: $bytes, modifiedMs: $modifiedMs)';
+  }
+}
+
+class VoiceInfo {
+  VoiceInfo({
+    required this.id,
+    required this.name,
+    required this.language,
+    required this.quality,
+  });
+
+  String id;
+
+  String name;
+
+  String language;
+
+  /// standard, enhanced or premium.
+  String quality;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      id,
+      name,
+      language,
+      quality,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static VoiceInfo decode(Object result) {
+    result as List<Object?>;
+    return VoiceInfo(
+      id: result[0]! as String,
+      name: result[1]! as String,
+      language: result[2]! as String,
+      quality: result[3]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! VoiceInfo || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(id, other.id) && _deepEquals(name, other.name) && _deepEquals(language, other.language) && _deepEquals(quality, other.quality);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'VoiceInfo(id: $id, name: $name, language: $language, quality: $quality)';
+  }
+}
+
+class VoiceRequest {
+  VoiceRequest({
+    required this.projectId,
+    required this.text,
+    this.voiceId,
+    this.language,
+    this.rate,
+    this.pitch,
+    this.label,
+  });
+
+  String projectId;
+
+  String text;
+
+  String? voiceId;
+
+  String? language;
+
+  /// Speed relative to the voice's normal speed, 0.5 to 2.
+  double? rate;
+
+  /// 0.5 to 2.
+  double? pitch;
+
+  String? label;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      projectId,
+      text,
+      voiceId,
+      language,
+      rate,
+      pitch,
+      label,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static VoiceRequest decode(Object result) {
+    result as List<Object?>;
+    return VoiceRequest(
+      projectId: result[0]! as String,
+      text: result[1]! as String,
+      voiceId: result[2] as String?,
+      language: result[3] as String?,
+      rate: result[4] as double?,
+      pitch: result[5] as double?,
+      label: result[6] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! VoiceRequest || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(projectId, other.projectId) && _deepEquals(text, other.text) && _deepEquals(voiceId, other.voiceId) && _deepEquals(language, other.language) && _deepEquals(rate, other.rate) && _deepEquals(pitch, other.pitch) && _deepEquals(label, other.label);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'VoiceRequest(projectId: $projectId, text: $text, voiceId: $voiceId, language: $language, rate: $rate, pitch: $pitch, label: $label)';
   }
 }
 
@@ -962,6 +1230,7 @@ class AudioRequest {
     required this.after,
     required this.pause,
     required this.adaptive,
+    this.assetId,
   });
 
   String operation;
@@ -982,6 +1251,9 @@ class AudioRequest {
 
   bool adaptive;
 
+  /// The asset the spans belong to. Null uses the first audible clip.
+  String? assetId;
+
   List<Object?> _toList() {
     return <Object?>[
       operation,
@@ -993,6 +1265,7 @@ class AudioRequest {
       after,
       pause,
       adaptive,
+      assetId,
     ];
   }
 
@@ -1011,6 +1284,7 @@ class AudioRequest {
       after: result[6]! as int,
       pause: result[7]! as int,
       adaptive: result[8]! as bool,
+      assetId: result[9] as String?,
     );
   }
 
@@ -1023,7 +1297,7 @@ class AudioRequest {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(operation, other.operation) && _deepEquals(projectId, other.projectId) && _deepEquals(spans, other.spans) && _deepEquals(threshold, other.threshold) && _deepEquals(minimum, other.minimum) && _deepEquals(before, other.before) && _deepEquals(after, other.after) && _deepEquals(pause, other.pause) && _deepEquals(adaptive, other.adaptive);
+    return _deepEquals(operation, other.operation) && _deepEquals(projectId, other.projectId) && _deepEquals(spans, other.spans) && _deepEquals(threshold, other.threshold) && _deepEquals(minimum, other.minimum) && _deepEquals(before, other.before) && _deepEquals(after, other.after) && _deepEquals(pause, other.pause) && _deepEquals(adaptive, other.adaptive) && _deepEquals(assetId, other.assetId);
   }
 
   @override
@@ -1032,7 +1306,7 @@ class AudioRequest {
 
   @override
   String toString() {
-    return 'AudioRequest(operation: $operation, projectId: $projectId, spans: $spans, threshold: $threshold, minimum: $minimum, before: $before, after: $after, pause: $pause, adaptive: $adaptive)';
+    return 'AudioRequest(operation: $operation, projectId: $projectId, spans: $spans, threshold: $threshold, minimum: $minimum, before: $before, after: $after, pause: $pause, adaptive: $adaptive, assetId: $assetId)';
   }
 }
 
@@ -1112,6 +1386,7 @@ class SpeechRequest {
     required this.projectId,
     required this.spans,
     this.locale,
+    this.assetId,
   });
 
   String operation;
@@ -1122,12 +1397,16 @@ class SpeechRequest {
 
   String? locale;
 
+  /// The asset the spans belong to. Null uses the first audible clip.
+  String? assetId;
+
   List<Object?> _toList() {
     return <Object?>[
       operation,
       projectId,
       spans,
       locale,
+      assetId,
     ];
   }
 
@@ -1141,6 +1420,7 @@ class SpeechRequest {
       projectId: result[1]! as String,
       spans: (result[2]! as List<Object?>).cast<AudioSpan>(),
       locale: result[3] as String?,
+      assetId: result[4] as String?,
     );
   }
 
@@ -1153,7 +1433,7 @@ class SpeechRequest {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(operation, other.operation) && _deepEquals(projectId, other.projectId) && _deepEquals(spans, other.spans) && _deepEquals(locale, other.locale);
+    return _deepEquals(operation, other.operation) && _deepEquals(projectId, other.projectId) && _deepEquals(spans, other.spans) && _deepEquals(locale, other.locale) && _deepEquals(assetId, other.assetId);
   }
 
   @override
@@ -1162,7 +1442,7 @@ class SpeechRequest {
 
   @override
   String toString() {
-    return 'SpeechRequest(operation: $operation, projectId: $projectId, spans: $spans, locale: $locale)';
+    return 'SpeechRequest(operation: $operation, projectId: $projectId, spans: $spans, locale: $locale, assetId: $assetId)';
   }
 }
 
@@ -1537,74 +1817,89 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is EditorAction) {
       buffer.putUint8(137);
       writeValue(buffer, value.index);
-    }    else if (value is PhoneLinkState) {
+    }    else if (value is MediaFolder) {
       buffer.putUint8(138);
       writeValue(buffer, value.index);
-    }    else if (value is WebcamState) {
+    }    else if (value is PhoneLinkState) {
       buffer.putUint8(139);
       writeValue(buffer, value.index);
-    }    else if (value is SystemInformation) {
+    }    else if (value is WebcamState) {
       buffer.putUint8(140);
-      writeValue(buffer, value.encode());
-    }    else if (value is RecorderPermissions) {
+      writeValue(buffer, value.index);
+    }    else if (value is SystemInformation) {
       buffer.putUint8(141);
       writeValue(buffer, value.encode());
-    }    else if (value is CameraDevice) {
+    }    else if (value is RecorderPermissions) {
       buffer.putUint8(142);
       writeValue(buffer, value.encode());
-    }    else if (value is MicrophoneDevice) {
+    }    else if (value is CameraDevice) {
       buffer.putUint8(143);
       writeValue(buffer, value.encode());
-    }    else if (value is DisplayDevice) {
+    }    else if (value is MicrophoneDevice) {
       buffer.putUint8(144);
       writeValue(buffer, value.encode());
-    }    else if (value is WindowDevice) {
+    }    else if (value is DisplayDevice) {
       buffer.putUint8(145);
       writeValue(buffer, value.encode());
-    }    else if (value is DeviceInventory) {
+    }    else if (value is WindowDevice) {
       buffer.putUint8(146);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingConfiguration) {
+    }    else if (value is DeviceInventory) {
       buffer.putUint8(147);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingResult) {
+    }    else if (value is RecordingConfiguration) {
       buffer.putUint8(148);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingStatus) {
+    }    else if (value is RecordingResult) {
       buffer.putUint8(149);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingError) {
+    }    else if (value is RecordingStatus) {
       buffer.putUint8(150);
       writeValue(buffer, value.encode());
-    }    else if (value is ExportOptions) {
+    }    else if (value is RecordingError) {
       buffer.putUint8(151);
       writeValue(buffer, value.encode());
-    }    else if (value is AudioSpan) {
+    }    else if (value is ExportOptions) {
       buffer.putUint8(152);
       writeValue(buffer, value.encode());
-    }    else if (value is AudioRequest) {
+    }    else if (value is MediaFolderInfo) {
       buffer.putUint8(153);
       writeValue(buffer, value.encode());
-    }    else if (value is QuietSection) {
+    }    else if (value is FolderFile) {
       buffer.putUint8(154);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeechRequest) {
+    }    else if (value is VoiceInfo) {
       buffer.putUint8(155);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeechSegment) {
+    }    else if (value is VoiceRequest) {
       buffer.putUint8(156);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeechResult) {
+    }    else if (value is AudioSpan) {
       buffer.putUint8(157);
       writeValue(buffer, value.encode());
-    }    else if (value is FrameSample) {
+    }    else if (value is AudioRequest) {
       buffer.putUint8(158);
       writeValue(buffer, value.encode());
-    }    else if (value is PhoneLinkStatus) {
+    }    else if (value is QuietSection) {
       buffer.putUint8(159);
       writeValue(buffer, value.encode());
-    }    else if (value is WebcamStatus) {
+    }    else if (value is SpeechRequest) {
       buffer.putUint8(160);
+      writeValue(buffer, value.encode());
+    }    else if (value is SpeechSegment) {
+      buffer.putUint8(161);
+      writeValue(buffer, value.encode());
+    }    else if (value is SpeechResult) {
+      buffer.putUint8(162);
+      writeValue(buffer, value.encode());
+    }    else if (value is FrameSample) {
+      buffer.putUint8(163);
+      writeValue(buffer, value.encode());
+    }    else if (value is PhoneLinkStatus) {
+      buffer.putUint8(164);
+      writeValue(buffer, value.encode());
+    }    else if (value is WebcamStatus) {
+      buffer.putUint8(165);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -1643,51 +1938,62 @@ class _PigeonCodec extends StandardMessageCodec {
         return value == null ? null : EditorAction.values[value];
       case 138:
         final value = readValue(buffer) as int?;
-        return value == null ? null : PhoneLinkState.values[value];
+        return value == null ? null : MediaFolder.values[value];
       case 139:
         final value = readValue(buffer) as int?;
-        return value == null ? null : WebcamState.values[value];
+        return value == null ? null : PhoneLinkState.values[value];
       case 140:
-        return SystemInformation.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : WebcamState.values[value];
       case 141:
-        return RecorderPermissions.decode(readValue(buffer)!);
+        return SystemInformation.decode(readValue(buffer)!);
       case 142:
-        return CameraDevice.decode(readValue(buffer)!);
+        return RecorderPermissions.decode(readValue(buffer)!);
       case 143:
-        return MicrophoneDevice.decode(readValue(buffer)!);
+        return CameraDevice.decode(readValue(buffer)!);
       case 144:
-        return DisplayDevice.decode(readValue(buffer)!);
+        return MicrophoneDevice.decode(readValue(buffer)!);
       case 145:
-        return WindowDevice.decode(readValue(buffer)!);
+        return DisplayDevice.decode(readValue(buffer)!);
       case 146:
-        return DeviceInventory.decode(readValue(buffer)!);
+        return WindowDevice.decode(readValue(buffer)!);
       case 147:
-        return RecordingConfiguration.decode(readValue(buffer)!);
+        return DeviceInventory.decode(readValue(buffer)!);
       case 148:
-        return RecordingResult.decode(readValue(buffer)!);
+        return RecordingConfiguration.decode(readValue(buffer)!);
       case 149:
-        return RecordingStatus.decode(readValue(buffer)!);
+        return RecordingResult.decode(readValue(buffer)!);
       case 150:
-        return RecordingError.decode(readValue(buffer)!);
+        return RecordingStatus.decode(readValue(buffer)!);
       case 151:
-        return ExportOptions.decode(readValue(buffer)!);
+        return RecordingError.decode(readValue(buffer)!);
       case 152:
-        return AudioSpan.decode(readValue(buffer)!);
+        return ExportOptions.decode(readValue(buffer)!);
       case 153:
-        return AudioRequest.decode(readValue(buffer)!);
+        return MediaFolderInfo.decode(readValue(buffer)!);
       case 154:
-        return QuietSection.decode(readValue(buffer)!);
+        return FolderFile.decode(readValue(buffer)!);
       case 155:
-        return SpeechRequest.decode(readValue(buffer)!);
+        return VoiceInfo.decode(readValue(buffer)!);
       case 156:
-        return SpeechSegment.decode(readValue(buffer)!);
+        return VoiceRequest.decode(readValue(buffer)!);
       case 157:
-        return SpeechResult.decode(readValue(buffer)!);
+        return AudioSpan.decode(readValue(buffer)!);
       case 158:
-        return FrameSample.decode(readValue(buffer)!);
+        return AudioRequest.decode(readValue(buffer)!);
       case 159:
-        return PhoneLinkStatus.decode(readValue(buffer)!);
+        return QuietSection.decode(readValue(buffer)!);
       case 160:
+        return SpeechRequest.decode(readValue(buffer)!);
+      case 161:
+        return SpeechSegment.decode(readValue(buffer)!);
+      case 162:
+        return SpeechResult.decode(readValue(buffer)!);
+      case 163:
+        return FrameSample.decode(readValue(buffer)!);
+      case 164:
+        return PhoneLinkStatus.decode(readValue(buffer)!);
+      case 165:
         return WebcamStatus.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -3007,6 +3313,153 @@ class ProjectApi {
     )
     ;
     return pigeonVar_replyValue as String?;
+  }
+
+  /// Like [importAsset], for several files. Returns the added assets.
+  Future<List<String>> importAssets(String projectId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.importAssets$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return (pigeonVar_replyValue! as List<Object?>).cast<String>();
+  }
+
+  /// Asks the user for a folder. Null when they cancel.
+  Future<MediaFolderInfo?> chooseMediaFolder(MediaFolder folder) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.chooseMediaFolder$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[folder]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as MediaFolderInfo?;
+  }
+
+  Future<MediaFolderInfo?> mediaFolder(MediaFolder folder) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.mediaFolder$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[folder]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as MediaFolderInfo?;
+  }
+
+  Future<void> forgetMediaFolder(MediaFolder folder) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.forgetMediaFolder$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[folder]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  /// Usable media in the approved import folder.
+  Future<List<FolderFile>> importFolderFiles() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.importFolderFiles$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return (pigeonVar_replyValue! as List<Object?>).cast<FolderFile>();
+  }
+
+  Future<String> importFolderFile(String projectId, String path, String? label, String origin) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.importFolderFile$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId, path, label, origin]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<List<VoiceInfo>> voices() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.voices$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return (pigeonVar_replyValue! as List<Object?>).cast<VoiceInfo>();
+  }
+
+  /// Speaks the text with a system voice, on this device, into an audio asset.
+  Future<String> createVoiceAsset(VoiceRequest request) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.createVoiceAsset$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[request]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
   }
 
   Future<String> commitAssetUpload(String uploadId, String origin, String? prompt, String? scriptBeatRef, String? transcriptRef, String? replaceClipId) async {

@@ -81,7 +81,7 @@ struct RunnerTests {
       path: "/a/Media/sources.mov", trackID: 3, inode: 10, size: 500, modified: 100.0,
       locale: "en_US", spans: [AudioSpan(start: 0, end: 1200)])
     #expect(k0 == kSame)
-    #expect(k0.hasSuffix("|v1"))
+    #expect(k0.hasSuffix("|v2"))
     #expect(k0 != kSize && k0 != kMtime && k0 != kLocale && k0 != kSpans)
 
     let mediaURL = URL(fileURLWithPath: "/tmp/proj/Media/sources.mov")

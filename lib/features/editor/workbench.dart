@@ -63,7 +63,7 @@ extension WorkbenchEditing on EditorController {
       (state) => runEdit(
         state,
         {'action': 'add_marker', 'timestampMs': time},
-        project['duration'],
+        (project['duration'] as int?) ?? 0,
         {},
       ),
     );
@@ -107,7 +107,7 @@ extension WorkbenchEditing on EditorController {
       _pruneClipSelection();
       revision = _submitted = saved = version;
       proposal = null;
-      operation = null;
+      if (operation?.active != true) operation = null;
       drafts.clear();
       markIn = markOut = null;
       position = position.clamp(0, duration);
@@ -159,6 +159,8 @@ extension WorkbenchEditing on EditorController {
         mbps: config['mbps'],
         rangeJson: selection == null ? null : jsonEncode(selection),
         omitAudio: config['omitAudio'],
+        targetLufs: (config['targetLufs'] as num?)?.toDouble(),
+        toExportFolder: config['toExportFolder'] == true,
       ),
       config['filename'],
     );
@@ -168,16 +170,30 @@ extension WorkbenchEditing on EditorController {
   Future<void> exportJob() async {
     externalBusy = true;
     refresh();
-    exportStatus = {'operationId': uniqueId(), 'state': 'saving'};
+    progress = 0;
+    final status = exportStatus = {
+      'operationId': uniqueId(),
+      'state': 'saving',
+      'progress': 0.0,
+    };
     try {
       final path = await render(exportConfig);
-      exportStatus.addAll(
-        path == null
-            ? {'state': 'cancelled'}
-            : {'state': 'completed', ...jsonDecode(await api.exportMetadata())},
-      );
-    } catch (_) {
-      exportStatus['state'] = 'failed';
+      if (path == null) {
+        status['state'] = 'cancelled';
+      } else {
+        // The polled progress can lag behind the finished file.
+        progress = 1;
+        status.addAll({
+          ...jsonDecode(await api.exportMetadata()) as Json,
+          'state': 'completed',
+          'progress': 1.0,
+        });
+      }
+    } catch (err) {
+      status.addAll({
+        'state': 'failed',
+        'error': errorText(err, 'Export failed.'),
+      });
     } finally {
       externalBusy = false;
       refresh();

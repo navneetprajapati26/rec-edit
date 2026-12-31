@@ -9,7 +9,8 @@ extension Encodable {
 enum SchemaV2 {
   static let imageExtensions = Set(["png", "jpg", "jpeg", "webp"])
   static let videoExtensions = Set(["mp4", "mov", "m4v"])
-  static let allowedExtensions = videoExtensions.union(imageExtensions)
+  static let audioExtensions = Set(["m4a", "mp3", "wav", "aif", "aiff", "caf"])
+  static let allowedExtensions = videoExtensions.union(imageExtensions).union(audioExtensions)
   static let validAssetKinds = Set([
     "screen_camera",
     "screen_only",
@@ -18,6 +19,7 @@ enum SchemaV2 {
     "ai_placeholder",
     "imported_video",
     "image",
+    "audio",
     "flattened_legacy",
     "script",
   ])
@@ -99,6 +101,15 @@ enum SchemaV2 {
     }
     let ext = filename[filename.index(after: dotIndex)...].lowercased()
     return allowedExtensions.contains(ext)
+  }
+
+  static func isAudioFile(_ path: String) -> Bool {
+    audioExtensions.contains((path as NSString).pathExtension.lowercased())
+  }
+
+  /// Opens a media file. Sound files need exact timing: the length of an MP3 is otherwise a guess.
+  static func mediaAsset(_ url: URL) -> AVURLAsset {
+    AVURLAsset(url: url, options: isAudioFile(url.path) ? [AVURLAssetPreferPreciseDurationAndTimingKey: true] : nil)
   }
 
   static func isValidThumbnailRelativePath(_ path: String) -> Bool {
@@ -360,6 +371,15 @@ struct ProjectAsset: Codable, Equatable {
     } else {
       guard let path = relativeMediaPath, SchemaV2.isValidRelativeMediaPath(path) else {
         throw MediaFailure("Invalid or missing asset relativeMediaPath.")
+      }
+      guard (kind == "audio") == SchemaV2.isAudioFile(path) else {
+        throw MediaFailure("The asset kind does not match its file type.")
+      }
+    }
+    if kind == "audio" {
+      guard width == 0, height == 0, Set(tracks.keys) == ["audio"],
+            origin == "imported" || origin == "ai_generated" else {
+        throw MediaFailure("Invalid audio asset.")
       }
     }
     guard mediaDurationMs > 0 else {

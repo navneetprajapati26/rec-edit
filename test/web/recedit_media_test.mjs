@@ -166,7 +166,7 @@ const canvasContext = () => new Proxy({}, {
 async function exporter({ supports = () => true, canvas = layout(), avcC = [1, 100, 0, 40, 255] } = {}) {
   const project = recording(['screen', 'camera'], { width: canvas.width, height: canvas.height });
   project.edit.layout = canvas;
-  const { recedit, state, context } = engine([project], opfs(project));
+  const { recedit, state, context, db } = engine([project], opfs(project));
   const probed = [];
   const configured = [];
   const downloads = [];
@@ -193,7 +193,7 @@ async function exporter({ supports = () => true, canvas = layout(), avcC = [1, 1
   downloads.length = 0;
   const run = options => recedit.exportMovie(
     JSON.stringify({ height: 1080, fps: 30, mbps: 12, rangeJson: '[[0,100]]', ...options }), 'Movie');
-  return { recedit, state, context, probed, configured, downloads, run };
+  return { recedit, state, context, db, probed, configured, downloads, run };
 }
 
 const portrait = () => ({ ...layout(), width: 1080, height: 1920 });
@@ -292,4 +292,178 @@ test('a phone is the camera: later recorder, same timeline, and it never replace
   const ran = recorders[0].stoppedAt - recorders[0].startedAt;
   assert.ok(Math.abs(saved.durationMs - ran) < 5, `duration ${saved.durationMs}, recorder ran ${ran}`);
   assert.deepEqual(modes, [true, false]);
+});
+
+// ---- Importing assets ----
+
+// Decodes a file whose bytes are JSON with its duration and channels; anything else fails.
+const fakeAudio = context => {
+  context.AudioContext = class {
+    async decodeAudioData(data) {
+      const { duration, channels } = JSON.parse(new TextDecoder().decode(data));
+      return { duration, numberOfChannels: channels, sampleRate: 48000 };
+    }
+    async close() {}
+  };
+};
+const soundFile = (name, duration = 2.5) => new File([JSON.stringify({ duration, channels: 2 })], name);
+
+async function importer() {
+  const run = engine([], {});
+  fakeAudio(run.context);
+  run.project = await run.recedit.createContainer('Voice', '', '');
+  await run.recedit.openProject(run.project);
+  run.status = () => JSON.parse(run.recedit.editorStatus());
+  return run;
+}
+
+test('an audio file becomes an audio asset without a picture', async () => {
+  const { recedit, state, db, project } = await importer();
+  for (const ext of ['m4a', 'mp3', 'wav', 'aif', 'aiff', 'caf']) {
+    const asset = JSON.parse(await recedit.importAsset(project, soundFile('Voice.' + ext.toUpperCase())));
+    assert.deepEqual([asset.kind, asset.width, asset.height, asset.fps, asset.channels, asset.mediaDurationMs, asset.origin],
+      ['audio', 0, 0, 0, 2, 2500, 'imported']);
+    assert.deepEqual(Object.keys(asset.tracks), ['audio']);
+    assert.ok(asset.relativeMediaPath.endsWith('.' + ext));
+    assert.ok(state.media[asset.relativeMediaPath.split('/').pop()], 'the file is stored');
+    assert.equal(await recedit.assetAction(project, asset.id, 'thumbnail', 0), null);
+  }
+  assert.equal(db.get(project).assets.length, 6);
+});
+
+test('audio this browser cannot decode is refused with a reason', async () => {
+  const { recedit, db, project } = await importer();
+  await assert.rejects(recedit.importAsset(project, new File(['?'], 'Old.aif')), /cannot read this audio file\. Import a copy as MP3/);
+  assert.equal(db.get(project).assets.length, 0);
+});
+
+test('one bad file does not lose the others, and is named once', async () => {
+  const { recedit, db, project, status } = await importer();
+  const files = [soundFile('one.mp3'), new File(['?'], 'broken.wav'), new File(['x'], 'notes.txt'), soundFile('two.m4a')];
+  const assets = JSON.parse(await recedit.importAssets(project, files));
+  assert.deepEqual(assets.map(a => a.label), ['one.mp3', 'two.m4a']);
+  assert.deepEqual(db.get(project).assets.map(a => a.label), ['one.mp3', 'two.m4a']);
+  const { error } = status();
+  assert.match(error, /broken\.wav: This browser cannot read/);
+  assert.match(error, /notes\.txt: Unsupported file format/);
+  assert.equal(status().error, '');
+  await assert.rejects(recedit.importAssets(project, [files[1], files[2]]), /broken\.wav[^]*notes\.txt/);
+  assert.equal(status().error, '');
+});
+
+test('the file chooser takes several files and a cancelled one adds nothing', async () => {
+  const { recedit, context, project } = await importer();
+  let input;
+  const choose = files => {
+    context.document.createElement = tag => tag !== 'input' ? element()
+      : input = { click() { if (files) { this.files = files; this.onchange(); } else this.oncancel(); } };
+  };
+  choose([soundFile('a.wav'), soundFile('b.wav')]);
+  assert.equal(JSON.parse(await recedit.importAssets(project)).length, 2);
+  assert.equal(input.multiple, true);
+  for (const ext of ['.mp4', '.png', '.m4a', '.caf']) assert.ok(input.accept.split(',').includes(ext), ext);
+  choose(null);
+  assert.equal(await recedit.importAssets(project), '[]');
+});
+
+test('an uploaded sound is an audio asset and cannot replace a picture', async () => {
+  const { recedit, context, db, project } = await importer();
+  context.File = File;
+  const bytes = new TextEncoder().encode(JSON.stringify({ duration: 1, channels: 1 }));
+  for (const [mime, ext] of [['audio/mp4', 'm4a'], ['audio/mpeg', 'mp3'], ['audio/wav', 'wav']]) {
+    const { asset } = JSON.parse(await recedit.finishUpload(project, mime, bytes, JSON.stringify({ label: 'Hi', origin: 'ai_generated' })));
+    assert.deepEqual([asset.kind, asset.origin, asset.relativeMediaPath.split('.').pop()], ['audio', 'ai_generated', ext]);
+  }
+  await recedit.updateMetadata(project, JSON.stringify({ clips: [{ id: 'c', sourceRole: 'video', timelineStartMs: 0, timelineEndMs: 1000 }] }));
+  await assert.rejects(recedit.finishUpload(project, 'audio/wav', bytes, '{"replaceClipId":"c"}'), /only replace an audio clip/);
+  assert.equal(db.get(project).assets.length, 3);
+});
+
+// ---- Speech and loudness ----
+
+test('unsupported speech analysis says so', async () => {
+  const { recedit, project } = await importer();
+  const result = JSON.parse(await recedit.analyzeSpeech('op', project, '[[0,1000]]', 'en-US', null));
+  assert.equal(result.available, false);
+  assert.match(result.reason, /not supported in this browser/);
+});
+
+const sine = (seconds, { rate = 48000, frequency = 997, level = 1 } = {}) =>
+  Float32Array.from({ length: seconds * rate }, (_, i) => level * Math.sin(2 * Math.PI * frequency * i / rate));
+const near = (actual, expected, by = 0.05) => assert.ok(Math.abs(actual - expected) <= by, `${actual}, not ${expected}`);
+
+test('loudness follows BS.1770', () => {
+  const { recedit } = engine([], {});
+  const measure = (channels, rate = 48000) => {
+    const meter = recedit.loudnessMeter(rate, channels.length);
+    // Uneven pieces must not change the result.
+    for (let at = 0; at < channels[0].length; at += 7001) meter.add(channels, at, Math.min(channels[0].length, at + 7001));
+    return meter.result();
+  };
+  for (const rate of [44100, 48000]) {
+    const tone = sine(4, { rate });
+    const one = measure([tone, new Float32Array(tone.length)], rate);
+    near(one.lufs, -3.01);
+    near(one.peak, 1, 0.001);
+    near(measure([tone, tone], rate).lufs, 0);
+  }
+  // Silence between sentences is left out of the average.
+  const spoken = new Float32Array(48000 * 12);
+  spoken.set(sine(4, { level: 0.1 }));
+  near(measure([spoken]).lufs, -23.01, 0.4);
+  assert.equal(measure([new Float32Array(48000)]).lufs, -Infinity);
+});
+
+test('the loudness gain is constant and keeps the peak at -1 dBFS', () => {
+  const { recedit } = engine([], {});
+  near(recedit.loudnessGain(-14, { lufs: -20, peak: 0.1 }), 10 ** (6 / 20), 1e-9);
+  near(recedit.loudnessGain(-14, { lufs: -20, peak: 0.9 }) * 0.9, 10 ** (-1 / 20), 1e-9);
+  near(recedit.loudnessGain(-14, { lufs: -8, peak: 1 }), 10 ** (-6 / 20), 1e-9);
+  assert.equal(recedit.loudnessGain(-14, { lufs: -Infinity, peak: 0 }), null);
+});
+
+// An export with sound: `level` is the recorded tone. Returns the peak that reached the encoder.
+async function exportedPeak(options, level = 0.05) {
+  const run = await exporter();
+  const tone = sine(1, { level });
+  let peak = 0;
+  run.context.OfflineAudioContext = class {
+    async decodeAudioData() { return {}; }
+    createGain() { return { gain: {}, connect() {} }; }
+    createBufferSource() { return { connect: gain => gain, start() {} }; }
+    async startRendering() { return { numberOfChannels: 2, sampleRate: 48000, duration: 1, getChannelData: () => tone }; }
+  };
+  run.context.AudioData = class { constructor(init) { Object.assign(this, init); } close() {} };
+  run.context.AudioEncoder = class {
+    static async isConfigSupported() { return { supported: true }; }
+    configure() {}
+    encode({ data }) { for (const v of data) peak = Math.max(peak, Math.abs(v)); }
+    async flush() {}
+    close() {}
+  };
+  const opened = run.db.get(id);
+  await run.recedit.updateEdit(id, JSON.stringify({ ...opened.edit, volume: 0.5,
+    assets: opened.assets.map(a => ({ ...a, channels: 2 })) }), 1);
+  assert.equal(await run.run({ rangeJson: '[[0,1000]]', ...options }), 'Movie.mp4');
+  return peak;
+}
+
+test('an export reaches the chosen loudness, and keeps the mix without one', async () => {
+  near(await exportedPeak({}), 0.025, 0.0005);
+  // A 997 Hz tone on both sides reads 0 LUFS at full scale, so -14 LUFS is -14 dBFS.
+  near(20 * Math.log10(await exportedPeak({ targetLufs: -14 })), -14, 0.1);
+  near(20 * Math.log10(await exportedPeak({ targetLufs: 0 })), -1, 0.01);
+});
+
+test('only a finished export reports progress 1', async () => {
+  const { run, recedit, context } = await exporter();
+  const progress = () => JSON.parse(recedit.editorStatus()).progress;
+  let atSave;
+  context.showSaveFilePicker = async () => { atSave = progress(); throw Object.assign(new Error('x'), { name: 'AbortError' }); };
+  assert.equal(await run(), null);
+  assert.ok(atSave > 0.8 && atSave < 1, 'not finished before it is saved: ' + atSave);
+  assert.equal(progress(), 0);
+  delete context.showSaveFilePicker;
+  assert.equal(await run(), 'Movie.mp4');
+  assert.equal(progress(), 1);
 });

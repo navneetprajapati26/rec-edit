@@ -11,7 +11,7 @@
   ],
   [
     "add_clip_to_timeline",
-    "Preview or add a clip referencing an existing project asset onto the timeline. Pass trackId to choose a track; otherwise a suitable unlocked track is used, or created. Preview only by default; single undo step when applied.",
+    "Put an asset from list_project_assets on the timeline as a new clip. Pass trackId to choose a track; otherwise a suitable unlocked track is used, or created; sound that would overlap other sound gets a free audio track. Preview only by default: set previewOnly false to apply in one undo step.",
     "Create proposals (preview) or Manage project assets, clips & groups (apply)"
   ],
   [
@@ -26,7 +26,7 @@
   ],
   [
     "add_track",
-    "Preview or add an empty video or audio track. Preview only by default; single undo step when applied.",
+    "Add an empty video or audio track, for example for overlays or music. Preview only by default: set previewOnly false to apply in one undo step.",
     "Create proposals (preview) or Manage project assets, clips & groups (apply)"
   ],
   [
@@ -41,7 +41,7 @@
   ],
   [
     "analyze_speech",
-    "Start local on-device speech transcription on an edited interval. Poll get_operation_status for progress and results.",
+    "Transcribe the narration on this device. Returns an operationId: poll get_operation_status, then read get_transcript.",
     "Analyze speech and transcripts"
   ],
   [
@@ -56,22 +56,22 @@
   ],
   [
     "append_visual_chunk",
-    "Append a base64-encoded chunk (up to 64 KB decoded) to an active visual upload owned by this project.",
+    "Send the next base64 piece (up to 64 KB decoded) of an upload started with begin_visual_upload. offset is the number of bytes sent so far.",
     "Import & sync generated visual clips or Manage project assets, clips & groups"
   ],
   [
     "apply_edit_plan",
-    "apply edit plan. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
+    "Apply a proposalId that a preview returned from execute_edit_plan or from any tool with previewOnly. A proposal expires when the project changes.",
     "All saved command permissions"
   ],
   [
     "apply_edits",
-    "Apply accepted cuts in one undo step, subject to local approval. Optional exclude lists zero-based cut indices.",
+    "Apply the cuts proposed by suggest_silence_cuts, trim_video or remove_ranges in one undo step. exclude lists the zero-based cuts to keep.",
     "Apply timeline changes"
   ],
   [
     "apply_layout_preset",
-    "Preview or apply a layout preset as a template. Slots are matched to tracks by role and missing tracks are created. Clips are never deleted, moved, trimmed or restacked, and locked tracks keep their frames. A timeline with clips keeps its canvas size and frames set by hand unless changeCanvas or resetFrames is true. trackChanges lists the tracks added and changed. Preview only by default; one undo step when applied.",
+    "Apply a saved layout by name, such as \"YouTube Tutorial\". Slots are matched to tracks by role and missing tracks are created; clips are never deleted, moved, trimmed or restacked, and locked tracks keep their frames. A timeline with clips keeps its canvas size and frames set by hand unless changeCanvas or resetFrames is true. trackChanges lists the tracks added and changed. Preview only by default: set previewOnly false to apply in one undo step.",
     "Create proposals and edit layout"
   ],
   [
@@ -86,8 +86,13 @@
   ],
   [
     "begin_visual_upload",
-    "Begin a chunked visual clip upload into the authorized project. Returns uploadId and maxChunkBytes (65536). Never accepts host file paths.",
+    "Start sending a video or audio file that exists only on your side; returns uploadId and maxChunkBytes (65536). Send it with append_visual_chunk and finish with commit_asset_upload. For files on this Mac use import_files.",
     "Import & sync generated visual clips or Manage project assets, clips & groups"
+  ],
+  [
+    "call_tool",
+    "Run any RECedit tool by name, with the arguments find_tools describes. It has the same checks and permissions as calling that tool directly.",
+    "Those of the tool it runs"
   ],
   [
     "cancel_export",
@@ -96,7 +101,7 @@
   ],
   [
     "cancel_operation",
-    "Cancel the specified active microphone analysis.",
+    "Cancel a queued or running analysis or export by its operationId.",
     "Analyze audio (silence) or Analyze speech and transcripts (speech)"
   ],
   [
@@ -116,7 +121,7 @@
   ],
   [
     "commit_asset_upload",
-    "Finalize an active chunked upload into Media/Assets/ as a Schema v2 ProjectAsset, optionally replacing an existing clip asset atomically.",
+    "Finish an upload and add the file to the project assets. Pass replaceClipId to also swap it into an existing clip, such as a placeholder.",
     "Manage project assets, clips & groups"
   ],
   [
@@ -151,8 +156,13 @@
   ],
   [
     "create_project_snapshot",
-    "create project snapshot. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
+    "Save the current edit under a name, to return to it later. Do this before large changes.",
     "Manage and save projects"
+  ],
+  [
+    "create_voice_clip",
+    "Speak text with a voice installed on this Mac, offline, and save it as an audio asset. Use it to add narration or a background voice. Choose voiceId from list_voices, or give only language. With placeAtMs it is also put on an audio track (trackName, default \"Voice\"), in one undo step; without it, it is only added to the assets. Applies immediately (no preview). To use voice audio you made yourself, do not call this: use import_files, or upload it with begin_visual_upload, append_visual_chunk and commit_asset_upload (audio/mp4, audio/mpeg or audio/wav).",
+    "Manage project assets, clips & groups. Placing on the timeline also needs Create proposals."
   ],
   [
     "delete_asset",
@@ -196,13 +206,18 @@
   ],
   [
     "execute_edit_plan",
-    "execute edit plan. Uses edited milliseconds unless specified. Preview only by default. Set previewOnly false for one undoable edit with permission. Returns revision, proposal and change summary.",
+    "Run 1-32 timeline, layout and sound commands as one undo step: trim_video, remove_ranges, keep_only_ranges, remove_silence, markers, volume and more. Each command uses the timeline left by the one before it. Preview only by default: set previewOnly false to apply, or pass the proposalId to apply_edit_plan.",
     "Create proposals and all affected categories (layout, timeline, audio). Silence removal also needs audio analysis, original frames and visual activity."
   ],
   [
     "export_video",
-    "export video. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
+    "Start exporting the timeline to an MP4 file with the current export configuration. Poll get_export_progress; the user chooses the file unless destination is folder.",
     "Export"
+  ],
+  [
+    "find_tools",
+    "Search all RECedit tools by what you want to do, and get up to 10 matches with their arguments. Use it when no listed tool fits, then run the match with call_tool.",
+    "Read"
   ],
   [
     "fit_preview_to_window",
@@ -211,7 +226,7 @@
   ],
   [
     "get_active_project",
-    "Read the currently open recording, or null.",
+    "Read the open project: its id, size, duration, tracks, counts and revision, or null when none is open. Use it to get projectId and to see whether changes are saved.",
     "Read"
   ],
   [
@@ -221,7 +236,7 @@
   ],
   [
     "get_application_status",
-    "get application status. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
+    "Check what RECedit is doing and which permissions are on. Call this first; it also returns the open project.",
     "Read"
   ],
   [
@@ -252,7 +267,7 @@
   [
     "get_available_cameras",
     "get available cameras. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
-    "Recording devices. Starting requires local confirmation."
+    "Recording devices. Starting asks in RECedit, unless edits apply automatically."
   ],
   [
     "get_available_capabilities",
@@ -262,17 +277,17 @@
   [
     "get_available_displays",
     "get available displays. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
-    "Recording devices. Starting requires local confirmation."
+    "Recording devices. Starting asks in RECedit, unless edits apply automatically."
   ],
   [
     "get_available_microphones",
     "get available microphones. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
-    "Recording devices. Starting requires local confirmation."
+    "Recording devices. Starting asks in RECedit, unless edits apply automatically."
   ],
   [
     "get_available_windows",
     "get available windows. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
-    "Recording devices. Starting requires local confirmation."
+    "Recording devices. Starting asks in RECedit, unless edits apply automatically."
   ],
   [
     "get_background_properties",
@@ -331,7 +346,7 @@
   ],
   [
     "get_export_progress",
-    "get export progress. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
+    "Read whether the export is running, finished or failed, with its progress from 0 to 1.",
     "Read"
   ],
   [
@@ -376,7 +391,7 @@
   ],
   [
     "get_operation_status",
-    "Read progress, completion, detected sections and proposal for the latest operation.",
+    "Read the progress and result of an analysis or export by its operationId, also when it is queued or finished.",
     "Analyze audio (silence) or Analyze speech and transcripts (speech)"
   ],
   [
@@ -437,12 +452,12 @@
   [
     "get_recording_configuration",
     "get recording configuration. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
-    "Recording devices. Starting requires local confirmation."
+    "Recording devices. Starting asks in RECedit, unless edits apply automatically."
   ],
   [
     "get_recording_status",
     "get recording status. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
-    "Recording devices. Starting requires local confirmation."
+    "Recording devices. Starting asks in RECedit, unless edits apply automatically."
   ],
   [
     "get_remaining_duration",
@@ -491,7 +506,7 @@
   ],
   [
     "get_timeline",
-    "Read retained and removed source intervals with edited offsets, and the timeline tracks. Tracks are listed top to bottom: index 0 is the front of the picture, and video tracks come before audio tracks. Times are milliseconds, end exclusive.",
+    "Read which parts of the timeline hold media: retained and removed source ranges, gaps, and the tracks with their settings. Tracks are listed top to bottom: index 0 is the front of the picture, and video tracks come before audio tracks. Times are milliseconds, end exclusive. For single clips use list_timeline_clips.",
     "Read"
   ],
   [
@@ -526,7 +541,7 @@
   ],
   [
     "get_transcript",
-    "Read cached transcript segments mapped to both source and edited millisecond timestamps. Requires speech analysis permission.",
+    "Read what is said and when, in source and edited milliseconds, after analyze_speech has finished.",
     "Analyze speech and transcripts"
   ],
   [
@@ -536,12 +551,12 @@
   ],
   [
     "get_video_contact_sheet",
-    "get video contact sheet. Returns encoded MCP image content and timestamp metadata. Edited milliseconds unless original is selected. Requires image permissions.",
+    "See up to 24 frames of a time range in one image. Use it to get an overview before looking at single frames.",
     "Extract images, original access for raw tracks, original time or before/after, webcam for composites or camera when present"
   ],
   [
     "get_video_frame",
-    "get video frame. Returns encoded MCP image content and timestamp metadata. Edited milliseconds unless original is selected. Requires image permissions.",
+    "See the video at one edited time as an image, to check a layout or an edit. source chooses the finished picture (composite), the screen or the webcam.",
     "Extract images, original access for raw tracks, original time or before/after, webcam for composites or camera when present"
   ],
   [
@@ -570,6 +585,11 @@
     "Create proposals (preview) or Manage project assets, clips & groups (apply)"
   ],
   [
+    "import_files",
+    "Copy 1-20 files from the approved import folder into the project assets, one after another. Use the relative paths from list_import_files; the originals are not changed. Also the simplest way to add your own voice audio: save it in that folder, then import it here with origin ai_generated. imported and failed report each file, so one bad file does not lose the others. Set placeAtMs to also put the audio files on an audio track, back to back from that time, with optional volume and trackName; each is one undo step. Placement applies immediately (no preview). Video and images are only added to the assets: place them with add_clip_to_timeline and the returned asset id. Send large files in small groups.",
+    "Manage project assets, clips & groups. Placing on the timeline also needs Create proposals."
+  ],
+  [
     "import_visual_clip",
     "Convenience single-call import for small visual clips (up to 48 KB raw). Stages the validated clip for placement.",
     "Import & sync generated visual clips"
@@ -595,13 +615,18 @@
     "Read"
   ],
   [
+    "list_import_files",
+    "List the video, audio and image files in the import folder the user approved in Settings. Paths are relative to that folder: pass them to import_files. Filter with query (part of the path) and kind, and page with offset and limit. When no folder is approved, available is false and reason says what the user must do.",
+    "Manage project assets, clips & groups"
+  ],
+  [
     "list_layout_presets",
     "List layout presets with canvas size and slots, top to bottom. Each slot becomes a track; the first is the front of the picture.",
     "Read"
   ],
   [
     "list_project_assets",
-    "List all assets in the Schema v2 project asset pool with usage counts. Exposes only sanitized relativeMediaPath inside Media/ (or null for ai_placeholder).",
+    "List the media imported into this project (video, audio, images and placeholders) with ids and how often each is used. Use an asset id with add_clip_to_timeline.",
     "Read"
   ],
   [
@@ -611,12 +636,12 @@
   ],
   [
     "list_projects",
-    "List authorized non-trash projects. Use offset and limit to page.",
+    "List the projects you may open, with id, name and duration. Use offset and limit to page.",
     "Library access for library-wide scope"
   ],
   [
     "list_timeline_clips",
-    "List timeline clips across all tracks (or filtered to one trackId) ordered by timelineStartMs, with the tracks and total timelineDurationMs. Tracks are listed top to bottom: index 0 is the front of the picture, and video tracks come before audio tracks.",
+    "List the clips with ids, times, track, volume and frame, on all tracks or only trackId. Call it before moving, trimming or removing clips. Tracks are listed top to bottom: index 0 is the front of the picture, and video tracks come before audio tracks.",
     "Read"
   ],
   [
@@ -630,6 +655,11 @@
     "Read"
   ],
   [
+    "list_voices",
+    "List the voices installed on this Mac for create_voice_clip, with id, name, language (such as en-US or hi-IN) and quality (standard, enhanced or premium). language filters by prefix: hi matches hi-IN.",
+    "Manage project assets, clips & groups"
+  ],
+  [
     "mark_in_point",
     "mark in point. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
     "Playback and workspace"
@@ -641,7 +671,7 @@
   ],
   [
     "move_clip",
-    "Preview or move a timeline clip (or its linked group) to a new timelineStartMs and optional trackId of the same kind. Preview only by default; single undo step when applied.",
+    "Move a clip, with its linked group, to another time or to another track of the same kind. Preview only by default: set previewOnly false to apply in one undo step.",
     "Create proposals (preview) or Manage project assets, clips & groups (apply)"
   ],
   [
@@ -651,7 +681,7 @@
   ],
   [
     "open_project",
-    "Open a permitted recording from the library. Close other projects first.",
+    "Open a project from list_projects in the editor. Editing tools only work on the open project, so close any other one first.",
     "Library access for library-wide scope"
   ],
   [
@@ -701,7 +731,7 @@
   ],
   [
     "remove_clip",
-    "Preview or remove a clip (and optionally its linked group) from the timeline non-destructively (asset is preserved). Preview only by default.",
+    "Take a clip, and optionally its linked group, off the timeline and leave a gap; the asset stays in the project. To cut time out of every track use remove_ranges in execute_edit_plan. Preview only by default: set previewOnly false to apply in one undo step.",
     "Create proposals (preview) or Manage project assets, clips & groups (apply)"
   ],
   [
@@ -766,7 +796,7 @@
   ],
   [
     "restore_project_snapshot",
-    "restore project snapshot. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
+    "Go back to a saved snapshot by its snapshotId. Preview only by default: set previewOnly false to apply in one undo step.",
     "Create proposals and all affected categories (layout, timeline, audio). Silence removal also needs audio analysis, original frames and visual activity."
   ],
   [
@@ -791,7 +821,7 @@
   ],
   [
     "save_project",
-    "Flush existing non-destructive edits to project metadata.",
+    "Write the edits made so far to disk. Call it when you finish; originals are never changed.",
     "Manage and save projects"
   ],
   [
@@ -856,7 +886,7 @@
   ],
   [
     "set_export_configuration",
-    "set export configuration. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
+    "Choose the export size, frame rate, quality, loudness (targetLufs), file name and destination, and read the estimated file size.",
     "Export"
   ],
   [
@@ -887,7 +917,7 @@
   [
     "set_recording_configuration",
     "set recording configuration. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
-    "Recording devices. Starting requires local confirmation."
+    "Recording devices. Starting asks in RECedit, unless edits apply automatically."
   ],
   [
     "set_webcam_shape",
@@ -921,18 +951,18 @@
   ],
   [
     "split_clip",
-    "Preview or split a clip (and optionally its linked group) at timestampMs. Preview only by default; single undo step when applied.",
+    "Cut a clip, and optionally its linked group, in two at timestampMs. Preview only by default: set previewOnly false to apply in one undo step.",
     "Create proposals (preview) or Manage project assets, clips & groups (apply)"
   ],
   [
     "start_preview",
     "start preview. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
-    "Recording devices. Starting requires local confirmation."
+    "Recording devices. Starting asks in RECedit, unless edits apply automatically."
   ],
   [
     "start_recording",
     "start recording. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
-    "Recording devices. Starting requires local confirmation."
+    "Recording devices. Starting asks in RECedit, unless edits apply automatically."
   ],
   [
     "stop_playback",
@@ -942,16 +972,16 @@
   [
     "stop_preview",
     "stop preview. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
-    "Recording devices. Starting requires local confirmation."
+    "Recording devices. Starting asks in RECedit, unless edits apply automatically."
   ],
   [
     "stop_recording",
     "stop recording. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
-    "Recording devices. Starting requires local confirmation."
+    "Recording devices. Starting asks in RECedit, unless edits apply automatically."
   ],
   [
     "suggest_silence_cuts",
-    "Start analysis and propose protected pause cuts. Poll get_operation_status. No edits are committed.",
+    "Find pauses in the speech and propose cuts, without editing. Returns an operationId: poll get_operation_status, then pass the proposalId to apply_edits.",
     "Analyze audio and create proposals"
   ],
   [
@@ -981,7 +1011,7 @@
   ],
   [
     "undo_edit",
-    "Undo one edit in the open project, subject to local approval.",
+    "Undo the last edit in the open project.",
     "Apply timeline changes"
   ],
   [
@@ -1006,7 +1036,7 @@
   ],
   [
     "update_clip",
-    "Preview or update clip label, trim, timeline timing, fit mode, audio or layerOverride. Preview only by default; single undo step when applied.",
+    "Change one clip: trim it, set its volume, mute, label, fit mode or its own frame (layerOverride). Preview only by default: set previewOnly false to apply in one undo step.",
     "Create proposals (preview) or Manage project assets, clips & groups (apply)"
   ],
   [
@@ -1016,7 +1046,7 @@
   ],
   [
     "update_layout",
-    "update layout. Uses edited milliseconds unless specified. Preview only by default. Set previewOnly false for one undoable edit with permission. Returns revision, proposal and change summary.",
+    "Move, resize or style the screen, the webcam and the canvas background for the whole video. To change a single clip use update_clip. Preview only by default: set previewOnly false to apply in one undo step.",
     "Create proposals and edit layout"
   ],
   [
@@ -1036,7 +1066,7 @@
   ],
   [
     "update_track",
-    "Preview or change a track name, color, height, locked, hidden, muted, solo or syncLock. Clips on a locked track cannot be edited until it is unlocked here or in the editor. Preview only by default; single undo step when applied.",
+    "Rename a track, or lock, hide, mute, solo, recolor or resize it. Clips on a locked track cannot be edited until it is unlocked. Preview only by default: set previewOnly false to apply in one undo step.",
     "Create proposals (preview) or Manage project assets, clips & groups (apply)"
   ],
   [
@@ -1046,7 +1076,7 @@
   ],
   [
     "validate_timeline",
-    "Validate the active Schema v1/v2 timeline and report gaps, missing assets, unresolved placeholders, overlaps, audio gaps, off-canvas or invisible layers, invalid source ranges, broken groups and aspect ratio mismatches with suggested fixes.",
+    "Check the timeline for problems before exporting: gaps, missing media, placeholders, overlaps, silent parts and layers outside the canvas, with suggested fixes.",
     "Read"
   ]
 ]
