@@ -124,7 +124,7 @@ export default function Home(){return <>
   <div className="intro"><div><small>Version {release}</small><h2>Pick your studio.</h2></div><p>Start in the browser now, or install the app for the full recording setup.</p></div>
   <div className="downloads">
     <article className="tile orange"><h3>Browser</h3><p>Nothing to install. Record and edit in Chrome or Edge on a computer.</p><a className="button" href={appUrl}>Start recording</a></article>
-    <article className="tile night"><h3>Mac</h3><p>macOS 14 or later, Apple silicon and Intel. On first launch, choose Open Anyway in Privacy & Security.</p><a className="button" href={download('macos.zip')}>Download for Mac <span>23 MB</span></a></article>
+    <article className="tile night"><h3>Mac</h3><p>macOS 14 or later, Apple silicon and Intel. On first launch, choose Open Anyway in Privacy & Security.</p><a className="button" href={download('macos.zip')}>Download for Mac <span>24 MB</span></a></article>
     <article className="tile soft"><h3>Android</h3><p>Android 8 or later. Record and edit on the device, or make it the camera for your computer.</p><a className="button" href={download('android.apk')}>Download APK <span>62 MB</span></a></article>
   </div>
 </section>
