@@ -38,6 +38,9 @@ Release `v1.2.0` (31 December 2026, web, Mac and Android): MCP tools work on cli
 saved permissions without extra questions, complete long transcripts, import and export folders, voice
 clips, audio files and export loudness. Details at the end of HISTORY.
 
+Release `v1.2.1` (1 January 2027, web, Mac and Android): the same feature folders everywhere and plain
+Riverpod notifiers, with no change in behaviour meant, and the Export button works again right after an export.
+
 ## Next
 
 Open work, next phases and checks still to do are in [to-do.md](to-do.md).

@@ -2,7 +2,7 @@
 
 Changes that must come first go in [IMPORTANT_TODO.md](IMPORTANT_TODO.md); it is empty now.
 
-Everything that is left after release 1.2.0 (31 December 2026). Pick one item at a time. When it
+Everything that is left after release 1.2.1 (1 January 2027). Pick one item at a time. When it
 is done, remove it here and add the details to the end of [docs/HISTORY.md](docs/HISTORY.md).
 
 ## Next phases
@@ -53,9 +53,9 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
 
 ## Check by hand
 
-After the feature folders and Riverpod change (branch `refactor/feature-layers`), on the Mac: record
-screen and camera and watch the microphone meter, pair a phone, change the theme, edit and export, and
-answer an MCP question. Run the Mac tests with the RECedit app closed.
+After the feature folders and Riverpod change (v1.2.1), on the Mac: record screen and camera and watch
+the microphone meter, and pair a real phone. Edit, export and MCP were tried (see HISTORY). The Android
+app of v1.2.1 was not tried on a device.
 
 Phone camera:
 
