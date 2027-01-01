@@ -8,7 +8,6 @@ import '../../../../core/theme/desktop.dart';
 import '../../../../core/widgets/controls.dart';
 import '../../../../core/widgets/dialogs.dart';
 import '../../../../core/widgets/thumbnail.dart';
-import '../../../../core/workspace/workspace.dart';
 import '../../domain/commands.dart';
 import '../../domain/edit_model.dart';
 import '../../domain/track_model.dart';
@@ -154,14 +153,12 @@ class Monitor extends StatelessWidget {
 class SourceBrowser extends StatefulWidget {
   const SourceBrowser(
     this.e,
-    this.w,
     this.open, {
     super.key,
     this.assetsPanel,
     this.initialTab = 0,
   });
   final EditorController e;
-  final Workspace w;
   final ValueChanged<String> open;
   final Widget? assetsPanel;
   final int initialTab;

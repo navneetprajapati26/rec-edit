@@ -22,6 +22,8 @@ import 'package:recedit/features/editor/presentation/widgets/track_header.dart';
 import 'package:recedit/features/library/presentation/screens/settings.dart';
 import 'package:recedit/generated/recorder.g.dart';
 
+import 'workspace_helpers.dart';
+
 class _Api extends ProjectApi {
   ExportOptions? exported;
   @override
@@ -708,8 +710,9 @@ void main() {
           'Old': builtins()['Webcam Only'],
         },
       };
-      final workspace = Workspace(api);
-      await workspace.reload();
+      final container = workspaceContainer(api);
+      await container.read(workspaceProvider.notifier).reload();
+      final workspace = container.read(workspaceProvider);
       expect(workspace.presets.keys, containsAll(['Mine', 'Broken', 'Old']));
       expect(workspace.presets.containsKey('Junk'), isFalse);
       expect(workspace.presets.containsKey('Tiny'), isFalse);
@@ -723,8 +726,8 @@ void main() {
       addTearDown(tester.view.reset);
       String? chosen;
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [workspaceProvider.overrideWith((_) => workspace)],
+        UncontrolledProviderScope(
+          container: container,
           child: MaterialApp(
             theme: desktopTheme(),
             home: Scaffold(
@@ -866,7 +869,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [workspaceProvider.overrideWith((_) => Workspace(_Api()))],
+          overrides: [unloadedWorkspace(_Api())],
           child: MaterialApp(
             theme: desktopTheme(),
             home: EditorScreen({'texture': -1, 'project': _project()}),
@@ -913,7 +916,7 @@ void main() {
       MaterialApp(
         key: UniqueKey(),
         theme: desktopTheme(),
-        home: Material(child: ExportDialog(e, Workspace(_Api()), 1)),
+        home: Material(child: ExportDialog(e, 1)),
       ),
     );
     final notice = find.text('Soloed or hidden tracks affect this export.');

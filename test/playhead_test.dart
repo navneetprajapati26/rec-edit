@@ -5,12 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:recedit/core/theme/desktop.dart';
-import 'package:recedit/core/workspace/workspace.dart';
 import 'package:recedit/features/editor/domain/edit_model.dart';
 import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
 import 'package:recedit/features/editor/presentation/screens/editor_screen.dart';
 import 'package:recedit/features/editor/presentation/widgets/timeline_view.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 class _Api extends ProjectApi {
   int position = 0;
@@ -270,7 +271,7 @@ void main() {
       final api = _Api();
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+          overrides: [unloadedWorkspace(api)],
           child: MaterialApp(
             theme: desktopTheme(),
             home: EditorScreen({'texture': -1, 'project': _project()}),

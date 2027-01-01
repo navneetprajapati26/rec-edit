@@ -16,13 +16,11 @@ import '../controllers/editor_controller.dart';
 class ExportDialog extends StatefulWidget {
   const ExportDialog(
     this.editor,
-    this.workspace,
     this.texture, {
     super.key,
     this.capabilities,
   });
   final EditorController editor;
-  final Workspace workspace;
   final int texture;
   final PlatformCapabilities? capabilities;
   @override

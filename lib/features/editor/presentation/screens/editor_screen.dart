@@ -36,7 +36,11 @@ class EditorScreen extends ConsumerStatefulWidget {
 }
 
 class _EditorScreenState extends ConsumerState<EditorScreen> {
-  late final workspace = ref.read(workspaceProvider);
+  /// Kept, because `ref` stops working when this screen is gone.
+  late final workspace = ref.read(workspaceProvider.notifier);
+
+  /// A snapshot: read it again after every change or `await`.
+  WorkspaceState get _workspaceState => ref.read(workspaceProvider);
   late final e = EditorController(workspace.api, widget.data['project']);
   int get texture => (widget.data['texture'] as num?)?.toInt() ?? -1;
   bool full = false, leaving = false;
@@ -44,7 +48,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   @override
   void initState() {
     super.initState();
-    e.view.restore(workspace.prefs['desktop']);
+    e.view.restore(_workspaceState.prefs['desktop']);
     e.showSilence = e.view.workspace == 'Audio';
     final firstTakeId = widget.data['firstTakeId'] as String?;
     if (firstTakeId != null && e.clips.isEmpty) {
@@ -53,7 +57,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     }
     e.exportConfig.addAll({
       for (final k in ['height', 'codec'])
-        if (workspace.prefs.containsKey(k)) k: workspace.prefs[k],
+        if (_workspaceState.prefs.containsKey(k)) k: _workspaceState.prefs[k],
     });
     if (widget.data['export'] == true) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -175,7 +179,6 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           barrierDismissible: false,
           builder: (_) => ExportDialog(
             e,
-            workspace,
             texture,
             capabilities: ref.read(platformBundleProvider).capabilities,
           ),
@@ -257,8 +260,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 pillIcon(
                   'Copy MCP prompt (includes config & token)',
                   Icons.content_copy_rounded,
-                  () =>
-                      copyMcpConnectionPrompt(context, integration, workspace),
+                  () => copyMcpConnectionPrompt(
+                    context,
+                    integration,
+                    workspace.api,
+                  ),
                 ),
               pillIcon(
                 'MCP Permissions (${integration.allowed.length}/${rights.length} allowed)',
@@ -1074,7 +1080,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           child: TimelineView(
                             e,
                             onCopyAiPrompt: _openCopyAiPrompt,
-                            presets: workspace.presets,
+                            presets: _workspaceState.presets,
                           ),
                         ),
                       ),
@@ -1523,7 +1529,6 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                               onDoubleTap: () => toggle('left'),
                               child: SourceBrowser(
                                 e,
-                                workspace,
                                 leaveFor,
                                 assetsPanel: _buildAssetsPanel(),
                                 initialTab: e.isMultiClipProject ? 0 : 1,
@@ -1571,12 +1576,12 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                   child: DragTarget<String>(
                                     onAcceptWithDetails: (item) {
                                       if (!flat &&
-                                          workspace.presets.containsKey(
+                                          _workspaceState.presets.containsKey(
                                             item.data,
                                           )) {
                                         _applyPreset(
                                           item.data,
-                                          workspace.presets[item.data]!,
+                                          _workspaceState.presets[item.data]!,
                                         );
                                       }
                                     },
@@ -1824,7 +1829,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                       child: TimelineView(
                         e,
                         onCopyAiPrompt: _openCopyAiPrompt,
-                        presets: workspace.presets,
+                        presets: _workspaceState.presets,
                       ),
                     )
                   else
@@ -1833,7 +1838,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                       child: TimelineView(
                         e,
                         onCopyAiPrompt: _openCopyAiPrompt,
-                        presets: workspace.presets,
+                        presets: _workspaceState.presets,
                       ),
                     ),
                 ],

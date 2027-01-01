@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/core/workspace/workspace.dart';
 import 'package:recedit/features/editor/application/inspection.dart';
 import 'package:recedit/features/editor/domain/commands.dart';
 import 'package:recedit/features/editor/domain/edit_model.dart';
@@ -12,6 +11,8 @@ import 'package:recedit/features/editor/presentation/controllers/editor_controll
 import 'package:recedit/features/editor/presentation/widgets/layout_controls.dart';
 import 'package:recedit/features/mcp/application/integration.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 class _Store extends ProjectApi {
   bool fail = false;
@@ -198,7 +199,7 @@ void main() {
   });
   test('Plans, snapshots, image rendering, permission checks and revision conflicts', () async {
     final store = _Store();
-    final m = Integration(Workspace(store))..automatic = true;
+    final m = Integration(workspaceContainer(store))..automatic = true;
     final e = EditorController(store, {
       'id': 'p',
       'name': 'Demo',

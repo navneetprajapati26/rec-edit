@@ -469,6 +469,7 @@ class LayoutControls extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ws = ref.watch(workspaceProvider);
+    final api = ref.read(workspaceProvider.notifier).api;
     final key = selected;
     final frame = layout[key] as Json?;
     void set(String field, Object? value) =>
@@ -602,7 +603,7 @@ class LayoutControls extends ConsumerWidget {
           children: [
             TextButton.icon(
               icon: const Icon(Icons.bookmark_add_outlined, size: 15),
-              onPressed: () => savePreset(context, ws, current ?? layout),
+              onPressed: () => savePreset(context, ref, current ?? layout),
               label: const Text('Save preset'),
             ),
             TextButton.icon(
@@ -732,7 +733,7 @@ class LayoutControls extends ConsumerWidget {
             ),
             onPressed: () async {
               try {
-                final id = await ws.api.chooseBackground();
+                final id = await api.chooseBackground();
                 if (id != null && context.mounted) set('imageID', id);
               } catch (error) {
                 if (context.mounted) message(context, error);

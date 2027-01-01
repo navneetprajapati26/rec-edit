@@ -16,6 +16,8 @@ import 'package:recedit/features/mcp/domain/media_catalog.dart';
 import 'package:recedit/features/mcp/domain/tools.dart';
 import 'package:recedit/generated/recorder.g.dart';
 
+import 'workspace_helpers.dart';
+
 const _projectId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _takeId = '10000000-0000-4000-8000-000000000001';
 const _voiceId = '10000000-0000-4000-8000-000000000002';
@@ -432,7 +434,7 @@ void main() {
   /// A window with [project] open, as in the app.
   Future<void> open(WidgetTester tester, Json project) async {
     api = _Api();
-    m = Integration(Workspace(api));
+    m = Integration(workspaceContainer(api));
     e = EditorController(api, project);
     addTearDown(m.dispose);
     addTearDown(e.dispose);
@@ -478,8 +480,8 @@ void main() {
   group('Saved access', () {
     test('comes back in the next session', () async {
       final api = _Api();
-      final first = Workspace(api);
-      await first.reload();
+      final first = workspaceContainer(api);
+      await first.read(workspaceProvider.notifier).reload();
       final one = Integration(first);
       one.allowAllPermissions();
       expect(one.neverAsks, isTrue);
@@ -489,11 +491,11 @@ void main() {
       one.setShowAllTools(true);
       one.dispose();
 
-      final second = Workspace(api);
+      final second = workspaceContainer(api);
       final two = Integration(second);
       addTearDown(two.dispose);
       expect(two.neverAsks, isFalse);
-      await second.reload();
+      await second.read(workspaceProvider.notifier).reload();
       expect(two.neverAsks, isTrue);
       expect(two.library, isTrue);
       expect(two.activeScope, isFalse);
@@ -516,10 +518,10 @@ void main() {
           'library': true,
         },
       });
-      final w = Workspace(api);
+      final w = workspaceContainer(api);
       final m = Integration(w);
       addTearDown(m.dispose);
-      final loaded = w.reload();
+      final loaded = w.read(workspaceProvider.notifier).reload();
       m.setAccess([11], McpAccess.off);
       m.update();
       expect(api.saves, 0);
@@ -549,9 +551,9 @@ void main() {
         },
       ]) {
         final api = _Api()..stored = jsonEncode({'mcpAccess': damaged});
-        final w = Workspace(api);
+        final w = workspaceContainer(api);
         final m = Integration(w);
-        await w.reload();
+        await w.read(workspaceProvider.notifier).reload();
         expect(
           m.allowed.difference(Integration.defaultAllowed),
           isEmpty,
@@ -567,7 +569,7 @@ void main() {
     });
 
     test('automatic needs Apply timeline changes', () {
-      final m = Integration(Workspace(_Api()));
+      final m = Integration(workspaceContainer(_Api()));
       addTearDown(m.dispose);
       m.setAutomatic(true);
       expect(m.automatic, isFalse);
@@ -1164,7 +1166,7 @@ void main() {
           for (final tool in descriptions.keys) {
             for (final analyzed in [false, true]) {
               final api = _Api();
-              final m = Integration(Workspace(api))
+              final m = Integration(workspaceContainer(api))
                 ..allowAllPermissions()
                 ..screen = tester.element(find.byType(Scaffold))
                 ..close = () async {}

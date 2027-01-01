@@ -10,6 +10,8 @@ import '../domain/media_catalog.dart';
 
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter_riverpod/flutter_riverpod.dart'
+    show ProviderContainer, ProviderSubscription;
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -33,7 +35,7 @@ part 'media_tools.dart';
 
 final integrationProvider = ChangeNotifierProvider(
   (ref) => Integration(
-    ref.read(workspaceProvider),
+    ref.container,
     capabilities: ref.read(platformBundleProvider).capabilities,
   ),
 );
@@ -64,16 +66,29 @@ const rights = [
 ];
 
 class Integration extends ChangeNotifier implements McpLifecycle {
-  Integration(this.workspace, {this.capabilities}) {
+  Integration(this._container, {this.capabilities})
+    : workspace = _container.read(workspaceProvider.notifier) {
     if (capabilities?.isWeb != true) {
       McpLifecycle.setUp(this);
     }
-    workspace.addListener(_restoreAccess);
-    if (workspace.prefs.isNotEmpty) _restoreAccess();
+    // Called in the same step that ends loading, before any other code runs, so
+    // no call can use the default access once the saved one is known.
+    _workspaceChanges = _container.listen(
+      workspaceProvider,
+      (_, _) => _restoreAccess(),
+    );
+    if (workspaceState.prefs.isNotEmpty) _restoreAccess();
   }
   @override
   Future<void> stopServer() => stop();
-  final Workspace workspace;
+  final ProviderContainer _container;
+  late final ProviderSubscription<WorkspaceState> _workspaceChanges;
+
+  /// Commands for the workspace. Its values are in [workspaceState].
+  final WorkspaceNotifier workspace;
+
+  /// The workspace as it is now: read it again after an `await` or a command.
+  WorkspaceState get workspaceState => _container.read(workspaceProvider);
   final PlatformCapabilities? capabilities;
   late final server = McpServerService(
     invoke,
@@ -168,14 +183,14 @@ class Integration extends ChangeNotifier implements McpLifecycle {
   };
 
   void _restoreAccess() {
-    final loaded =
-        !workspace.loading &&
-        (workspace.prefs.isNotEmpty || workspace.error == null);
-    if (_restored || !loaded) return;
+    if (_restored) return;
+    final now = workspaceState;
+    final loaded = !now.loading && (now.prefs.isNotEmpty || now.error == null);
+    if (!loaded) return;
     _restored = true;
-    workspace.removeListener(_restoreAccess);
+    _workspaceChanges.close();
     final before = jsonEncode(_accessJson);
-    if (workspace.prefs['mcpAccess'] case final Map saved) {
+    if (now.prefs['mcpAccess'] case final Map saved) {
       final savedRights = saved['rights'];
       for (final (i, name) in rights.indexed) {
         if (savedRights is! Map ||
@@ -421,7 +436,7 @@ How to connect:
   void dispose() {
     _disposed = true;
     epoch++;
-    workspace.removeListener(_restoreAccess);
+    _workspaceChanges.close();
     _rejectWaiting('RECedit closed.');
     if (capabilities?.isWeb != true) {
       McpLifecycle.setUp(null);
@@ -434,7 +449,9 @@ How to connect:
   bool permits(String id) =>
       library || authorized.contains(id) || (activeScope && editor?.id == id);
   Iterable<Json> get projects =>
-      workspace.projects.where((p) => p['trash'] != true && permits(p['id']));
+      workspaceState.projects.where(
+        (p) => p['trash'] != true && permits(p['id']),
+      );
   void require(int right) {
     if (!allowed.contains(right) && !granted.contains(right)) {
       _denied(right);

@@ -4,12 +4,13 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/core/workspace/workspace.dart';
 import 'package:recedit/features/editor/domain/edit_model.dart';
 import 'package:recedit/features/editor/presentation/screens/editor_screen.dart';
 import 'package:recedit/features/mcp/application/integration.dart';
 import 'package:recedit/features/mcp/domain/tools.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 const _clipUuid1 = '11111111-1111-4111-8111-111111111111';
 const _clipUuid2 = '22222222-2222-4222-8222-222222222222';
@@ -246,7 +247,7 @@ void main() {
 
       final api = _FakeVisualApi();
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+        overrides: [unloadedWorkspace(api)],
       );
       addTearDown(container.dispose);
 

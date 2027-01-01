@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:recedit/core/theme/desktop.dart';
-import 'package:recedit/core/workspace/workspace.dart';
 import 'package:recedit/features/editor/domain/edit_model.dart';
 import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
 import 'package:recedit/features/mcp/application/integration.dart';
@@ -10,6 +9,8 @@ import 'package:recedit/features/mcp/application/permissions.dart';
 import 'package:recedit/features/mcp/domain/tools.dart';
 import 'package:recedit/features/mcp/presentation/widgets/permissions_dialog.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 class _Api extends ProjectApi {
   @override
@@ -89,7 +90,7 @@ void main() {
   test('The tools listed for a permission match what the app asks for', () async {
     final wrong = <String>[], unreached = <String>[];
     for (final tool in descriptions.keys) {
-      final m = Integration(Workspace(_Api()))..library = true;
+      final m = Integration(workspaceContainer(_Api()))..library = true;
       final e = EditorController(_Api(), {
         'id': 'p',
         'name': 'Demo',
@@ -164,7 +165,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(_Api()))],
+        overrides: [unloadedWorkspace(_Api())],
       );
       addTearDown(container.dispose);
       m = container.read(integrationProvider);

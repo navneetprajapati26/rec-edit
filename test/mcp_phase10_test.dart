@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/core/workspace/workspace.dart';
 import 'package:recedit/features/editor/domain/commands.dart' show presetError;
 import 'package:recedit/features/editor/domain/edit_model.dart';
 import 'package:recedit/features/editor/domain/track_model.dart';
@@ -13,6 +12,8 @@ import 'package:recedit/features/mcp/application/integration.dart';
 import 'package:recedit/features/mcp/domain/catalog.dart';
 import 'package:recedit/features/mcp/domain/tools.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 const _projectId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _otherProjectId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -432,7 +433,7 @@ void main() {
 
       final api = _FakeV2Api();
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+        overrides: [unloadedWorkspace(api)],
       );
       addTearDown(container.dispose);
 
@@ -816,7 +817,7 @@ void main() {
     (tester) async {
       final api = _FakeV2Api();
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+        overrides: [unloadedWorkspace(api)],
       );
       addTearDown(container.dispose);
 
@@ -935,7 +936,7 @@ void main() {
     }) async {
       api = _FakeV2Api();
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+        overrides: [unloadedWorkspace(api)],
       );
       addTearDown(container.dispose);
       final project = _buildSeedProject();
@@ -1234,10 +1235,10 @@ void main() {
         ..['clips'] = <Json>[]
         ..['groups'] = <Json>[];
       final export = clone(editor.exportConfig);
-      mcp.workspace.prefs['snapshots-$_projectId'] = [
+      await mcp.workspace.setting('snapshots-$_projectId', [
         {'id': 'old', 'name': 'v2', 'edit': v2, 'export': export},
         {'id': 'empty', 'name': 'empty', 'edit': empty, 'export': export},
-      ];
+      ]);
       await call('restore_project_snapshot', {
         'snapshotId': 'old',
         'previewOnly': false,
@@ -1385,7 +1386,7 @@ void main() {
       final before = jsonEncode(editor.edit);
       final squareLayout = builtins()[tutorial]!;
       resizeCanvas(squareLayout, 1080, 1080);
-      mcp.workspace.prefs['presets'] = {
+      await mcp.workspace.setting('presets', {
         'Two cameras': {
           ...squareLayout,
           'slots': [
@@ -1402,7 +1403,7 @@ void main() {
               },
           ],
         },
-      };
+      });
       final preview = await call('apply_layout_preset', {
         'name': 'Two cameras',
         'detail': 'full',
@@ -1486,7 +1487,7 @@ void main() {
     ) async {
       await open(tester);
       await call('save_current_layout_as_preset', {'name': 'Mine'});
-      final saved = mcp.workspace.presets['Mine']!;
+      final saved = mcp.workspaceState.presets['Mine']!;
       expect(
         [for (final s in saved['slots']) s['name']],
         ['Overlay', 'Camera', 'Screen', 'Audio'],
@@ -1526,8 +1527,8 @@ void main() {
         final preset = {...builtins()[tutorial]!, 'slots': slots};
         expect(presetError(preset), contains(message));
         // The preset list already leaves out slots it cannot read.
-        mcp.workspace.prefs['presets'] = {'Bad': preset};
-        final read = mcp.workspace.presets['Bad']!;
+        await mcp.workspace.setting('presets', {'Bad': preset});
+        final read = mcp.workspaceState.presets['Bad']!;
         if (presetError(read) == null) continue;
         reached.add(message);
         final before = jsonEncode(editor.edit);
@@ -1541,7 +1542,7 @@ void main() {
           refuses(message),
           reason: message,
         );
-        expect(mcp.workspace.presets, isNot(contains('Copy')));
+        expect(mcp.workspaceState.presets, isNot(contains('Copy')));
         expect(jsonEncode(editor.edit), before);
       }
       expect(reached, containsAll(['above audio', 'role']));

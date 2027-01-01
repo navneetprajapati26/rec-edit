@@ -10,6 +10,8 @@ import 'package:recedit/features/editor/presentation/screens/editor_screen.dart'
 import 'package:recedit/generated/recorder.g.dart';
 import 'package:recedit/main.dart';
 
+import 'workspace_helpers.dart';
+
 class TestProjects extends ProjectApi {
   @override
   Future<void> setPreferences(String json) async {}
@@ -87,18 +89,20 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final workspace = Workspace(TestProjects());
     final dispatcher = tester.binding.platformDispatcher;
     dispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(dispatcher.clearPlatformBrightnessTestValue);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [workspaceProvider.overrideWith((_) => workspace)],
+        overrides: [unloadedWorkspace(TestProjects())],
         child: const RECeditApp(),
       ),
     );
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
+    final workspace = ProviderScope.containerOf(
+      tester.element(find.byType(RECeditApp)),
+    ).read(workspaceProvider.notifier);
     Brightness brightness() =>
         Theme.of(tester.element(find.byType(BrandMark).first)).brightness;
     expect(brightness(), Brightness.dark);
@@ -126,7 +130,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          workspaceProvider.overrideWith((_) => Workspace(TestProjects())),
+          unloadedWorkspace(TestProjects()),
         ],
         child: const RECeditApp(),
       ),
@@ -153,7 +157,7 @@ void main() {
     final api = TestProjects();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [workspaceProvider.overrideWith((ref) => Workspace(api))],
+        overrides: [unloadedWorkspace(api)],
         child: MaterialApp(
           home: EditorScreen({
             'texture': 1,

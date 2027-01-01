@@ -29,7 +29,7 @@ extension Inspect on Integration {
     }
     if (n == 'get_layout_preset_preview') {
       final preset =
-          workspace.presets[a['name']] ?? invalid('Unknown preset');
+          workspaceState.presets[a['name']] ?? invalid('Unknown preset');
       final error = presetError(preset);
       if (error != null) invalid(error);
       applyPresetToEdit(state, preset);

@@ -19,10 +19,10 @@ import 'web_connection_guide.dart';
 Future<void> copyMcpConnectionPrompt(
   BuildContext context,
   Integration m,
-  Workspace w,
+  ProjectApi api,
 ) async {
   try {
-    final token = await w.api.mcpCredential(false);
+    final token = await api.mcpCredential(false);
     await Clipboard.setData(
       ClipboardData(text: m.buildConnectionPrompt(token)),
     );
@@ -42,7 +42,7 @@ class McpTopBarControls extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final m = ref.watch(integrationProvider);
-    final w = ref.watch(workspaceProvider);
+    final api = ref.read(workspaceProvider.notifier).api;
     final caps =
         ref.watch(platformCapabilitiesProvider).asData?.value ??
         ref.read(platformBundleProvider).capabilities;
@@ -137,7 +137,7 @@ class McpTopBarControls extends ConsumerWidget {
           compactIcon(
             'Copy MCP prompt (includes config & token)',
             Icons.content_copy_rounded,
-            () => copyMcpConnectionPrompt(context, m, w),
+            () => copyMcpConnectionPrompt(context, m, api),
           ),
         compactIcon(
           'MCP Permissions (${m.allowed.length}/${rights.length} allowed)',
@@ -182,7 +182,10 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
   @override
   Widget build(BuildContext context) {
     final m = ref.watch(integrationProvider);
-    final w = ref.watch(workspaceProvider);
+    final api = ref.read(workspaceProvider.notifier).api;
+    final projects = ref.watch(
+      workspaceProvider.select((workspace) => workspace.projects),
+    );
     final caps =
         ref.watch(platformCapabilitiesProvider).asData?.value ??
         ref.read(platformBundleProvider).capabilities;
@@ -217,7 +220,7 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
 
     Future<void> copyToken() async {
       try {
-        final token = await w.api.mcpCredential(false);
+        final token = await api.mcpCredential(false);
         await Clipboard.setData(ClipboardData(text: token));
         if (context.mounted) {
           message(
@@ -354,7 +357,7 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
               ),
               TextButton.icon(
                 icon: const Icon(Icons.auto_awesome_outlined, size: 15),
-                onPressed: () => copyMcpConnectionPrompt(context, m, w),
+                onPressed: () => copyMcpConnectionPrompt(context, m, api),
                 label: const Text('Copy prompt with token'),
               ),
             ],
@@ -590,9 +593,9 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
               tilePadding: EdgeInsets.zero,
               title: const Text('Authorized projects'),
               children: [
-                if (w.projects.every((p) => p['trash'] == true))
+                if (projects.every((p) => p['trash'] == true))
                   Text('No projects yet.', style: muted),
-                for (final p in w.projects.where((p) => p['trash'] != true))
+                for (final p in projects.where((p) => p['trash'] != true))
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(p['name']),
@@ -789,7 +792,7 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
         access,
         const SizedBox(height: 12),
         if (caps.supportsMediaFolders) ...[
-          card(McpMediaFolders(w.api)),
+          card(McpMediaFolders(api)),
           const SizedBox(height: 12),
         ],
         advanced,

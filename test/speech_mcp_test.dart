@@ -4,13 +4,14 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/core/workspace/workspace.dart';
 import 'package:recedit/features/editor/domain/edit_model.dart';
 import 'package:recedit/features/editor/domain/speech.dart';
 import 'package:recedit/features/editor/presentation/screens/editor_screen.dart';
 import 'package:recedit/features/mcp/application/integration.dart';
 import 'package:recedit/features/mcp/domain/tools.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 class _FakeSpeechApi extends ProjectApi {
   final List<String> updatedScripts = [];
@@ -332,7 +333,7 @@ Export your video as MP4.
 
       final api = _FakeSpeechApi();
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+        overrides: [unloadedWorkspace(api)],
       );
       addTearDown(container.dispose);
 

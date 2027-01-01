@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/core/workspace/workspace.dart';
 import 'package:recedit/features/editor/domain/edit_model.dart';
 import 'package:recedit/features/editor/domain/track_model.dart';
 import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
@@ -13,6 +12,8 @@ import 'package:recedit/features/editor/presentation/widgets/timeline_view.dart'
 import 'package:recedit/features/mcp/application/integration.dart';
 import 'package:recedit/features/silence/presentation/widgets/panel.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 class _Fake extends ProjectApi {
   int saved = 0;
@@ -308,7 +309,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final api = _Fake();
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+        overrides: [unloadedWorkspace(api)],
       );
       addTearDown(container.dispose);
       await tester.pumpWidget(

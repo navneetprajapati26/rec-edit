@@ -15,7 +15,7 @@ import '../../../setup/presentation/controllers/setup_controller.dart';
 
 Future<void> savePreset(
   BuildContext context,
-  Workspace model,
+  WidgetRef ref,
   Json layout, {
   String? rename,
   String initial = '',
@@ -26,11 +26,14 @@ Future<void> savePreset(
     rename ?? initial,
   );
   if (name == null || name == rename || !context.mounted) return;
-  if (model.presets.containsKey(name)) {
+  // Read now, not before the question: the presets may have changed.
+  if (ref.read(workspaceProvider).presets.containsKey(name)) {
     message(context, 'Choose a different preset name.');
     return;
   }
-  await model.preset(name, layout, previous: rename);
+  await ref
+      .read(workspaceProvider.notifier)
+      .preset(name, layout, previous: rename);
 }
 
 class PresetsSection extends ConsumerWidget {
@@ -38,6 +41,7 @@ class PresetsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final model = ref.watch(workspaceProvider);
+    final actions = ref.read(workspaceProvider.notifier);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -104,23 +108,23 @@ class PresetsSection extends ConsumerWidget {
                     icon: const Icon(Icons.more_horiz_rounded),
                     onSelected: (action) {
                       if (action == 'default') {
-                        model.setting('preset', entry.key);
+                        actions.setting('preset', entry.key);
                       } else if (action == 'duplicate') {
                         savePreset(
                           context,
-                          model,
+                          ref,
                           entry.value,
                           initial: '${entry.key} copy',
                         );
                       } else if (action == 'rename') {
                         savePreset(
                           context,
-                          model,
+                          ref,
                           entry.value,
                           rename: entry.key,
                         );
                       } else if (action == 'delete') {
-                        model.preset(entry.key, null);
+                        actions.preset(entry.key, null);
                       }
                     },
                     itemBuilder: (_) => [
@@ -154,7 +158,7 @@ class PresetsSection extends ConsumerWidget {
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
             icon: const Icon(Icons.restore_rounded, size: 17),
-            onPressed: () => model.setting('preset', tutorial),
+            onPressed: () => actions.setting('preset', tutorial),
             label: const Text('Restore YouTube Tutorial default'),
           ),
         ),
@@ -311,6 +315,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Widget _body(BuildContext context) {
     final workspace = ref.watch(workspaceProvider);
+    final actions = ref.read(workspaceProvider.notifier);
     final caps =
         ref.watch(platformCapabilitiesProvider).asData?.value ??
         ref.read(platformBundleProvider).capabilities;
@@ -361,7 +366,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         child: choices<T>(
           prefs[key] ?? fallback,
           values,
-          (v) => workspace.setting(key, v),
+          (v) => actions.setting(key, v),
         ),
       );
       return Padding(
@@ -461,8 +466,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             : '${(value / 1e9).toStringAsFixed(2)} GB';
         Future<void> folder(FolderAction action) async {
           try {
-            await workspace.api.storage(action);
-            if (action != FolderAction.reveal) await workspace.reload();
+            await actions.api.storage(action);
+            if (action != FolderAction.reveal) await actions.reload();
           } catch (e) {
             if (context.mounted) message(context, e);
           }

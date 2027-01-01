@@ -6,7 +6,10 @@ import 'core/theme/desktop.dart';
 import 'core/workspace/workspace.dart';
 import 'features/library/presentation/screens/library_screen.dart';
 
-void main() => runApp(const ProviderScope(child: RECeditApp()));
+void main() => runApp(
+  // A failure, such as a refused permission, must show at once.
+  ProviderScope(retry: (_, _) => null, child: const RECeditApp()),
+);
 
 class RECeditApp extends ConsumerStatefulWidget {
   const RECeditApp({super.key});

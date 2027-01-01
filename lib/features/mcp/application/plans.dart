@@ -103,7 +103,7 @@ extension Plans on Integration {
                 ],
               },
               e.project['duration'],
-              workspace.presets,
+              workspaceState.presets,
             );
           }
         } else {
@@ -116,7 +116,7 @@ extension Plans on Integration {
                   'end': e.markOut ?? e.duration,
                 }
               : c;
-          runEdit(draft, cmd, e.project['duration'], workspace.presets);
+          runEdit(draft, cmd, e.project['duration'], workspaceState.presets);
         }
         changes.add({
           'action': op,
@@ -322,7 +322,7 @@ extension Plans on Integration {
   }
 
   List<Json> snapshotsFor(EditorController e) =>
-      List<Json>.from(workspace.prefs['snapshots-${e.id}'] ?? []);
+      List<Json>.from(workspaceState.prefs['snapshots-${e.id}'] ?? []);
   Json snapshot(EditorController e, String id) {
     final item = clone(
       snapshotsFor(e).where((x) => x['id'] == id).firstOrNull ??

@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:recedit/core/platform/platform_selection.dart';
-import 'package:recedit/core/workspace/workspace.dart';
 import 'package:recedit/features/editor/domain/edit_model.dart';
 import 'package:recedit/features/editor/domain/track_model.dart';
 import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
@@ -18,6 +17,8 @@ import 'package:recedit/features/mcp/domain/tools.dart';
 import 'package:recedit/features/mcp/presentation/widgets/permissions_dialog.dart';
 import 'package:recedit/features/mcp/presentation/widgets/settings.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 const _projectId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _takeId = '10000000-0000-4000-8000-000000000001';
@@ -286,7 +287,7 @@ void main() {
     api = _Api();
     editor = EditorController(api, _project());
     addTearDown(editor.dispose);
-    mcp = Integration(Workspace(api));
+    mcp = Integration(workspaceContainer(api));
     addTearDown(mcp.dispose);
     mcp.editor = editor;
     mcp.allowed
@@ -619,7 +620,7 @@ void main() {
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(_Api()))],
+        overrides: [unloadedWorkspace(_Api())],
       );
       addTearDown(container.dispose);
       final mcp = container.read(integrationProvider);
@@ -666,7 +667,7 @@ void main() {
       addTearDown(tester.view.reset);
       final api = _Api();
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+        overrides: [unloadedWorkspace(api)],
       );
       addTearDown(container.dispose);
       await tester.pumpWidget(
@@ -730,7 +731,7 @@ void main() {
       addTearDown(editor.dispose);
       await tester.pumpWidget(
         app(
-          ExportDialog(editor, Workspace(api), -1, capabilities: _capabilities),
+          ExportDialog(editor, -1, capabilities: _capabilities),
         ),
       );
       await tester.pumpAndSettle();

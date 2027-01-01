@@ -46,9 +46,12 @@ class StudioScreen extends ConsumerStatefulWidget {
 }
 
 class _StudioScreenState extends ConsumerState<StudioScreen> {
-  late final workspace = ref.read(workspaceProvider);
+  late final workspace = ref.read(workspaceProvider.notifier);
+
+  /// A snapshot: read it again after every change or `await`.
+  WorkspaceState get _workspaceState => ref.read(workspaceProvider);
   late Json layout = _initialLayoutForMode(widget.initialCaptureMode);
-  late int height = workspace.prefs['capture'] ?? 2160;
+  late int height = _workspaceState.prefs['capture'] ?? 2160;
   String selected = 'layout';
   bool properties = false;
   bool leaving = false;
@@ -96,12 +99,13 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
 
   Json _initialLayoutForMode(CaptureMode? mode) {
     final fallback =
-        workspace.presets[workspace.defaultPreset] ?? builtins()[tutorial]!;
+        _workspaceState.presets[_workspaceState.defaultPreset] ??
+        builtins()[tutorial]!;
     if (mode == CaptureMode.cameraOnly) {
-      return presetLayout(workspace.presets['Webcam Only'] ?? fallback);
+      return presetLayout(_workspaceState.presets['Webcam Only'] ?? fallback);
     }
     if (mode == CaptureMode.screenOnly) {
-      return presetLayout(workspace.presets['Screen Only'] ?? fallback);
+      return presetLayout(_workspaceState.presets['Screen Only'] ?? fallback);
     }
     return presetLayout(fallback);
   }
@@ -188,7 +192,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     ref.read(setupProvider.notifier).setCaptureMode(mode);
     if (mode == CaptureMode.cameraOnly) {
       if (!_customCameraOnlyLayout) {
-        final webcamPreset = workspace.presets['Webcam Only'];
+        final webcamPreset = _workspaceState.presets['Webcam Only'];
         if (webcamPreset != null) {
           layout = presetLayout(webcamPreset);
           selected = 'camera';
@@ -196,7 +200,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       }
     } else if (mode == CaptureMode.screenOnly) {
       if (!_customScreenOnlyLayout) {
-        final screenPreset = workspace.presets['Screen Only'];
+        final screenPreset = _workspaceState.presets['Screen Only'];
         if (screenPreset != null) {
           layout = presetLayout(screenPreset);
           selected = 'screen';
@@ -204,7 +208,8 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       }
     } else {
       final defaultPreset =
-          workspace.presets[workspace.defaultPreset] ?? builtins()[tutorial]!;
+          _workspaceState.presets[_workspaceState.defaultPreset] ??
+          builtins()[tutorial]!;
       layout = presetLayout(defaultPreset);
       selected = 'layout';
       _customCameraOnlyLayout = false;

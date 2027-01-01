@@ -135,10 +135,10 @@ extension Control on Integration {
     if (n == 'find_tools') return findTools(a['query'], a['limit'] ?? 10);
     if (n == 'list_layout_presets') {
       return {
-        'names': workspace.presets.keys.toList(),
-        'default': workspace.defaultPreset,
+        'names': workspaceState.presets.keys.toList(),
+        'default': workspaceState.defaultPreset,
         'presets': [
-          for (final entry in workspace.presets.entries)
+          for (final entry in workspaceState.presets.entries)
             {
               'name': entry.key,
               'builtIn': builtins().containsKey(entry.key),
@@ -154,7 +154,7 @@ extension Control on Integration {
     }
     if (n == 'get_layout_preset') {
       final preset =
-          workspace.presets[a['name']] ?? invalid('Unknown preset');
+          workspaceState.presets[a['name']] ?? invalid('Unknown preset');
       return {
         'layout': clone(preset)..remove('slots'),
         'slots': [for (final s in slotsOf(preset)) _publicSlot(s)],
@@ -477,7 +477,7 @@ extension Control on Integration {
       }
       if (n.contains('favorites')) {
         await workspace.star(e.id, n.startsWith('add'));
-        return {'favorite': workspace.favorite(e.id)};
+        return {'favorite': workspaceState.favorite(e.id)};
       }
       await e.flush();
       final rename = n == 'rename_project';
@@ -500,16 +500,18 @@ extension Control on Integration {
       await authorize({16}, n);
       final String name = a['name'];
       if (n == 'set_default_layout_preset') {
-        if (!workspace.presets.containsKey(name)) invalid('Unknown preset');
+        if (!workspaceState.presets.containsKey(name)) {
+          invalid('Unknown preset');
+        }
         await workspace.setting('preset', name);
       } else {
         final String next = a['newName'] ?? name;
         if (builtins().containsKey(next) ||
-            workspace.presets.containsKey(next) &&
+            workspaceState.presets.containsKey(next) &&
                 n != 'update_layout_preset') {
           invalid('Choose an unused custom name');
         }
-        final original = workspace.presets[name];
+        final original = workspaceState.presets[name];
         if ((a['newName'] != null || n == 'update_layout_preset') &&
             original == null) {
           invalid('Unknown preset');
@@ -527,8 +529,8 @@ extension Control on Integration {
         );
       }
       return {
-        'names': workspace.presets.keys.toList(),
-        'default': workspace.defaultPreset,
+        'names': workspaceState.presets.keys.toList(),
+        'default': workspaceState.defaultPreset,
       };
     }
     if (n == 'create_project_snapshot') {

@@ -362,7 +362,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   });
 
   /// Projects for the current page. "Recent" is the 12 last modified.
-  List<Json> _visible(Workspace model, RecordingFilter filter) {
+  List<Json> _visible(WorkspaceState model, RecordingFilter filter) {
     var entries = model.projects
         .where((p) => p['trash'] == (page == trashPage))
         .toList();
@@ -375,7 +375,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return entries;
   }
 
-  Widget _filters(Workspace model) => Wrap(
+  Widget _filters(WorkspaceState model) => Wrap(
     spacing: 8,
     runSpacing: 8,
     children: [
@@ -390,7 +390,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     ],
   );
 
-  Workspace get workspace => ref.read(workspaceProvider);
+  /// A snapshot: read it again after every change or `await`.
+  WorkspaceState get workspace => ref.read(workspaceProvider);
+  WorkspaceNotifier get actions => ref.read(workspaceProvider.notifier);
 
   Future<void> run(Future<void> Function() work) async {
     if (busy) return;
@@ -401,7 +403,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       if (mounted) message(context, e);
     } finally {
       if (mounted) {
-        await workspace.reload();
+        await actions.reload();
         if (mounted) setState(() => busy = false);
       }
     }
@@ -413,7 +415,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     String? firstTakeId,
     Completer<void>? opened,
   }) async {
-    final api = workspace.api;
+    final api = actions.api;
     final data = jsonDecode(await api.openProject(id)) as Json;
     if (!mounted) {
       await api.closeProject();
@@ -463,7 +465,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
     if (choice == null || !mounted || !caps.supportsMultiClipProjects) return;
 
-    final api = workspace.api;
+    final api = actions.api;
     final createdRaw = await api.createEmptyProject(choice.name, null, null);
     final projectId = extractCreatedProjectId(createdRaw);
     if (projectId.isEmpty || !mounted) return;
@@ -541,7 +543,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
     if (mounted) {
       await run(() async {
-        await workspace.api.manage(item['id'], action, name);
+        await actions.api.manage(item['id'], action, name);
       });
     }
   }
@@ -690,7 +692,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         return;
       }
       if (selection == 'favorite') {
-        workspace.star(id, !isFav);
+        actions.star(id, !isFav);
         return;
       }
       if (selection == 'export') {
@@ -731,7 +733,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         children: [
           if (ready)
             Thumbnail(
-              workspace.api,
+              actions.api,
               id,
               key: ValueKey('$id-${item['modified']}'),
             )
@@ -848,7 +850,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         if (!isCompact && !grid && ready && !trash)
           IconButton(
             tooltip: isFav ? 'Remove favorite' : 'Favorite',
-            onPressed: () => workspace.star(id, !isFav),
+            onPressed: () => actions.star(id, !isFav),
             icon: Icon(
               isFav ? Icons.star_rounded : Icons.star_border_rounded,
               color: isFav
@@ -1061,7 +1063,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  Widget library(Workspace model, {bool compact = false}) {
+  Widget library(WorkspaceState model, {bool compact = false}) {
     final entries = _visible(model, filter)
         .where(
           (p) =>
@@ -1142,7 +1144,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 _toolbarButton(
                   'Refresh library',
                   Icons.refresh_rounded,
-                  model.reload,
+                  actions.reload,
                 ),
               ],
             ),
@@ -1191,7 +1193,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     // The webcam button takes the room the labels need on most tablets.
     final tight = _canBeWebcam && metrics.size.width < 1040;
     void importMovie() => run(() async {
-      final id = await model.api.importMovie();
+      final id = await actions.api.importMovie();
       if (id != null && mounted) await edit(id);
     });
 
@@ -1225,7 +1227,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   newProject();
                 } else if (choice == 'import') {
                   run(() async {
-                    final id = await model.api.importMovie();
+                    final id = await actions.api.importMovie();
                     if (id != null && mounted) await edit(id);
                   });
                 }
