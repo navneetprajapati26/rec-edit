@@ -11,7 +11,9 @@ import '../controllers/phone_camera_controller.dart';
 
 /// Shows the code. Completes with the phone's camera id, or null when it is closed.
 Future<String?> showPairingDialog(BuildContext context, WidgetRef ref) async {
-  final phone = ref.read(phoneCameraProvider);
+  // Taken before the await: the calling widget, and its ref, may be gone after
+  // it, and the port must still close.
+  final phone = ref.read(phoneCameraProvider.notifier);
   unawaited(phone.pair());
   final id = await showDialog<String>(
     context: context,
@@ -125,7 +127,10 @@ class _PairingDialogState extends ConsumerState<PairingDialog> {
       ),
       actions: [
         if (code == null && !phone.starting)
-          TextButton(onPressed: phone.pair, child: const Text('New code')),
+          TextButton(
+            onPressed: () => ref.read(phoneCameraProvider.notifier).pair(),
+            child: const Text('New code'),
+          ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
@@ -141,11 +146,15 @@ class SwitchPhoneCameraButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final phone = ref.watch(phoneCameraProvider);
+    final connected = ref.watch(
+      phoneCameraProvider.select(
+        (p) => p.status.state == PhoneLinkState.connected,
+      ),
+    );
     return IconButton.filledTonal(
       tooltip: 'Switch phone camera',
-      onPressed: phone.status.state == PhoneLinkState.connected
-          ? phone.switchCamera
+      onPressed: connected
+          ? () => ref.read(phoneCameraProvider.notifier).switchCamera()
           : null,
       icon: const Icon(Icons.cameraswitch_outlined, size: 18),
     );

@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../developer/presentation/controllers/developer_controller.dart';
+import 'recording_controller.dart';
 
 enum SessionState {
   idle('Idle'),
@@ -18,6 +18,6 @@ enum SessionState {
 }
 
 final sessionStateProvider = Provider<SessionState>((ref) {
-  final state = ref.watch(developerControllerProvider.select((c) => c.state));
+  final state = ref.watch(recordingProvider.select((r) => r.state));
   return SessionState.values.byName(state.name);
 });

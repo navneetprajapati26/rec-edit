@@ -46,7 +46,13 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final caps =
         ref.watch(platformCapabilitiesProvider).asData?.value ??
         ref.read(platformBundleProvider).capabilities;
-    final phone = caps.phoneAsCamera ? ref.watch(phoneCameraProvider) : null;
+    final phone = caps.phoneAsCamera
+        ? ref.watch(
+            phoneCameraProvider.select(
+              (p) => (connected: p.connected, name: p.status.deviceName),
+            ),
+          )
+        : null;
     if (caps.phoneAsCamera) {
       // A phone that leaves must also leave the camera list.
       ref.listen(phoneCameraProvider.select((p) => p.connected), (was, now) {
@@ -330,7 +336,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: phone.connected
-                          ? phone.disconnect
+                          ? () => ref
+                                .read(phoneCameraProvider.notifier)
+                                .disconnect()
                           : _connectPhone,
                       icon: Icon(
                         phone.connected
@@ -340,7 +348,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                       ),
                       label: Text(
                         phone.connected
-                            ? 'Disconnect ${phone.status.deviceName ?? 'phone'}'
+                            ? 'Disconnect ${phone.name ?? 'phone'}'
                             : 'Use phone as camera',
                         overflow: TextOverflow.ellipsis,
                       ),

@@ -12,7 +12,6 @@ import '../../../../core/widgets/controls.dart';
 import '../../../../core/widgets/dialogs.dart';
 import '../../../../core/workspace/workspace.dart';
 import '../../../../generated/recorder.g.dart';
-import '../../../developer/presentation/controllers/developer_controller.dart';
 import '../../../developer/presentation/widgets/developer_panel.dart';
 import '../../../editor/domain/edit_model.dart';
 import '../../../editor/presentation/controllers/editor_controller.dart';
@@ -72,6 +71,15 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   Timer? _teleprompterTimer;
   late final integration = ref.read(integrationProvider);
 
+  /// `ref` stops working when this screen is gone, but a command may still be
+  /// running then. The container lets its caller read the result.
+  late final ProviderContainer _container;
+
+  /// A snapshot: read it again after every command or `await`.
+  RecordingState get _recording => _container.read(recordingProvider);
+
+  RecorderHostApi get _host => ref.read(platformBundleProvider).recorderApi;
+
   /// The mode this screen opens with, until the provider has it too. Riverpod
   /// does not allow changing a provider while widgets build, so [initState]
   /// cannot set it there.
@@ -101,6 +109,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   @override
   void initState() {
     super.initState();
+    _container = ProviderScope.containerOf(context, listen: false);
     integration.recorder = remote;
     final initialMode = widget.initialCaptureMode;
     if (initialMode != null) {
@@ -154,9 +163,8 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
 
   Future<void> _setCaptureMode(CaptureMode mode) async {
     if (_setup.captureMode == mode) return;
-    final ctrl = ref.read(developerControllerProvider);
     final session = ref.read(sessionStateProvider);
-    if (ctrl.changing ||
+    if (_recording.changing ||
         updating ||
         session == SessionState.recording ||
         session == SessionState.preparing ||
@@ -165,14 +173,14 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     }
     if (session == SessionState.previewing) {
       try {
-        await ctrl.stopPreview();
+        await ref.read(recordingProvider.notifier).stopPreview();
       } catch (error) {
         if (mounted) message(context, error);
         return;
       }
       if (!mounted) return;
-      if (ctrl.problem != null) {
-        message(context, ctrl.problem!);
+      if (_recording.problem case final problem?) {
+        message(context, problem);
         return;
       }
     }
@@ -207,10 +215,9 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
 
   void _onScriptChanged(String text) {
     ref.read(setupProvider.notifier).setScriptText(text);
-    final ctrl = ref.read(developerControllerProvider);
-    if (ctrl.state == RecorderState.previewing) {
+    if (_recording.state == RecorderState.previewing) {
       unawaited(
-        ctrl.host
+        _host
             .updatePreviewScript(text.trim().isEmpty ? null : text)
             .catchError((_) {}),
       );
@@ -218,15 +225,14 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   }
 
   Future<void> _startRecording() async {
-    final ctrl = ref.read(developerControllerProvider);
     final text = _setup.scriptText;
     try {
-      await ctrl.host.updatePreviewScript(text.trim().isEmpty ? null : text);
+      await _host.updatePreviewScript(text.trim().isEmpty ? null : text);
     } catch (_) {
       // Proceed with recording even if script sync fails.
     }
     if (!mounted) return;
-    await ctrl.record();
+    await ref.read(recordingProvider.notifier).record();
   }
 
   Future<Json> remote(String name, Json args) async {
@@ -235,8 +241,8 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     }
     // A snapshot: read it again after every change or `await` below.
     var setup = _setup;
-    final ctrl = ref.read(developerControllerProvider);
-    if (ctrl.changing || updating) {
+    final recorder = ref.read(recordingProvider.notifier);
+    if (_recording.changing || updating) {
       throw const FormatException('Recording transition in progress');
     }
     if (name.startsWith('get_available_')) {
@@ -259,7 +265,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       };
     }
     if (name == 'set_recording_configuration') {
-      if (ctrl.state != RecorderState.idle ||
+      if (_recording.state != RecorderState.idle ||
           args.containsKey('Window') && args.containsKey('Display')) {
         throw const FormatException('Choose one source while idle');
       }
@@ -292,7 +298,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     }
     if (name == 'start_preview') {
       final c = setup.configuration;
-      if (c == null || ctrl.state != RecorderState.idle) {
+      if (c == null || _recording.state != RecorderState.idle) {
         throw const FormatException('Select available devices first');
       }
       c.layoutJson = jsonEncode(layout);
@@ -300,29 +306,31 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       if (widget.targetProjectId != null) {
         c.projectId = widget.targetProjectId;
       }
-      await ctrl.preview(c);
+      await recorder.preview(c);
     }
-    if (name == 'stop_preview' && ctrl.state == RecorderState.previewing) {
-      await ctrl.stopPreview();
+    if (name == 'stop_preview' &&
+        _recording.state == RecorderState.previewing) {
+      await recorder.stopPreview();
     }
     if (name == 'start_recording') {
-      if (ctrl.state != RecorderState.previewing) {
+      if (_recording.state != RecorderState.previewing) {
         throw const FormatException('Start a visible preview first');
       }
       await _startRecording();
     }
-    if (name == 'stop_recording' && ctrl.state == RecorderState.recording) {
-      await ctrl.finish();
+    if (name == 'stop_recording' &&
+        _recording.state == RecorderState.recording) {
+      await recorder.finish();
     }
-    if (ctrl.problem != null) {
+    if (_recording.problem != null) {
       throw const FormatException('Check recording setup');
     }
     if (mounted) setup = _setup;
     return {
       'devices': {...setup.selection},
       'captureMode': setup.captureMode.name,
-      'status': ctrl.state.name,
-      'durationMs': ctrl.durationMs,
+      'status': _recording.state.name,
+      'durationMs': _recording.durationMs,
       'captureHeight': height,
     };
   }
@@ -432,7 +440,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     if (ref.read(sessionStateProvider) != SessionState.previewing) return;
     pendingLayout = jsonEncode(layout);
     if (updating) return;
-    final host = ref.read(developerControllerProvider).host;
+    final host = _host;
     setState(() {
       updating = true;
       layoutError = null;
@@ -982,7 +990,18 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionStateProvider);
-    final ctrl = ref.watch(developerControllerProvider);
+    // Not the level and the duration: they change many times a second.
+    final (:changing, :textureId, :movie, :problem) = ref.watch(
+      recordingProvider.select(
+        (r) => (
+          changing: r.changing,
+          textureId: r.textureId,
+          movie: r.movie,
+          problem: r.problem,
+        ),
+      ),
+    );
+    final recorder = ref.read(recordingProvider.notifier);
     final setup = _withOpeningMode(ref.watch(setupProvider));
     final isCameraOnly = setup.captureMode == CaptureMode.cameraOnly;
     final isScreenOnly = setup.captureMode == CaptureMode.screenOnly;
@@ -991,15 +1010,14 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     final recording = session == SessionState.recording;
     final previewing = session == SessionState.previewing;
     final failed = session == SessionState.failed;
-    final locked = ctrl.changing;
+    final locked = changing;
     final canSwitchMode = (idle || previewing) && !locked && !updating;
 
     if (session == SessionState.playback &&
-        ctrl.movie != null &&
+        movie != null &&
         !locked &&
         !leaving) {
       leaving = true;
-      final movie = ctrl.movie!;
       final segments =
           Uri.tryParse(movie.path)?.pathSegments ??
           Uri.file(movie.path).pathSegments;
@@ -1010,8 +1028,8 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       final targetProjectId = widget.targetProjectId;
       final returnAsset = _isInProjectRecording;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
-        final problem = ctrl.problem;
-        await ctrl.reset();
+        final problem = _recording.problem;
+        await recorder.reset();
         if (!context.mounted) return;
         if (problem != null) message(context, problem);
         if (returnAsset) {
@@ -1044,7 +1062,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       usesPhone =
           config.captureMode != CaptureMode.screenOnly &&
           config.cameraId.startsWith('phone:');
-      ctrl.preview(config);
+      recorder.preview(config);
     }
 
     final source = jsonEncode([
@@ -1071,7 +1089,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     }
 
     Future<void> setupMedia() async {
-      if (previewing) await ctrl.stopPreview();
+      if (previewing) await recorder.stopPreview();
       if (mounted) setState(() => properties = false);
     }
 
@@ -1157,10 +1175,10 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                   child: Center(
                     child: switch (session) {
                       SessionState.recording || SessionState.previewing
-                          when ctrl.textureId != null =>
+                          when textureId != null =>
                         SizedBox.expand(
                           child: platformPreviewSurface(
-                            textureId: ctrl.textureId,
+                            textureId: textureId,
                             surfaceKind: 'studio',
                             layout: layout,
                           ),
@@ -1195,10 +1213,12 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
               Positioned(
                 top: full ? 12 : 52,
                 left: 12,
-                child: StatusPill(
-                  label: 'REC  ${timestamp(ctrl.durationMs)}',
-                  color: recordRed,
-                  icon: Icons.circle,
+                child: _RecordingTime(
+                  (time) => StatusPill(
+                    label: 'REC  $time',
+                    color: recordRed,
+                    icon: Icons.circle,
+                  ),
                 ),
               )
             else if (previewing)
@@ -1235,7 +1255,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       return GestureDetector(
         onTap: enabled
             ? (recording
-                  ? ctrl.finish
+                  ? recorder.finish
                   : previewing
                   ? _startRecording
                   : () => openStudioSheet(
@@ -1423,7 +1443,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                       onPressed: canLeave
                           ? () async {
                               leaving = true;
-                              if (!idle) await ctrl.reset();
+                              if (!idle) await recorder.reset();
                               if (context.mounted) Navigator.pop(context);
                             }
                           : null,
@@ -1435,15 +1455,22 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            recording
-                                ? 'Recording  ·  ${timestamp(ctrl.durationMs)}'
-                                : widget.targetProjectId != null
-                                ? 'Add recording to project'
-                                : 'New recording',
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
+                          if (recording)
+                            _RecordingTime(
+                              (time) => Text(
+                                'Recording  ·  $time',
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                            )
+                          else
+                            Text(
+                              widget.targetProjectId != null
+                                  ? 'Add recording to project'
+                                  : 'New recording',
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
                           if (widget.targetProjectId != null)
                             Text(
                               'Recording into project: ${widget.targetProjectName ?? widget.targetProjectId}',
@@ -1573,11 +1600,11 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                   ),
                                 ),
                               ),
-                            if (ctrl.problem != null)
+                            if (problem != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 6),
                                 child: Text(
-                                  ctrl.problem!,
+                                  problem,
                                   maxLines: 3,
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
@@ -1621,14 +1648,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                             Expanded(
                                               child: ClipRRect(
                                                 borderRadius: pillRadius,
-                                                child: LinearProgressIndicator(
-                                                  value: ctrl.level,
-                                                  minHeight: 6,
-                                                  backgroundColor:
-                                                      Theme.of(context)
-                                                          .colorScheme
-                                                          .surfaceContainerHigh,
-                                                ),
+                                                child: const _MicrophoneLevel(),
                                               ),
                                             ),
                                           ],
@@ -1816,13 +1836,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                           width: 110,
                                           child: ClipRRect(
                                             borderRadius: pillRadius,
-                                            child: LinearProgressIndicator(
-                                              value: ctrl.level,
-                                              minHeight: 6,
-                                              backgroundColor: Theme.of(context)
-                                                  .colorScheme
-                                                  .surfaceContainerHigh,
-                                            ),
+                                            child: const _MicrophoneLevel(),
                                           ),
                                         ),
                                         if (previewing)
@@ -1845,7 +1859,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                                       layoutError != null)
                                               ? null
                                               : recording
-                                              ? ctrl.finish
+                                              ? recorder.finish
                                               : _startRecording,
                                           icon: Icon(
                                             recording
@@ -1862,13 +1876,15 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                                       ],
                                       if (failed)
                                         FilledButton(
-                                          onPressed: locked ? null : ctrl.reset,
+                                          onPressed: locked
+                                              ? null
+                                              : recorder.reset,
                                           child: const Text('Return to setup'),
                                         ),
                                       if (session == SessionState.preparing &&
                                           !locked)
                                         TextButton(
-                                          onPressed: ctrl.stopPreview,
+                                          onPressed: recorder.stopPreview,
                                           child: const Text('Cancel'),
                                         ),
                                     ],
@@ -1902,4 +1918,28 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       ),
     );
   }
+}
+
+/// Shows the recorded time. It rebuilds alone, not with the whole studio.
+class _RecordingTime extends ConsumerWidget {
+  const _RecordingTime(this.builder);
+
+  final Widget Function(String time) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => builder(
+    timestamp(ref.watch(recordingProvider.select((r) => r.durationMs))),
+  );
+}
+
+/// The microphone meter. It rebuilds alone, not with the whole studio.
+class _MicrophoneLevel extends ConsumerWidget {
+  const _MicrophoneLevel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => LinearProgressIndicator(
+    value: ref.watch(recordingProvider.select((r) => r.level)),
+    minHeight: 6,
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+  );
 }

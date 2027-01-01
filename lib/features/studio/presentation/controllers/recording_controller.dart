@@ -1,9 +1,9 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/platform/platform_selection.dart';
 import '../../../../generated/recorder.g.dart';
+import '../../../developer/presentation/controllers/developer_controller.dart';
 
 /// Returned by `StudioScreen` when recording directly into an existing
 /// multi-clip project (`targetProjectId != null` or `returnAssetOnFinish`).
@@ -37,132 +37,214 @@ class StudioCaptureResult {
   };
 }
 
-abstract class RecordingController extends ChangeNotifier
+/// Not `autoDispose`: once the studio has opened, this lives as long as the app.
+/// Opening the studio again shows the same state, such as the last problem.
+final recordingProvider = NotifierProvider<RecordingNotifier, RecordingState>(
+  RecordingNotifier.new,
+);
+
+/// One snapshot of the recorder. It never changes: [RecordingNotifier] replaces
+/// it, so read the provider again after an `await` or a command.
+///
+/// [level] and [durationMs] change many times a second. Watch them only in the
+/// small widgets that show them.
+@immutable
+class RecordingState {
+  const RecordingState({
+    this.state = RecorderState.idle,
+    this.textureId,
+    this.durationMs = 0,
+    this.level = 0,
+    this.movie,
+    this.problem,
+    this.changing = false,
+  });
+
+  final RecorderState state;
+  final int? textureId;
+  final int durationMs;
+  final double level;
+  final RecordingResult? movie;
+  final String? problem;
+
+  /// True while a command runs. Other commands do nothing until it is done.
+  final bool changing;
+
+  /// Nullable fields take a function, so that `movie: () => null` (clear it)
+  /// differs from leaving `movie` out (keep it).
+  RecordingState copyWith({
+    RecorderState? state,
+    ValueGetter<int?>? textureId,
+    int? durationMs,
+    double? level,
+    ValueGetter<RecordingResult?>? movie,
+    ValueGetter<String?>? problem,
+    bool? changing,
+  }) => RecordingState(
+    state: state ?? this.state,
+    textureId: textureId == null ? this.textureId : textureId(),
+    durationMs: durationMs ?? this.durationMs,
+    level: level ?? this.level,
+    movie: movie == null ? this.movie : movie(),
+    problem: problem == null ? this.problem : problem(),
+    changing: changing ?? this.changing,
+  );
+}
+
+/// The only receiver of [RecorderFlutterApi]. It passes the events of the
+/// developer panel on to [DeveloperNotifier].
+class RecordingNotifier extends Notifier<RecordingState>
     implements RecorderFlutterApi {
-  RecordingController(this.host) {
+  late RecorderHostApi _host;
+  bool _quiet = false;
+
+  @override
+  RecordingState build() {
+    final host = _host = ref.read(platformBundleProvider).recorderApi;
     if (kIsWeb) {
       attachWebRecorderListener(host, this);
     } else {
       RecorderFlutterApi.setUp(this);
     }
-    unawaited(_restore());
+    ref.onDispose(() {
+      if (kIsWeb) {
+        attachWebRecorderListener(host, null);
+      } else {
+        RecorderFlutterApi.setUp(null);
+      }
+    });
+    // `state` cannot change before build() returns, so restore right after it.
+    Future.microtask(_restore);
+    return const RecordingState();
   }
 
-  final RecorderHostApi host;
-  RecorderState state = RecorderState.idle;
-  int? textureId;
-  int durationMs = 0;
-  double level = 0;
-  RecordingResult? movie;
-  String? problem;
-  bool changing = false;
-  bool _closed = false;
+  @override
+  bool updateShouldNotify(RecordingState previous, RecordingState next) =>
+      !_quiet && super.updateShouldNotify(previous, next);
 
   Future<void> _restore() async {
     try {
-      final status = await host.getRecordingStatus();
-      if (_closed || changing) return;
-      state = status.state;
-      textureId = status.textureId;
-      durationMs = status.durationMs;
-      if (state == RecorderState.playback) {
-        movie = await host.getCurrentRecording();
-      }
-      if (!_closed) notifyListeners();
+      final status = await _host.getRecordingStatus();
+      if (!ref.mounted || state.changing) return;
+      final playback = status.state == RecorderState.playback;
+      // Without its movie, playback looks like "Saving project…". So store it
+      // now, for events that arrive meanwhile, but tell the screen only when
+      // the movie is here too.
+      _quiet = playback;
+      state = state.copyWith(
+        state: status.state,
+        textureId: () => status.textureId,
+        durationMs: status.durationMs,
+      );
+      _quiet = false;
+      if (!playback) return;
+      final movie = await _host.getCurrentRecording();
+      if (!ref.mounted) return;
+      state = state.copyWith(movie: () => movie);
     } catch (error) {
       debugPrint('Recorder status unavailable: $error');
     }
   }
 
+  /// Runs one command at a time. Events can arrive while [action] waits, so it
+  /// must copy `state` as it is after the wait, never a copy from before.
   Future<void> _command(Future<void> Function() action) async {
-    if (changing || _closed) return;
-    changing = true;
-    problem = null;
-    notifyListeners();
+    if (!ref.mounted || state.changing) return;
+    state = state.copyWith(changing: true, problem: () => null);
+    String? failure;
     try {
       await action();
     } catch (error) {
-      problem ??= error.toString();
-    } finally {
-      changing = false;
-      if (!_closed) notifyListeners();
+      failure = error.toString();
     }
+    if (!ref.mounted) return;
+    // A problem the recorder reported itself says more than the failed call.
+    final problem = state.problem ?? failure;
+    state = state.copyWith(changing: false, problem: () => problem);
   }
 
   Future<void> preview(RecordingConfiguration config) => _command(() async {
-    durationMs = 0;
-    textureId = await host.startPreview(config);
+    state = state.copyWith(durationMs: 0);
+    final textureId = await _host.startPreview(config);
+    if (!ref.mounted) return;
+    state = state.copyWith(textureId: () => textureId);
   });
-  Future<void> stopPreview() => _command(host.stopPreview);
-  Future<void> record() => _command(host.startRecording);
+  Future<void> stopPreview() => _command(() => _host.stopPreview());
+  Future<void> record() => _command(() => _host.startRecording());
   Future<void> finish() => _command(() async {
-    movie = await host.stopRecording();
+    final movie = await _host.stopRecording();
+    if (!ref.mounted) return;
+    state = state.copyWith(movie: () => movie);
   });
   Future<void> player(PlayerCommand command) =>
-      _command(() => host.controlPlayer(command));
+      _command(() => _host.controlPlayer(command));
   Future<void> reset() => _command(() async {
-    await host.disposeRecorder();
-    movie = null;
-    durationMs = 0;
-    textureId = null;
-    level = 0;
+    await _host.disposeRecorder();
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      movie: () => null,
+      durationMs: 0,
+      textureId: () => null,
+      level: 0,
+    );
   });
 
   @override
   void onRecordingStateChanged(RecorderState state) {
-    this.state = state;
-    if (state == RecorderState.idle || state == RecorderState.failed) {
-      textureId = null;
-      level = 0;
-    }
-    notifyListeners();
+    if (!ref.mounted) return;
+    final ended = state == RecorderState.idle || state == RecorderState.failed;
+    this.state = this.state.copyWith(
+      state: state,
+      textureId: ended ? () => null : null,
+      level: ended ? 0 : null,
+    );
   }
 
   @override
   void onPreviewReady(int textureId) {
-    this.textureId = textureId;
-    notifyListeners();
+    if (!ref.mounted) return;
+    state = state.copyWith(textureId: () => textureId);
   }
 
   @override
   void onRecordingDurationChanged(int durationMs) {
-    this.durationMs = durationMs;
-    notifyListeners();
+    if (!ref.mounted) return;
+    state = state.copyWith(durationMs: durationMs);
   }
 
   @override
   void onMicrophoneLevelChanged(double level) {
-    this.level = level;
-    notifyListeners();
+    if (!ref.mounted) return;
+    state = state.copyWith(level: level);
   }
 
   @override
   void onRecordingCompleted(RecordingResult result) {
-    movie = result;
-    durationMs = result.durationMs;
-    notifyListeners();
+    if (!ref.mounted) return;
+    state = state.copyWith(movie: () => result, durationMs: result.durationMs);
   }
 
   @override
   void onRecordingError(RecordingError error) {
-    problem = error.message;
-    notifyListeners();
+    if (!ref.mounted) return;
+    state = state.copyWith(problem: () => error.message);
   }
 
   @override
   void onDeviceDisconnected(String device) {
-    problem = device;
-    notifyListeners();
+    if (!ref.mounted) return;
+    state = state.copyWith(problem: () => device);
   }
 
   @override
-  void dispose() {
-    _closed = true;
-    if (kIsWeb) {
-      attachWebRecorderListener(host, null);
-    } else {
-      RecorderFlutterApi.setUp(null);
-    }
-    super.dispose();
+  void onTimerTick(int tick) {
+    if (!ref.mounted) return;
+    ref.read(developerProvider.notifier).onTimerTick(tick);
+  }
+
+  @override
+  void onNativeError(String message) {
+    if (!ref.mounted) return;
+    ref.read(developerProvider.notifier).onNativeError(message);
   }
 }
