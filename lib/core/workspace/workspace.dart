@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -105,6 +106,10 @@ class WorkspaceState {
   bool favorite(String id) => (prefs['favorites'] ?? []).contains(id);
 }
 
+/// Makes the new preferences from the current ones. Running it again on its own
+/// result must change nothing, because a load can repeat it.
+typedef _Change = Json Function(Json prefs);
+
 class WorkspaceNotifier extends Notifier<WorkspaceState> {
   /// Tests pass their own [api], and [load] false to start with nothing loaded.
   WorkspaceNotifier({ProjectApi? api, this.load = true}) : _givenApi = api;
@@ -113,6 +118,16 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
   final bool load;
   late ProjectApi _api;
   bool _quiet = false;
+
+  /// Changes whose save has not finished.
+  final _unsaved = <_Change>[];
+
+  /// While the preferences are being read: the changes the answer may not have.
+  List<_Change>? _missing;
+
+  /// Completes when the first read ends. Until then the other settings are not
+  /// known, and a save would remove them.
+  Completer<void>? _firstRead;
 
   /// Keeps working after the provider is gone, unlike `ref`.
   ProjectApi get api => _api;
@@ -123,7 +138,10 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
     // `state` cannot change before build() returns, so load right after it.
     // Loading is already true here: call _load, because reload() would do
     // nothing.
-    if (load) Future.microtask(_load);
+    if (load) {
+      _firstRead = Completer();
+      Future.microtask(_load);
+    }
     return WorkspaceState(loading: load);
   }
 
@@ -142,9 +160,8 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
   Future<void> _load() async {
     String? failure;
     try {
-      final prefs = jsonDecode(await _api.preferences()) as Json;
+      await _loadPreferences();
       if (!ref.mounted) return;
-      _keep(state.copyWith(prefs: prefs));
       final storage =
           jsonDecode(await _api.storage(FolderAction.inspect)) as Json;
       if (!ref.mounted) return;
@@ -166,6 +183,24 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
     );
   }
 
+  /// The answer can be older than a change made in the meantime, so those
+  /// changes are made again on top of it.
+  Future<void> _loadPreferences() async {
+    final missing = _missing = [..._unsaved];
+    try {
+      var prefs = jsonDecode(await _api.preferences()) as Json;
+      if (!ref.mounted) return;
+      for (final change in missing) {
+        prefs = change(prefs);
+      }
+      _keep(state.copyWith(prefs: prefs));
+    } finally {
+      _missing = null;
+      _firstRead?.complete();
+      _firstRead = null;
+    }
+  }
+
   /// Stores [next] without telling listeners.
   void _keep(WorkspaceState next) {
     _quiet = true;
@@ -176,43 +211,58 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
     }
   }
 
-  Future<void> star(String id, bool yes) {
-    final ids = Set<String>.from(state.prefs['favorites'] ?? []);
+  Future<void> star(String id, bool yes) => _save((prefs) {
+    final ids = Set<String>.from(prefs['favorites'] ?? []);
     if (yes) {
       ids.add(id);
     } else {
       ids.remove(id);
     }
-    return setting('favorites', ids.toList());
-  }
+    return {...prefs, 'favorites': ids.toList()};
+  });
 
-  Future<void> setting(String key, dynamic value) => _save({key: value});
+  Future<void> setting(String key, dynamic value) =>
+      _save((prefs) => {...prefs, key: value});
 
   /// Changes the screen first and saves after.
-  Future<void> _save(Json changes) async {
+  Future<void> _save(_Change change) async {
     if (!ref.mounted) return;
-    state = state.copyWith(prefs: {...state.prefs, ...changes});
+    _unsaved.add(change);
+    _missing?.add(change);
+    state = state.copyWith(prefs: change(state.prefs));
     try {
+      // Any other save starts at once, so that closing the app cannot lose it.
+      if (_firstRead case final first?) {
+        await first.future;
+        if (!ref.mounted) return;
+      }
       // Read `state` again: a listener may have changed another setting.
       await _api.setPreferences(jsonEncode(state.prefs));
     } catch (e) {
       if (!ref.mounted) return;
       state = state.copyWith(error: e.toString);
+    } finally {
+      _unsaved.remove(change);
     }
   }
 
-  Future<void> preset(String name, Json? layout, {String? previous}) async {
-    final custom = Map<String, dynamic>.from(state.prefs['presets'] ?? {});
-    if (previous != null) custom.remove(previous);
-    if (layout == null) {
-      custom.remove(name);
-    } else {
-      custom[name] = clone(layout);
-    }
-    await _save({
-      'presets': custom,
-      if (state.defaultPreset == (previous ?? name))
-        'preset': layout == null ? tutorial : name,
+  Future<void> preset(String name, Json? layout, {String? previous}) {
+    final saved = layout == null ? null : clone(layout);
+    return _save((prefs) {
+      final custom = Map<String, dynamic>.from(prefs['presets'] ?? {});
+      final wasDefault =
+          WorkspaceState(prefs: prefs).defaultPreset == (previous ?? name);
+      if (previous != null) custom.remove(previous);
+      if (saved == null) {
+        custom.remove(name);
+      } else {
+        custom[name] = saved;
+      }
+      return {
+        ...prefs,
+        'presets': custom,
+        if (wasDefault) 'preset': saved == null ? tutorial : name,
+      };
     });
   }
 }

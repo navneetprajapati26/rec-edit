@@ -1248,3 +1248,16 @@ tried again in the real app.
 zip (universal, ad-hoc signed) and the Android APK (same debug key as before), built from that commit.
 Before it: analyze clean, 456 Flutter tests, web engine, bridge, Android unit and Mac unit tests
 passed. The release builds of the apps were not run.
+
+**Settings kept while the library loads (1 January 2027).** A load read the preferences and replaced
+everything with the answer. A setting changed in the meantime went back to the older value, and the next
+save wrote that value, so MCP access that was turned off could return after a restart. A setting changed
+before the first load ended was also saved alone and removed all the others. `WorkspaceNotifier` now
+makes the changes again on top of the answer, and a save waits for the first load. Five tests in
+`test/workspace_test.dart`; four failed before the change, one of them for MCP access. One older test
+expected the wrong behaviour and was replaced. Not tried in the real app.
+
+**Project access chosen while the settings load (1 January 2027).** `setAuthorized` did not record the
+choice, as the other permissions do. A project allowed before the first load ended was saved only with
+the next change, and one that was removed came back. Both are now kept and saved when the load ends. A
+test in `test/mcp_state_test.dart` failed before the change. Not tried in the real app.

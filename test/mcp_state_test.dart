@@ -360,6 +360,27 @@ void main() {
       }
     });
 
+    test('keeps the projects the user picked while it loaded', () async {
+      final api = _Api({
+        'library': true,
+        'projects': ['kept', 'removed'],
+      });
+      final container = workspaceContainer(api);
+      final mcp = container.read(mcpProvider.notifier);
+      final loading = container.read(workspaceProvider.notifier).reload();
+      mcp
+        ..setAuthorized('added', true)
+        ..setAuthorized('removed', true)
+        ..setAuthorized('removed', false);
+      expect(api.saves, isEmpty);
+      await loading;
+      await pumpEventQueue();
+      expect(mcp.current.authorized, {'added', 'kept'});
+      final saved = api.saves.single['mcpAccess'];
+      expect(saved['projects'], unorderedEquals(['added', 'kept']));
+      expect(saved['library'], isTrue);
+    });
+
     test('with a damaged value never allows more', () {
       final state = McpState().withSaved({
         'rights': {
