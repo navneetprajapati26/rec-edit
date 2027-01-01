@@ -2,21 +2,12 @@
 
 The changes to make first. Other open work is in [to-do.md](to-do.md).
 
-Items 1 and 2 are done together in a new session, with
-[this prompt](docs/STRUCTURE_AND_RIVERPOD_PROMPT.md). It has the details, the order of work and the
-agents.
+## 1. Correct the file paths in the docs
 
-## 1. Use one folder structure across the whole app
+The feature folders and the Riverpod change are done on the branch `refactor/feature-layers` (see the
+end of [docs/HISTORY.md](docs/HISTORY.md)). The code map in `AGENTS.md`, the guides in `docs/phase_*`,
+`docs/TIMELINE_PROMPT.md` and `landing/DEVELOPMENT.md` still name the old places. The new places are in
+the table of [the prompt](docs/STRUCTURE_AND_RIVERPOD_PROMPT.md). `AGENTS.md` also needs the new rules:
+plain `Notifier`s with immutable state, and `domain` that uses only `domain`.
 
-Today each feature in `lib/features/` keeps its screens, controllers and data classes together in
-one folder. Decided on 1 January 2027: feature-first folders. Every feature has `domain/` (models and
-rules) and `presentation/` (controllers, screens, widgets), and `application/` or `data/` only when
-needed. What several features share goes to `lib/core/`.
-
-## 2. Replace the legacy Riverpod code
-
-Five providers still use `ChangeNotifierProvider` from `flutter_riverpod/legacy.dart`:
-`setupProvider`, `phoneCameraProvider`, `developerControllerProvider`, `workspaceProvider` and
-`integrationProvider`. Replace them with `Notifier` and immutable state classes, using the plain
-`flutter_riverpod` package without code generation. Done when no file imports `legacy.dart`.
-`EditorController` stays as it is.
+Two comments also name the old place of `track_model.dart`: `Project.swift` and `web/recedit_media.js`.

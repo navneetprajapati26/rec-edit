@@ -1199,3 +1199,33 @@ Checked: the generated Dart, Swift and Kotlin files were deleted and generated a
 the committed ones. No app code changed.
 Analyze, 376 Flutter, 74 web, bridge and Android unit tests passed, and the Mac app and its tests build.
 The Mac tests were not run, because the installed app was open.
+
+## Feature folders and Riverpod notifiers (1 January 2027)
+
+On the branch `refactor/feature-layers`, not merged. The plan is
+[STRUCTURE_AND_RIVERPOD_PROMPT.md](STRUCTURE_AND_RIVERPOD_PROMPT.md). The app should behave as before.
+
+- **Folders:** every feature uses `domain`, `application`, `data` and `presentation` (with `controllers`,
+  `screens` and `widgets`), and only the ones it needs. Theme, shared widgets and the workspace are in
+  `lib/core/`. Paths in older entries above are the old ones.
+- **Providers:** the five `ChangeNotifierProvider`s are plain `Notifier`s with immutable state:
+  `setupProvider`, `phoneCameraProvider`, `recordingProvider` with `developerProvider`,
+  `workspaceProvider` and `mcpProvider`. Automatic retry is off. `EditorController` stays a
+  `ChangeNotifier`.
+- **Recording:** one class did the recording and the developer timer; now there are two notifiers. The
+  microphone level and the time rebuild only the widgets that show them, not the whole studio. Both
+  live as long as the app. The plan said `autoDispose`, but the old controller was never disposed
+  either: `sessionStateProvider` kept it alive.
+- **Workspace:** the preferences stay when the project list fails, and MCP access is restored from them
+  in the same step that ends loading.
+- **MCP:** `McpNotifier` is the only place that holds permissions. `Integration` is a plain class that
+  runs the tools and reads the permissions again at every check.
+
+Small differences: the first device, recorder and preferences requests start one microtask later. If the
+studio closes while an MCP client waits for a device list, the client can get the list from before the
+refresh. After the app's providers are disposed, MCP permits nothing.
+
+Checked: analyze clean, 455 Flutter tests (79 more than before), the bridge test, the web build and the
+Mac debug build; `MCP_TOOLS.md` is unchanged. A separate review of the whole diff found no serious or
+minor problem. No Swift, Kotlin or JavaScript changed, so the web engine, Android and Mac unit tests
+were not run. Not tried by hand: the real app, a real phone, recording, and a real AI app.

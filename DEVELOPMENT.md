@@ -25,8 +25,7 @@ Also merged and live (December 2026):
 - App icon and favicons (the wordmark's orange REC circle).
 
 Also released to web in December 2026: free clip dragging, light theme surfaces, a compact Assets
-panel, smooth playhead, faster editing and web export, the rename to RECedit, and the bridge zip
-(release `mcp-bridge-v1.1.0`). Details at the end of HISTORY.
+panel, smooth playhead, faster editing and web export, the rename, and the bridge zip `mcp-bridge-v1.1.0`.
 
 Release `v1.1.0` (30 December 2026, web, Mac and Android): the phone as camera for the Mac app
 and Chrome, with front and back camera, plus everything above. See the
@@ -55,8 +54,7 @@ Open work, next phases and checks still to do are in [to-do.md](to-do.md).
 - A web app installed from the old GitHub address must be reinstalled from
   https://recedit.xyz/app/. Browser recordings made there do not appear on the new domain.
 
-## Last checks (31 December 2026, v1.2.0)
+## Last checks (1 January 2027, branch `refactor/feature-layers`, not merged)
 
-`flutter analyze` clean; 376 Flutter, 70 Mac (1 skipped) and 74 web tests, the bridge test and the
-Android unit tests passed; web app and landing page build. The MCP changes were tried in a
-separate copy of the Mac app with a scripted client; what is left is in to-do.
+Feature folders and plain Riverpod notifiers; no new features. `flutter analyze` clean; 455 Flutter tests
+and the bridge test passed; web and Mac debug apps build. Not tried by hand.

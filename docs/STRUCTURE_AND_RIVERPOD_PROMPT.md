@@ -1,6 +1,6 @@
 # Build prompt: feature folders and Riverpod 3
 
-Status: not started. In a new session, tell Claude:
+Status: done on 1 January 2027 on the branch `refactor/feature-layers`, not merged. It was started with:
 "Do docs/STRUCTURE_AND_RIVERPOD_PROMPT.md. You are the coordinator; create the agents."
 
 ## Goal

@@ -164,7 +164,7 @@ void main() {
     });
   });
 
-  group('SetupController capture modes', () {
+  group('Setup capture modes', () {
     /// The setup provider, kept alive, after its first load.
     Future<ProviderContainer> loadedSetup() async {
       final capabilities = NativePlatformCapabilitiesService();

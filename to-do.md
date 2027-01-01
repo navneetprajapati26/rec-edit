@@ -28,6 +28,10 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
   ends (found by reading the code, not tried).
 - Removing silence should also look at voice clips, not only the main sound.
 - Voice clips and approved folders exist only on Mac. Web and Android say so.
+- A setting changed while the library reloads can be replaced by the older loaded value, and the next
+  save then writes the older one. This includes the saved MCP permissions.
+- A project authorized for MCP before the preferences have loaded is saved only with the next change
+  of access.
 - Rewrite `TESTING.md`; it describes phase 8.
 
 ## Release and accounts
@@ -43,6 +47,10 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
 - Custom domain. Browser recordings do not follow to a new domain, so users must export first.
 
 ## Check by hand
+
+After the feature folders and Riverpod change (branch `refactor/feature-layers`), on the Mac: record
+screen and camera and watch the microphone meter, pair a phone, change the theme, edit and export, and
+answer an MCP question. Run the Mac tests with the RECedit app closed.
 
 Phone camera:
 
