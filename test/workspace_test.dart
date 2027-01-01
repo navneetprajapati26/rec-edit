@@ -95,22 +95,22 @@ void main() {
     api.projectsError = StateError('Disk offline');
     final container = _app(api);
     // Only read: no widget needs to watch it for the access to come back.
-    final mcp = container.read(integrationProvider);
+    final mcp = container.read(mcpProvider.notifier).service;
     var notified = 0;
-    mcp.addListener(() => notified++);
+    container.listen(mcpProvider, (_, _) => notified++);
     final epoch = mcp.epoch;
     await _settle();
     // The preferences are here, but loading has not finished.
     expect(container.read(workspaceProvider).prefs, contains('mcpAccess'));
     expect(container.read(workspaceProvider).loading, isTrue);
-    expect(mcp.accessOf(1), McpAccess.allow);
+    expect(mcp.access.accessOf(1), McpAccess.allow);
     expect((notified, mcp.epoch), (0, epoch));
 
     // No moment in which loading is done and the old access still counts.
     McpAccess? atTheEnd;
     container.listen(
       workspaceProvider,
-      (_, next) => atTheEnd = next.loading ? null : mcp.accessOf(1),
+      (_, next) => atTheEnd = next.loading ? null : mcp.access.accessOf(1),
     );
     api.projectsGate!.complete();
     await _settle();
@@ -121,7 +121,7 @@ void main() {
     expect(state.storage['path'], '/Movies');
     expect(state.projects, isEmpty);
     expect(atTheEnd, McpAccess.off);
-    expect(mcp.accessOf(14), McpAccess.allow);
+    expect(mcp.access.accessOf(14), McpAccess.allow);
     expect((notified, mcp.epoch), (1, epoch + 1));
     expect(api.saves, isEmpty);
   });
@@ -133,17 +133,17 @@ void main() {
       },
     });
     final container = _app(api);
-    final mcp = container.read(integrationProvider);
+    final mcp = container.read(mcpProvider.notifier).service;
     await _settle();
-    expect(mcp.accessOf(14), McpAccess.allow);
+    expect(mcp.access.accessOf(14), McpAccess.allow);
     api.stored = {
       'mcpAccess': {
         'rights': {'Recording devices': 'allow'},
       },
     };
     await container.read(workspaceProvider.notifier).reload();
-    expect(mcp.accessOf(15), isNot(McpAccess.allow));
-    expect(container.read(integrationProvider), same(mcp));
+    expect(mcp.access.accessOf(15), isNot(McpAccess.allow));
+    expect(container.read(mcpProvider.notifier).service, same(mcp));
   });
 
   test('a failed reload keeps what was loaded, then clears the error', () async {

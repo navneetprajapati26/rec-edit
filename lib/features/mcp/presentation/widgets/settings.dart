@@ -18,13 +18,13 @@ import 'web_connection_guide.dart';
 
 Future<void> copyMcpConnectionPrompt(
   BuildContext context,
-  Integration m,
+  Integration service,
   ProjectApi api,
 ) async {
   try {
     final token = await api.mcpCredential(false);
     await Clipboard.setData(
-      ClipboardData(text: m.buildConnectionPrompt(token)),
+      ClipboardData(text: service.buildConnectionPrompt(token)),
     );
     if (context.mounted) {
       message(
@@ -41,13 +41,26 @@ class McpTopBarControls extends ConsumerWidget {
   const McpTopBarControls({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final m = ref.watch(integrationProvider);
+    final service = ref.read(mcpProvider.notifier).service;
+    final m = ref.watch(
+      mcpProvider.select(
+        (mcp) => (
+          running: mcp.running,
+          connected: mcp.bridge.connected,
+          endpoint: mcp.endpoint,
+          changing: mcp.changing,
+          validPort: mcp.validPort,
+          allowed: mcp.allowed.length,
+          allPermissionsAllowed: mcp.allPermissionsAllowed,
+        ),
+      ),
+    );
     final api = ref.read(workspaceProvider.notifier).api;
     final caps =
         ref.watch(platformCapabilitiesProvider).asData?.value ??
         ref.read(platformBundleProvider).capabilities;
     final canEmbed = caps.embeddedMcpServer;
-    final running = canEmbed ? m.running : m.bridge.connected;
+    final running = canEmbed ? m.running : m.connected;
     final compact = MediaQuery.sizeOf(context).width < 1500;
 
     Widget compactIcon(
@@ -99,7 +112,7 @@ class McpTopBarControls extends ConsumerWidget {
                 : Icons.power_settings_new_rounded,
             m.changing || !m.validPort
                 ? null
-                : () => running ? m.stop() : m.start(),
+                : () => running ? service.stop() : service.start(),
             color: running
                 ? Theme.of(context).colorScheme.legible(success)
                 : null,
@@ -130,17 +143,17 @@ class McpTopBarControls extends ConsumerWidget {
               ),
               onPressed: m.changing || !m.validPort
                   ? null
-                  : () => running ? m.stop() : m.start(),
+                  : () => running ? service.stop() : service.start(),
             ),
           ),
         if (canEmbed)
           compactIcon(
             'Copy MCP prompt (includes config & token)',
             Icons.content_copy_rounded,
-            () => copyMcpConnectionPrompt(context, m, api),
+            () => copyMcpConnectionPrompt(context, service, api),
           ),
         compactIcon(
-          'MCP Permissions (${m.allowed.length}/${rights.length} allowed)',
+          'MCP Permissions (${m.allowed}/${rights.length} allowed)',
           Icons.verified_user_outlined,
           () => showMcpPermissionsDialog(context),
           color: m.allPermissionsAllowed
@@ -181,7 +194,9 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
 
   @override
   Widget build(BuildContext context) {
-    final m = ref.watch(integrationProvider);
+    final notifier = ref.read(mcpProvider.notifier);
+    final service = notifier.service;
+    final m = ref.watch(mcpProvider);
     final api = ref.read(workspaceProvider.notifier).api;
     final projects = ref.watch(
       workspaceProvider.select((workspace) => workspace.projects),
@@ -205,7 +220,7 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
       if (pairing || pairingCode.trim().isEmpty) return;
       setState(() => pairing = true);
       try {
-        await m.bridge.connect(
+        await service.bridge.connect(
           bridgeUrl: bridgeUrl.trim(),
           pairingCode: pairingCode.trim(),
           deviceLabel: 'RECedit ${caps.displayName}',
@@ -281,9 +296,9 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
                 Text(
                   embedded
                       ? (m.problem ?? m.endpoint)
-                      : m.bridge.connectedClients.isEmpty
+                      : m.bridge.clients.isEmpty
                       ? 'Clients: none'
-                      : 'Clients: ${m.bridge.connectedClients.join(", ")}',
+                      : 'Clients: ${m.bridge.clients.join(", ")}',
                   style: embedded && m.problem != null
                       ? muted.copyWith(
                           color: Theme.of(context).colorScheme.legible(warn),
@@ -357,7 +372,7 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
               ),
               TextButton.icon(
                 icon: const Icon(Icons.auto_awesome_outlined, size: 15),
-                onPressed: () => copyMcpConnectionPrompt(context, m, api),
+                onPressed: () => copyMcpConnectionPrompt(context, service, api),
                 label: const Text('Copy prompt with token'),
               ),
             ],
@@ -407,7 +422,7 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
               onPressed: m.running
                   ? () async {
                       try {
-                        final response = await m.server.testConnection();
+                        final response = await service.server.testConnection();
                         if (context.mounted) message(context, response);
                       } catch (_) {
                         if (context.mounted) {
@@ -436,7 +451,7 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
               value: m.running,
               onChanged: m.changing || !m.validPort
                   ? null
-                  : (v) => v ? m.start() : m.stop(),
+                  : (v) => v ? service.start() : service.stop(),
             ),
             TextFormField(
               initialValue: m.port.toString(),
@@ -448,14 +463,7 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
                     : 'Enter a port from 1024 to 65535',
                 labelText: 'Local port (1024–65535)',
               ),
-              onChanged: (s) {
-                final port = int.tryParse(s);
-                if (port != null && port >= 1024 && port <= 65535) {
-                  m.port = port;
-                }
-                m.validPort = port != null && port >= 1024 && port <= 65535;
-                m.update();
-              },
+              onChanged: (s) => notifier.setPort(int.tryParse(s)),
             ),
           ],
         )
@@ -520,7 +528,7 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
                 onPressed: pairing
                     ? null
                     : m.bridge.connected
-                    ? () => m.bridge.disconnect()
+                    ? () => service.bridge.disconnect()
                     : pairBridge,
                 label: Text(
                   m.bridge.connected ? 'Disconnect bridge' : 'Pair with bridge',
@@ -562,31 +570,25 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
             'Include active project',
             'The project open in the editor',
             m.activeScope,
-            (v) {
-              m.activeScope = v;
-              m.update();
-            },
+            notifier.setActiveScope,
           ),
           toggle(
             'Allow entire recording library',
             'Every project, not only the ones you pick',
             m.library,
-            (v) {
-              m.library = v;
-              m.update();
-            },
+            notifier.setLibrary,
           ),
           toggle(
             'Auto-apply edits without asking',
             'Needs “Apply timeline changes” set to Allow',
             m.automatic,
-            !m.allowed.contains(4) ? null : m.setAutomatic,
+            !m.allowed.contains(4) ? null : notifier.setAutomatic,
           ),
           toggle(
             'Show every tool',
             'Off: AI apps see the main tools and look up the others when needed',
             m.showAllTools,
-            m.setShowAllTools,
+            notifier.setShowAllTools,
           ),
           if (!m.library)
             ExpansionTile(
@@ -599,17 +601,10 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(p['name']),
-                    value: m.permits(p['id']),
-                    onChanged: m.editor?.id == p['id']
+                    value: m.permits(p['id'], service.editor?.id),
+                    onChanged: service.editor?.id == p['id']
                         ? null
-                        : (v) {
-                            if (v == true) {
-                              m.authorized.add(p['id']);
-                            } else {
-                              m.authorized.remove(p['id']);
-                            }
-                            m.update();
-                          },
+                        : (v) => notifier.setAuthorized(p['id'], v == true),
                   ),
               ],
             ),
@@ -648,23 +643,18 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
                   children: [
                     OutlinedButton(
                       onPressed: m.running && !m.changing
-                          ? () => m.start()
+                          ? () => service.start()
                           : null,
                       child: const Text('Restart'),
                     ),
                     OutlinedButton(
                       onPressed: m.running && !m.changing
-                          ? () => m.start(rotate: true)
+                          ? () => service.start(rotate: true)
                           : null,
                       child: const Text('Rotate token'),
                     ),
                     OutlinedButton(
-                      onPressed: m.running
-                          ? () {
-                              m.server.disconnect();
-                              m.update();
-                            }
-                          : null,
+                      onPressed: m.running ? service.disconnectClients : null,
                       child: const Text('Disconnect clients'),
                     ),
                   ],
@@ -700,7 +690,7 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
                   onTap: () async {
                     var raw = jsonEncode({
                       if (schema(t.key)['required'].contains('projectId'))
-                        'projectId': m.editor?.id,
+                        'projectId': service.editor?.id,
                     });
                     final run = await showDialog<bool>(
                       context: context,
@@ -740,7 +730,7 @@ class _McpSettingsState extends ConsumerState<McpSettings> {
                     );
                     if (run != true || !mounted) return;
                     try {
-                      final reply = await m.invoke(
+                      final reply = await service.invoke(
                         'Local explorer',
                         t.key,
                         jsonDecode(raw),

@@ -389,8 +389,8 @@ void main() {
     expect(rights.length, 23);
     expect(rights[21], 'Import & sync generated visual clips');
     expect(rights[22], 'Manage project assets, clips & groups');
-    expect(Integration.defaultAsk.contains(22), isTrue);
-    expect(Integration.defaultAllowed.contains(22), isFalse);
+    expect(McpState.defaultAsk.contains(22), isTrue);
+    expect(McpState.defaultAllowed.contains(22), isFalse);
   });
 
   test('All 28 Phase 10+ tools have valid describe, input schema, and response schema', () {
@@ -440,7 +440,7 @@ void main() {
       final project = _buildSeedProject();
       final controller = EditorController(api, project);
       addTearDown(controller.dispose);
-      final mcp = container.read(integrationProvider);
+      final mcp = container.read(mcpProvider.notifier).service;
       mcp.editor = controller;
       addTearDown(() => mcp.editor = null);
 
@@ -460,10 +460,7 @@ void main() {
       await tester.pump();
 
       final editor = mcp.editor!;
-      mcp.allowed
-        ..clear()
-        ..add(0);
-      mcp.ask.clear();
+      mcp.notifier.state = mcp.access.copyWith(allowed: {0}, ask: {});
 
       // 1. Read tools succeed with ONLY Right 0 and never leak raw host paths.
       final assetsRes = await mcp.invoke('test', 'list_project_assets', {
@@ -514,7 +511,7 @@ void main() {
       expect(api.createPlaceholderCalls, 0);
 
       // 3. Edit tools default to previewOnly: true (require Right 2, NOT Right 22).
-      mcp.allowed.add(2);
+      mcp.notifier.state = mcp.access.copyWith(allowed: {...mcp.access.allowed, 2});
       final addPreview = await mcp.invoke('test', 'add_clip_to_timeline', {
         'projectId': _projectId,
         'assetId': _assetBrollId,
@@ -550,7 +547,7 @@ void main() {
       );
 
       // 4. Grant Right 22 (without Right 21) to test create_ai_placeholder + upload flow.
-      mcp.allowed.add(22);
+      mcp.notifier.state = mcp.access.copyWith(allowed: {...mcp.access.allowed, 22});
 
       // create_ai_placeholder previewOnly default does NOT call api.createAiPlaceholder.
       final phPreview = await mcp.invoke('test', 'create_ai_placeholder', {
@@ -828,11 +825,11 @@ void main() {
       project['edit']['layout'] = builtins()['Mobile Reels / Shorts (9:16)']!;
       final editor = EditorController(api, project);
       addTearDown(editor.dispose);
-      final mcp = container.read(integrationProvider);
+      final mcp = container.read(mcpProvider.notifier).service;
       mcp.editor = editor;
       addTearDown(() => mcp.editor = null);
-      mcp.allowAllPermissions();
-      mcp.automatic = true;
+      mcp.notifier.allowAllPermissions();
+      mcp.notifier.state = mcp.access.copyWith(automatic: true);
 
       await tester.pumpWidget(
         UncontrolledProviderScope(
@@ -943,14 +940,10 @@ void main() {
       seed?.call(project);
       editor = EditorController(api, project);
       addTearDown(editor.dispose);
-      mcp = container.read(integrationProvider);
+      mcp = container.read(mcpProvider.notifier).service;
       mcp.editor = editor;
       addTearDown(() => mcp.editor = null);
-      mcp.allowed
-        ..clear()
-        ..addAll(allowed);
-      mcp.ask.clear();
-      mcp.automatic = true;
+      mcp.notifier.state = mcp.access.copyWith(allowed: {...allowed}, ask: {}, automatic: true);
       await tester.pumpWidget(const SizedBox.shrink());
     }
 
@@ -1060,15 +1053,15 @@ void main() {
         );
 
         // Applying needs the same permission as clip edits.
-        mcp.allowed.remove(22);
+        mcp.notifier.state = mcp.access.copyWith(allowed: {...mcp.access.allowed}..remove(22));
         await expectLater(
           call(name, {...args, 'previewOnly': false}),
           refuses('Permission denied'),
         );
-        mcp.allowed.remove(2);
+        mcp.notifier.state = mcp.access.copyWith(allowed: {...mcp.access.allowed}..remove(2));
         await expectLater(call(name, args), refuses('Permission denied'));
         expect(jsonEncode(editor.edit), before);
-        mcp.allowed.addAll({2, 22});
+        mcp.notifier.state = mcp.access.copyWith(allowed: {...mcp.access.allowed, 2, 22});
 
         final applied = await call(name, {
           ...args,

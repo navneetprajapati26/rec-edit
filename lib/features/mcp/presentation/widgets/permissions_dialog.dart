@@ -21,7 +21,7 @@ Future<void> showMcpPermissionsDialog(BuildContext context) => showDialog<void>(
 );
 
 /// "4 allowed · 17 ask · 2 off", without the empty parts.
-String accessSummary(Integration m, Iterable<int> among) {
+String accessSummary(McpState m, Iterable<int> among) {
   int count(McpAccess a) => among.where((i) => m.accessOf(i) == a).length;
   return [
     for (final (access, label) in [
@@ -64,7 +64,8 @@ class _McpPermissionsPanelState extends ConsumerState<McpPermissionsPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final m = ref.watch(integrationProvider);
+    final notifier = ref.read(mcpProvider.notifier);
+    final m = ref.watch(mcpProvider);
     final scheme = Theme.of(context).colorScheme;
     final small = TextStyle(
       fontSize: 12,
@@ -104,13 +105,15 @@ class _McpPermissionsPanelState extends ConsumerState<McpPermissionsPanel> {
                   : _AccessControl(
                       label: group.title,
                       rights: group.rights,
-                      integration: m,
+                      state: m,
+                      notifier: notifier,
                     ),
               children: [
                 for (final right in shown)
                   _PermissionRow(
                     right: right,
-                    integration: m,
+                    state: m,
+                    notifier: notifier,
                     tools: found(right).isEmpty
                         ? toolsByRight[right]!
                         : found(right),
@@ -166,7 +169,8 @@ class _McpPermissionsPanelState extends ConsumerState<McpPermissionsPanel> {
                 control: _AccessControl(
                   label: 'All permissions',
                   rights: _all,
-                  integration: m,
+                  state: m,
+                  notifier: notifier,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -248,7 +252,7 @@ class _McpPermissionsPanelState extends ConsumerState<McpPermissionsPanel> {
               ),
               const SizedBox(width: 8),
               TextButton(
-                onPressed: m.defaultPermissions ? null : m.resetPermissions,
+                onPressed: m.defaultPermissions ? null : notifier.resetPermissions,
                 child: const Text('Reset to default'),
               ),
             ],
@@ -261,14 +265,14 @@ class _McpPermissionsPanelState extends ConsumerState<McpPermissionsPanel> {
 
 /// The share of permissions that are allowed, ask first, and are off.
 class _AccessBar extends StatelessWidget {
-  const _AccessBar(this.integration);
-  final Integration integration;
+  const _AccessBar(this.state);
+  final McpState state;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     int count(McpAccess a) =>
-        _all.where((i) => integration.accessOf(i) == a).length;
+        _all.where((i) => state.accessOf(i) == a).length;
     return ExcludeSemantics(
       child: ClipRRect(
         borderRadius: pillRadius,
@@ -430,13 +434,15 @@ class _GroupCard extends StatelessWidget {
 class _PermissionRow extends StatelessWidget {
   const _PermissionRow({
     required this.right,
-    required this.integration,
+    required this.state,
+    required this.notifier,
     required this.tools,
     required this.open,
     required this.onToggle,
   });
   final int right;
-  final Integration integration;
+  final McpState state;
+  final McpNotifier notifier;
   final List<String> tools;
   final bool open;
   final VoidCallback onToggle;
@@ -454,7 +460,8 @@ class _PermissionRow extends StatelessWidget {
             control: _AccessControl(
               label: rights[right],
               rights: [right],
-              integration: integration,
+              state: state,
+              notifier: notifier,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -562,16 +569,18 @@ class _AccessControl extends StatelessWidget {
   const _AccessControl({
     required this.label,
     required this.rights,
-    required this.integration,
+    required this.state,
+    required this.notifier,
   });
   final String label;
   final List<int> rights;
-  final Integration integration;
+  final McpState state;
+  final McpNotifier notifier;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final current = {for (final i in rights) integration.accessOf(i)};
+    final current = {for (final i in rights) state.accessOf(i)};
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
@@ -615,13 +624,13 @@ class _AccessControl extends StatelessWidget {
         selected: selected,
         label: '$name, $label',
         excludeSemantics: true,
-        onTap: () => integration.setAccess(rights, access),
+        onTap: () => notifier.setAccess(rights, access),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
             key: ValueKey('$label/${access.name}'),
             borderRadius: BorderRadius.circular(8),
-            onTap: () => integration.setAccess(rights, access),
+            onTap: () => notifier.setAccess(rights, access),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 160),
               width: 50,

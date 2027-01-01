@@ -226,7 +226,7 @@ extension Plans on Integration {
       };
       result['proposalId'] = key;
     } else {
-      if (!automatic) {
+      if (!access.automatic) {
         await confirm(
           'Apply $name to ${e.project["name"]}?',
           '${timestamp(beforeDurationMs)} → ${timestamp(afterDurationMs)} · one undo step',
@@ -748,16 +748,16 @@ extension Visuals on Integration {
   }
 
   Future<void> _authorizeEither(int primary, int alternate, String name) async {
-    if (allowed.contains(primary) ||
+    if (access.allowed.contains(primary) ||
         granted.contains(primary) ||
-        allowed.contains(alternate) ||
+        access.allowed.contains(alternate) ||
         granted.contains(alternate)) {
       return;
     }
-    if (ask.contains(primary)) {
+    if (access.ask.contains(primary)) {
       return authorize({primary}, name);
     }
-    if (ask.contains(alternate)) {
+    if (access.ask.contains(alternate)) {
       return authorize({alternate}, name);
     }
     invalid('Permission denied. ${rights[primary]}');

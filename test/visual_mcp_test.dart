@@ -280,10 +280,10 @@ void main() {
         ),
       );
 
-      final m = container.read(integrationProvider);
+      final m = container.read(mcpProvider.notifier).service;
       expect(rights[21], 'Import & sync generated visual clips');
-      expect(m.allowed.contains(21), false);
-      expect(m.ask.contains(21), true);
+      expect(m.access.allowed.contains(21), false);
+      expect(m.access.ask.contains(21), true);
 
       Future<Json> call(String tool, [Json? args]) =>
           m.invoke('test', tool, {'projectId': 'p1', ...?args});
@@ -305,7 +305,7 @@ void main() {
       await deniedUpload;
 
       // Enable right 21 for upload & apply tests.
-      m.allowed.add(21);
+      m.notifier.state = m.access.copyWith(allowed: {...m.access.allowed, 21});
 
       // Chunked upload: begin -> append -> commit (verify host path stripped).
       api.leakHostPathInCommit = true;
@@ -648,7 +648,7 @@ void main() {
       await deniedSync;
 
       // Grant rights 6 & 8 and verify bounded frames mapped to edited ms.
-      m.allowed.addAll([6, 8]);
+      m.notifier.state = m.access.copyWith(allowed: {...m.access.allowed, 6, 8});
       final sync = await call('get_sync_preview', {
         'paddingMs': 250,
         'maximumWidth': 640,

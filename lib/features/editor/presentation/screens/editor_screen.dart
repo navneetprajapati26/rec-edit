@@ -44,7 +44,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   late final e = EditorController(workspace.api, widget.data['project']);
   int get texture => (widget.data['texture'] as num?)?.toInt() ?? -1;
   bool full = false, leaving = false;
-  late final integration = ref.read(integrationProvider);
+  late final integration = ref.read(mcpProvider.notifier).service;
   @override
   void initState() {
     super.initState();
@@ -224,12 +224,20 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       ),
     );
 
-    return ListenableBuilder(
-      listenable: integration,
-      builder: (_, _) {
-        final running = canEmbed
-            ? integration.running
-            : integration.bridge.connected;
+    return Consumer(
+      builder: (_, ref, _) {
+        final mcp = ref.watch(
+          mcpProvider.select(
+            (mcp) => (
+              running: canEmbed ? mcp.running : mcp.bridge.connected,
+              endpoint: mcp.endpoint,
+              canStart: !mcp.changing && mcp.validPort,
+              allowed: mcp.allowed.length,
+              allPermissionsAllowed: mcp.allPermissionsAllowed,
+            ),
+          ),
+        );
+        final running = mcp.running;
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
           decoration: BoxDecoration(
@@ -245,12 +253,12 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
               if (canEmbed)
                 pillIcon(
                   running
-                      ? 'Stop MCP server (${integration.endpoint})'
-                      : 'Start MCP server (${integration.endpoint})',
+                      ? 'Stop MCP server (${mcp.endpoint})'
+                      : 'Start MCP server (${mcp.endpoint})',
                   running
                       ? Icons.stop_circle_outlined
                       : Icons.play_circle_outline_rounded,
-                  integration.changing || !integration.validPort
+                  !mcp.canStart
                       ? null
                       : () =>
                             running ? integration.stop() : integration.start(),
@@ -267,10 +275,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   ),
                 ),
               pillIcon(
-                'MCP Permissions (${integration.allowed.length}/${rights.length} allowed)',
+                'MCP Permissions (${mcp.allowed}/${rights.length} allowed)',
                 Icons.verified_user_outlined,
                 () => showMcpPermissionsDialog(context),
-                color: integration.allPermissionsAllowed ? Theme.of(context).colorScheme.legible(success) : null,
+                color: mcp.allPermissionsAllowed ? Theme.of(context).colorScheme.legible(success) : null,
               ),
               pillIcon(
                 'Copy AI Prompt',
@@ -1865,20 +1873,24 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           Text('Export ${(e.progress * 100).round()}%   '),
                         if (e.operation?.state == 'running')
                           const Text('Analyzing audio    '),
-                        ListenableBuilder(
-                          listenable: integration,
-                          builder: (_, _) => Text(
-                            integration.running
-                                ? 'MCP  ●  ${integration.server.clients.length} clients'
-                                : 'MCP  off',
-                            style: TextStyle(
-                              color: integration.running
-                                  ? Theme.of(context).colorScheme.legible(success)
-                                  : Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                            ),
-                          ),
+                        Consumer(
+                          builder: (_, ref, _) {
+                            // The whole state: clients come and go without a
+                            // change of their own, so count them at every one.
+                            final running = ref.watch(mcpProvider).running;
+                            return Text(
+                              running
+                                  ? 'MCP  ●  ${integration.server.clients.length} clients'
+                                  : 'MCP  off',
+                              style: TextStyle(
+                                color: running
+                                    ? Theme.of(context).colorScheme.legible(success)
+                                    : Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                              ),
+                            );
+                          },
                         ),
                       ],
                     ),

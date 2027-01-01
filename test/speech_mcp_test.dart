@@ -370,13 +370,13 @@ Export your video as MP4.
         ),
       );
 
-      final m = container.read(integrationProvider);
+      final m = container.read(mcpProvider.notifier).service;
       expect(rights[19], 'Edit project script');
       expect(rights[20], 'Analyze speech and transcripts');
-      expect(m.allowed.contains(19), false);
-      expect(m.allowed.contains(20), false);
-      expect(m.ask.contains(19), true);
-      expect(m.ask.contains(20), true);
+      expect(m.access.allowed.contains(19), false);
+      expect(m.access.allowed.contains(20), false);
+      expect(m.access.ask.contains(19), true);
+      expect(m.access.ask.contains(20), true);
 
       Future<Json> call(String tool, [Json? args]) =>
           m.invoke('test', tool, {'projectId': 'p', ...?args});
@@ -420,7 +420,7 @@ Export your video as MP4.
       expect(api.updatedScripts, isEmpty);
 
       // Stale revision rejected even with right 19 allowed.
-      m.allowed.add(19);
+      m.notifier.state = m.access.copyWith(allowed: {...m.access.allowed, 19});
       await expectLater(
         call('set_project_script', {
           'text': 'Stale write',
@@ -462,7 +462,7 @@ Export your video as MP4.
       await speechDeniedExpect;
 
       // Allow right 20 and test analyze_speech -> cancel_operation first.
-      m.allowed.add(20);
+      m.notifier.state = m.access.copyWith(allowed: {...m.access.allowed, 20});
       api.pendingSpeech = Completer<SpeechResult>();
       final running = await call('analyze_speech', {'locale': 'en-US'});
       expect(running['state'], 'running');

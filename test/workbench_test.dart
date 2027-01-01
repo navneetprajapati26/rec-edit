@@ -199,7 +199,8 @@ void main() {
   });
   test('Plans, snapshots, image rendering, permission checks and revision conflicts', () async {
     final store = _Store();
-    final m = Integration(workspaceContainer(store))..automatic = true;
+    final m = workspaceContainer(store).read(mcpProvider.notifier).service;
+    m.notifier.state = m.access.copyWith(automatic: true);
     final e = EditorController(store, {
       'id': 'p',
       'name': 'Demo',
@@ -217,16 +218,15 @@ void main() {
       },
     });
     addTearDown(e.dispose);
-    addTearDown(m.dispose);
     m.editor = e;
     Future<Json> call(String n, [Json? args]) =>
         m.invoke('test', n, {'projectId': 'p', ...?args});
-    m.ask.clear();
+    m.notifier.state = m.access.copyWith(ask: {});
     await expectLater(
       call('get_video_frame', {'timestampMs': 0}),
       throwsFormatException,
     );
-    m.allowed.addAll([4, 6, 7, 8, 9, 10, 11, 13, 14, 17]);
+    m.notifier.state = m.access.copyWith(allowed: {...m.access.allowed, 4, 6, 7, 8, 9, 10, 11, 13, 14, 17});
     final snap = await call('create_project_snapshot', {'name': 'Start'});
     final plan = await call('execute_edit_plan', {
       'commands': [

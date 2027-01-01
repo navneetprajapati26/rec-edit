@@ -287,14 +287,9 @@ void main() {
     api = _Api();
     editor = EditorController(api, _project());
     addTearDown(editor.dispose);
-    mcp = Integration(workspaceContainer(api));
-    addTearDown(mcp.dispose);
+    mcp = workspaceContainer(api).read(mcpProvider.notifier).service;
     mcp.editor = editor;
-    mcp.allowed
-      ..clear()
-      ..addAll(allowed);
-    mcp.ask.clear();
-    mcp.automatic = automatic;
+    mcp.notifier.state = mcp.access.copyWith(allowed: {...allowed}, ask: {}, automatic: automatic);
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
@@ -567,7 +562,7 @@ void main() {
       expect((await approved)['clip'], isNotNull);
       expect(find.byType(AlertDialog), findsNothing);
 
-      mcp.automatic = true;
+      mcp.notifier.state = mcp.access.copyWith(automatic: true);
       final silent = place();
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
@@ -623,7 +618,7 @@ void main() {
         overrides: [unloadedWorkspace(_Api())],
       );
       addTearDown(container.dispose);
-      final mcp = container.read(integrationProvider);
+      final mcp = container.read(mcpProvider.notifier).service;
       Future<void> show(Widget child) async {
         await tester.pumpWidget(
           UncontrolledProviderScope(container: container, child: app(child)),
@@ -642,7 +637,7 @@ void main() {
       );
       await tester.tap(find.text('Show every tool'));
       await tester.pumpAndSettle();
-      expect(mcp.showAllTools, isTrue);
+      expect(mcp.access.showAllTools, isTrue);
 
       await show(
         const SizedBox(height: 700, width: 640, child: McpPermissionsPanel()),
@@ -656,7 +651,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('All permissions/allow')));
       await tester.pumpAndSettle();
-      expect(mcp.neverAsks, isTrue);
+      expect(mcp.access.neverAsks, isTrue);
       expect(find.text('RECedit will not ask.'), findsOneWidget);
     });
 

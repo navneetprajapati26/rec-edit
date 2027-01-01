@@ -72,7 +72,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   late final TextEditingController _scriptController;
   final ScrollController _teleprompterScroll = ScrollController();
   Timer? _teleprompterTimer;
-  late final integration = ref.read(integrationProvider);
+  late final integration = ref.read(mcpProvider.notifier).service;
 
   /// `ref` stops working when this screen is gone, but a command may still be
   /// running then. The container lets its caller read the result.

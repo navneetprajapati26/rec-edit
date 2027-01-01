@@ -310,7 +310,7 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
-  late final integration = ref.read(integrationProvider);
+  late final integration = ref.read(mcpProvider.notifier).service;
   @override
   void initState() {
     super.initState();

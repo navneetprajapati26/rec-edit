@@ -46,7 +46,7 @@ extension MediaTools on Integration {
     }
 
     check();
-    if (args['placeAtMs'] != null && !automatic) {
+    if (args['placeAtMs'] != null && !access.automatic) {
       await confirm(question, details);
       check();
     }

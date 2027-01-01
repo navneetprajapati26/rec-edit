@@ -8,11 +8,8 @@ import '../../editor/domain/commands.dart';
 import '../domain/catalog.dart';
 import '../domain/media_catalog.dart';
 
-import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart' show PlatformException;
-import 'package:flutter_riverpod/flutter_riverpod.dart'
-    show ProviderContainer, ProviderSubscription;
-import 'package:flutter_riverpod/legacy.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/platform/platform_selection.dart';
@@ -26,63 +23,37 @@ import '../../silence/domain/proposal.dart';
 import '../data/bridge_client.dart';
 import '../data/server.dart';
 import '../domain/tools.dart';
+import 'mcp_state.dart';
 import 'permissions.dart';
+
+export 'mcp_state.dart';
 
 part 'control.dart';
 part 'plans.dart';
 part 'inspect.dart';
 part 'media_tools.dart';
+part 'mcp_notifier.dart';
 
-final integrationProvider = ChangeNotifierProvider(
-  (ref) => Integration(
-    ref.container,
-    capabilities: ref.read(platformBundleProvider).capabilities,
-  ),
-);
-const rights = [
-  'Read project information',
-  'Analyze audio',
-  'Create proposals',
-  'Preview proposals',
-  'Apply timeline changes',
-  'Read thumbnails',
-  'Extract images',
-  'Original source frames',
-  'Webcam content',
-  'Analyze visual activity',
-  'Edit layout',
-  'Modify audio',
-  'Control playback and workspace',
-  'Manage and save projects',
-  'Export video',
-  'Recording devices',
-  'Manage presets',
-  'Inspect timeline images',
-  'Library access',
-  'Edit project script',
-  'Analyze speech and transcripts',
-  'Import & sync generated visual clips',
-  'Manage project assets, clips & groups',
-];
-
-class Integration extends ChangeNotifier implements McpLifecycle {
-  Integration(this._container, {this.capabilities})
+/// Runs the tools for AI apps, and holds the open screens they work on.
+///
+/// It keeps no permissions of its own: every check reads [access] again. Widgets
+/// watch [mcpProvider]; nothing in here tells them about a change by itself.
+class Integration implements McpLifecycle {
+  Integration._(this.notifier, this._container, {this.capabilities})
     : workspace = _container.read(workspaceProvider.notifier) {
     if (capabilities?.isWeb != true) {
       McpLifecycle.setUp(this);
     }
-    // Called in the same step that ends loading, before any other code runs, so
-    // no call can use the default access once the saved one is known.
-    _workspaceChanges = _container.listen(
-      workspaceProvider,
-      (_, _) => _restoreAccess(),
-    );
-    if (workspaceState.prefs.isNotEmpty) _restoreAccess();
   }
   @override
   Future<void> stopServer() => stop();
   final ProviderContainer _container;
-  late final ProviderSubscription<WorkspaceState> _workspaceChanges;
+
+  /// Changes the permissions and tells the screen.
+  final McpNotifier notifier;
+
+  /// The permissions as they are now: read them again after an `await`.
+  McpState get access => notifier.current;
 
   /// Commands for the workspace. Its values are in [workspaceState].
   final WorkspaceNotifier workspace;
@@ -92,182 +63,12 @@ class Integration extends ChangeNotifier implements McpLifecycle {
   final PlatformCapabilities? capabilities;
   late final server = McpServerService(
     invoke,
-    showAllTools: () => showAllTools,
+    showAllTools: () => access.showAllTools,
   );
-  bool _disposed = false;
-  late final bridge = McpBridgeClient(
-    invoke,
-    onChanged: () {
-      if (!_disposed) notifyListeners();
-    },
-  );
-  static const defaultAllowed = <int>{0, 1, 2, 3};
-  static const defaultAsk = <int>{
-    5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22,
-  };
-  final allowed = <int>{...defaultAllowed};
-  final ask = <int>{...defaultAsk};
+  late final bridge = McpBridgeClient(invoke, onChanged: notifier._publish);
+
+  /// Permissions the user gave for the running call only.
   final granted = <int>{};
-  bool get allPermissionsAllowed => allowed.length == rights.length;
-  bool get defaultPermissions =>
-      setEquals(allowed, defaultAllowed) && setEquals(ask, defaultAsk);
-
-  /// Every permission is allowed and edits apply without a question.
-  bool get neverAsks => allPermissionsAllowed && automatic;
-
-  McpAccess accessOf(int right) => allowed.contains(right)
-      ? McpAccess.allow
-      : ask.contains(right)
-      ? McpAccess.ask
-      : McpAccess.off;
-
-  static McpAccess _defaultAccess(int right) => defaultAllowed.contains(right)
-      ? McpAccess.allow
-      : defaultAsk.contains(right)
-      ? McpAccess.ask
-      : McpAccess.off;
-
-  // Preferences load after this object exists. Until then nothing is saved, and
-  // _touched remembers what the user already chose so loading cannot undo it.
-  bool _restored = false;
-  String? _savedAccess;
-  final _touched = <String>{};
-  bool _activeScope = true,
-      _library = false,
-      _automatic = false,
-      _showAllTools = false;
-
-  bool get activeScope => _activeScope;
-  set activeScope(bool value) {
-    _activeScope = value;
-    _touched.add('activeScope');
-  }
-
-  bool get library => _library;
-  set library(bool value) {
-    _library = value;
-    _touched.add('library');
-  }
-
-  /// Apply edits without asking for each one.
-  bool get automatic => _automatic;
-  set automatic(bool value) {
-    _automatic = value;
-    _touched.add('automatic');
-  }
-
-  /// Advertise every tool instead of the core ones.
-  bool get showAllTools => _showAllTools;
-
-  /// Needs "Apply timeline changes" set to allow, as in the settings page.
-  void setAutomatic(bool value) {
-    automatic = value && allowed.contains(4);
-    update();
-  }
-
-  void setShowAllTools(bool value) {
-    _showAllTools = value;
-    _touched.add('showAllTools');
-    _accessWidened();
-  }
-
-  Json get _accessJson => {
-    'rights': {
-      for (final (i, name) in rights.indexed) name: accessOf(i).name,
-    },
-    'automatic': automatic,
-    'library': library,
-    'activeScope': activeScope,
-    'showAllTools': showAllTools,
-    'projects': authorized.toList()..sort(),
-  };
-
-  void _restoreAccess() {
-    if (_restored) return;
-    final now = workspaceState;
-    final loaded = !now.loading && (now.prefs.isNotEmpty || now.error == null);
-    if (!loaded) return;
-    _restored = true;
-    _workspaceChanges.close();
-    final before = jsonEncode(_accessJson);
-    if (now.prefs['mcpAccess'] case final Map saved) {
-      final savedRights = saved['rights'];
-      for (final (i, name) in rights.indexed) {
-        if (savedRights is! Map ||
-            !savedRights.containsKey(name) ||
-            _touched.contains(name) ||
-            accessOf(i) != _defaultAccess(i)) {
-          continue;
-        }
-        // A damaged value never widens access.
-        final access =
-            McpAccess.values.asNameMap()[savedRights[name]] ??
-            (_defaultAccess(i) == McpAccess.off
-                ? McpAccess.off
-                : McpAccess.ask);
-        allowed.remove(i);
-        ask.remove(i);
-        if (access == McpAccess.allow) allowed.add(i);
-        if (access == McpAccess.ask) ask.add(i);
-      }
-      bool read(String key, bool current) =>
-          !_touched.contains(key) && saved[key] is bool ? saved[key] : current;
-      _library = read('library', _library);
-      _activeScope = read('activeScope', _activeScope);
-      _showAllTools = read('showAllTools', _showAllTools);
-      _automatic = read('automatic', _automatic) && allowed.contains(4);
-      if (saved['projects'] case final List ids) {
-        authorized.addAll(ids.whereType<String>());
-      }
-    }
-    final chosenEarly = _touched.isNotEmpty;
-    _savedAccess = chosenEarly ? null : jsonEncode(_accessJson);
-    if (chosenEarly) _saveAccess();
-    if (jsonEncode(_accessJson) != before) {
-      epoch++;
-      notifyListeners();
-    }
-  }
-
-  void _saveAccess() {
-    _restoreAccess();
-    if (!_restored) return;
-    final next = _accessJson, text = jsonEncode(next);
-    if (text == _savedAccess) return;
-    _savedAccess = text;
-    unawaited(workspace.setting('mcpAccess', next));
-  }
-
-  /// Gives every permission in [changed] the same access, in one update.
-  /// Allowing everything also turns automatic application on.
-  void setAccess(Iterable<int> changed, McpAccess access) {
-    allowed.removeAll(changed);
-    ask.removeAll(changed);
-    if (access == McpAccess.allow) allowed.addAll(changed);
-    if (access == McpAccess.ask) ask.addAll(changed);
-    _touched.addAll([for (final right in changed) rights[right]]);
-    if (access != McpAccess.allow) {
-      automatic = false;
-    } else if (changed.toSet().length == rights.length) {
-      automatic = true;
-    }
-    update();
-  }
-
-  void allowAllPermissions() =>
-      setAccess([for (final (i, _) in rights.indexed) i], McpAccess.allow);
-
-  void resetPermissions() {
-    allowed
-      ..clear()
-      ..addAll(defaultAllowed);
-    ask
-      ..clear()
-      ..addAll(defaultAsk);
-    _touched.addAll(rights);
-    automatic = false;
-    update();
-  }
 
   String buildConnectionPrompt(String token) {
     final config = const JsonEncoder.withIndent('  ').convert({
@@ -313,11 +114,9 @@ How to connect:
   BuildContext? libraryContext;
   Future<void> Function()? close;
   Future<Json> Function(String, Json)? recorder;
-  final authorized = <String>{};
-  bool changing = false;
-  int port = 8787, epoch = 0;
-  String? problem;
-  final activity = <String>[];
+  /// Increases when access changes. A call that started before is rejected.
+  int get epoch => _epoch;
+  int _epoch = 0;
   EditorController? editor;
   Future<void> Function(String)? open;
   BuildContext? screen;
@@ -325,26 +124,11 @@ How to connect:
   bool _busy = false, _prompting = false;
   final _waiting = <Completer<void>>[];
   static const maxWaiting = 16, maxWait = Duration(seconds: 60);
-  bool validPort = true;
   bool get running => server.port != null;
-  String get endpoint => 'http://127.0.0.1:${server.port ?? port}/mcp';
+  String get endpoint => 'http://127.0.0.1:${server.port ?? access.port}/mcp';
   void clearProjectState(String projectId) {
     stagedVisualClips.remove(projectId);
     activeUploads.removeWhere((_, pid) => pid == projectId);
-  }
-
-  /// Nothing was taken away, so calls in progress stay valid.
-  void _accessWidened() {
-    _saveAccess();
-    notifyListeners();
-  }
-
-  /// Access or the open project changed: calls in progress are rejected.
-  void update() {
-    epoch++;
-    if (editor case final e? when !permits(e.id)) _cancelRemoteJobs();
-    _saveAccess();
-    notifyListeners();
   }
 
   Never _waitingForUser() => invalid(
@@ -402,10 +186,9 @@ How to connect:
   void _cancelRemoteJobs() => editor?.cancelJobs(remoteOnly: true);
 
   Future<void> start({bool rotate = false}) async {
-    if (changing || !validPort) return;
-    changing = true;
-    problem = null;
-    update();
+    if (access.changing || !access.validPort) return;
+    notifier._keep(access.copyWith(changing: true, problem: () => null));
+    notifier.update();
     final generation = epoch;
     try {
       _rejectWaiting('The RECedit MCP server restarted.');
@@ -413,47 +196,52 @@ How to connect:
       await server.stop();
       final token = await workspace.api.mcpCredential(rotate);
       if (generation != epoch) return;
-      await server.start(port, token);
+      await server.start(access.port, token);
       if (generation != epoch) await server.stop();
     } catch (_) {
-      problem = 'Cannot start. Check Keychain access and try an unused port.';
+      notifier._keep(
+        access.copyWith(
+          problem: () =>
+              'Cannot start. Check Keychain access and try an unused port.',
+        ),
+      );
     } finally {
-      changing = false;
-      notifyListeners();
+      notifier._keep(access.copyWith(changing: false));
+      notifier._publish();
     }
   }
 
   Future<void> stop() async {
-    epoch++;
+    _epoch++;
     _rejectWaiting('The RECedit MCP server stopped.');
     activeUploads.clear();
     _cancelRemoteJobs();
     await server.stop();
-    notifyListeners();
+    notifier._publish();
   }
 
-  @override
-  void dispose() {
-    _disposed = true;
-    epoch++;
-    _workspaceChanges.close();
+  void disconnectClients() {
+    server.disconnect();
+    notifier.update();
+  }
+
+  /// Called by [notifier] when the app closes, after it increased [epoch].
+  void _dispose() {
     _rejectWaiting('RECedit closed.');
     if (capabilities?.isWeb != true) {
       McpLifecycle.setUp(null);
     }
     unawaited(bridge.disconnect(notify: false));
     unawaited(server.stop());
-    super.dispose();
   }
 
-  bool permits(String id) =>
-      library || authorized.contains(id) || (activeScope && editor?.id == id);
+  bool permits(String id) => access.permits(id, editor?.id);
   Iterable<Json> get projects =>
       workspaceState.projects.where(
         (p) => p['trash'] != true && permits(p['id']),
       );
   void require(int right) {
-    if (!allowed.contains(right) && !granted.contains(right)) {
+    if (!access.allowed.contains(right) && !granted.contains(right)) {
       _denied(right);
     }
   }
@@ -505,7 +293,7 @@ How to connect:
                 'search_projects',
                 'open_project',
               ].contains(name) &&
-              library)
+              access.library)
             18,
           if ([
             'analyze_silence',
@@ -533,12 +321,9 @@ How to connect:
         _endTurn();
       }
     } finally {
-      activity.insert(
-        0,
+      notifier._addActivity(
         '$time · $secretFree · $name · $title · $outcome · ${watch.elapsedMilliseconds} ms',
       );
-      if (activity.length > 50) activity.removeLast();
-      notifyListeners();
     }
   }
 
@@ -788,7 +573,7 @@ How to connect:
         {...p!.excluded, ...exclude}.length == p.cuts.length) {
       throw const FormatException('Select at least one cut');
     }
-    if (!automatic) {
+    if (!access.automatic) {
       await confirm(
         'Allow $name?',
         '${e.project["name"]}\n${name == "apply_edits" ? "Apply ${p!.cuts.length - {...p.excluded, ...exclude}.length} cuts to this timeline. Undo is available." : "Change the current edit history."}',

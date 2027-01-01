@@ -606,7 +606,7 @@ void main() {
       await openStudio(tester);
       await changeTo(RecorderState.previewing);
       await tester.pumpAndSettle();
-      final remote = container.read(integrationProvider).recorder!;
+      final remote = container.read(mcpProvider.notifier).service.recorder!;
       host.gates['stopPreview'] = Completer();
       final result = remote('stop_preview', {});
       await changeTo(RecorderState.idle);

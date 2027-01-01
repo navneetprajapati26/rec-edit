@@ -361,7 +361,7 @@ void main() {
       final host = FakeRecorder();
       final container = (await tester.runAsync(() => loadedSetup(host)))!;
       await openStudio(tester, container);
-      final remote = container.read(integrationProvider).recorder!;
+      final remote = container.read(mcpProvider.notifier).service.recorder!;
 
       host.inventory.cameras.add(CameraDevice(id: 'cam-2', name: 'New'));
       final cameras = await remote('get_available_cameras', {});

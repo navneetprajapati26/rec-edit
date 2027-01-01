@@ -339,8 +339,8 @@ void main() {
           ),
         ),
       );
-      final m = container.read(integrationProvider);
-      expect(m.running, false);
+      final m = container.read(mcpProvider.notifier).service;
+      expect(m.access.running, false);
       await expectLater(
         m.invoke('test', 'get_project_details', {'projectId': 'unknown'}),
         throwsFormatException,
@@ -362,7 +362,7 @@ void main() {
       expect(m.editor!.duration, 1950);
       expect(api.saved, 0);
       await expectLater(call('apply_edits', args), throwsFormatException);
-      m.allowed.add(4);
+      m.notifier.state = m.access.copyWith(allowed: {...m.access.allowed, 4});
       final approval = call('apply_edits', args);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -373,7 +373,7 @@ void main() {
       expect(api.preview, isNull);
       expect(api.saved, 1);
       await expectLater(call('apply_edits', args), throwsFormatException);
-      m.automatic = true;
+      m.notifier.state = m.access.copyWith(automatic: true);
       await call('undo_edit');
       expect(m.editor!.duration, 4000);
       await call('redo_edit');

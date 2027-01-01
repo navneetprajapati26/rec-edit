@@ -525,15 +525,16 @@ void main() {
         tags: ['intro'],
       );
       editor = EditorController(api, project);
-      integration = Integration(workspaceContainer(api))
-        ..editor = editor
-        ..allowed.addAll([0, 2, 13, 22])
-        ..ask.clear();
+      integration = workspaceContainer(api).read(mcpProvider.notifier).service
+        ..editor = editor;
+      integration.notifier.state = integration.access.copyWith(
+        allowed: {...integration.access.allowed, 0, 2, 13, 22},
+        ask: {},
+      );
     });
 
     tearDown(() {
       editor.dispose();
-      integration.dispose();
     });
 
     test('all 13 new MCP tools are registered with valid schemas', () {

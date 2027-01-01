@@ -14,7 +14,10 @@ extension Control on Integration {
     // Applying without asking needs "Apply timeline changes", as in Settings.
     final onAlways = !canAlwaysAllow
         ? null
-        : always ?? (allowed.contains(4) ? () => automatic = true : null);
+        : always ??
+              (access.allowed.contains(4)
+                  ? () => notifier._keepAutomatic(true)
+                  : null);
     final String? answer;
     var expired = false;
     final navigator = Navigator.of(c, rootNavigator: true);
@@ -64,7 +67,7 @@ extension Control on Integration {
     }
     if (answer == 'always') {
       onAlways!();
-      _accessWidened();
+      notifier._accessWidened();
     } else if (answer != 'approve') {
       invalid('Permission denied. The user rejected this request in RECedit.');
     }
@@ -73,10 +76,10 @@ extension Control on Integration {
   Future<void> authorize(Set<int> permissions, String name) async {
     final asked = <int>{};
     for (final permission in permissions) {
-      if (allowed.contains(permission) || granted.contains(permission)) {
+      if (access.allowed.contains(permission) || granted.contains(permission)) {
         continue;
       }
-      if (!ask.contains(permission)) _denied(permission);
+      if (!access.ask.contains(permission)) _denied(permission);
       asked.add(permission);
     }
     if (asked.isNotEmpty) {
@@ -84,11 +87,7 @@ extension Control on Integration {
       await confirm(
         'Allow $name?',
         [for (final permission in asked) rights[permission]].join('\n'),
-        always: () {
-          ask.removeAll(asked);
-          allowed.addAll(asked);
-          _touched.addAll([for (final permission in asked) rights[permission]]);
-        },
+        always: () => notifier._keepAllowed(asked),
         // Starting a recording would still ask next time.
         canAlwaysAllow: name != 'start_preview' && name != 'start_recording',
       );
@@ -102,13 +101,13 @@ extension Control on Integration {
       return {
         'application': 'RECedit',
         'version': 7,
-        'tools': advertisedTools(showAll: showAllTools),
+        'tools': advertisedTools(showAll: access.showAllTools),
         'toolCount': descriptions.length,
         'moreTools':
             'Use find_tools to look up any other tool, and call_tool to run it.',
         if (a['includeSchemas'] == true)
           'toolList': [
-            for (final name in advertisedTools(showAll: showAllTools))
+            for (final name in advertisedTools(showAll: access.showAllTools))
               toolSummary(name),
           ],
         'timebase': 'edited milliseconds unless original selected',
@@ -124,9 +123,9 @@ extension Control on Integration {
             capabilities?.supportsMultiClipProjects ?? true,
         'permissions': {
           for (final (i, r) in rights.indexed)
-            r: allowed.contains(i)
+            r: access.allowed.contains(i)
                 ? 'allowed'
-                : ask.contains(i)
+                : access.ask.contains(i)
                 ? 'ask'
                 : 'disabled',
         },
@@ -178,7 +177,7 @@ extension Control on Integration {
     if (capture.contains(n)) {
       await authorize({15}, n);
       // One question is enough when the permission itself was just asked.
-      if (!neverAsks &&
+      if (!access.neverAsks &&
           !granted.contains(15) &&
           (n == 'start_preview' || n == 'start_recording')) {
         final generation = epoch;
