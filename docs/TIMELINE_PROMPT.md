@@ -2,7 +2,7 @@
 
 Status: phases 1 and 2 are merged and live on web. Next, tell
 Claude: "Build phase 3 of docs/TIMELINE_PROMPT.md". Do one phase at a time; each ends
-working and tested. The rules as built live in `lib/features/editor/track_model.dart`.
+working and tested. The rules as built live in `lib/features/editor/domain/track_model.dart`.
 
 ## Goal
 

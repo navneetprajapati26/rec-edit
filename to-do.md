@@ -1,6 +1,6 @@
 # To do
 
-The changes to make first are in [IMPORTANT_TODO.md](IMPORTANT_TODO.md).
+Changes that must come first go in [IMPORTANT_TODO.md](IMPORTANT_TODO.md); it is empty now.
 
 Everything that is left after release 1.2.0 (31 December 2026). Pick one item at a time. When it
 is done, remove it here and add the details to the end of [docs/HISTORY.md](docs/HISTORY.md).
@@ -32,6 +32,8 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
   save then writes the older one. This includes the saved MCP permissions.
 - A project authorized for MCP before the preferences have loaded is saved only with the next change
   of access.
+- Two comments name the old place of `track_model.dart` (now in `editor/domain/`): `Project.swift` and
+  `web/recedit_media.js`.
 - Rewrite `TESTING.md`; it describes phase 8.
 
 ## Release and accounts

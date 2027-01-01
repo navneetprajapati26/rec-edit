@@ -8,11 +8,11 @@ fvm dart run tool/pigeon.dart
 
 lib/generated/recorder.g.dart and macos/Runner/Recorder.g.swift contain matching codecs and channel names. RecorderBridge.swift implements the Swift protocol. MainFlutterWindow registers it on the binary messenger used by the Flutter view.
 
-RecordingController.preview sends RecordingConfiguration with camera ID, microphone ID, source kind and source ID. @async tells Pigeon the reply may arrive later. Swift awaits RecordingManager.start and returns a texture ID. The first rendered image triggers onPreviewReady. Flutter's recording_controller.dart also receives state, duration, level, completion, error and disconnection messages. The meter is limited to about ten updates per second. getRecordingStatus and getCurrentRecording allow state restoration.
+RecordingNotifier.preview sends RecordingConfiguration with camera ID, microphone ID, source kind and source ID. @async tells Pigeon the reply may arrive later. Swift awaits RecordingManager.start and returns a texture ID. The first rendered image triggers onPreviewReady. Flutter's recording_controller.dart also receives state, duration, level, completion, error and disconnection messages. The meter is limited to about ten updates per second. getRecordingStatus and getCurrentRecording allow state restoration.
 
 ## Ownership
 
-DeveloperController extends RecordingController so one RecorderFlutterApi.setUp receiver handles the original test timer and recording callbacks. Riverpod owns that receiver. dispose unregisters it. Main-actor callback calls can suspend. Capture continues on native queues. The manager holds one outstanding meter update at a time.
+RecordingNotifier is the only RecorderFlutterApi.setUp receiver. It handles the recording callbacks and passes the test timer on to DeveloperNotifier. Riverpod owns that receiver. ref.onDispose unregisters it. Main-actor callback calls can suspend. Capture continues on native queues. The manager holds one outstanding meter update at a time.
 
 ## Debug
 

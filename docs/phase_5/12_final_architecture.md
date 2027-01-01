@@ -1,6 +1,6 @@
 # 12. Following a complete tutorial
 
-Start with lib/main.dart, then follow library/library_screen.dart and studio/studio_screen.dart under lib/features. The Riverpod Workspace provides project summaries, settings and presets. The existing recording controller and setup provider handle device choices. New recording configurations carry a layout snapshot and a screen resolution limit.
+Start with lib/main.dart, then follow library/presentation/screens/library_screen.dart and studio/presentation/screens/studio_screen.dart under lib/features. The Riverpod workspaceProvider provides project summaries, settings and presets. recordingProvider and setupProvider handle device choices. New recording configurations carry a layout snapshot and a screen resolution limit.
 
 ```mermaid
 flowchart TD

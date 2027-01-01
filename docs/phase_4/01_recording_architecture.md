@@ -4,7 +4,7 @@ A second renderer could produce different framing or timing from the preview. RE
 
 ```mermaid
 flowchart LR
-  UI[StudioScreen] --> Controller[RecordingController]
+  UI[StudioScreen] --> Controller[RecordingNotifier]
   Controller <-->|Pigeon| Bridge[RecorderBridge]
   Bridge --> Manager[RecordingManager]
   Manager --> Screen[ScreenCaptureManager]
@@ -18,7 +18,7 @@ flowchart LR
   Writer -->|validated MOV| Player[MovieView]
 ```
 
-Start with lib/features/studio/studio_screen.dart. The studio watches the existing Riverpod developerControllerProvider. DeveloperController inherits the recording commands and event handlers in recording_controller.dart. One receiver owns both sets of Pigeon callbacks. The original timer remains available in Developer tools.
+Start with lib/features/studio/presentation/screens/studio_screen.dart. The studio watches recordingProvider. RecordingNotifier in recording_controller.dart has the recording commands and receives all Pigeon callbacks. It passes the timer events on to DeveloperNotifier. The original timer remains available in Developer tools.
 
 In macos/Runner, MainFlutterWindow.swift registers RecorderBridge.swift. Its startPreview method forwards the selected IDs to Media/Recording/RecordingManager.swift. Swift's async throws means a method can suspend and fail. The caller writes try await. A waiting call leaves the main actor available to update the UI.
 

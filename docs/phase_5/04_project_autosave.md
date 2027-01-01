@@ -1,6 +1,6 @@
 # 4. Autosave and shutdown
 
-EditorController in lib/features/editor/editor_controller.dart assigns revisions to changes. Only one updateEdit request is outstanding. If further drag events arrive, the loop sends the latest snapshot after the reply.
+EditorController in lib/features/editor/presentation/controllers/editor_controller.dart assigns revisions to changes. Only one updateEdit request is outstanding. If further drag events arrive, the loop sends the latest snapshot after the reply.
 
 The native EditorSession.apply method validates the edit and changes preview immediately. It cancels the previous debounce Task and schedules a write after 450 milliseconds. Swift's try await Task.sleep suspends without blocking the main thread. The task captures self weakly. Cancellation during the delay is expected.
 

@@ -1,6 +1,6 @@
 # 10. Keeping the recorder consistent
 
-Media/Recording/RecordingManager.swift owns the native state. lib/features/studio/session_state.dart maps the generated names into the existing studio model. The setup controller holds device IDs while the studio is mounted.
+Media/Recording/RecordingManager.swift owns the native state. lib/features/studio/presentation/controllers/session_state.dart maps the generated names into the existing studio model. The setup controller holds device IDs while the studio is mounted.
 
 ```mermaid
 stateDiagram-v2

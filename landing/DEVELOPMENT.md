@@ -15,7 +15,7 @@ relative to `landing/` unless they start with `../`.
 - `release` in `app/site.mjs` sets the version shown on the page and the Mac and Android
   download links. After a release, raise it and check the file sizes in the download cards.
 - The `formats` list in `app/page.jsx` draws each canvas from the built-in layouts in
-  `../lib/features/editor/edit_model.dart`. Update both together.
+  `../lib/features/editor/domain/edit_model.dart`. Update both together.
 - `app/PlatformLogos.jsx` holds the platform logos as inline single-color SVG paths
   from Simple Icons. RECedit exports files and does not upload to these platforms, so
   keep the copy clear about that. The footer carries the trademark note.
