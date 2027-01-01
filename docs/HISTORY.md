@@ -1243,3 +1243,8 @@ recording (needs the permissions granted by the user) and a real phone.
 so the button and the status bar no longer stay in the exporting state. A widget test in
 `test/playhead_test.dart` failed without the change. Analyze clean, 456 Flutter tests passed; not
 tried again in the real app.
+
+**Release v1.2.1 (1 January 2027).** PR #8 merged to `master` (`c8e0464`); GitHub release with the Mac
+zip (universal, ad-hoc signed) and the Android APK (same debug key as before), built from that commit.
+Before it: analyze clean, 456 Flutter tests, web engine, bridge, Android unit and Mac unit tests
+passed. The release builds of the apps were not run.
