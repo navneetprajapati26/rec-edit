@@ -2,7 +2,7 @@
 
 Changes that must come first go in [IMPORTANT_TODO.md](IMPORTANT_TODO.md); it is empty now.
 
-Everything that is left after release 1.2.1 (1 January 2027). Pick one item at a time. When it
+Everything that is left after release 1.3.0 (2 January 2027). Pick one item at a time. When it
 is done, remove it here and add the details to the end of [docs/HISTORY.md](docs/HISTORY.md).
 
 ## Next phases
@@ -50,13 +50,11 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
 - Delete the old `rec-edit-webpage` repository.
 - Custom domain. Browser recordings do not follow to a new domain, so users must export first.
 
-## Before the YouTube upload is released
+## YouTube upload (released in v1.3.0)
 
 - The user tried it with the real YouTube. Still worth a check: cancelling in both steps, Wi-Fi off and on
   during the upload, a video of more than an hour, disconnect.
-- Release the Mac app with it (raise the version, then `release` in `landing/app/site.mjs`).
-- The landing page says "Recordings and exports stay on your device" and "no account". Add that a YouTube
-  upload is the user's choice.
+- Landing page: add a picture to the "Straight to YouTube" section.
 
 ## Check by hand
 

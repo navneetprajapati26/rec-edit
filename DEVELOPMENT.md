@@ -37,6 +37,9 @@ clips, audio files and export loudness. Details at the end of HISTORY.
 Release `v1.2.1` (1 January 2027, web, Mac and Android): the same feature folders everywhere and plain
 Riverpod notifiers, with no change in behaviour meant, and the Export button works again right after an export.
 
+Release `v1.3.0` (2 January 2027, web, Mac and Android): upload to YouTube from the Mac app, and the MCP tool
+`set_thumbnail_from_asset`.
+
 ## Next
 
 Open work, next phases and checks still to do are in [to-do.md](to-do.md).
@@ -54,7 +57,7 @@ Open work, next phases and checks still to do are in [to-do.md](to-do.md).
 - A web app installed from the old GitHub address must be reinstalled from
   https://recedit.xyz/app/. Browser recordings made there do not appear on the new domain.
 
-## Last checks (2 January 2027, merged to `master`, no new Mac release yet)
+## Last checks (2 January 2027, released in v1.3.0)
 
 [Phase 11, part 2](docs/phase_11/README.md): upload to YouTube from the Project panel, connected once in Settings → YouTube, Mac only
 ([setup](docs/YOUTUBE_SETUP.md)). The upload can be scheduled and brings the project's own thumbnail; the
