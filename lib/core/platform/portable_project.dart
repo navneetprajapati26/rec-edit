@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../../features/editor/edit_model.dart';
+import '../../features/editor/domain/edit_model.dart';
 
 /// Platform-independent reference to a source media stream inside a project.
 /// Avoids storing absolute OS paths as the only source reference.

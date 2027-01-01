@@ -1184,3 +1184,62 @@ export to the folder measured at -14.0 LUFS. The trial found these, now fixed:
 After these fixes: 376 Flutter, 70 Mac (1 skipped), 74 web, bridge and Android unit tests passed; the
 Mac and Android releases, web app and landing page build. The trial set the folders without the macOS folder window. Not checked: a real AI app, real recordings, starting a
 recording, and listening to the result. These are in `to-do.md`.
+
+## Pigeon models in their own files (1 January 2027)
+
+`pigeons/recorder.dart` now holds only the calls (332 lines, was 716). The data classes and enums are in
+`pigeons/models/`: `recording`, `project`, `video`, `audio`, `speech`, `mcp` and `phone_camera`.
+
+Pigeon 31.1.0 reads one file and refuses other imports, so `tool/pigeon.dart` joins the files in import
+order into `.dart_tool/pigeon/recorder.dart` and runs Pigeon on that. Generate with
+`fvm dart run tool/pigeon.dart`; the older command in the entries above no longer works. The script stops
+when a file in `models/` is not imported.
+
+Checked: the generated Dart, Swift and Kotlin files were deleted and generated again, and are identical to
+the committed ones. No app code changed.
+Analyze, 376 Flutter, 74 web, bridge and Android unit tests passed, and the Mac app and its tests build.
+The Mac tests were not run, because the installed app was open.
+
+## Feature folders and Riverpod notifiers (1 January 2027)
+
+On the branch `refactor/feature-layers`, not merged. The plan is
+[STRUCTURE_AND_RIVERPOD_PROMPT.md](STRUCTURE_AND_RIVERPOD_PROMPT.md). The app should behave as before.
+
+- **Folders:** every feature uses `domain`, `application`, `data` and `presentation` (with `controllers`,
+  `screens` and `widgets`), and only the ones it needs. Theme, shared widgets and the workspace are in
+  `lib/core/`. Paths in older entries above are the old ones.
+- **Providers:** the five `ChangeNotifierProvider`s are plain `Notifier`s with immutable state:
+  `setupProvider`, `phoneCameraProvider`, `recordingProvider` with `developerProvider`,
+  `workspaceProvider` and `mcpProvider`. Automatic retry is off. `EditorController` stays a
+  `ChangeNotifier`.
+- **Recording:** one class did the recording and the developer timer; now there are two notifiers. The
+  microphone level and the time rebuild only the widgets that show them, not the whole studio. Both
+  live as long as the app. The plan said `autoDispose`, but the old controller was never disposed
+  either: `sessionStateProvider` kept it alive.
+- **Workspace:** the preferences stay when the project list fails, and MCP access is restored from them
+  in the same step that ends loading.
+- **MCP:** `McpNotifier` is the only place that holds permissions. `Integration` is a plain class that
+  runs the tools and reads the permissions again at every check.
+
+Small differences: the first device, recorder and preferences requests start one microtask later. If the
+studio closes while an MCP client waits for a device list, the client can get the list from before the
+refresh. After the app's providers are disposed, MCP permits nothing.
+
+Checked: analyze clean, 455 Flutter tests (79 more than before), the bridge test, the web build and the
+Mac debug build; `MCP_TOOLS.md` is unchanged. A separate review of the whole diff found no serious or
+minor problem. No Swift, Kotlin or JavaScript changed, so the web engine, Android and Mac unit tests
+were not run. Not tried by hand: the real app, a real phone, recording, and a real AI app.
+
+**Hand test of the branch (1 January 2027).** Web build in a browser: import, play, split, undo, MP4
+export (1920 × 1080, 10 s), favourite, Trash and restore, theme and edits kept after a reload, and MCP
+through the local bridge (pairing, reads, a split approved, a second one rejected). Passed. Mac app (a
+separate copy with its own id): it opened, and the setup layout and the pairing code worked; Cancel
+closed the port. With full-screen control, later the same day, it also passed import, play, split,
+undo, export (H.264 and AAC, 1920 × 1080, 10 s), favourite, Trash and restore, and MCP (server on,
+reads, a split applied, a second one rejected). Found: the two items added to `to-do.md`. Not tried:
+recording (needs the permissions granted by the user) and a real phone.
+
+**Export button fixed (1 January 2027).** `export()` now calls `e.refresh()` after the dialog closes,
+so the button and the status bar no longer stay in the exporting state. A widget test in
+`test/playhead_test.dart` failed without the change. Analyze clean, 456 Flutter tests passed; not
+tried again in the real app.

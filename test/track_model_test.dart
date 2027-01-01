@@ -3,8 +3,8 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/editor/track_model.dart';
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/domain/track_model.dart';
 
 String uuid(int n) =>
     '00000000-0000-4000-8000-${n.toString().padLeft(12, '0')}';

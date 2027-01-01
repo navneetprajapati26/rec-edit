@@ -1,14 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/editor/editor_controller.dart';
-import 'package:recedit/features/library/workspace.dart';
-import 'package:recedit/features/mcp/integration.dart';
-import 'package:recedit/features/mcp/permissions.dart';
-import 'package:recedit/features/mcp/permissions_dialog.dart';
-import 'package:recedit/features/mcp/tools.dart';
+import 'package:recedit/core/theme/desktop.dart';
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
+import 'package:recedit/features/mcp/application/integration.dart';
+import 'package:recedit/features/mcp/application/permissions.dart';
+import 'package:recedit/features/mcp/domain/tools.dart';
+import 'package:recedit/features/mcp/presentation/widgets/permissions_dialog.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 class _Api extends ProjectApi {
   @override
@@ -88,7 +90,8 @@ void main() {
   test('The tools listed for a permission match what the app asks for', () async {
     final wrong = <String>[], unreached = <String>[];
     for (final tool in descriptions.keys) {
-      final m = Integration(Workspace(_Api()))..library = true;
+      final container = workspaceContainer(_Api());
+      final m = container.read(mcpProvider.notifier).service;
       final e = EditorController(_Api(), {
         'id': 'p',
         'name': 'Demo',
@@ -106,10 +109,7 @@ void main() {
         },
       });
       m.editor = e;
-      m.ask.clear();
-      m.allowed
-        ..clear()
-        ..add(0);
+      m.notifier.state = m.access.copyWith(library: true, ask: {}, allowed: {0});
       final rule = schema(tool);
       final Map props = rule['properties'];
       final args = <String, dynamic>{
@@ -134,7 +134,7 @@ void main() {
             (r) => error.contains('Permission denied. $r is off'),
           );
           if (right < 0 || !asked.add(right)) break;
-          m.allowed.add(right);
+          m.notifier.state = m.access.copyWith(allowed: {...m.access.allowed, right});
         }
       }
       final listed = rightsFor(tool).difference({0});
@@ -144,7 +144,7 @@ void main() {
       for (final right in listed.difference(asked)) {
         if (!_notReached.contains(tool)) unreached.add('$tool:$right');
       }
-      m.dispose();
+      container.dispose();
       e.dispose();
     }
     expect(wrong, isEmpty);
@@ -163,10 +163,10 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(_Api()))],
+        overrides: [unloadedWorkspace(_Api())],
       );
       addTearDown(container.dispose);
-      m = container.read(integrationProvider);
+      m = container.read(mcpProvider.notifier).service;
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -201,24 +201,24 @@ void main() {
       expect(find.text('Edit layout'), findsNothing);
 
       await set(tester, 'Layout', McpAccess.allow);
-      expect(m.allowed, {0, 1, 2, 3, 10, 16});
+      expect(m.access.allowed, {0, 1, 2, 3, 10, 16});
 
       await tester.tap(find.text('Layout'));
       await tester.pumpAndSettle();
       await set(tester, 'Manage presets', McpAccess.off);
-      expect(m.accessOf(16), McpAccess.off);
-      expect(m.accessOf(10), McpAccess.allow);
+      expect(m.access.accessOf(16), McpAccess.off);
+      expect(m.access.accessOf(10), McpAccess.allow);
 
       await set(tester, 'All permissions', McpAccess.allow);
-      expect(m.allPermissionsAllowed, isTrue);
-      m.automatic = true;
+      expect(m.access.allPermissionsAllowed, isTrue);
+      m.notifier.state = m.access.copyWith(automatic: true);
       await set(tester, 'All permissions', McpAccess.off);
-      expect({...m.allowed, ...m.ask}, isEmpty);
-      expect(m.automatic, isFalse);
+      expect({...m.access.allowed, ...m.access.ask}, isEmpty);
+      expect(m.access.automatic, isFalse);
 
       await tester.tap(find.text('Reset to default'));
       await tester.pumpAndSettle();
-      expect(m.defaultPermissions, isTrue);
+      expect(m.access.defaultPermissions, isTrue);
     });
 
     testWidgets('search finds a tool and hides the group controls', (
@@ -234,7 +234,7 @@ void main() {
         findsNothing,
       );
       await set(tester, 'Export video', McpAccess.allow);
-      expect(m.accessOf(14), McpAccess.allow);
+      expect(m.access.accessOf(14), McpAccess.allow);
       await tester.enterText(find.byType(TextField), 'zzz');
       await tester.pumpAndSettle();
       expect(find.text('Nothing matches “zzz”.'), findsOneWidget);
@@ -254,7 +254,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await set(tester, 'Webcam content', McpAccess.off);
-      expect(m.accessOf(8), McpAccess.off);
+      expect(m.access.accessOf(8), McpAccess.off);
     });
   });
 }

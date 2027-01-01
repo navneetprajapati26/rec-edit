@@ -11,32 +11,34 @@ multimedia: teach through small, working increments.
 - Search first (`rg -n`), then read only the lines you need. Several files are
   2,000–4,000 lines; never read one whole without a reason.
 - Never read `MCP_TOOLS.md` (about 70k tokens, generated) or `docs/HISTORY.md`
-  whole. Search them. Tool definitions live in `lib/features/mcp/catalog.dart`.
+  whole. Search them. Tool definitions live in `lib/features/mcp/domain/catalog.dart`.
 - Never read generated code: `lib/generated/`, `*.g.swift`, `*.g.kt`. The source
-  is `pigeons/recorder.dart`.
+  is `pigeons/recorder.dart` (calls) and `pigeons/models/` (data types).
 - Skip `build/`, `.dart_tool/`, `docs/phase_*` and, in `landing/`, `node_modules/`,
   `.next/` and `out/`, unless the task is about them.
 - Keep test output short: send it to a file and show failures and the last line.
 
 ## Code map
 
-Flutter UI (`lib/`), state with Riverpod:
+Flutter UI (`lib/`), state with Riverpod. Every feature uses the same folders, and only those it
+needs: `domain/` (models, rules), `application/` (logic for several screens), `data/` (servers,
+clients) and `presentation/` (`controllers/`, `screens/`, `widgets/`). What features share is in `core/`.
 
 | Area | Files |
 | --- | --- |
-| Home, sidebar, recording list | `features/library/library_screen.dart` |
-| Settings page, layout presets | `features/library/settings.dart` |
-| Shared library state, small widgets | `features/library/workspace.dart`; theme and cards in `desktop.dart` |
-| Editor state and commands | `features/editor/editor_controller.dart` |
-| Edit model: timeline, undo, canvas resize | `features/editor/edit_model.dart` |
-| Tracks: order, frames, sound rules, presets, v3 migration | `features/editor/track_model.dart` (Swift and JS copies must match; shared cases in `test/fixtures/track_*.json`) |
-| Editor UI | `features/editor/` `editor_screen`, `timeline_view`, `playhead`, `track_header`, `preset_dialog`, `assets_panel`, `panels`, `layout_controls`, `export_dialog` |
-| Recording setup and studio | `features/setup/`, `features/studio/` |
-| Phone as camera: laptop code dialog, phone screen | `features/phone_camera/` `pairing_dialog`, `webcam_screen` |
-| Silence removal, speech, analysis queue | `features/silence/`, `features/editor/analysis.dart`, `speech.dart` |
-| MCP permissions and calls | `features/mcp/integration.dart`; tools in `catalog` (`coreTools` are the ones listed by default), `tools`, `plans`, `inspect`, `control`; folder import and voices in `media_catalog`, `media_tools` |
-| MCP permission groups and dialog | `features/mcp/permissions.dart` (groups, hints, tools per permission), `permissions_dialog.dart` |
-| MCP settings and setup guide | `features/mcp/settings.dart`, `web_connection_guide.dart` |
+| Home, sidebar, recording list | `features/library/presentation/screens/library_screen.dart` |
+| Settings page, layout presets | `features/library/presentation/screens/settings.dart` |
+| Preferences, presets and project list; shared widgets | `core/workspace/workspace.dart`; `core/widgets/`; theme and cards in `core/theme/desktop.dart` |
+| Editor state and commands | `features/editor/presentation/controllers/editor_controller.dart` |
+| Edit model: timeline, undo, canvas resize | `features/editor/domain/edit_model.dart` |
+| Tracks: order, frames, sound rules, presets, v3 migration | `features/editor/domain/track_model.dart` (Swift and JS copies must match; shared cases in `test/fixtures/track_*.json`) |
+| Editor UI | `features/editor/presentation/`: `screens/editor_screen`; in `widgets/`, `timeline_view`, `playhead`, `track_header`, `preset_dialog`, `assets_panel`, `panels`, `layout_controls`, `export_dialog` |
+| Recording setup and studio | `setupProvider` in `features/setup/`, `recordingProvider` in `features/studio/`; the test timer in `features/developer/` |
+| Phone as camera: laptop code dialog, phone screen | `features/phone_camera/presentation/`: `phone_camera_controller`, `pairing_dialog`, `webcam_screen` |
+| Silence removal, speech, analysis queue | `features/silence/`; in `features/editor/`, `presentation/controllers/analysis.dart`, `domain/speech.dart` |
+| MCP permissions and calls | `features/mcp/application/`: `mcp_state`, `mcp_notifier` (the only place that holds permissions), `integration` (runs the tools); tools in `domain/catalog` (`coreTools` are the ones listed by default), `tools`, `plans`, `inspect`, `control`; folder import and voices in `media_catalog`, `media_tools` |
+| MCP permission groups and dialog | `features/mcp/application/permissions.dart` (groups, hints, tools per permission), `presentation/widgets/permissions_dialog.dart` |
+| MCP settings and setup guide | `features/mcp/presentation/widgets/settings.dart`, `web_connection_guide.dart` |
 | Platform boundary | `core/platform/`: `services.dart`, `native_backend.dart`, `web_backend.dart` |
 
 Mac engine (`macos/Runner/`): `RecorderBridge.swift` (recording API);
@@ -73,7 +75,7 @@ Use `fvm` (Flutter 3.50.1).
 | Bridge test | `fvm dart run tools/recedit_mcp_bridge/test/bridge_test.dart` |
 | Run | `fvm flutter run -d macos` (or `-d chrome`) |
 | Build landing page | `cd landing && npm ci && npm run build` |
-| After editing Pigeon | `fvm dart run pigeon --input pigeons/recorder.dart` |
+| After editing Pigeon | `fvm dart run tool/pigeon.dart` |
 | After changing tool contracts | `fvm dart run tool/document_mcp.dart` |
 
 Run independent suites in parallel. Run only the suites your change can affect.
@@ -106,11 +108,16 @@ Run independent suites in parallel. Run only the suites your change can affect.
 - Keep project data in Application Support or a user-authorized library with
   security-scoped bookmarks. Preserve the recording marker and recovery paths.
   Flush pending edits on exit.
+- Riverpod: plain `Notifier`s with immutable state and `copyWith`; no `legacy.dart`, code generation
+  or hooks. Example: `features/setup/presentation/controllers/setup_controller.dart`. A state is a
+  snapshot: read it again after an `await`, and check `ref.mounted` there. Watch only what is shown.
+  `EditorController` is the exception: a `ChangeNotifier` that belongs to one open screen.
+- `domain` uses only `domain` and the generated Pigeon types.
 - `EditorController` lists (`clips`, `tracks`, `assets`, ...) are cached and read-only: take
   `copyItems(...)` before changing one, and never change `edit['clips']` in place. Widgets
   that only show the position listen to `playhead`, not to the controller.
 - `dart:io` and `dart:js_interop` only behind conditional imports in
-  `lib/core/platform/` and `lib/features/mcp/`; no `Platform.isMacOS` in widgets.
+  `lib/core/platform/` and `lib/features/mcp/data/`; no `Platform.isMacOS` in widgets.
 - Use `package:material_ui/material_ui.dart`.
 - Web recording must not depend on Flutter frames or `requestAnimationFrame`.
   Never call WebM MP4; MP4 comes from WebCodecs and `recedit_mp4.js`.

@@ -1,6 +1,6 @@
 # 2. Editing without changing media
 
-The working model in lib/features/editor/edit_model.dart contains layout, retained source ranges, volume and mute state. EditorController sends a revision of that model through ProjectApi.updateEdit. EditorSession.swift validates the same fields as EditState. ProjectStorageService writes only the document and invalidates the thumbnail.
+The working model in lib/features/editor/domain/edit_model.dart contains layout, retained source ranges, volume and mute state. EditorController sends a revision of that model through ProjectApi.updateEdit. EditorSession.swift validates the same fields as EditState. ProjectStorageService writes only the document and invalidates the thumbnail.
 
 ```mermaid
 flowchart LR

@@ -4,13 +4,14 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/editor/editor_screen.dart';
-import 'package:recedit/features/editor/speech.dart';
-import 'package:recedit/features/library/workspace.dart';
-import 'package:recedit/features/mcp/integration.dart';
-import 'package:recedit/features/mcp/tools.dart';
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/domain/speech.dart';
+import 'package:recedit/features/editor/presentation/screens/editor_screen.dart';
+import 'package:recedit/features/mcp/application/integration.dart';
+import 'package:recedit/features/mcp/domain/tools.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 class _FakeSpeechApi extends ProjectApi {
   final List<String> updatedScripts = [];
@@ -332,7 +333,7 @@ Export your video as MP4.
 
       final api = _FakeSpeechApi();
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+        overrides: [unloadedWorkspace(api)],
       );
       addTearDown(container.dispose);
 
@@ -369,13 +370,13 @@ Export your video as MP4.
         ),
       );
 
-      final m = container.read(integrationProvider);
+      final m = container.read(mcpProvider.notifier).service;
       expect(rights[19], 'Edit project script');
       expect(rights[20], 'Analyze speech and transcripts');
-      expect(m.allowed.contains(19), false);
-      expect(m.allowed.contains(20), false);
-      expect(m.ask.contains(19), true);
-      expect(m.ask.contains(20), true);
+      expect(m.access.allowed.contains(19), false);
+      expect(m.access.allowed.contains(20), false);
+      expect(m.access.ask.contains(19), true);
+      expect(m.access.ask.contains(20), true);
 
       Future<Json> call(String tool, [Json? args]) =>
           m.invoke('test', tool, {'projectId': 'p', ...?args});
@@ -419,7 +420,7 @@ Export your video as MP4.
       expect(api.updatedScripts, isEmpty);
 
       // Stale revision rejected even with right 19 allowed.
-      m.allowed.add(19);
+      m.notifier.state = m.access.copyWith(allowed: {...m.access.allowed, 19});
       await expectLater(
         call('set_project_script', {
           'text': 'Stale write',
@@ -461,7 +462,7 @@ Export your video as MP4.
       await speechDeniedExpect;
 
       // Allow right 20 and test analyze_speech -> cancel_operation first.
-      m.allowed.add(20);
+      m.notifier.state = m.access.copyWith(allowed: {...m.access.allowed, 20});
       api.pendingSpeech = Completer<SpeechResult>();
       final running = await call('analyze_speech', {'locale': 'en-US'});
       expect(running['state'], 'running');

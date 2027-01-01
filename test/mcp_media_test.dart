@@ -5,19 +5,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:recedit/core/platform/platform_selection.dart';
-import 'package:recedit/features/editor/assets_panel.dart';
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/editor/editor_controller.dart';
-import 'package:recedit/features/editor/editor_screen.dart';
-import 'package:recedit/features/editor/export_dialog.dart';
-import 'package:recedit/features/editor/track_model.dart';
-import 'package:recedit/features/library/workspace.dart';
-import 'package:recedit/features/mcp/integration.dart';
-import 'package:recedit/features/mcp/media_catalog.dart';
-import 'package:recedit/features/mcp/permissions_dialog.dart';
-import 'package:recedit/features/mcp/settings.dart';
-import 'package:recedit/features/mcp/tools.dart';
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/domain/track_model.dart';
+import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
+import 'package:recedit/features/editor/presentation/screens/editor_screen.dart';
+import 'package:recedit/features/editor/presentation/widgets/assets_panel.dart';
+import 'package:recedit/features/editor/presentation/widgets/export_dialog.dart';
+import 'package:recedit/features/mcp/application/integration.dart';
+import 'package:recedit/features/mcp/domain/media_catalog.dart';
+import 'package:recedit/features/mcp/domain/tools.dart';
+import 'package:recedit/features/mcp/presentation/widgets/permissions_dialog.dart';
+import 'package:recedit/features/mcp/presentation/widgets/settings.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 const _projectId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _takeId = '10000000-0000-4000-8000-000000000001';
@@ -286,14 +287,9 @@ void main() {
     api = _Api();
     editor = EditorController(api, _project());
     addTearDown(editor.dispose);
-    mcp = Integration(Workspace(api));
-    addTearDown(mcp.dispose);
+    mcp = workspaceContainer(api).read(mcpProvider.notifier).service;
     mcp.editor = editor;
-    mcp.allowed
-      ..clear()
-      ..addAll(allowed);
-    mcp.ask.clear();
-    mcp.automatic = automatic;
+    mcp.notifier.state = mcp.access.copyWith(allowed: {...allowed}, ask: {}, automatic: automatic);
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
@@ -566,7 +562,7 @@ void main() {
       expect((await approved)['clip'], isNotNull);
       expect(find.byType(AlertDialog), findsNothing);
 
-      mcp.automatic = true;
+      mcp.notifier.state = mcp.access.copyWith(automatic: true);
       final silent = place();
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
@@ -619,10 +615,10 @@ void main() {
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(_Api()))],
+        overrides: [unloadedWorkspace(_Api())],
       );
       addTearDown(container.dispose);
-      final mcp = container.read(integrationProvider);
+      final mcp = container.read(mcpProvider.notifier).service;
       Future<void> show(Widget child) async {
         await tester.pumpWidget(
           UncontrolledProviderScope(container: container, child: app(child)),
@@ -641,7 +637,7 @@ void main() {
       );
       await tester.tap(find.text('Show every tool'));
       await tester.pumpAndSettle();
-      expect(mcp.showAllTools, isTrue);
+      expect(mcp.access.showAllTools, isTrue);
 
       await show(
         const SizedBox(height: 700, width: 640, child: McpPermissionsPanel()),
@@ -655,7 +651,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('All permissions/allow')));
       await tester.pumpAndSettle();
-      expect(mcp.neverAsks, isTrue);
+      expect(mcp.access.neverAsks, isTrue);
       expect(find.text('RECedit will not ask.'), findsOneWidget);
     });
 
@@ -666,7 +662,7 @@ void main() {
       addTearDown(tester.view.reset);
       final api = _Api();
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+        overrides: [unloadedWorkspace(api)],
       );
       addTearDown(container.dispose);
       await tester.pumpWidget(
@@ -730,7 +726,7 @@ void main() {
       addTearDown(editor.dispose);
       await tester.pumpWidget(
         app(
-          ExportDialog(editor, Workspace(api), -1, capabilities: _capabilities),
+          ExportDialog(editor, -1, capabilities: _capabilities),
         ),
       );
       await tester.pumpAndSettle();

@@ -4,15 +4,16 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/editor/commands.dart' show presetError;
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/editor/editor_controller.dart';
-import 'package:recedit/features/editor/track_model.dart';
-import 'package:recedit/features/library/workspace.dart';
-import 'package:recedit/features/mcp/catalog.dart';
-import 'package:recedit/features/mcp/integration.dart';
-import 'package:recedit/features/mcp/tools.dart';
+import 'package:recedit/features/editor/domain/commands.dart' show presetError;
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/domain/track_model.dart';
+import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
+import 'package:recedit/features/mcp/application/integration.dart';
+import 'package:recedit/features/mcp/domain/catalog.dart';
+import 'package:recedit/features/mcp/domain/tools.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 const _projectId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _otherProjectId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -388,8 +389,8 @@ void main() {
     expect(rights.length, 23);
     expect(rights[21], 'Import & sync generated visual clips');
     expect(rights[22], 'Manage project assets, clips & groups');
-    expect(Integration.defaultAsk.contains(22), isTrue);
-    expect(Integration.defaultAllowed.contains(22), isFalse);
+    expect(McpState.defaultAsk.contains(22), isTrue);
+    expect(McpState.defaultAllowed.contains(22), isFalse);
   });
 
   test('All 28 Phase 10+ tools have valid describe, input schema, and response schema', () {
@@ -432,14 +433,14 @@ void main() {
 
       final api = _FakeV2Api();
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+        overrides: [unloadedWorkspace(api)],
       );
       addTearDown(container.dispose);
 
       final project = _buildSeedProject();
       final controller = EditorController(api, project);
       addTearDown(controller.dispose);
-      final mcp = container.read(integrationProvider);
+      final mcp = container.read(mcpProvider.notifier).service;
       mcp.editor = controller;
       addTearDown(() => mcp.editor = null);
 
@@ -459,10 +460,7 @@ void main() {
       await tester.pump();
 
       final editor = mcp.editor!;
-      mcp.allowed
-        ..clear()
-        ..add(0);
-      mcp.ask.clear();
+      mcp.notifier.state = mcp.access.copyWith(allowed: {0}, ask: {});
 
       // 1. Read tools succeed with ONLY Right 0 and never leak raw host paths.
       final assetsRes = await mcp.invoke('test', 'list_project_assets', {
@@ -513,7 +511,7 @@ void main() {
       expect(api.createPlaceholderCalls, 0);
 
       // 3. Edit tools default to previewOnly: true (require Right 2, NOT Right 22).
-      mcp.allowed.add(2);
+      mcp.notifier.state = mcp.access.copyWith(allowed: {...mcp.access.allowed, 2});
       final addPreview = await mcp.invoke('test', 'add_clip_to_timeline', {
         'projectId': _projectId,
         'assetId': _assetBrollId,
@@ -549,7 +547,7 @@ void main() {
       );
 
       // 4. Grant Right 22 (without Right 21) to test create_ai_placeholder + upload flow.
-      mcp.allowed.add(22);
+      mcp.notifier.state = mcp.access.copyWith(allowed: {...mcp.access.allowed, 22});
 
       // create_ai_placeholder previewOnly default does NOT call api.createAiPlaceholder.
       final phPreview = await mcp.invoke('test', 'create_ai_placeholder', {
@@ -816,7 +814,7 @@ void main() {
     (tester) async {
       final api = _FakeV2Api();
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+        overrides: [unloadedWorkspace(api)],
       );
       addTearDown(container.dispose);
 
@@ -827,11 +825,11 @@ void main() {
       project['edit']['layout'] = builtins()['Mobile Reels / Shorts (9:16)']!;
       final editor = EditorController(api, project);
       addTearDown(editor.dispose);
-      final mcp = container.read(integrationProvider);
+      final mcp = container.read(mcpProvider.notifier).service;
       mcp.editor = editor;
       addTearDown(() => mcp.editor = null);
-      mcp.allowAllPermissions();
-      mcp.automatic = true;
+      mcp.notifier.allowAllPermissions();
+      mcp.notifier.state = mcp.access.copyWith(automatic: true);
 
       await tester.pumpWidget(
         UncontrolledProviderScope(
@@ -935,21 +933,17 @@ void main() {
     }) async {
       api = _FakeV2Api();
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+        overrides: [unloadedWorkspace(api)],
       );
       addTearDown(container.dispose);
       final project = _buildSeedProject();
       seed?.call(project);
       editor = EditorController(api, project);
       addTearDown(editor.dispose);
-      mcp = container.read(integrationProvider);
+      mcp = container.read(mcpProvider.notifier).service;
       mcp.editor = editor;
       addTearDown(() => mcp.editor = null);
-      mcp.allowed
-        ..clear()
-        ..addAll(allowed);
-      mcp.ask.clear();
-      mcp.automatic = true;
+      mcp.notifier.state = mcp.access.copyWith(allowed: {...allowed}, ask: {}, automatic: true);
       await tester.pumpWidget(const SizedBox.shrink());
     }
 
@@ -1059,15 +1053,15 @@ void main() {
         );
 
         // Applying needs the same permission as clip edits.
-        mcp.allowed.remove(22);
+        mcp.notifier.state = mcp.access.copyWith(allowed: {...mcp.access.allowed}..remove(22));
         await expectLater(
           call(name, {...args, 'previewOnly': false}),
           refuses('Permission denied'),
         );
-        mcp.allowed.remove(2);
+        mcp.notifier.state = mcp.access.copyWith(allowed: {...mcp.access.allowed}..remove(2));
         await expectLater(call(name, args), refuses('Permission denied'));
         expect(jsonEncode(editor.edit), before);
-        mcp.allowed.addAll({2, 22});
+        mcp.notifier.state = mcp.access.copyWith(allowed: {...mcp.access.allowed, 2, 22});
 
         final applied = await call(name, {
           ...args,
@@ -1234,10 +1228,10 @@ void main() {
         ..['clips'] = <Json>[]
         ..['groups'] = <Json>[];
       final export = clone(editor.exportConfig);
-      mcp.workspace.prefs['snapshots-$_projectId'] = [
+      await mcp.workspace.setting('snapshots-$_projectId', [
         {'id': 'old', 'name': 'v2', 'edit': v2, 'export': export},
         {'id': 'empty', 'name': 'empty', 'edit': empty, 'export': export},
-      ];
+      ]);
       await call('restore_project_snapshot', {
         'snapshotId': 'old',
         'previewOnly': false,
@@ -1385,7 +1379,7 @@ void main() {
       final before = jsonEncode(editor.edit);
       final squareLayout = builtins()[tutorial]!;
       resizeCanvas(squareLayout, 1080, 1080);
-      mcp.workspace.prefs['presets'] = {
+      await mcp.workspace.setting('presets', {
         'Two cameras': {
           ...squareLayout,
           'slots': [
@@ -1402,7 +1396,7 @@ void main() {
               },
           ],
         },
-      };
+      });
       final preview = await call('apply_layout_preset', {
         'name': 'Two cameras',
         'detail': 'full',
@@ -1486,7 +1480,7 @@ void main() {
     ) async {
       await open(tester);
       await call('save_current_layout_as_preset', {'name': 'Mine'});
-      final saved = mcp.workspace.presets['Mine']!;
+      final saved = mcp.workspaceState.presets['Mine']!;
       expect(
         [for (final s in saved['slots']) s['name']],
         ['Overlay', 'Camera', 'Screen', 'Audio'],
@@ -1526,8 +1520,8 @@ void main() {
         final preset = {...builtins()[tutorial]!, 'slots': slots};
         expect(presetError(preset), contains(message));
         // The preset list already leaves out slots it cannot read.
-        mcp.workspace.prefs['presets'] = {'Bad': preset};
-        final read = mcp.workspace.presets['Bad']!;
+        await mcp.workspace.setting('presets', {'Bad': preset});
+        final read = mcp.workspaceState.presets['Bad']!;
         if (presetError(read) == null) continue;
         reached.add(message);
         final before = jsonEncode(editor.edit);
@@ -1541,7 +1535,7 @@ void main() {
           refuses(message),
           reason: message,
         );
-        expect(mcp.workspace.presets, isNot(contains('Copy')));
+        expect(mcp.workspaceState.presets, isNot(contains('Copy')));
         expect(jsonEncode(editor.edit), before);
       }
       expect(reached, containsAll(['above audio', 'role']));

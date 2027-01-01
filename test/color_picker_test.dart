@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/editor/color_picker.dart';
-import 'package:recedit/features/library/workspace.dart';
+import 'package:recedit/core/theme/desktop.dart';
+import 'package:recedit/features/editor/presentation/widgets/color_picker.dart';
 
 void main() {
   testWidgets(

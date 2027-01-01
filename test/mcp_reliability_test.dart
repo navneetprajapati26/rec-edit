@@ -4,17 +4,19 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/editor/commands.dart' show newUuid;
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/editor/editor_controller.dart';
-import 'package:recedit/features/editor/track_model.dart';
-import 'package:recedit/features/library/workspace.dart';
-import 'package:recedit/features/mcp/catalog.dart';
-import 'package:recedit/features/mcp/integration.dart';
-import 'package:recedit/features/mcp/media_catalog.dart';
-import 'package:recedit/features/mcp/permissions.dart';
-import 'package:recedit/features/mcp/tools.dart';
+import 'package:recedit/core/workspace/workspace.dart';
+import 'package:recedit/features/editor/domain/commands.dart' show newUuid;
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/domain/track_model.dart';
+import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
+import 'package:recedit/features/mcp/application/integration.dart';
+import 'package:recedit/features/mcp/application/permissions.dart';
+import 'package:recedit/features/mcp/domain/catalog.dart';
+import 'package:recedit/features/mcp/domain/media_catalog.dart';
+import 'package:recedit/features/mcp/domain/tools.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 const _projectId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _takeId = '10000000-0000-4000-8000-000000000001';
@@ -432,9 +434,8 @@ void main() {
   /// A window with [project] open, as in the app.
   Future<void> open(WidgetTester tester, Json project) async {
     api = _Api();
-    m = Integration(Workspace(api));
+    m = workspaceContainer(api).read(mcpProvider.notifier).service;
     e = EditorController(api, project);
-    addTearDown(m.dispose);
     addTearDown(e.dispose);
     await tester.pumpWidget(
       MaterialApp(
@@ -478,31 +479,32 @@ void main() {
   group('Saved access', () {
     test('comes back in the next session', () async {
       final api = _Api();
-      final first = Workspace(api);
-      await first.reload();
-      final one = Integration(first);
-      one.allowAllPermissions();
-      expect(one.neverAsks, isTrue);
-      one.library = true;
-      one.activeScope = false;
-      one.authorized.add('p1');
-      one.setShowAllTools(true);
-      one.dispose();
+      final first = workspaceContainer(api);
+      await first.read(workspaceProvider.notifier).reload();
+      final one = first.read(mcpProvider.notifier).service;
+      one.notifier.allowAllPermissions();
+      expect(one.access.neverAsks, isTrue);
+      one.notifier.state = one.access.copyWith(
+        library: true,
+        activeScope: false,
+        authorized: {'p1'},
+      );
+      one.notifier.setShowAllTools(true);
+      first.dispose();
 
-      final second = Workspace(api);
-      final two = Integration(second);
-      addTearDown(two.dispose);
-      expect(two.neverAsks, isFalse);
-      await second.reload();
-      expect(two.neverAsks, isTrue);
-      expect(two.library, isTrue);
-      expect(two.activeScope, isFalse);
-      expect(two.showAllTools, isTrue);
-      expect(two.authorized, {'p1'});
-      expect(two.running, isFalse, reason: 'the server never starts itself');
+      final second = workspaceContainer(api);
+      final two = second.read(mcpProvider.notifier).service;
+      expect(two.access.neverAsks, isFalse);
+      await second.read(workspaceProvider.notifier).reload();
+      expect(two.access.neverAsks, isTrue);
+      expect(two.access.library, isTrue);
+      expect(two.access.activeScope, isFalse);
+      expect(two.access.showAllTools, isTrue);
+      expect(two.access.authorized, {'p1'});
+      expect(two.access.running, isFalse, reason: 'the server never starts itself');
 
-      two.setAccess([14], McpAccess.ask);
-      expect(two.automatic, isFalse);
+      two.notifier.setAccess([14], McpAccess.ask);
+      expect(two.access.automatic, isFalse);
       final saved = jsonDecode(api.stored)['mcpAccess'] as Json;
       expect(saved['rights']['Export video'], 'ask');
       expect(saved['automatic'], isFalse);
@@ -516,19 +518,18 @@ void main() {
           'library': true,
         },
       });
-      final w = Workspace(api);
-      final m = Integration(w);
-      addTearDown(m.dispose);
-      final loaded = w.reload();
-      m.setAccess([11], McpAccess.off);
-      m.update();
+      final w = workspaceContainer(api);
+      final m = w.read(mcpProvider.notifier).service;
+      final loaded = w.read(workspaceProvider.notifier).reload();
+      m.notifier.setAccess([11], McpAccess.off);
+      m.notifier.update();
       expect(api.saves, 0);
 
       api.loading!.complete();
       await loaded;
-      expect(m.accessOf(11), McpAccess.off, reason: 'chosen while loading');
-      expect(m.accessOf(14), McpAccess.allow);
-      expect(m.library, isTrue);
+      expect(m.access.accessOf(11), McpAccess.off, reason: 'chosen while loading');
+      expect(m.access.accessOf(14), McpAccess.allow);
+      expect(m.access.library, isTrue);
       final saved = jsonDecode(api.stored)['mcpAccess'] as Json;
       expect(saved['rights']['Modify audio'], 'off');
       expect(saved['rights']['Export video'], 'allow');
@@ -549,40 +550,39 @@ void main() {
         },
       ]) {
         final api = _Api()..stored = jsonEncode({'mcpAccess': damaged});
-        final w = Workspace(api);
-        final m = Integration(w);
-        await w.reload();
+        final w = workspaceContainer(api);
+        final m = w.read(mcpProvider.notifier).service;
+        await w.read(workspaceProvider.notifier).reload();
         expect(
-          m.allowed.difference(Integration.defaultAllowed),
+          m.access.allowed.difference(McpState.defaultAllowed),
           isEmpty,
           reason: '$damaged',
         );
-        expect(m.accessOf(4), McpAccess.off);
-        expect(m.accessOf(15), McpAccess.off);
-        expect(m.automatic, isFalse);
-        expect(m.library, isFalse);
-        expect(m.authorized, isEmpty);
-        m.dispose();
+        expect(m.access.accessOf(4), McpAccess.off);
+        expect(m.access.accessOf(15), McpAccess.off);
+        expect(m.access.automatic, isFalse);
+        expect(m.access.library, isFalse);
+        expect(m.access.authorized, isEmpty);
+        w.dispose();
       }
     });
 
     test('automatic needs Apply timeline changes', () {
-      final m = Integration(Workspace(_Api()));
-      addTearDown(m.dispose);
-      m.setAutomatic(true);
-      expect(m.automatic, isFalse);
-      m.setAccess([4], McpAccess.allow);
-      m.setAutomatic(true);
-      expect(m.automatic, isTrue);
-      m.resetPermissions();
-      expect(m.automatic, isFalse);
+      final m = workspaceContainer(_Api()).read(mcpProvider.notifier).service;
+      m.notifier.setAutomatic(true);
+      expect(m.access.automatic, isFalse);
+      m.notifier.setAccess([4], McpAccess.allow);
+      m.notifier.setAutomatic(true);
+      expect(m.access.automatic, isTrue);
+      m.notifier.resetPermissions();
+      expect(m.access.automatic, isFalse);
     });
   });
 
   group('Questions', () {
     testWidgets('are never asked when everything is allowed', (tester) async {
       await open(tester, _recording());
-      m.allowAllPermissions();
+      m.notifier.allowAllPermissions();
       final recorded = <String>[];
       m.recorder = (name, _) async {
         recorded.add(name);
@@ -629,8 +629,8 @@ void main() {
       tester,
     ) async {
       await open(tester, _recording());
-      m.allowAllPermissions();
-      m.setAutomatic(false);
+      m.notifier.allowAllPermissions();
+      m.notifier.setAutomatic(false);
       m.recorder = (name, _) async => {'status': 'recording'};
       await call('trim_video', {'start': 0, 'end': 5000});
       final rejected = expectLater(
@@ -646,7 +646,7 @@ void main() {
         'proposalId': e.proposal!.id,
       }, 'Approve');
       expect(e.duration, 5000);
-      expect(m.automatic, isFalse, reason: 'Approve counts once');
+      expect(m.access.automatic, isFalse, reason: 'Approve counts once');
 
       final recording = call('start_recording');
       await tester.pumpAndSettle();
@@ -656,14 +656,14 @@ void main() {
       expect((await recording)['status'], 'recording');
 
       // Applying edits without asking does not cover recordings.
-      m.setAutomatic(true);
-      m.setAccess({21}, McpAccess.off);
-      m.setAutomatic(true);
-      expect(m.automatic, isTrue);
+      m.notifier.setAutomatic(true);
+      m.notifier.setAccess({21}, McpAccess.off);
+      m.notifier.setAutomatic(true);
+      expect(m.access.automatic, isTrue);
       await answer(tester, 'start_recording', {}, 'Approve');
 
       // One question is enough when the permission is asked as well.
-      m.setAccess({15}, McpAccess.ask);
+      m.notifier.setAccess({15}, McpAccess.ask);
       final asked = call('start_recording');
       await tester.pumpAndSettle();
       expect(find.text('Always allow'), findsNothing);
@@ -675,7 +675,7 @@ void main() {
 
     testWidgets('expire while a hidden window draws nothing', (tester) async {
       await open(tester, _recording());
-      m.setAccess({0}, McpAccess.ask);
+      m.notifier.setAccess({0}, McpAccess.ask);
       Object? error;
       unawaited(
         call('get_timeline').then<void>((_) {}, onError: (e) => error = e),
@@ -687,7 +687,7 @@ void main() {
       expect('$error', contains('did not answer'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
-      m.setAccess({0}, McpAccess.allow);
+      m.notifier.setAccess({0}, McpAccess.allow);
       expect(await call('get_timeline'), isNotEmpty);
     });
 
@@ -697,8 +697,8 @@ void main() {
         'previewOnly': true,
       }, 'Always allow');
       expect(result['changed'], {'muted': true});
-      expect(m.accessOf(11), McpAccess.allow);
-      expect(m.automatic, isFalse);
+      expect(m.access.accessOf(11), McpAccess.allow);
+      expect(m.access.automatic, isFalse);
       final saved = jsonDecode(api.stored)['mcpAccess'] as Json;
       expect(saved['rights']['Modify audio'], 'allow');
       await call('mute_audio', {'previewOnly': true});
@@ -708,13 +708,13 @@ void main() {
 
     testWidgets('Always allow on an edit turns automatic on', (tester) async {
       await open(tester, _recording());
-      m.setAccess([4], McpAccess.allow);
+      m.notifier.setAccess([4], McpAccess.allow);
       await call('trim_video', {'start': 0, 'end': 5000});
       await answer(tester, 'apply_edits', {
         'proposalId': e.proposal!.id,
       }, 'Always allow');
       expect(e.duration, 5000);
-      expect(m.automatic, isTrue);
+      expect(m.access.automatic, isTrue);
       expect(jsonDecode(api.stored)['mcpAccess']['automatic'], isTrue);
       await call('undo_edit');
       expect(e.duration, 10000);
@@ -724,7 +724,7 @@ void main() {
       tester,
     ) async {
       await open(tester, _recording());
-      m.setAccess([4], McpAccess.allow);
+      m.notifier.setAccess([4], McpAccess.allow);
       await call('trim_video', {'start': 0, 'end': 5000});
       final apply = call('apply_edits', {'proposalId': e.proposal!.id});
       final refused = expectLater(apply, _refusesNow);
@@ -733,7 +733,7 @@ void main() {
         call('get_active_project'),
         _refuses('waiting for the user'),
       );
-      m.update();
+      m.notifier.update();
       await tester.tap(find.text('Always allow'));
       await tester.pumpAndSettle();
       await refused;
@@ -744,7 +744,7 @@ void main() {
 
     testWidgets('a denied call says what to change', (tester) async {
       await open(tester, _recording());
-      m.setAccess([14], McpAccess.off);
+      m.notifier.setAccess([14], McpAccess.off);
       await expectLater(
         call('export_video'),
         _refuses('Export video is off for AI apps. Ask the user to set it'),
@@ -755,7 +755,7 @@ void main() {
   group('Several calls', () {
     testWidgets('wait in order, and only so many of them', (tester) async {
       await open(tester, _recording());
-      m.allowAllPermissions();
+      m.notifier.allowAllPermissions();
       api.gate = Completer();
       final done = <String>[];
       final first = call('get_video_frame', {
@@ -780,7 +780,7 @@ void main() {
 
     testWidgets('give up after a minute', (tester) async {
       await open(tester, _recording());
-      m.allowAllPermissions();
+      m.notifier.allowAllPermissions();
       api.gate = Completer();
       final first = call('get_video_frame', {'timestampMs': 0});
       final late = expectLater(
@@ -797,7 +797,7 @@ void main() {
       tester,
     ) async {
       await open(tester, _recording());
-      m.allowAllPermissions();
+      m.notifier.allowAllPermissions();
       api.gate = Completer();
       final first = expectLater(
         call('get_video_frame', {'timestampMs': 0}),
@@ -808,7 +808,7 @@ void main() {
         _refuses('Permission denied. Modify audio is off'),
       );
       await tester.pump();
-      m.setAccess([11], McpAccess.off);
+      m.notifier.setAccess([11], McpAccess.off);
       api.gate!.complete();
       await first;
       await second;
@@ -818,7 +818,7 @@ void main() {
   group('Operations', () {
     testWidgets('queue, stay readable and can be cancelled', (tester) async {
       await open(tester, _recording());
-      m.allowAllPermissions();
+      m.notifier.allowAllPermissions();
       api.gate = Completer();
       final running = await call('analyze_silence');
       final queued = await call('analyze_speech');
@@ -853,12 +853,11 @@ void main() {
 
     testWidgets('of clients stop when their access ends', (tester) async {
       await open(tester, _recording());
-      m.allowAllPermissions();
+      m.notifier.allowAllPermissions();
       api.gate = Completer();
       final running = await call('analyze_silence');
       final queued = await call('analyze_speech');
-      m.activeScope = false;
-      m.update();
+      m.notifier.setActiveScope(false);
       expect(e.jobById(running['operationId'])!.state, 'cancelled');
       expect(e.jobById(queued['operationId'])!.state, 'cancelled');
       expect(api.cancelled, [running['operationId']]);
@@ -870,7 +869,7 @@ void main() {
       tester,
     ) async {
       await open(tester, _recording());
-      m.allowAllPermissions();
+      m.notifier.allowAllPermissions();
       api.gate = Completer();
       final started = await call('export_video');
       expect(started['state'], 'saving');
@@ -894,7 +893,7 @@ void main() {
       tester,
     ) async {
       await open(tester, _recording());
-      m.allowAllPermissions();
+      m.notifier.allowAllPermissions();
       final set = await call('set_export_configuration', {'targetLufs': -14});
       expect(set['targetLufs'], -14);
       expect(
@@ -926,7 +925,7 @@ void main() {
       tester,
     ) async {
       await open(tester, _clips());
-      m.allowAllPermissions();
+      m.notifier.allowAllPermissions();
       final before = jsonEncode(e.edit);
       final cut = await call('remove_ranges', {
         'ranges': [
@@ -968,7 +967,7 @@ void main() {
         if (c['sourceRole'] != 'audio') c['sourceRole'] = 'camera';
       }
       await open(tester, project);
-      m.allowAllPermissions();
+      m.notifier.allowAllPermissions();
       final plan = await call('execute_edit_plan', {
         'commands': [
           {'action': 'remove_silence'},
@@ -979,7 +978,7 @@ void main() {
 
     testWidgets('are inspected in edited and source time', (tester) async {
       await open(tester, _clips());
-      m.allowAllPermissions();
+      m.notifier.allowAllPermissions();
       await call('get_before_after_frame', {'timestampMs': 7000});
       final [(before, sourceTimes), (_, editedTimes)] = api.sampled;
       expect(sourceTimes, [21000]);
@@ -1017,7 +1016,7 @@ void main() {
     tester,
   ) async {
     await open(tester, _clips());
-    m.allowAllPermissions();
+    m.notifier.allowAllPermissions();
     Future<Json> add([Json args = const {}]) => call('add_clip_to_timeline', {
       'assetId': _spareId,
       'timelineStartMs': 10000,
@@ -1077,7 +1076,7 @@ void main() {
           ],
         ),
       );
-      m.allowAllPermissions();
+      m.notifier.allowAllPermissions();
       final edit = {'clipId': id(3), 'label': 'Intro'};
       final compact = await call('update_clip', edit);
       expect(compact['changed'], {
@@ -1111,7 +1110,7 @@ void main() {
       expect(caps['tools'], unorderedEquals(coreTools));
       expect(caps['toolCount'], descriptions.length);
       expect(caps['moreTools'], contains('find_tools'));
-      m.setShowAllTools(true);
+      m.notifier.setShowAllTools(true);
       expect(
         (await call('get_available_capabilities'))['tools'],
         hasLength(descriptions.length),
@@ -1134,8 +1133,8 @@ void main() {
             'arguments': {'projectId': _projectId, ...args},
           });
       expect((await run('get_undo_history'))['undo'], 0);
-      expect(m.activity.first, contains('get_undo_history'));
-      m.setAccess([11], McpAccess.off);
+      expect(m.access.activity.first, contains('get_undo_history'));
+      m.notifier.setAccess([11], McpAccess.off);
       await expectLater(
         run('mute_audio'),
         _refuses('Permission denied. Modify audio is off'),
@@ -1164,8 +1163,9 @@ void main() {
           for (final tool in descriptions.keys) {
             for (final analyzed in [false, true]) {
               final api = _Api();
-              final m = Integration(Workspace(api))
-                ..allowAllPermissions()
+              final container = workspaceContainer(api);
+              final m = container.read(mcpProvider.notifier).service
+                ..notifier.allowAllPermissions()
                 ..screen = tester.element(find.byType(Scaffold))
                 ..close = () async {}
                 ..recorder = (name, _) async => {
@@ -1380,7 +1380,7 @@ void main() {
                   errors[tool] = error;
                 }
               }
-              m.dispose();
+              container.dispose();
               e.dispose();
             }
           }

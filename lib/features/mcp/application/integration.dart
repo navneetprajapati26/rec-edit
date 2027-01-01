@@ -1,0 +1,607 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
+
+import '../../editor/application/inspection.dart';
+import '../../editor/domain/commands.dart';
+import '../domain/catalog.dart';
+import '../domain/media_catalog.dart';
+
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/platform/platform_selection.dart';
+import '../../../core/workspace/workspace.dart';
+import '../../../generated/recorder.g.dart';
+import '../../editor/domain/edit_model.dart';
+import '../../editor/domain/speech.dart';
+import '../../editor/domain/track_model.dart';
+import '../../editor/presentation/controllers/editor_controller.dart';
+import '../../silence/domain/proposal.dart';
+import '../data/bridge_client.dart';
+import '../data/server.dart';
+import '../domain/tools.dart';
+import 'mcp_state.dart';
+import 'permissions.dart';
+
+export 'mcp_state.dart';
+
+part 'control.dart';
+part 'plans.dart';
+part 'inspect.dart';
+part 'media_tools.dart';
+part 'mcp_notifier.dart';
+
+/// Runs the tools for AI apps, and holds the open screens they work on.
+///
+/// It keeps no permissions of its own: every check reads [access] again. Widgets
+/// watch [mcpProvider]; nothing in here tells them about a change by itself.
+class Integration implements McpLifecycle {
+  Integration._(this.notifier, this._container, {this.capabilities})
+    : workspace = _container.read(workspaceProvider.notifier) {
+    if (capabilities?.isWeb != true) {
+      McpLifecycle.setUp(this);
+    }
+  }
+  @override
+  Future<void> stopServer() => stop();
+  final ProviderContainer _container;
+
+  /// Changes the permissions and tells the screen.
+  final McpNotifier notifier;
+
+  /// The permissions as they are now: read them again after an `await`.
+  McpState get access => notifier.current;
+
+  /// Commands for the workspace. Its values are in [workspaceState].
+  final WorkspaceNotifier workspace;
+
+  /// The workspace as it is now: read it again after an `await` or a command.
+  WorkspaceState get workspaceState => _container.read(workspaceProvider);
+  final PlatformCapabilities? capabilities;
+  late final server = McpServerService(
+    invoke,
+    showAllTools: () => access.showAllTools,
+  );
+  late final bridge = McpBridgeClient(invoke, onChanged: notifier._publish);
+
+  /// Permissions the user gave for the running call only.
+  final granted = <int>{};
+
+  String buildConnectionPrompt(String token) {
+    final config = const JsonEncoder.withIndent('  ').convert({
+      'servers': {
+        'recedit': {
+          'type': 'http',
+          'url': endpoint,
+          'headers': {'Authorization': 'Bearer $token'},
+        },
+      },
+    });
+    final active = editor;
+    final projectLine = active == null
+        ? 'No project is currently open in the editor yet.'
+        : 'Active project: "${active.project['name']}" (projectId: "${active.id}", mode: "${active.project['recordingMode'] ?? 'screen_camera'}").';
+    return '''Connect to my local RECedit MCP server on macOS.
+
+Endpoint: $endpoint
+Bearer Token: $token
+$projectLine
+
+MCP Configuration:
+```json
+$config
+```
+
+How to connect:
+1. Send HTTP POST requests to $endpoint with headers:
+   - Authorization: Bearer $token
+   - Content-Type: application/json
+   - After initialize, include Mcp-Session-Id from the response header and Mcp-Protocol-Version: 2025-11-25.
+2. First call initialize, then send notifications/initialized, then call tools/call.
+3. Start by calling get_application_status and get_active_project. If a call says RECedit is waiting for the user, ask them to answer the question in the app and try again.
+4. tools/list shows the ${coreTools.length} most useful tools. Search the other ones with find_tools and run them with call_tool.
+5. Media: list_import_files and import_files copy files from the import folder the user chose in Settings → MCP integration. For a file only you have, upload it in base64 chunks of up to 64 KB with begin_visual_upload -> append_visual_chunk -> commit_asset_upload (video, or audio as audio/mp4, audio/mpeg or audio/wav). Never send host file paths.
+6. Voice: list_voices, then create_voice_clip speaks text on this Mac. For what the recording says, use analyze_speech, poll get_operation_status, then get_transcript.
+7. Edit: list_timeline_clips, then add_clip_to_timeline, move_clip, update_clip, split_clip or remove_clip. Cut time from the whole video with execute_edit_plan (trim_video, remove_ranges, remove_silence); this works on every project, also those made of clips. Tracks are listed top to bottom; index 0 is the front of the picture.
+8. Edits are previews by default: pass previewOnly false to apply. Results list only what changed. Check pictures with get_video_frame or get_video_contact_sheet, and the timeline with validate_timeline.
+9. Finish with save_project. To export, use set_export_configuration, export_video, then poll get_export_progress.''';
+  }
+  final Map<String, Map<String, Json>> stagedVisualClips = {};
+  final Map<String, String> activeUploads = {};
+  BuildContext? libraryContext;
+  Future<void> Function()? close;
+  Future<Json> Function(String, Json)? recorder;
+  /// Increases when access changes. A call that started before is rejected.
+  int get epoch => _epoch;
+  int _epoch = 0;
+  EditorController? editor;
+  Future<void> Function(String)? open;
+  BuildContext? screen;
+  // One request runs at a time. Others wait here in order.
+  bool _busy = false, _prompting = false;
+  final _waiting = <Completer<void>>[];
+  static const maxWaiting = 16, maxWait = Duration(seconds: 60);
+  bool get running => server.port != null;
+  String get endpoint => 'http://127.0.0.1:${server.port ?? access.port}/mcp';
+  void clearProjectState(String projectId) {
+    stagedVisualClips.remove(projectId);
+    activeUploads.removeWhere((_, pid) => pid == projectId);
+  }
+
+  Never _waitingForUser() => invalid(
+    'RECedit is waiting for the user to answer a question in the app. Ask them to answer it, then try again.',
+  );
+
+  /// Waits until this request may run.
+  Future<void> _takeTurn() async {
+    if (_prompting) _waitingForUser();
+    if (!_busy) {
+      _busy = true;
+      return;
+    }
+    if (_waiting.length >= maxWaiting) {
+      invalid(
+        'Another request is in progress and $maxWaiting more are waiting. Try again in a few seconds.',
+      );
+    }
+    final turn = Completer<void>();
+    _waiting.add(turn);
+    final timer = Timer(maxWait, () {
+      if (_waiting.remove(turn)) {
+        turn.completeError(
+          const FormatException(
+            'Another request is still in progress. Try again in a few seconds.',
+          ),
+        );
+      }
+    });
+    try {
+      await turn.future;
+    } finally {
+      timer.cancel();
+    }
+  }
+
+  void _endTurn() {
+    granted.clear();
+    if (_waiting.isEmpty) {
+      _busy = false;
+    } else {
+      _waiting.removeAt(0).complete();
+    }
+  }
+
+  void _rejectWaiting(String reason) {
+    final turns = [..._waiting];
+    _waiting.clear();
+    for (final turn in turns) {
+      turn.completeError(FormatException(reason));
+    }
+  }
+
+  /// Stops the running and the waiting analyses that clients started.
+  void _cancelRemoteJobs() => editor?.cancelJobs(remoteOnly: true);
+
+  Future<void> start({bool rotate = false}) async {
+    if (access.changing || !access.validPort) return;
+    notifier._keep(access.copyWith(changing: true, problem: () => null));
+    notifier.update();
+    final generation = epoch;
+    try {
+      _rejectWaiting('The RECedit MCP server restarted.');
+      _cancelRemoteJobs();
+      await server.stop();
+      final token = await workspace.api.mcpCredential(rotate);
+      if (generation != epoch) return;
+      await server.start(access.port, token);
+      if (generation != epoch) await server.stop();
+    } catch (_) {
+      notifier._keep(
+        access.copyWith(
+          problem: () =>
+              'Cannot start. Check Keychain access and try an unused port.',
+        ),
+      );
+    } finally {
+      notifier._keep(access.copyWith(changing: false));
+      notifier._publish();
+    }
+  }
+
+  Future<void> stop() async {
+    _epoch++;
+    _rejectWaiting('The RECedit MCP server stopped.');
+    activeUploads.clear();
+    _cancelRemoteJobs();
+    await server.stop();
+    notifier._publish();
+  }
+
+  void disconnectClients() {
+    server.disconnect();
+    notifier.update();
+  }
+
+  /// Called by [notifier] when the app closes, after it increased [epoch].
+  void _dispose() {
+    _rejectWaiting('RECedit closed.');
+    if (capabilities?.isWeb != true) {
+      McpLifecycle.setUp(null);
+    }
+    unawaited(bridge.disconnect(notify: false));
+    unawaited(server.stop());
+  }
+
+  bool permits(String id) => access.permits(id, editor?.id);
+  Iterable<Json> get projects =>
+      workspaceState.projects.where(
+        (p) => p['trash'] != true && permits(p['id']),
+      );
+  void require(int right) {
+    if (!access.allowed.contains(right) && !granted.contains(right)) {
+      _denied(right);
+    }
+  }
+
+  Never _denied(int right) => invalid(
+    'Permission denied. ${rights[right]} is off for AI apps. Ask the user to set it to Allow or Ask in RECedit: Settings → MCP integration → Permissions.',
+  );
+
+  Future<Json> invoke(String client, String name, Json args) async {
+    final watch = Stopwatch()..start();
+    final time = DateTime.now().toLocal().toString().split('.').first;
+    var outcome = 'Rejected', title = '—';
+    final secretFree = RegExp(r'^[a-zA-Z0-9 ._-]{1,48}$').hasMatch(client)
+        ? client
+        : 'Client';
+    try {
+      if (name == 'call_tool') {
+        validate(args, schema(name));
+        // From here on this is the inner call, with its own checks and log line.
+        name = args['name'];
+        args = Map<String, dynamic>.from(args['arguments'] ?? {});
+        if (name == 'call_tool') invalid('call_tool cannot call itself');
+      }
+      if (!descriptions.containsKey(name)) {
+        throw const FormatException(
+          'Unknown tool. Use find_tools to look up tool names',
+        );
+      }
+      rejectRemovedArguments(name, args);
+      validate(args, schema(name));
+      await _takeTurn();
+      try {
+        // Access and project are those of now, not of when the call arrived.
+        final id = args['projectId'] as String?;
+        if (id != null && !permits(id)) {
+          throw const FormatException('Project unavailable or unauthorized');
+        }
+        title = id == null
+            ? '—'
+            : editor?.id == id
+            ? editor!.project['name']
+            : projects.where((p) => p['id'] == id).firstOrNull?['name'] ?? '—';
+        final generation = epoch;
+        await authorize({
+          0,
+          if ([
+                'list_projects',
+                'get_recent_projects',
+                'search_projects',
+                'open_project',
+              ].contains(name) &&
+              access.library)
+            18,
+          if ([
+            'analyze_silence',
+            'suggest_silence_cuts',
+          ].contains(name))
+            1,
+          if ([
+            'suggest_silence_cuts',
+            'trim_video',
+            'remove_ranges',
+          ].contains(name))
+            2,
+          if (name == 'preview_edits') 3,
+          if (['apply_edits', 'undo_edit', 'redo_edit'].contains(name)) 4,
+          if (name == 'save_project') 13,
+        }, name);
+        if (generation != epoch) invalid('Access changed');
+        final result = extraTools.contains(name)
+            ? await extended(name, args)
+            : await _execute(name, args);
+        if (generation != epoch) invalid('Access changed during operation');
+        outcome = 'OK';
+        return result;
+      } finally {
+        _endTurn();
+      }
+    } finally {
+      notifier._addActivity(
+        '$time · $secretFree · $name · $title · $outcome · ${watch.elapsedMilliseconds} ms',
+      );
+    }
+  }
+
+  Json details(EditorController e) {
+    final isV2 = e.isMultiClipProject;
+    final editedDuration = e.duration;
+    final rawName = e.project['name'] as String? ?? '';
+    final rawDescription = e.project['description'] as String? ?? '';
+    final rawTags = e.project['tags'];
+    final tags = rawTags is List
+        ? [for (final t in rawTags) if (t is String) t]
+        : const <String>[];
+    final customThumb = e.project['customThumbnailPath'];
+    final folders = e.edit.containsKey('assetFolders')
+        ? assetFoldersOf(e.edit)
+        : assetFoldersOf(e.project);
+    return {
+      'projectId': e.id,
+      'title': rawName,
+      'name': rawName,
+      'description': rawDescription,
+      'tags': tags,
+      'hasCustomThumbnail':
+          customThumb is String && isValidThumbnailRelativePath(customThumb),
+      'schemaVersion': e.project['version'] ?? 1,
+      'duration': isV2 ? editedDuration : e.project['duration'],
+      'editedDuration': editedDuration,
+      'width': e.canvasWidth,
+      'height': e.canvasHeight,
+      'sourceWidth': e.project['width'],
+      'sourceHeight': e.project['height'],
+      'fps': e.project['fps'],
+      'sources': e.activeTrackNames,
+      'tracks': isV2 ? _publicTracks(e.tracks, e.clips) : e.activeTrackNames,
+      'audio': e.hasAudioTrack,
+      'assetCount': e.assets.length,
+      'assetFolderCount': folders.length,
+      'clipCount': e.clips.length,
+      'groupCount': e.groups.length,
+      'revision': e.revision,
+      'preview': e.previewEdit != null,
+      ...e.persistenceState,
+    };
+  }
+  Future<Json> _execute(String name, Json a) async {
+    final id = a['projectId'];
+    if (name == 'list_projects') {
+      final list = projects.toList();
+      return {
+        'total': list.length,
+        'projects': [
+          for (final p in list.skip(a['offset'] ?? 0).take(a['limit'] ?? 25))
+            {
+              for (final key in [
+                'id',
+                'name',
+                'duration',
+                'status',
+                'modified',
+              ])
+                key: p[key],
+            },
+        ],
+      };
+    }
+    if (name == 'get_active_project') {
+      return {
+        'project': editor == null || !permits(editor!.id)
+            ? null
+            : details(editor!),
+      };
+    }
+    if (name == 'open_project' && editor == null) {
+      final item = projects.where((p) => p['id'] == id).firstOrNull;
+      if (item == null || item['status'] != 'ready' || open == null) {
+        throw const FormatException('Project missing or media unavailable');
+      }
+      await open!(id);
+    }
+    final e = editor;
+    if (e == null || e.id != id) {
+      throw const FormatException(
+        'Open this project first. Close any other project.',
+      );
+    }
+    if (name == 'get_project_details' || name == 'open_project') {
+      return details(e);
+    }
+    if (name == 'get_timeline') {
+      final t = Timeline(e.edit['ranges']);
+      if (e.isMultiClipProject && e.clips.isNotEmpty) {
+        final allClips = e.clips;
+        final totalMs = timelineDurationOf(allClips);
+        final rawSpans = <Span>[
+          for (final c in allClips)
+            [c['timelineStartMs'] as int, c['timelineEndMs'] as int],
+        ];
+        final merged = SilenceRemovalService.merge(rawSpans, totalMs);
+        final gaps = <Span>[];
+        var cursor = 0;
+        final mapping = <Json>[];
+        for (final r in merged) {
+          if (cursor < r.first) gaps.add([cursor, r.first]);
+          mapping.add({'source': r, 'edited': r});
+          cursor = r.last;
+        }
+        if (cursor < totalMs) gaps.add([cursor, totalMs]);
+        return {
+          'projectId': e.id,
+          'schemaVersion': e.project['version'] ?? 1,
+          'revision': e.revision,
+          'timebase': 'milliseconds, exclusive end',
+          'timelineDurationMs': totalMs,
+          'clipCount': allClips.length,
+          'tracks': _publicTracks(e.tracks, allClips),
+          'retained': merged,
+          'removed': const <Span>[],
+          'gaps': gaps,
+          'mapping': mapping,
+        };
+      }
+      var cursor = 0, source = 0;
+      final mapping = <Json>[], removed = <Span>[];
+      for (final r in t.ranges) {
+        if (source < r.first) removed.add([source, r.first]);
+        final next = cursor + r.last - r.first;
+        mapping.add({
+          'source': r,
+          'edited': [cursor, next],
+        });
+        cursor = next;
+        source = r.last;
+      }
+      if (source < e.project['duration']) {
+        removed.add([source, e.project['duration']]);
+      }
+      return {
+        'projectId': e.id,
+        'schemaVersion': e.project['version'] ?? 1,
+        'tracks': _publicTracks(e.tracks, e.clips),
+        'revision': e.revision,
+        'timebase': 'milliseconds, exclusive end',
+        'timelineDurationMs': t.duration,
+        'retained': t.ranges,
+        'removed': removed,
+        'gaps': const <Span>[],
+        'mapping': mapping,
+      };
+    }
+    if (name == 'get_operation_status' || name == 'cancel_operation') {
+      return _operation(e, name, a['operationId']);
+    }
+    if (e.externalBusy ||
+        e.transition ||
+        e.scrubbing ||
+        e.history.grouping) {
+      throw const FormatException('Editor busy. Try again in a few seconds.');
+    }
+    if (screen == null || ModalRoute.of(screen!)?.isCurrent != true) {
+      throw const FormatException(
+        'Editor busy: a dialog or another page is open in RECedit. Ask the user to close it, then try again.',
+      );
+    }
+    if (name == 'preview_edits' && a['restore'] == true) {
+      require(3);
+      if (e.previewEdit?.id != a['proposalId']) {
+        throw const FormatException('Stale preview');
+      }
+      await e.preview(null);
+      return details(e);
+    }
+    if (e.previewEdit != null && name != 'apply_edits') {
+      throw const FormatException('Restore preview first');
+    }
+    if (name == 'analyze_silence' || name == 'suggest_silence_cuts') {
+      require(1);
+      if (name == 'suggest_silence_cuts') require(2);
+      return e
+          .analyze(a, suggest: name == 'suggest_silence_cuts', remote: true)
+          .status;
+    }
+    if (e.operation?.active == true) invalid(_analysisRunning);
+    if (name == 'trim_video' || name == 'remove_ranges') {
+      require(2);
+      final base = e.editedTimeline;
+      final cuts = <Span>[];
+      if (name == 'trim_video') {
+        final int start = a['start'], end = a['end'];
+        if (start >= end || end > base.duration) {
+          throw FormatException(
+            'Invalid trim. The timeline is ${base.duration} ms long',
+          );
+        }
+        if (start > 0) cuts.add([0, start]);
+        if (end < base.duration) cuts.add([end, base.duration]);
+      } else {
+        for (final r in a['ranges']) {
+          cuts.add([r['start'], r['end']]);
+        }
+      }
+      final p = EditProposal(
+        e.id,
+        e.revision,
+        base,
+        cuts,
+        {'mode': name},
+        assetId: e.isMultiClipProject ? _mainSound(e) : null,
+        sourceOf: e.isMultiClipProject
+            ? (start, end) => _soundSource(e, start, end)
+            : null,
+      );
+      e.operation = null;
+      e.present(p);
+      return p.json;
+    }
+    final p = e.proposal;
+    if (name == 'preview_edits' || name == 'apply_edits') {
+      if (p == null || p.id != a['proposalId']) {
+        throw const FormatException('Stale proposal');
+      }
+      p.check(e.id, e.revision);
+      if (name == 'preview_edits') {
+        require(3);
+        await e.preview(p);
+        return p.json;
+      }
+    }
+    if (name != 'save_project') require(4);
+    if (name == 'save_project') {
+      await e.flush();
+      return {
+        ...details(e),
+        ...e.persistenceState,
+        'persisted': !e.isDirty,
+      };
+    }
+    final version = e.revision, generation = epoch;
+    final exclude = List<int>.from(a['exclude'] ?? []);
+    if (exclude.any((i) => i >= p!.cuts.length)) {
+      throw const FormatException('Invalid excluded index');
+    }
+    if (exclude.isNotEmpty && e.previewEdit != null) {
+      throw const FormatException('Restore preview before changing cuts');
+    }
+    final deadline = DateTime.now().add(const Duration(seconds: 110));
+    if (name == 'apply_edits' &&
+        {...p!.excluded, ...exclude}.length == p.cuts.length) {
+      throw const FormatException('Select at least one cut');
+    }
+    if (!access.automatic) {
+      await confirm(
+        'Allow $name?',
+        '${e.project["name"]}\n${name == "apply_edits" ? "Apply ${p!.cuts.length - {...p.excluded, ...exclude}.length} cuts to this timeline. Undo is available." : "Change the current edit history."}',
+      );
+    }
+    if (DateTime.now().isAfter(deadline) ||
+        epoch != generation ||
+        editor != e ||
+        e.revision != version ||
+        e.externalBusy ||
+        e.transition ||
+        e.proposal != p) {
+      throw const FormatException('Editor or access changed');
+    }
+    if (name == 'apply_edits') {
+      p!.excluded.addAll(exclude);
+      await e.accept(p);
+    } else {
+      final redo = name == 'redo_edit';
+      if ((redo ? e.history.redoStack : e.history.undoStack).isEmpty) {
+        throw const FormatException('History empty');
+      }
+      e.undo(redo);
+    }
+    await e.flush();
+    return details(e);
+  }
+}
+
+const _analysisRunning =
+    'Audio analysis is running, so the timeline must not change. Wait until get_operation_status reports completed, or use cancel_operation, then try again.';

@@ -4,15 +4,16 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/library/workspace.dart';
-import 'package:recedit/features/editor/editor_screen.dart';
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/editor/editor_controller.dart';
-import 'package:recedit/features/editor/timeline_view.dart';
-import 'package:recedit/features/editor/track_model.dart';
-import 'package:recedit/features/silence/panel.dart';
-import 'package:recedit/features/mcp/integration.dart';
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/domain/track_model.dart';
+import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
+import 'package:recedit/features/editor/presentation/screens/editor_screen.dart';
+import 'package:recedit/features/editor/presentation/widgets/timeline_view.dart';
+import 'package:recedit/features/mcp/application/integration.dart';
+import 'package:recedit/features/silence/presentation/widgets/panel.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 class _Fake extends ProjectApi {
   int saved = 0;
@@ -308,7 +309,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final api = _Fake();
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+        overrides: [unloadedWorkspace(api)],
       );
       addTearDown(container.dispose);
       await tester.pumpWidget(
@@ -338,8 +339,8 @@ void main() {
           ),
         ),
       );
-      final m = container.read(integrationProvider);
-      expect(m.running, false);
+      final m = container.read(mcpProvider.notifier).service;
+      expect(m.access.running, false);
       await expectLater(
         m.invoke('test', 'get_project_details', {'projectId': 'unknown'}),
         throwsFormatException,
@@ -361,7 +362,7 @@ void main() {
       expect(m.editor!.duration, 1950);
       expect(api.saved, 0);
       await expectLater(call('apply_edits', args), throwsFormatException);
-      m.allowed.add(4);
+      m.notifier.state = m.access.copyWith(allowed: {...m.access.allowed, 4});
       final approval = call('apply_edits', args);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -372,7 +373,7 @@ void main() {
       expect(api.preview, isNull);
       expect(api.saved, 1);
       await expectLater(call('apply_edits', args), throwsFormatException);
-      m.automatic = true;
+      m.notifier.state = m.access.copyWith(automatic: true);
       await call('undo_edit');
       expect(m.editor!.duration, 4000);
       await call('redo_edit');

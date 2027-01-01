@@ -51,7 +51,7 @@ When opening a legacy v0 or v1 project:
 Phase 10 connects RECedit's clip inspector and asset pool to external AI video assistants via the local loopback MCP server (off by default):
 
 1. **Plan a Beat**: Open a project, optionally create an `ai_placeholder` asset (via UI **Assets** panel or MCP `create_ai_placeholder`) with a label, duration, resolution, prompt, `scriptBeatRef`, and/or `transcriptRef`, and place it on the `overlay` track.
-2. **Copy AI Prompt**: In the clip/placeholder prompt workflow (`lib/features/mcp/clip_prompt.dart`), copy the structured prompt describing the clip slot, timing, narration context, target aspect ratio, and MCP instructions.
+2. **Copy AI Prompt**: In the clip/placeholder prompt workflow (`lib/features/mcp/presentation/widgets/clip_prompt.dart`), copy the structured prompt describing the clip slot, timing, narration context, target aspect ratio, and MCP instructions.
    - **Security note (Bearer token toggle)**: Including the local Bearer token inside a copied prompt is **opt-in**. Always clear your system clipboard after pasting into a trusted local MCP client.
 3. **Inspect Context (Read-only, Right `0`)**: The assistant calls:
    - `get_active_project`, `get_project_script`, `get_narration_segments`
@@ -118,7 +118,7 @@ Phase 10 connects RECedit's clip inspector and asset pool to external AI video a
 - **Select / Done & Group Picker:** Toggle **Select** to pick clips with plain clicks (clicking **Select** again cancels and hides **Done** without grouping; clicking **Done** groups 2+ selected clips in one undo step). An always-visible **Group** button and right-click **Group with…** menu also open a checklist dialog.
 - **Per-Clip Visibility (`Hide / Show`):** Available for non-audio clips in the toolbar, right-click menu, and `ClipInspector`, backed directly by `layerOverride.visible`.
 - **Frames & Waveforms on Timeline:** Video/image clips render cached frame filmstrips (`getAssetThumbnail`), and audio clips render trimmed, volume-scaled waveforms (`getAssetWaveform` + `ClipWavePainter`).
-- **Reusable Color Picker:** `ColorPalettePicker` (`lib/features/editor/color_picker.dart`) replaces inline Hex/RGB inputs in canvas/layer controls and group colors with direct swatches plus a custom color dialog (2D HSV spectrum, Hue bar, Hex, and RGB inputs).
+- **Reusable Color Picker:** `ColorPalettePicker` (`lib/features/editor/presentation/widgets/color_picker.dart`) replaces inline Hex/RGB inputs in canvas/layer controls and group colors with direct swatches plus a custom color dialog (2D HSV spectrum, Hue bar, Hex, and RGB inputs).
 - **Per-Clip Framing & Group Conflict Dialog:** `LayerCanvas` and `LayoutControls` bind to `effectivePreviewLayout` so drag handles always match each clip's rendered `layerOverride`. Grouping same-track clips with different positions opens **Resolve Frame Position Conflict** with mini-canvas previews and a *"Keep each clip's own position"* option.
 - **Native Asset Video Preview:** `AssetPreviewSession` plays video assets through `AVPlayer` + `PreviewTexture` (60 fps, accurate orientation, synchronized audio, Mute/Volume controls).
 - **Static Image Assets (`kind: "image"`):** Import `.png`, `.jpg`, `.jpeg`, or `.webp` topic cards/slides into `Media/Assets/`, preview full-resolution, and drop as 5s default muted static clips (`IMG` badge, stretchable up to 5 minutes) rendered identically in preview and MP4 export via cached `CIImage` layers.

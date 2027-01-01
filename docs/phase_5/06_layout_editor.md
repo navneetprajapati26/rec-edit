@@ -8,7 +8,7 @@ LayerRenderer.draw converts top-left coordinates to Core Image's origin. placeme
 
 ## Presets
 
-Workspace.presets combines five built-ins with custom layout snapshots. Save preset copies only the layout. Rename, duplicate, delete and set defaults from Layout Presets. Existing projects keep independent snapshots. Images are referenced by the UUID of the application-managed copy.
+WorkspaceState.presets combines five built-ins with custom layout snapshots. Save preset copies only the layout. Rename, duplicate, delete and set defaults from Layout Presets. Existing projects keep independent snapshots. Images are referenced by the UUID of the application-managed copy.
 
 ## Debug
 

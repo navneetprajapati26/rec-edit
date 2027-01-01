@@ -1,6 +1,8 @@
 # To do
 
-Everything that is left after release 1.2.0 (31 December 2026). Pick one item at a time. When it
+Changes that must come first go in [IMPORTANT_TODO.md](IMPORTANT_TODO.md); it is empty now.
+
+Everything that is left after release 1.2.1 (1 January 2027). Pick one item at a time. When it
 is done, remove it here and add the details to the end of [docs/HISTORY.md](docs/HISTORY.md).
 
 ## Next phases
@@ -12,6 +14,11 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
 3. **Timeline, phase 4: precision.** Sync lock, ripple, roll, slip, marquee, copy and paste.
 
 ## Bugs and small improvements
+
+- Export dialog (Mac): the source rate reads "30.000001907348633 fps".
+
+- Web: the export dialog says "Choose location in macOS Save panel" and "Reveal in Finder".
+- Web: the editor's status bar says "MCP  off" while the bridge is paired. (Both are on `master` too.)
 
 - Media setup: when a permission request fails, for example closing the screen picker, all device
   lists become empty until **Refresh devices**. Keep the last lists instead.
@@ -26,6 +33,10 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
   ends (found by reading the code, not tried).
 - Removing silence should also look at voice clips, not only the main sound.
 - Voice clips and approved folders exist only on Mac. Web and Android say so.
+- A setting changed while the library reloads can be replaced by the older loaded value, and the next
+  save then writes the older one. This includes the saved MCP permissions.
+- A project authorized for MCP before the preferences have loaded is saved only with the next change
+  of access.
 - Rewrite `TESTING.md`; it describes phase 8.
 
 ## Release and accounts
@@ -41,6 +52,10 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
 - Custom domain. Browser recordings do not follow to a new domain, so users must export first.
 
 ## Check by hand
+
+After the feature folders and Riverpod change (v1.2.1), on the Mac: record screen and camera and watch
+the microphone meter, and pair a real phone. Edit, export and MCP were tried (see HISTORY). The Android
+app of v1.2.1 was not tried on a device.
 
 Phone camera:
 

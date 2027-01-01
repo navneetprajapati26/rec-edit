@@ -2,10 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/platform/platform_selection.dart';
-import 'features/library/library_screen.dart';
-import 'features/library/workspace.dart';
+import 'core/theme/desktop.dart';
+import 'core/workspace/workspace.dart';
+import 'features/library/presentation/screens/library_screen.dart';
 
-void main() => runApp(const ProviderScope(child: RECeditApp()));
+void main() => runApp(
+  // A failure, such as a refused permission, must show at once.
+  ProviderScope(retry: (_, _) => null, child: const RECeditApp()),
+);
 
 class RECeditApp extends ConsumerStatefulWidget {
   const RECeditApp({super.key});

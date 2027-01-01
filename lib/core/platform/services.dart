@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import '../../features/editor/edit_model.dart';
+import '../../features/editor/domain/edit_model.dart';
 import '../../generated/recorder.g.dart';
 import 'capabilities.dart';
 

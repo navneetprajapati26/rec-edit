@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show BinaryMessenger;
 
-import '../../features/editor/edit_model.dart'
+import '../../features/editor/domain/edit_model.dart'
     show maxDescriptionBytes, maxDescriptionChars, normalizeProjectTags;
 import '../../generated/recorder.g.dart';
 import 'capabilities.dart';
@@ -407,7 +407,7 @@ class WebRecorderHostApi implements RecorderHostApi {
   );
 
   @override
-  Future<String> getNativeVersion() async => '1.2.0-web';
+  Future<String> getNativeVersion() async => '1.2.1-web';
 
   @override
   Future<RecorderPermissions> checkPermissions() async {

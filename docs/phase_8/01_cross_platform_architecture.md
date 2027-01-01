@@ -5,7 +5,7 @@ RECedit shares a single Flutter codebase across **macOS**, **Web**, and **Androi
 ```mermaid
 flowchart TD
   UI["Shared Responsive Flutter UI (Library / Studio / Editor / Settings)"]
-  RP["Riverpod State & Editing Models (Workspace, EditorController, Integration)"]
+  RP["Riverpod State & Editing Models (WorkspaceNotifier, EditorController, McpNotifier)"]
   PS["platform_selection.dart (Conditional Import Boundary)"]
   NAT["native_backend.dart (Pigeon Host APIs)"]
   WEB["web_backend.dart (dart:js_interop)"]

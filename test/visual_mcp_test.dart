@@ -4,12 +4,13 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/editor/editor_screen.dart';
-import 'package:recedit/features/library/workspace.dart';
-import 'package:recedit/features/mcp/integration.dart';
-import 'package:recedit/features/mcp/tools.dart';
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/presentation/screens/editor_screen.dart';
+import 'package:recedit/features/mcp/application/integration.dart';
+import 'package:recedit/features/mcp/domain/tools.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 const _clipUuid1 = '11111111-1111-4111-8111-111111111111';
 const _clipUuid2 = '22222222-2222-4222-8222-222222222222';
@@ -246,7 +247,7 @@ void main() {
 
       final api = _FakeVisualApi();
       final container = ProviderContainer(
-        overrides: [workspaceProvider.overrideWith((_) => Workspace(api))],
+        overrides: [unloadedWorkspace(api)],
       );
       addTearDown(container.dispose);
 
@@ -279,10 +280,10 @@ void main() {
         ),
       );
 
-      final m = container.read(integrationProvider);
+      final m = container.read(mcpProvider.notifier).service;
       expect(rights[21], 'Import & sync generated visual clips');
-      expect(m.allowed.contains(21), false);
-      expect(m.ask.contains(21), true);
+      expect(m.access.allowed.contains(21), false);
+      expect(m.access.ask.contains(21), true);
 
       Future<Json> call(String tool, [Json? args]) =>
           m.invoke('test', tool, {'projectId': 'p1', ...?args});
@@ -304,7 +305,7 @@ void main() {
       await deniedUpload;
 
       // Enable right 21 for upload & apply tests.
-      m.allowed.add(21);
+      m.notifier.state = m.access.copyWith(allowed: {...m.access.allowed, 21});
 
       // Chunked upload: begin -> append -> commit (verify host path stripped).
       api.leakHostPathInCommit = true;
@@ -647,7 +648,7 @@ void main() {
       await deniedSync;
 
       // Grant rights 6 & 8 and verify bounded frames mapped to edited ms.
-      m.allowed.addAll([6, 8]);
+      m.notifier.state = m.access.copyWith(allowed: {...m.access.allowed, 6, 8});
       final sync = await call('get_sync_preview', {
         'paddingMs': 250,
         'maximumWidth': 640,

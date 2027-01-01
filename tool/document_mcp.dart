@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:recedit/features/mcp/tools.dart';
-import 'package:recedit/features/mcp/catalog.dart';
-import 'package:recedit/features/mcp/media_catalog.dart';
+import 'package:recedit/features/mcp/domain/catalog.dart';
+import 'package:recedit/features/mcp/domain/media_catalog.dart';
+import 'package:recedit/features/mcp/domain/tools.dart';
 
 dynamic example(String key, Map rule) {
   if (rule['type'] is List) return null;

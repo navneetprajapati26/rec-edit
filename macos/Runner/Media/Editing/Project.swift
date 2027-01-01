@@ -523,7 +523,7 @@ extension TimelineTrack {
   }
 }
 
-/// The rules in `lib/features/editor/track_model.dart`. The web engine follows
+/// The rules in `lib/features/editor/domain/track_model.dart`. The web engine follows
 /// them too; `test/fixtures/track_*.json` keeps all three in agreement.
 enum TrackRules {
   /// Checks the tracks and that every clip sits on a track of its own kind.

@@ -1,6 +1,6 @@
 # 10. Safe MP4 export
 
-ExportDialog in lib/features/editor/export_dialog.dart starts with the saved settings. Resolution sets the short side, keeping the project ratio with even dimensions. A portrait 1080p export is 1080 × 1920. The standard YouTube default uses 30 FPS and H.264 at a target 14 Mbps. HEVC, source-rate rounding, other sizes and manual bitrate are available. Actual encoder availability depends on hardware and source format.
+ExportDialog in lib/features/editor/presentation/widgets/export_dialog.dart starts with the saved settings. Resolution sets the short side, keeping the project ratio with even dimensions. A portrait 1080p export is 1080 × 1920. The standard YouTube default uses 30 FPS and H.264 at a target 14 Mbps. HEVC, source-rate rounding, other sizes and manual bitrate are available. Actual encoder availability depends on hardware and source format.
 
 ProjectBridge.exportMovie pauses the player, flushes edits and opens NSSavePanel. MovieExport.swift uses AVAssetReaderVideoCompositionOutput and AVAssetReaderAudioMixOutput. This gives explicit control of frame rate, codec and bitrate while reusing EditComposition and LayerRenderer. AVAssetWriter receives the rendered video and PCM audio and writes MP4 with AAC. Silent imports without an audio track remain video-only.
 

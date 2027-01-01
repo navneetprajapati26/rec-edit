@@ -6,7 +6,7 @@ Clearly distinguishes **automated checks executed in this environment** from **m
 
 | Check | Command | Status |
 | --- | --- | --- |
-| Pigeon codegen (Dart + Swift + Kotlin) | `fvm dart run pigeon --input pigeons/recorder.dart` | Executed — see final report |
+| Pigeon codegen (Dart + Swift + Kotlin) | `fvm dart run tool/pigeon.dart` | Executed — see final report |
 | Static analysis | `fvm flutter analyze --no-pub` | Executed — 0 issues |
 | Flutter unit & responsive widget tests (31 tests across 10 viewports) | `fvm flutter test --no-pub` | Executed — 31/31 passed |
 | Standalone Dart MCP bridge test (origin, auth, pairing, tools/list, tools/call + image) | `fvm dart run tools/recedit_mcp_bridge/test/bridge_test.dart` | Executed — passed |

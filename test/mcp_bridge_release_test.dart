@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:recedit/features/mcp/web_connection_guide.dart';
+import 'package:recedit/features/mcp/presentation/widgets/web_connection_guide.dart';
 
 void main() {
   test('the download link names the bridge version that is packaged', () {

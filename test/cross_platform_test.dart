@@ -8,10 +8,10 @@ import 'package:recedit/core/platform/native_backend.dart';
 import 'package:recedit/core/platform/platform_selection.dart';
 import 'package:recedit/core/platform/portable_project.dart';
 import 'package:recedit/core/platform/responsive.dart';
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/editor/editor_screen.dart';
-import 'package:recedit/features/library/library_screen.dart';
-import 'package:recedit/features/library/workspace.dart';
+import 'package:recedit/core/theme/desktop.dart';
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/presentation/screens/editor_screen.dart';
+import 'package:recedit/features/library/presentation/screens/library_screen.dart';
 import 'package:recedit/generated/recorder.g.dart';
 
 class _FakeProjectApi extends Fake implements ProjectApi {

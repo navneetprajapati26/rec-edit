@@ -6,20 +6,23 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/editor/commands.dart';
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/editor/editor_controller.dart';
-import 'package:recedit/features/editor/editor_screen.dart';
-import 'package:recedit/features/editor/export_dialog.dart';
-import 'package:recedit/features/editor/layout_controls.dart';
-import 'package:recedit/features/editor/panels.dart';
-import 'package:recedit/features/editor/preset_dialog.dart';
-import 'package:recedit/features/editor/timeline_view.dart';
-import 'package:recedit/features/editor/track_header.dart';
-import 'package:recedit/features/editor/track_model.dart';
-import 'package:recedit/features/library/settings.dart';
-import 'package:recedit/features/library/workspace.dart';
+import 'package:recedit/core/theme/desktop.dart';
+import 'package:recedit/core/workspace/workspace.dart';
+import 'package:recedit/features/editor/domain/commands.dart';
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/domain/track_model.dart';
+import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
+import 'package:recedit/features/editor/presentation/screens/editor_screen.dart';
+import 'package:recedit/features/editor/presentation/widgets/export_dialog.dart';
+import 'package:recedit/features/editor/presentation/widgets/layout_controls.dart';
+import 'package:recedit/features/editor/presentation/widgets/panels.dart';
+import 'package:recedit/features/editor/presentation/widgets/preset_dialog.dart';
+import 'package:recedit/features/editor/presentation/widgets/timeline_view.dart';
+import 'package:recedit/features/editor/presentation/widgets/track_header.dart';
+import 'package:recedit/features/library/presentation/screens/settings.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 class _Api extends ProjectApi {
   ExportOptions? exported;
@@ -707,8 +710,9 @@ void main() {
           'Old': builtins()['Webcam Only'],
         },
       };
-      final workspace = Workspace(api);
-      await workspace.reload();
+      final container = workspaceContainer(api);
+      await container.read(workspaceProvider.notifier).reload();
+      final workspace = container.read(workspaceProvider);
       expect(workspace.presets.keys, containsAll(['Mine', 'Broken', 'Old']));
       expect(workspace.presets.containsKey('Junk'), isFalse);
       expect(workspace.presets.containsKey('Tiny'), isFalse);
@@ -722,8 +726,8 @@ void main() {
       addTearDown(tester.view.reset);
       String? chosen;
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [workspaceProvider.overrideWith((_) => workspace)],
+        UncontrolledProviderScope(
+          container: container,
           child: MaterialApp(
             theme: desktopTheme(),
             home: Scaffold(
@@ -865,7 +869,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [workspaceProvider.overrideWith((_) => Workspace(_Api()))],
+          overrides: [unloadedWorkspace(_Api())],
           child: MaterialApp(
             theme: desktopTheme(),
             home: EditorScreen({'texture': -1, 'project': _project()}),
@@ -912,7 +916,7 @@ void main() {
       MaterialApp(
         key: UniqueKey(),
         theme: desktopTheme(),
-        home: Material(child: ExportDialog(e, Workspace(_Api()), 1)),
+        home: Material(child: ExportDialog(e, 1)),
       ),
     );
     final notice = find.text('Soloed or hidden tracks affect this export.');

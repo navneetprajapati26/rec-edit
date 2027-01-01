@@ -4,15 +4,16 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/editor/editor_controller.dart';
-import 'package:recedit/features/editor/track_model.dart';
-import 'package:recedit/features/editor/panels.dart';
-import 'package:recedit/features/library/workspace.dart';
-import 'package:recedit/features/mcp/catalog.dart';
-import 'package:recedit/features/mcp/integration.dart';
-import 'package:recedit/features/mcp/tools.dart';
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/domain/track_model.dart';
+import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
+import 'package:recedit/features/editor/presentation/widgets/panels.dart';
+import 'package:recedit/features/mcp/application/integration.dart';
+import 'package:recedit/features/mcp/domain/catalog.dart';
+import 'package:recedit/features/mcp/domain/tools.dart';
 import 'package:recedit/generated/recorder.g.dart';
+
+import 'workspace_helpers.dart';
 
 const _projectId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _trackId = '99999999-9999-4999-8999-999999999991';
@@ -445,7 +446,6 @@ void main() {
         description: 'Learn Flutter + Swift in 10 minutes.',
         tags: ['flutter', 'swift', 'macos'],
       );
-      final workspace = Workspace(api);
       final editor = EditorController(api, project);
       addTearDown(editor.dispose);
 
@@ -461,7 +461,6 @@ void main() {
               height: 1200,
               child: SourceBrowser(
                 editor,
-                workspace,
                 (_) {},
                 assetsPanel: const SizedBox.shrink(),
                 initialTab: 1,
@@ -526,15 +525,16 @@ void main() {
         tags: ['intro'],
       );
       editor = EditorController(api, project);
-      integration = Integration(Workspace(api))
-        ..editor = editor
-        ..allowed.addAll([0, 2, 13, 22])
-        ..ask.clear();
+      integration = workspaceContainer(api).read(mcpProvider.notifier).service
+        ..editor = editor;
+      integration.notifier.state = integration.access.copyWith(
+        allowed: {...integration.access.allowed, 0, 2, 13, 22},
+        ask: {},
+      );
     });
 
     tearDown(() {
       editor.dispose();
-      integration.dispose();
     });
 
     test('all 13 new MCP tools are registered with valid schemas', () {
