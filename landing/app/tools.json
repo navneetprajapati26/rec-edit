@@ -81,7 +81,7 @@
   ],
   [
     "begin_thumbnail_upload",
-    "Begin a chunked custom project thumbnail upload (image/png, image/jpeg or image/webp, up to 10 MB). Returns uploadId and maxChunkBytes (65536). Never accepts host file paths.",
+    "Only for a client that runs a script; otherwise use import_files and set_thumbnail_from_asset. Begin a chunked custom project thumbnail upload (up to 10 MB). Always send image/png, at least 1280 x 720 and best 1920 x 1080 for 16:9. Never convert to WebP or JPEG or scale down to save bytes: that loses quality. Use image/jpeg or image/webp only when the original file already has that format. Returns uploadId and maxChunkBytes (65536). Never accepts host file paths.",
     "Manage and save projects or Manage project assets, clips & groups"
   ],
   [
@@ -911,13 +911,18 @@
   ],
   [
     "set_project_thumbnail",
-    "Convenience single-call upload for small custom project thumbnails (up to 48 KB raw). Never accepts host file paths.",
+    "Convenience single-call upload for a custom project thumbnail whose PNG is at most 48 KB raw. Always send image/png. When the PNG is larger, do not compress, convert or scale it: use import_files and set_thumbnail_from_asset. Never accepts host file paths.",
     "Manage and save projects or Manage project assets, clips & groups"
   ],
   [
     "set_recording_configuration",
     "set recording configuration. Returns structured project or operation information. All timestamps use milliseconds. Requires relevant access to the active project.",
     "Recording devices. Starting asks in RECedit, unless edits apply automatically."
+  ],
+  [
+    "set_thumbnail_from_asset",
+    "The simplest way to set the project thumbnail (cover), and the best for a PNG of any size up to 10 MB: one short call, no base64. First bring the image in with import_files, then pass its assetId here. The original file is used as it is, without compressing or resizing. Fails when the asset is not an image. Applies immediately. Check the result with get_project_thumbnail.",
+    "Manage and save projects or Manage project assets, clips & groups"
   ],
   [
     "set_webcam_shape",

@@ -20,7 +20,7 @@ const box=([x,y,w,h],width,height)=>({left:x/width*100+'%',top:y/height*100+'%',
 
 const facts=[
   ['Free','Open source under the MIT licence, with no account'],
-  ['Local','Recordings and exports stay on your device'],
+  ['Local','Recordings and exports stay on your device, unless you upload them'],
   ['Three places','Your Mac, your browser and Android'],
   ['Undoable','Edits never change the original recording'],
 ];
@@ -33,7 +33,7 @@ const extras=[
 
 const questions=[
   ['Is RECedit really free?','Yes. It is open source under the MIT licence. There is no account, subscription or watermark.'],
-  ['Where do my recordings go?','They stay with you. On a Mac they are in the app’s library, or in a folder you choose. In the browser they are in the browser’s own storage, so clearing site data removes them: export anything you want to keep.'],
+  ['Where do my recordings go?','They stay with you. On a Mac they are in the app’s library, or in a folder you choose. In the browser they are in the browser’s own storage, so clearing site data removes them: export anything you want to keep. The Mac app can also send a finished video to your own YouTube channel, only when you connect it and press Upload.'],
   ['Which browser should I use?','A desktop browser such as Chrome or Edge. You get MP4 when the browser can encode H.264 and AAC at the size you choose, and WebM otherwise.'],
   ['Why does macOS block the first launch?','The Mac app is not notarized by Apple yet. Open System Settings → Privacy & Security and choose Open Anyway. You only do this once.'],
   ['Does an AI see my videos?','Not unless you connect one. MCP starts turned off and you choose the projects. A connected assistant can receive the still frames, transcripts and project details you allow, but never your raw recordings.'],
