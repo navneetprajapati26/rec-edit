@@ -15,6 +15,11 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
 
 ## Bugs and small improvements
 
+- Editor: after an export the Export button stays greyed and the status bar says "Export 0%" until
+  something else redraws the screen. `export()` in `editor_screen.dart` clears `externalBusy` without
+  `e.refresh()`. The same code is on `master`.
+- Export dialog (Mac): the source rate reads "30.000001907348633 fps".
+
 - Web: the export dialog says "Choose location in macOS Save panel" and "Reveal in Finder".
 - Web: the editor's status bar says "MCP  off" while the bridge is paired. (Both are on `master` too.)
 

@@ -1234,5 +1234,7 @@ were not run. Not tried by hand: the real app, a real phone, recording, and a re
 export (1920 × 1080, 10 s), favourite, Trash and restore, theme and edits kept after a reload, and MCP
 through the local bridge (pairing, reads, a split approved, a second one rejected). Passed. Mac app (a
 separate copy with its own id): it opened, and the setup layout and the pairing code worked; Cancel
-closed the port. The rest of the Mac flows were not tried: the window was on another Space, and
-recording needs the permissions granted by the user.
+closed the port. With full-screen control, later the same day, it also passed import, play, split,
+undo, export (H.264 and AAC, 1920 × 1080, 10 s), favourite, Trash and restore, and MCP (server on,
+reads, a split applied, a second one rejected). Found: the two items added to `to-do.md`. Not tried:
+recording (needs the permissions granted by the user) and a real phone.
