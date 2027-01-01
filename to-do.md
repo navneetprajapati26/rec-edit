@@ -15,6 +15,9 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
 
 ## Bugs and small improvements
 
+- Web: the export dialog says "Choose location in macOS Save panel" and "Reveal in Finder".
+- Web: the editor's status bar says "MCP  off" while the bridge is paired. (Both are on `master` too.)
+
 - Media setup: when a permission request fails, for example closing the screen picker, all device
   lists become empty until **Refresh devices**. Keep the last lists instead.
 - Mac: the first picture of a recording is black. A fix is ready on the local branch
