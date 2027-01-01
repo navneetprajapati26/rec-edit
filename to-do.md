@@ -52,9 +52,9 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
 
 ## Before the YouTube upload is released
 
-- Try it for real (sign-in and an upload with tags already worked): connect again with every box ticked,
-  a scheduled upload, a new time for it, Edit project, a thumbnail with the upload and on an uploaded video, the YouTube page on home,
-  cancelling in both steps, Wi-Fi off and on during the upload, a video of more than an hour, disconnect.
+- The user tried it with the real YouTube. Still worth a check: cancelling in both steps, Wi-Fi off and on
+  during the upload, a video of more than an hour, disconnect.
+- Release the Mac app with it (raise the version, then `release` in `landing/app/site.mjs`).
 - The landing page says "Recordings and exports stay on your device" and "no account". Add that a YouTube
   upload is the user's choice.
 

@@ -91,7 +91,8 @@ It works on the Mac only, without any server of RECedit. Setup for users: [YOUTU
 - The upload continues after the Wi-Fi returns. Cancelling leaves no temporary movie.
 - The thumbnail from the asset is the same file as the PNG, byte for byte.
 
-Already seen with the real YouTube: sign-in and an upload with tags. The rest is only checked by automated tests.
+The user tried the feature with the real YouTube on 2 January 2027, thumbnails included. Breaks in the network, cancelling
+and very long videos are only checked by automated tests.
 
 ## 10. Common failure scenarios
 

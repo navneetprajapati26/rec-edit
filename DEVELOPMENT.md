@@ -54,10 +54,10 @@ Open work, next phases and checks still to do are in [to-do.md](to-do.md).
 - A web app installed from the old GitHub address must be reinstalled from
   https://recedit.xyz/app/. Browser recordings made there do not appear on the new domain.
 
-## Last checks (2 January 2027, branch `feat/youtube-upload`, not merged)
+## Last checks (2 January 2027, merged to `master`, no new Mac release yet)
 
 [Phase 11, part 2](docs/phase_11/README.md): upload to YouTube from the Project panel, connected once in Settings → YouTube, Mac only
 ([setup](docs/YOUTUBE_SETUP.md)). The upload can be scheduled and brings the project's own thumbnail; the
 project keeps its link and time; home shows the connected channel, changes the time of a scheduled video and opens
-its project. Analyze clean, 494 Flutter tests, 94 Mac tests, Android Kotlin compiles. The user connected
-and uploaded a real video with its tags. Not tried for real yet: schedule, new time, thumbnail, channel page.
+its project. Analyze clean, 494 Flutter tests, 94 Mac tests, Android Kotlin compiles. The user
+tried it with the real YouTube, thumbnails included. Checks left: see to-do.

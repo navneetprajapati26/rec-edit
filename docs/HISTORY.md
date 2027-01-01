@@ -1349,3 +1349,5 @@ it the thumbnail: it would have had to write over 500,000 base64 characters itse
 file byte for byte (PNG, JPEG or WebP up to 10 MB) and refuses other kinds of assets with the reason. It is one
 of the tools listed by default, needs the same permission as the other thumbnail tools, and works on the Mac and
 in the browser. The chunked upload stays for clients that run a script.
+
+Merged to `master` on 2 January 2027, after the user tried it with the real YouTube. No Mac release was made.
