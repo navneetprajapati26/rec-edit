@@ -1,5 +1,8 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:recedit/core/platform/native_backend.dart';
+import 'package:recedit/core/platform/platform_selection.dart';
 import 'package:recedit/core/theme/desktop.dart';
 import 'package:recedit/features/editor/domain/edit_model.dart';
 import 'package:recedit/features/editor/presentation/widgets/assets_panel.dart';
@@ -51,7 +54,22 @@ class _FakeProjectApi extends Fake implements ProjectApi {
   }
 }
 
-class _FakeRecorderHostApi extends Fake implements RecorderHostApi {}
+class _FakeRecorderHostApi extends Fake implements RecorderHostApi {
+  @override
+  Future<DeviceInventory> refreshDevices() async => DeviceInventory(
+    cameras: [],
+    microphones: [],
+    displays: [],
+    windows: [],
+  );
+
+  @override
+  Future<RecorderPermissions> checkPermissions() async => RecorderPermissions(
+    camera: PermissionStatus.granted,
+    microphone: PermissionStatus.granted,
+    screenRecording: PermissionStatus.granted,
+  );
+}
 
 Json _asset({
   required String id,
@@ -147,45 +165,56 @@ void main() {
   });
 
   group('SetupController capture modes', () {
-    test('screenOnly builds config without cameraId', () {
-      final ctrl = SetupController(_FakeRecorderHostApi());
+    /// The setup provider, kept alive, after its first load.
+    Future<ProviderContainer> loadedSetup() async {
+      final capabilities = NativePlatformCapabilitiesService();
+      final container = ProviderContainer.test(
+        overrides: [
+          platformBundleProvider.overrideWithValue(
+            RECeditPlatformBundle(
+              capabilitiesService: capabilities,
+              capabilities: capabilities.current(),
+              recorderApi: _FakeRecorderHostApi(),
+              projectApi: _FakeProjectApi(),
+              transportFactory: null,
+            ),
+          ),
+        ],
+      );
+      container.listen(setupProvider, (_, _) {});
+      await pumpEventQueue();
+      return container;
+    }
+
+    test('screenOnly builds config without cameraId', () async {
+      final container = await loadedSetup();
+      final ctrl = container.read(setupProvider.notifier);
       ctrl.select('Microphone', 'mic-1');
       ctrl.select('Display', 'disp-1');
       ctrl.setCaptureMode(CaptureMode.screenCamera);
-      expect(ctrl.configuration, isNull);
+      expect(container.read(setupProvider).configuration, isNull);
 
       ctrl.setCaptureMode(CaptureMode.screenOnly);
-      final config = ctrl.configuration;
+      final config = container.read(setupProvider).configuration;
       expect(config, isNotNull);
       expect(config!.captureMode, CaptureMode.screenOnly);
       expect(config.cameraId, '');
       expect(config.microphoneId, 'mic-1');
       expect(config.sourceId, 'disp-1');
       expect(config.kind, SourceKind.display);
-      ctrl.dispose();
     });
 
-    test('cameraOnly builds config without display/window source', () {
-      final ctrl = SetupController(_FakeRecorderHostApi());
+    test('cameraOnly builds config without display/window source', () async {
+      final container = await loadedSetup();
+      final ctrl = container.read(setupProvider.notifier);
       ctrl.select('Camera', 'cam-1');
       ctrl.select('Microphone', 'mic-1');
       ctrl.setCaptureMode(CaptureMode.cameraOnly);
-      final config = ctrl.configuration;
+      final config = container.read(setupProvider).configuration;
       expect(config, isNotNull);
       expect(config!.captureMode, CaptureMode.cameraOnly);
       expect(config.cameraId, 'cam-1');
       expect(config.sourceId, '');
-      ctrl.dispose();
-    });
-
-    test('setCaptureMode(notify: false) suppresses listener call', () {
-      final ctrl = SetupController(_FakeRecorderHostApi());
-      var notified = 0;
-      ctrl.addListener(() => notified++);
-      ctrl.setCaptureMode(CaptureMode.screenOnly, notify: false);
-      expect(ctrl.captureMode, CaptureMode.screenOnly);
-      expect(notified, 0);
-      ctrl.dispose();
     });
   });
 

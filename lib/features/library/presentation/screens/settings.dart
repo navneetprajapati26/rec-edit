@@ -420,17 +420,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ],
         );
       case SettingsSection.recording:
-        final setup = ref.watch(setupProvider);
+        final devices = ref.watch(
+          setupProvider.select((setup) => setup.inventory),
+        );
         return card([
           option('Camera', 'camera', '', {
             '': 'Choose at recording',
-            for (final d in setup.inventory?.cameras ?? <CameraDevice>[])
+            for (final d in devices?.cameras ?? <CameraDevice>[])
               d.id: d.name,
           }),
           option('Microphone', 'mic', '', {
             '': 'Choose at recording',
             for (final d
-                in setup.inventory?.microphones ?? <MicrophoneDevice>[])
+                in devices?.microphones ?? <MicrophoneDevice>[])
               d.id: d.name,
           }),
           option('Screen limit', 'capture', 2160, resolutions),

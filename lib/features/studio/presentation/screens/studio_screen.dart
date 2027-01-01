@@ -72,6 +72,17 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   Timer? _teleprompterTimer;
   late final integration = ref.read(integrationProvider);
 
+  /// The mode this screen opens with, until the provider has it too. Riverpod
+  /// does not allow changing a provider while widgets build, so [initState]
+  /// cannot set it there.
+  late CaptureMode? _openingMode = widget.initialCaptureMode;
+
+  /// The setup as this screen must show it, also in the first frame.
+  SetupState _withOpeningMode(SetupState setup) =>
+      setup.copyWith(captureMode: _openingMode);
+
+  SetupState get _setup => _withOpeningMode(ref.read(setupProvider));
+
   bool get _isInProjectRecording =>
       widget.targetProjectId != null || widget.returnAssetOnFinish;
 
@@ -91,17 +102,20 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   void initState() {
     super.initState();
     integration.recorder = remote;
-    final setup = ref.read(setupProvider);
     final initialMode = widget.initialCaptureMode;
     if (initialMode != null) {
-      setup.setCaptureMode(initialMode, notify: false);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _openingMode = null;
+        ref.read(setupProvider.notifier).setCaptureMode(initialMode);
+      });
       if (initialMode == CaptureMode.cameraOnly) {
         selected = 'camera';
       } else if (initialMode == CaptureMode.screenOnly) {
         selected = 'screen';
       }
     }
-    _scriptController = TextEditingController(text: setup.scriptText);
+    _scriptController = TextEditingController(text: _setup.scriptText);
   }
 
   @override
@@ -139,8 +153,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   }
 
   Future<void> _setCaptureMode(CaptureMode mode) async {
-    final setup = ref.read(setupProvider);
-    if (setup.captureMode == mode) return;
+    if (_setup.captureMode == mode) return;
     final ctrl = ref.read(developerControllerProvider);
     final session = ref.read(sessionStateProvider);
     if (ctrl.changing ||
@@ -164,7 +177,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       }
     }
     attempted = null;
-    setup.setCaptureMode(mode);
+    ref.read(setupProvider.notifier).setCaptureMode(mode);
     if (mode == CaptureMode.cameraOnly) {
       if (!_customCameraOnlyLayout) {
         final webcamPreset = workspace.presets['Webcam Only'];
@@ -192,8 +205,8 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     if (mounted) setState(() {});
   }
 
-  void _onScriptChanged(SetupController setup, String text) {
-    setup.setScriptText(text);
+  void _onScriptChanged(String text) {
+    ref.read(setupProvider.notifier).setScriptText(text);
     final ctrl = ref.read(developerControllerProvider);
     if (ctrl.state == RecorderState.previewing) {
       unawaited(
@@ -205,9 +218,8 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   }
 
   Future<void> _startRecording() async {
-    final setup = ref.read(setupProvider);
     final ctrl = ref.read(developerControllerProvider);
-    final text = setup.scriptText;
+    final text = _setup.scriptText;
     try {
       await ctrl.host.updatePreviewScript(text.trim().isEmpty ? null : text);
     } catch (_) {
@@ -221,13 +233,15 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     if (!mounted || ModalRoute.of(context)?.isCurrent != true) {
       throw const FormatException('Bring Studio to the front');
     }
-    final setup = ref.read(setupProvider),
-        ctrl = ref.read(developerControllerProvider);
+    // A snapshot: read it again after every change or `await` below.
+    var setup = _setup;
+    final ctrl = ref.read(developerControllerProvider);
     if (ctrl.changing || updating) {
       throw const FormatException('Recording transition in progress');
     }
     if (name.startsWith('get_available_')) {
-      await setup.refresh();
+      await ref.read(setupProvider.notifier).refresh();
+      if (mounted) setup = _setup;
       final inventory = setup.inventory;
       if (inventory == null) {
         throw const FormatException('Device permissions unavailable');
@@ -263,8 +277,9 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
         }
       }
       for (final k in args.keys) {
-        setup.select(k, args[k]);
+        ref.read(setupProvider.notifier).select(k, args[k]);
       }
+      setup = _setup;
       final c = setup.configuration;
       attempted = jsonEncode([
         c?.cameraId,
@@ -302,8 +317,9 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     if (ctrl.problem != null) {
       throw const FormatException('Check recording setup');
     }
+    if (mounted) setup = _setup;
     return {
-      'devices': setup.selection,
+      'devices': {...setup.selection},
       'captureMode': setup.captureMode.name,
       'status': ctrl.state.name,
       'durationMs': ctrl.durationMs,
@@ -405,7 +421,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
 
   Future<void> changeLayout(void Function(Json) update) async {
     setState(() {
-      final currentMode = ref.read(setupProvider).captureMode;
+      final currentMode = _setup.captureMode;
       if (currentMode == CaptureMode.cameraOnly) {
         _customCameraOnlyLayout = true;
       } else if (currentMode == CaptureMode.screenOnly) {
@@ -435,7 +451,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   }
 
   Widget _modeAndScriptBar(
-    SetupController setup, {
+    SetupState setup, {
     required bool canSwitchMode,
   }) {
     final isCameraOnly = setup.captureMode == CaptureMode.cameraOnly;
@@ -642,7 +658,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     );
   }
 
-  Widget _scriptEditorPanel(SetupController setup, bool isCompact) {
+  Widget _scriptEditorPanel(SetupState setup, bool isCompact) {
     final trimmed = setup.scriptText.trim();
     final wordCount = trimmed.isEmpty
         ? 0
@@ -737,7 +753,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                   ),
                 ),
               ),
-              onChanged: (text) => _onScriptChanged(setup, text),
+              onChanged: _onScriptChanged,
             ),
           ),
         ],
@@ -967,7 +983,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   Widget build(BuildContext context) {
     final session = ref.watch(sessionStateProvider);
     final ctrl = ref.watch(developerControllerProvider);
-    final setup = ref.watch(setupProvider);
+    final setup = _withOpeningMode(ref.watch(setupProvider));
     final isCameraOnly = setup.captureMode == CaptureMode.cameraOnly;
     final isScreenOnly = setup.captureMode == CaptureMode.screenOnly;
     final config = setup.configuration;

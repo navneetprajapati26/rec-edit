@@ -21,10 +21,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   void initState() {
     super.initState();
     lifecycle = AppLifecycleListener(
-      onResume: () {
-        final setup = ref.read(setupProvider);
-        if (!setup.busy) setup.refresh();
-      },
+      onResume: () => ref.read(setupProvider.notifier).refresh(),
     );
   }
 
@@ -34,11 +31,13 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     super.dispose();
   }
 
-  Future<void> _connectPhone(SetupController setup) async {
+  Future<void> _connectPhone() async {
     final camera = await showPairingDialog(context, ref);
     if (camera == null || !mounted) return;
-    await setup.refresh();
-    if (mounted && setup.inventory != null) setup.select('Camera', camera);
+    await ref.read(setupProvider.notifier).refresh();
+    // Read the state after the refresh; an older copy has the old devices.
+    if (!mounted || ref.read(setupProvider).inventory == null) return;
+    ref.read(setupProvider.notifier).select('Camera', camera);
   }
 
   @override
@@ -51,7 +50,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     if (caps.phoneAsCamera) {
       // A phone that leaves must also leave the camera list.
       ref.listen(phoneCameraProvider.select((p) => p.connected), (was, now) {
-        if (was == true && !now) ref.read(setupProvider).refresh();
+        if (was == true && !now) {
+          ref.read(setupProvider.notifier).refresh();
+        }
       });
     }
     final p = setup.permissions;
@@ -136,7 +137,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                     minimumSize: const Size(76, 34),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
-                  onPressed: () => setup.refresh(kind),
+                  onPressed: () =>
+                      ref.read(setupProvider.notifier).refresh(kind),
                   child: const Text('Request', style: TextStyle(fontSize: 12)),
                 ),
             ],
@@ -217,7 +219,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                   ],
                   onChanged: enabled
                       ? (id) {
-                          if (id != null) setup.select(category, id);
+                          if (id == null) return;
+                          ref
+                              .read(setupProvider.notifier)
+                              .select(category, id);
                         }
                       : null,
                 ),
@@ -326,7 +331,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                     child: OutlinedButton.icon(
                       onPressed: phone.connected
                           ? phone.disconnect
-                          : () => _connectPhone(setup),
+                          : _connectPhone,
                       icon: Icon(
                         phone.connected
                             ? Icons.phonelink_off_rounded
@@ -396,7 +401,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             ),
           const SizedBox(height: 4),
           OutlinedButton.icon(
-            onPressed: setup.busy ? null : () => setup.refresh(),
+            onPressed: setup.busy
+                ? null
+                : () => ref.read(setupProvider.notifier).refresh(),
             icon: const Icon(Icons.refresh_rounded, size: 17),
             label: Text(setup.busy ? 'Checking devices…' : 'Refresh devices'),
           ),
