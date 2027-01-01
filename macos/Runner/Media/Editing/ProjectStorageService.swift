@@ -1135,6 +1135,26 @@ actor ProjectStorageService {
     return project
   }
 
+  /// Uses an image of the project as its thumbnail, byte for byte.
+  func saveProjectThumbnail(_ id: String, fromAsset assetId: String) throws -> MovieProject {
+    let folder = try location(id)
+    guard let asset = try Self.read(folder).assets.first(where: { $0.id.lowercased() == assetId.lowercased() }) else {
+      throw MediaFailure("Asset not found.")
+    }
+    guard asset.kind == "image", let path = asset.relativeMediaPath else {
+      throw MediaFailure("This asset is not an image. Choose a PNG, JPEG or WebP asset.")
+    }
+    let url = try validateMediaAssetPath(relative: path, in: folder)
+    guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, Int64(size) <= Self.maxThumbnailBytes else {
+      throw MediaFailure("The image is over 10 MB, which is too large for a thumbnail.")
+    }
+    let ext = url.pathExtension.lowercased()
+    guard let mimeType = Self.thumbnailMimeToExt.first(where: { $0.value == (ext == "jpeg" ? "jpg" : ext) })?.key else {
+      throw MediaFailure("Unsupported thumbnail image format.")
+    }
+    return try saveProjectThumbnail(id, data: Data(contentsOf: url), mimeType: mimeType)
+  }
+
   func clearProjectThumbnail(_ id: String) throws -> MovieProject {
     let folder = try location(id)
     var project = try Self.read(folder)
@@ -1153,6 +1173,51 @@ actor ProjectStorageService {
       }
     }
     return project
+  }
+
+  /// The project's video on YouTube. It has its own file, so the edit and its versions stay untouched,
+  /// and a duplicated project starts without it.
+  struct YouTubeRecord: Codable, Equatable {
+    var version = 1
+    var videoId: String
+    var channel: String?
+    /// YouTube's word: private, unlisted or public. With `publishAtMs`, private until then.
+    var visibility: String?
+    var publishAtMs: Int64?
+    var uploadedMs: Int64?
+  }
+
+  func youTubeRecord(_ id: String) throws -> YouTubeRecord? {
+    let url = try location(id).appendingPathComponent("youtube.json")
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    return try? JSONDecoder().decode(YouTubeRecord.self, from: data)
+  }
+
+  func saveYouTubeRecord(_ record: YouTubeRecord?, for id: String) throws {
+    let url = try location(id).appendingPathComponent("youtube.json")
+    if let record {
+      try JSONEncoder().encode(record).write(to: url, options: .atomic)
+    } else if fm.fileExists(atPath: url.path) {
+      try fm.removeItem(at: url)
+    }
+  }
+
+  /// Takes over what YouTube says now, for every project that keeps the link of this video.
+  func updateYouTubeRecords(of videoId: String, visibility: String?, publishAtMs: Int64?) {
+    for id in youTubeProjects()[videoId] ?? [] {
+      guard let old = try? youTubeRecord(id) else { continue }
+      var new = old
+      new.visibility = visibility
+      new.publishAtMs = publishAtMs
+      if new != old { try? saveYouTubeRecord(new, for: id) }
+    }
+  }
+
+  /// The projects that keep the link of each video.
+  func youTubeProjects() -> [String: [String]] {
+    locations.keys.sorted().reduce(into: [:]) { found, id in
+      if let record = try? youTubeRecord(id) { found[record.videoId, default: []].append(id) }
+    }
   }
 
   func projectThumbnailURL(_ id: String) throws -> URL? {

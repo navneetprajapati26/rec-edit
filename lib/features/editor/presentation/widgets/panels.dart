@@ -157,11 +157,21 @@ class SourceBrowser extends StatefulWidget {
     super.key,
     this.assetsPanel,
     this.initialTab = 0,
+    this.onYouTube,
+    this.onYouTubeThumbnail,
+    this.youTubeCard,
   });
   final EditorController e;
   final ValueChanged<String> open;
   final Widget? assetsPanel;
   final int initialTab;
+
+  /// Opens the YouTube upload. Null where it is not supported.
+  final Future<void> Function()? onYouTube;
+  final VoidCallback? onYouTubeThumbnail;
+
+  /// The upload button and the project's video on YouTube. Gets null while uploading is not possible.
+  final Widget Function(VoidCallback? upload)? youTubeCard;
   @override
   State<SourceBrowser> createState() => _SourceBrowserState();
 }
@@ -341,6 +351,22 @@ class _SourceBrowserState extends State<SourceBrowser> {
       if (a[i] != b[i]) return false;
     }
     return true;
+  }
+
+  /// Saves what is still being typed, so the upload gets the newest text.
+  Future<void> _uploadToYouTube() async {
+    _titleDebounce?.cancel();
+    _descriptionDebounce?.cancel();
+    await _persistTitle();
+    await _persistDescription();
+    final tags = normalizeProjectTags([
+      ...widget.e.projectTags,
+      for (final tag in _tagController.text.split(','))
+        if (tag.trim().isNotEmpty) tag.trim(),
+    ]);
+    _tagController.clear();
+    if (!_listEquals(tags, widget.e.projectTags)) await _persistTags(tags);
+    if (mounted) await widget.onYouTube?.call();
   }
 
   void _removeTag(String tag) {
@@ -580,6 +606,19 @@ class _SourceBrowserState extends State<SourceBrowser> {
                 ),
             ],
           ),
+          if (isCustom && widget.onYouTubeThumbnail != null) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _thumbBusy || e.blocked
+                  ? null
+                  : widget.onYouTubeThumbnail,
+              icon: const Icon(Icons.smart_display_rounded, size: 15),
+              label: const Text(
+                'Use this thumbnail on YouTube',
+                style: TextStyle(fontSize: 12),
+              ),
+            ),
+          ],
           if (_thumbStatus != null) ...[
             const SizedBox(height: 6),
             Text(
@@ -827,6 +866,14 @@ class _SourceBrowserState extends State<SourceBrowser> {
             ],
           ),
         ),
+        if (widget.youTubeCard case final card?) ...[
+          const SizedBox(height: 10),
+          card(
+            e.blocked || e.duration == 0
+                ? null
+                : () => unawaited(_uploadToYouTube()),
+          ),
+        ],
       ],
     );
   }

@@ -116,6 +116,15 @@ class _FakePhase11Api extends ProjectApi {
     _thumbBuffers.remove(uploadId);
   }
 
+  final assetThumbs = <(String, String)>[];
+
+  @override
+  Future<String> setThumbnailFromAsset(String projectId, String assetId) async {
+    assetThumbs.add((projectId, assetId));
+    customThumbPath = 'Media/Thumbnails/thumbnail.png';
+    return jsonEncode({'customThumbnailPath': customThumbPath});
+  }
+
   @override
   Future<void> clearProjectThumbnail(String projectId) async {
     clearThumbCalls++;
@@ -551,6 +560,7 @@ void main() {
         'commit_thumbnail_upload',
         'abort_thumbnail_upload',
         'set_project_thumbnail',
+        'set_thumbnail_from_asset',
         'clear_project_thumbnail',
       ];
       for (final name in expectedTools) {
@@ -695,6 +705,31 @@ void main() {
         }),
         throwsFormatException,
       );
+
+      // An image of the project becomes the thumbnail without sending its data
+      const imageId = '90000000-0000-4000-8000-000000000009';
+      editor.edit['assets'] = [
+        ...editor.assets,
+        _makeAsset(imageId, label: 'Cover', kind: 'image'),
+      ];
+      final version = editor.thumbnailVersion;
+      Future<Json> fromAsset(String id) => integration.invoke(
+        'Test',
+        'set_thumbnail_from_asset',
+        {'projectId': _projectId, 'assetId': id},
+      );
+      final fromImage = await fromAsset(imageId.toUpperCase());
+      expect(api.assetThumbs, [(_projectId, imageId)]);
+      expect(fromImage['assetId'], imageId);
+      expect(fromImage['hasCustomThumbnail'], isTrue);
+      expect(fromImage['width'], 1920);
+      expect(editor.thumbnailVersion, version + 1);
+      Matcher refuses(String text) => throwsA(
+        isA<FormatException>().having((e) => e.message, 'message', contains(text)),
+      );
+      await expectLater(fromAsset(_assetScreenId), refuses('not an image'));
+      await expectLater(fromAsset(_folderRootId), refuses('Unknown asset'));
+      expect(api.assetThumbs, hasLength(1));
 
       // Clear custom thumbnail
       await integration.invoke('Test', 'clear_project_thumbnail', {

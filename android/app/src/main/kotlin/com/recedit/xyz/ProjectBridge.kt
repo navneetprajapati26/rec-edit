@@ -240,6 +240,7 @@ class ProjectBridge(
 
     override suspend fun commitThumbnailUpload(uploadId: String): String = unsupportedThumbnail()
     override suspend fun abortThumbnailUpload(uploadId: String) = Unit
+    override suspend fun setThumbnailFromAsset(projectId: String, assetId: String): String = unsupportedThumbnail()
     override suspend fun clearProjectThumbnail(projectId: String): Unit = unsupportedThumbnail()
     override suspend fun getProjectThumbnailPath(projectId: String): String? = null
     override suspend fun exportProjectThumbnail(projectId: String, suggestedName: String): String? = null

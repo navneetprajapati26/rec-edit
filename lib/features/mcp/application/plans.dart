@@ -3600,6 +3600,48 @@ extension ProjectMetadataAndThumbnailTools on Integration {
           ...e.persistenceState,
         };
 
+      case 'set_thumbnail_from_asset':
+        await _authorizeEither(13, 22, name);
+        final wanted = (a['assetId'] as String).toLowerCase();
+        final asset = e.assets
+            .where((x) => (x['id'] as String).toLowerCase() == wanted)
+            .firstOrNull;
+        if (asset == null) {
+          invalid('Unknown asset. Get assetId from list_project_assets.');
+        }
+        if (asset['kind'] != 'image') {
+          invalid(
+            'This asset is not an image (kind: ${asset['kind']}). Choose a '
+            'PNG, JPEG or WebP asset.',
+          );
+        }
+        final String raw;
+        try {
+          raw = await e.api.setThumbnailFromAsset(e.id, asset['id'] as String);
+        } on PlatformException catch (error) {
+          invalid(errorText(error, 'The thumbnail could not be set.'));
+        }
+        if (generation != epoch || editor != e) {
+          invalid('Access changed during operation');
+        }
+        final thumbPath = _parseCommittedThumbnailPath(raw);
+        e.project['customThumbnailPath'] = thumbPath;
+        e.thumbnailVersion++;
+        e.revision++;
+        e.saved = e.revision;
+        e.lastSavedAt = DateTime.now().toUtc();
+        e.refresh();
+        return {
+          'projectId': e.id,
+          'assetId': asset['id'],
+          'hasCustomThumbnail': true,
+          'customThumbnailPath': thumbPath,
+          'width': asset['width'],
+          'height': asset['height'],
+          'revision': e.revision,
+          ...e.persistenceState,
+        };
+
       case 'clear_project_thumbnail':
         final bool preview = a['previewOnly'] ?? true;
         if (preview) {

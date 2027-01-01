@@ -202,6 +202,28 @@ enum WebcamState {
   failed;
 }
 
+/// A scheduled video is private until its time.
+enum YouTubeVisibility {
+  onlyMe,
+  unlisted,
+  everyone,
+  scheduled;
+}
+
+enum YouTubeStage {
+  idle,
+  rendering,
+  uploading;
+}
+
+/// Pages that open in the browser.
+enum YouTubePage {
+  createClient,
+  enableApi,
+  video,
+  channel;
+}
+
 class SystemInformation {
   SystemInformation({
     required this.macOSVersion,
@@ -1782,6 +1804,483 @@ class WebcamStatus {
   }
 }
 
+class YouTubeAccount {
+  YouTubeAccount({
+    required this.hasClient,
+    required this.connected,
+    required this.canRead,
+    required this.canEdit,
+  });
+
+  /// The file from the user's Google Cloud project was added.
+  bool hasClient;
+
+  bool connected;
+
+  /// The channel may be shown too. Connections from before that only upload.
+  bool canRead;
+
+  /// The time of a scheduled video may be changed.
+  bool canEdit;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      hasClient,
+      connected,
+      canRead,
+      canEdit,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static YouTubeAccount decode(Object result) {
+    result as List<Object?>;
+    return YouTubeAccount(
+      hasClient: result[0]! as bool,
+      connected: result[1]! as bool,
+      canRead: result[2]! as bool,
+      canEdit: result[3]! as bool,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! YouTubeAccount || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(hasClient, other.hasClient) && _deepEquals(connected, other.connected) && _deepEquals(canRead, other.canRead) && _deepEquals(canEdit, other.canEdit);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'YouTubeAccount(hasClient: $hasClient, connected: $connected, canRead: $canRead, canEdit: $canEdit)';
+  }
+}
+
+class YouTubeChannel {
+  YouTubeChannel({
+    required this.id,
+    required this.title,
+    this.handle,
+    this.subscribers,
+    required this.views,
+    required this.videoCount,
+    required this.videos,
+  });
+
+  String id;
+
+  String title;
+
+  String? handle;
+
+  /// Rounded by YouTube. Null when the channel hides it.
+  int? subscribers;
+
+  int views;
+
+  int videoCount;
+
+  /// The newest uploads, at most 50.
+  List<YouTubeChannelVideo> videos;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      id,
+      title,
+      handle,
+      subscribers,
+      views,
+      videoCount,
+      videos,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static YouTubeChannel decode(Object result) {
+    result as List<Object?>;
+    return YouTubeChannel(
+      id: result[0]! as String,
+      title: result[1]! as String,
+      handle: result[2] as String?,
+      subscribers: result[3] as int?,
+      views: result[4]! as int,
+      videoCount: result[5]! as int,
+      videos: (result[6]! as List<Object?>).cast<YouTubeChannelVideo>(),
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! YouTubeChannel || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(id, other.id) && _deepEquals(title, other.title) && _deepEquals(handle, other.handle) && _deepEquals(subscribers, other.subscribers) && _deepEquals(views, other.views) && _deepEquals(videoCount, other.videoCount) && _deepEquals(videos, other.videos);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'YouTubeChannel(id: $id, title: $title, handle: $handle, subscribers: $subscribers, views: $views, videoCount: $videoCount, videos: $videos)';
+  }
+}
+
+class YouTubeChannelVideo {
+  YouTubeChannelVideo({
+    required this.videoId,
+    required this.title,
+    this.visibility,
+    this.publishAtMs,
+    this.publishedMs,
+    required this.views,
+    required this.projectIds,
+  });
+
+  String videoId;
+
+  String title;
+
+  YouTubeVisibility? visibility;
+
+  int? publishAtMs;
+
+  int? publishedMs;
+
+  int views;
+
+  /// The projects here that keep the link of this video.
+  List<String> projectIds;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      videoId,
+      title,
+      visibility,
+      publishAtMs,
+      publishedMs,
+      views,
+      projectIds,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static YouTubeChannelVideo decode(Object result) {
+    result as List<Object?>;
+    return YouTubeChannelVideo(
+      videoId: result[0]! as String,
+      title: result[1]! as String,
+      visibility: result[2] as YouTubeVisibility?,
+      publishAtMs: result[3] as int?,
+      publishedMs: result[4] as int?,
+      views: result[5]! as int,
+      projectIds: (result[6]! as List<Object?>).cast<String>(),
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! YouTubeChannelVideo || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(videoId, other.videoId) && _deepEquals(title, other.title) && _deepEquals(visibility, other.visibility) && _deepEquals(publishAtMs, other.publishAtMs) && _deepEquals(publishedMs, other.publishedMs) && _deepEquals(views, other.views) && _deepEquals(projectIds, other.projectIds);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'YouTubeChannelVideo(videoId: $videoId, title: $title, visibility: $visibility, publishAtMs: $publishAtMs, publishedMs: $publishedMs, views: $views, projectIds: $projectIds)';
+  }
+}
+
+class YouTubeVideo {
+  YouTubeVideo({
+    required this.title,
+    required this.about,
+    required this.tags,
+    required this.visibility,
+    this.publishAtMs,
+    required this.madeForKids,
+  });
+
+  String title;
+
+  String about;
+
+  List<String> tags;
+
+  YouTubeVisibility visibility;
+
+  /// Only for a scheduled video.
+  int? publishAtMs;
+
+  bool madeForKids;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      title,
+      about,
+      tags,
+      visibility,
+      publishAtMs,
+      madeForKids,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static YouTubeVideo decode(Object result) {
+    result as List<Object?>;
+    return YouTubeVideo(
+      title: result[0]! as String,
+      about: result[1]! as String,
+      tags: (result[2]! as List<Object?>).cast<String>(),
+      visibility: result[3]! as YouTubeVisibility,
+      publishAtMs: result[4] as int?,
+      madeForKids: result[5]! as bool,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! YouTubeVideo || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(title, other.title) && _deepEquals(about, other.about) && _deepEquals(tags, other.tags) && _deepEquals(visibility, other.visibility) && _deepEquals(publishAtMs, other.publishAtMs) && _deepEquals(madeForKids, other.madeForKids);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'YouTubeVideo(title: $title, about: $about, tags: $tags, visibility: $visibility, publishAtMs: $publishAtMs, madeForKids: $madeForKids)';
+  }
+}
+
+class YouTubeProgress {
+  YouTubeProgress({
+    required this.stage,
+    required this.fraction,
+  });
+
+  YouTubeStage stage;
+
+  double fraction;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      stage,
+      fraction,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static YouTubeProgress decode(Object result) {
+    result as List<Object?>;
+    return YouTubeProgress(
+      stage: result[0]! as YouTubeStage,
+      fraction: result[1]! as double,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! YouTubeProgress || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(stage, other.stage) && _deepEquals(fraction, other.fraction);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'YouTubeProgress(stage: $stage, fraction: $fraction)';
+  }
+}
+
+class YouTubeUpload {
+  YouTubeUpload({
+    required this.videoId,
+    this.channel,
+    this.visibility,
+    this.publishAtMs,
+    required this.thumbnail,
+    this.thumbnailProblem,
+  });
+
+  String videoId;
+
+  String? channel;
+
+  /// What YouTube saved, which can differ from what was asked.
+  YouTubeVisibility? visibility;
+
+  int? publishAtMs;
+
+  /// The project's own thumbnail was set too.
+  bool thumbnail;
+
+  /// Why it was not. The video is on YouTube all the same.
+  String? thumbnailProblem;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      videoId,
+      channel,
+      visibility,
+      publishAtMs,
+      thumbnail,
+      thumbnailProblem,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static YouTubeUpload decode(Object result) {
+    result as List<Object?>;
+    return YouTubeUpload(
+      videoId: result[0]! as String,
+      channel: result[1] as String?,
+      visibility: result[2] as YouTubeVisibility?,
+      publishAtMs: result[3] as int?,
+      thumbnail: result[4]! as bool,
+      thumbnailProblem: result[5] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! YouTubeUpload || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(videoId, other.videoId) && _deepEquals(channel, other.channel) && _deepEquals(visibility, other.visibility) && _deepEquals(publishAtMs, other.publishAtMs) && _deepEquals(thumbnail, other.thumbnail) && _deepEquals(thumbnailProblem, other.thumbnailProblem);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'YouTubeUpload(videoId: $videoId, channel: $channel, visibility: $visibility, publishAtMs: $publishAtMs, thumbnail: $thumbnail, thumbnailProblem: $thumbnailProblem)';
+  }
+}
+
+/// The video of a project on YouTube, as far as RECedit knows. Kept in the project's folder.
+class YouTubeLink {
+  YouTubeLink({
+    required this.videoId,
+    this.channel,
+    this.visibility,
+    this.publishAtMs,
+    this.uploadedMs,
+  });
+
+  String videoId;
+
+  String? channel;
+
+  /// At the upload. Null for a link that the user added. It may have changed on YouTube since.
+  YouTubeVisibility? visibility;
+
+  int? publishAtMs;
+
+  int? uploadedMs;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      videoId,
+      channel,
+      visibility,
+      publishAtMs,
+      uploadedMs,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static YouTubeLink decode(Object result) {
+    result as List<Object?>;
+    return YouTubeLink(
+      videoId: result[0]! as String,
+      channel: result[1] as String?,
+      visibility: result[2] as YouTubeVisibility?,
+      publishAtMs: result[3] as int?,
+      uploadedMs: result[4] as int?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! YouTubeLink || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(videoId, other.videoId) && _deepEquals(channel, other.channel) && _deepEquals(visibility, other.visibility) && _deepEquals(publishAtMs, other.publishAtMs) && _deepEquals(uploadedMs, other.uploadedMs);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'YouTubeLink(videoId: $videoId, channel: $channel, visibility: $visibility, publishAtMs: $publishAtMs, uploadedMs: $uploadedMs)';
+  }
+}
+
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -1826,80 +2325,110 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is WebcamState) {
       buffer.putUint8(140);
       writeValue(buffer, value.index);
-    }    else if (value is SystemInformation) {
+    }    else if (value is YouTubeVisibility) {
       buffer.putUint8(141);
-      writeValue(buffer, value.encode());
-    }    else if (value is RecorderPermissions) {
+      writeValue(buffer, value.index);
+    }    else if (value is YouTubeStage) {
       buffer.putUint8(142);
-      writeValue(buffer, value.encode());
-    }    else if (value is CameraDevice) {
+      writeValue(buffer, value.index);
+    }    else if (value is YouTubePage) {
       buffer.putUint8(143);
-      writeValue(buffer, value.encode());
-    }    else if (value is MicrophoneDevice) {
+      writeValue(buffer, value.index);
+    }    else if (value is SystemInformation) {
       buffer.putUint8(144);
       writeValue(buffer, value.encode());
-    }    else if (value is DisplayDevice) {
+    }    else if (value is RecorderPermissions) {
       buffer.putUint8(145);
       writeValue(buffer, value.encode());
-    }    else if (value is WindowDevice) {
+    }    else if (value is CameraDevice) {
       buffer.putUint8(146);
       writeValue(buffer, value.encode());
-    }    else if (value is DeviceInventory) {
+    }    else if (value is MicrophoneDevice) {
       buffer.putUint8(147);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingConfiguration) {
+    }    else if (value is DisplayDevice) {
       buffer.putUint8(148);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingResult) {
+    }    else if (value is WindowDevice) {
       buffer.putUint8(149);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingStatus) {
+    }    else if (value is DeviceInventory) {
       buffer.putUint8(150);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingError) {
+    }    else if (value is RecordingConfiguration) {
       buffer.putUint8(151);
       writeValue(buffer, value.encode());
-    }    else if (value is ExportOptions) {
+    }    else if (value is RecordingResult) {
       buffer.putUint8(152);
       writeValue(buffer, value.encode());
-    }    else if (value is MediaFolderInfo) {
+    }    else if (value is RecordingStatus) {
       buffer.putUint8(153);
       writeValue(buffer, value.encode());
-    }    else if (value is FolderFile) {
+    }    else if (value is RecordingError) {
       buffer.putUint8(154);
       writeValue(buffer, value.encode());
-    }    else if (value is VoiceInfo) {
+    }    else if (value is ExportOptions) {
       buffer.putUint8(155);
       writeValue(buffer, value.encode());
-    }    else if (value is VoiceRequest) {
+    }    else if (value is MediaFolderInfo) {
       buffer.putUint8(156);
       writeValue(buffer, value.encode());
-    }    else if (value is AudioSpan) {
+    }    else if (value is FolderFile) {
       buffer.putUint8(157);
       writeValue(buffer, value.encode());
-    }    else if (value is AudioRequest) {
+    }    else if (value is VoiceInfo) {
       buffer.putUint8(158);
       writeValue(buffer, value.encode());
-    }    else if (value is QuietSection) {
+    }    else if (value is VoiceRequest) {
       buffer.putUint8(159);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeechRequest) {
+    }    else if (value is AudioSpan) {
       buffer.putUint8(160);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeechSegment) {
+    }    else if (value is AudioRequest) {
       buffer.putUint8(161);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeechResult) {
+    }    else if (value is QuietSection) {
       buffer.putUint8(162);
       writeValue(buffer, value.encode());
-    }    else if (value is FrameSample) {
+    }    else if (value is SpeechRequest) {
       buffer.putUint8(163);
       writeValue(buffer, value.encode());
-    }    else if (value is PhoneLinkStatus) {
+    }    else if (value is SpeechSegment) {
       buffer.putUint8(164);
       writeValue(buffer, value.encode());
-    }    else if (value is WebcamStatus) {
+    }    else if (value is SpeechResult) {
       buffer.putUint8(165);
+      writeValue(buffer, value.encode());
+    }    else if (value is FrameSample) {
+      buffer.putUint8(166);
+      writeValue(buffer, value.encode());
+    }    else if (value is PhoneLinkStatus) {
+      buffer.putUint8(167);
+      writeValue(buffer, value.encode());
+    }    else if (value is WebcamStatus) {
+      buffer.putUint8(168);
+      writeValue(buffer, value.encode());
+    }    else if (value is YouTubeAccount) {
+      buffer.putUint8(169);
+      writeValue(buffer, value.encode());
+    }    else if (value is YouTubeChannel) {
+      buffer.putUint8(170);
+      writeValue(buffer, value.encode());
+    }    else if (value is YouTubeChannelVideo) {
+      buffer.putUint8(171);
+      writeValue(buffer, value.encode());
+    }    else if (value is YouTubeVideo) {
+      buffer.putUint8(172);
+      writeValue(buffer, value.encode());
+    }    else if (value is YouTubeProgress) {
+      buffer.putUint8(173);
+      writeValue(buffer, value.encode());
+    }    else if (value is YouTubeUpload) {
+      buffer.putUint8(174);
+      writeValue(buffer, value.encode());
+    }    else if (value is YouTubeLink) {
+      buffer.putUint8(175);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -1946,55 +2475,78 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : WebcamState.values[value];
       case 141:
-        return SystemInformation.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : YouTubeVisibility.values[value];
       case 142:
-        return RecorderPermissions.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : YouTubeStage.values[value];
       case 143:
-        return CameraDevice.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : YouTubePage.values[value];
       case 144:
-        return MicrophoneDevice.decode(readValue(buffer)!);
+        return SystemInformation.decode(readValue(buffer)!);
       case 145:
-        return DisplayDevice.decode(readValue(buffer)!);
+        return RecorderPermissions.decode(readValue(buffer)!);
       case 146:
-        return WindowDevice.decode(readValue(buffer)!);
+        return CameraDevice.decode(readValue(buffer)!);
       case 147:
-        return DeviceInventory.decode(readValue(buffer)!);
+        return MicrophoneDevice.decode(readValue(buffer)!);
       case 148:
-        return RecordingConfiguration.decode(readValue(buffer)!);
+        return DisplayDevice.decode(readValue(buffer)!);
       case 149:
-        return RecordingResult.decode(readValue(buffer)!);
+        return WindowDevice.decode(readValue(buffer)!);
       case 150:
-        return RecordingStatus.decode(readValue(buffer)!);
+        return DeviceInventory.decode(readValue(buffer)!);
       case 151:
-        return RecordingError.decode(readValue(buffer)!);
+        return RecordingConfiguration.decode(readValue(buffer)!);
       case 152:
-        return ExportOptions.decode(readValue(buffer)!);
+        return RecordingResult.decode(readValue(buffer)!);
       case 153:
-        return MediaFolderInfo.decode(readValue(buffer)!);
+        return RecordingStatus.decode(readValue(buffer)!);
       case 154:
-        return FolderFile.decode(readValue(buffer)!);
+        return RecordingError.decode(readValue(buffer)!);
       case 155:
-        return VoiceInfo.decode(readValue(buffer)!);
+        return ExportOptions.decode(readValue(buffer)!);
       case 156:
-        return VoiceRequest.decode(readValue(buffer)!);
+        return MediaFolderInfo.decode(readValue(buffer)!);
       case 157:
-        return AudioSpan.decode(readValue(buffer)!);
+        return FolderFile.decode(readValue(buffer)!);
       case 158:
-        return AudioRequest.decode(readValue(buffer)!);
+        return VoiceInfo.decode(readValue(buffer)!);
       case 159:
-        return QuietSection.decode(readValue(buffer)!);
+        return VoiceRequest.decode(readValue(buffer)!);
       case 160:
-        return SpeechRequest.decode(readValue(buffer)!);
+        return AudioSpan.decode(readValue(buffer)!);
       case 161:
-        return SpeechSegment.decode(readValue(buffer)!);
+        return AudioRequest.decode(readValue(buffer)!);
       case 162:
-        return SpeechResult.decode(readValue(buffer)!);
+        return QuietSection.decode(readValue(buffer)!);
       case 163:
-        return FrameSample.decode(readValue(buffer)!);
+        return SpeechRequest.decode(readValue(buffer)!);
       case 164:
-        return PhoneLinkStatus.decode(readValue(buffer)!);
+        return SpeechSegment.decode(readValue(buffer)!);
       case 165:
+        return SpeechResult.decode(readValue(buffer)!);
+      case 166:
+        return FrameSample.decode(readValue(buffer)!);
+      case 167:
+        return PhoneLinkStatus.decode(readValue(buffer)!);
+      case 168:
         return WebcamStatus.decode(readValue(buffer)!);
+      case 169:
+        return YouTubeAccount.decode(readValue(buffer)!);
+      case 170:
+        return YouTubeChannel.decode(readValue(buffer)!);
+      case 171:
+        return YouTubeChannelVideo.decode(readValue(buffer)!);
+      case 172:
+        return YouTubeVideo.decode(readValue(buffer)!);
+      case 173:
+        return YouTubeProgress.decode(readValue(buffer)!);
+      case 174:
+        return YouTubeUpload.decode(readValue(buffer)!);
+      case 175:
+        return YouTubeLink.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -3727,6 +4279,25 @@ class ProjectApi {
     ;
   }
 
+  /// Makes an image from the project's assets the thumbnail. The file is copied as it is.
+  Future<String> setThumbnailFromAsset(String projectId, String assetId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.setThumbnailFromAsset$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId, assetId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
+  }
+
   Future<void> clearProjectThumbnail(String projectId) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.clearProjectThumbnail$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -4075,5 +4646,279 @@ abstract class WebcamEvents {
         });
       }
     }
+  }
+}
+
+/// Only the Mac app sets this up. Keys and tokens never cross to Flutter.
+class YouTubeApi {
+  /// Constructor for [YouTubeApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  YouTubeApi({
+      BinaryMessenger? binaryMessenger, 
+      String messageChannelSuffix = '', 
+      })
+      : pigeonVar_binaryMessenger = binaryMessenger,
+        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+
+  Future<YouTubeAccount> youTubeAccount() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.YouTubeApi.youTubeAccount$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as YouTubeAccount;
+  }
+
+  /// Asks for the JSON file of a Google "Desktop app" client. Cancelling changes nothing.
+  Future<YouTubeAccount> chooseYouTubeClient() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.YouTubeApi.chooseYouTubeClient$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as YouTubeAccount;
+  }
+
+  /// Opens Google's sign-in in the browser and waits for the answer.
+  Future<YouTubeAccount> connectYouTube() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.YouTubeApi.connectYouTube$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as YouTubeAccount;
+  }
+
+  Future<void> cancelYouTubeSignIn() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.YouTubeApi.cancelYouTubeSignIn$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<YouTubeAccount> disconnectYouTube() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.YouTubeApi.disconnectYouTube$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as YouTubeAccount;
+  }
+
+  /// Renders the open project and uploads it. Null when it was cancelled.
+  Future<YouTubeUpload?> uploadToYouTube(String projectId, YouTubeVideo video, ExportOptions options) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.YouTubeApi.uploadToYouTube$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId, video, options]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as YouTubeUpload?;
+  }
+
+  Future<YouTubeProgress> youTubeProgress() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.YouTubeApi.youTubeProgress$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as YouTubeProgress;
+  }
+
+  /// Stops an upload, or the thumbnail.
+  Future<void> cancelYouTubeUpload() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.YouTubeApi.cancelYouTubeUpload$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  /// Gives a video that is already on YouTube the project's own thumbnail. False when cancelled.
+  Future<bool> sendYouTubeThumbnail(String projectId, String videoId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.YouTubeApi.sendYouTubeThumbnail$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId, videoId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as bool;
+  }
+
+  Future<YouTubeLink?> youTubeLink(String projectId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.YouTubeApi.youTubeLink$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as YouTubeLink?;
+  }
+
+  /// Changes only what RECedit remembers, never the video. Null forgets the link.
+  Future<void> setYouTubeLink(String projectId, String? videoId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.YouTubeApi.setYouTubeLink$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId, videoId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> openYouTubePage(YouTubePage page, String? id) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.YouTubeApi.openYouTubePage$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[page, id]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  /// The connected channel and its newest videos. Only reads.
+  Future<YouTubeChannel> youTubeChannel() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.YouTubeApi.youTubeChannel$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as YouTubeChannel;
+  }
+
+  /// Moves the publishing time of a video that is still waiting for it.
+  Future<void> setYouTubePublishTime(String videoId, int publishAtMs) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.YouTubeApi.setYouTubePublishTime$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[videoId, publishAtMs]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
   }
 }

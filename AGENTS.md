@@ -36,6 +36,7 @@ clients) and `presentation/` (`controllers/`, `screens/`, `widgets/`). What feat
 | Recording setup and studio | `setupProvider` in `features/setup/`, `recordingProvider` in `features/studio/`; the test timer in `features/developer/` |
 | Phone as camera: laptop code dialog, phone screen | `features/phone_camera/presentation/`: `phone_camera_controller`, `pairing_dialog`, `webcam_screen` |
 | Silence removal, speech, analysis queue | `features/silence/`; in `features/editor/`, `presentation/controllers/analysis.dart`, `domain/speech.dart` |
+| YouTube upload (Mac): rules, connection and progress, upload dialog; Settings → YouTube | `features/youtube/` (`youtube_settings`, and `youtube_guide` with the same steps as `docs/YOUTUBE_SETUP.md`); the button is in the editor's `panels.dart`. Home → YouTube is `youtube_screen`; the link kept per project is `youtube_link_card`, the thumbnail of an uploaded video `youtube_thumbnail_dialog` |
 | MCP permissions and calls | `features/mcp/application/`: `mcp_state`, `mcp_notifier` (the only place that holds permissions), `integration` (runs the tools); tools in `domain/catalog` (`coreTools` are the ones listed by default), `tools`, `plans`, `inspect`, `control`; folder import and voices in `media_catalog`, `media_tools` |
 | MCP permission groups and dialog | `features/mcp/application/permissions.dart` (groups, hints, tools per permission), `presentation/widgets/permissions_dialog.dart` |
 | MCP settings and setup guide | `features/mcp/presentation/widgets/settings.dart`, `web_connection_guide.dart` |
@@ -47,7 +48,8 @@ Mac engine (`macos/Runner/`): `RecorderBridge.swift` (recording API);
 `EditorSession.swift`, `EditComposition.swift` (timeline rendering),
 `ProjectBridge.swift`, `MovieExport.swift`, `LoudnessMeter.swift` (export loudness),
 `MediaFolderStore.swift` (approved import and export folders), `VoiceService.swift` (text to speech),
-`AudioAnalysisService.swift`, `SpeechAnalysisService.swift`.
+`AudioAnalysisService.swift`, `SpeechAnalysisService.swift`. In `Media/Publishing`, `GoogleSignIn.swift`
+(sign-in, Keychain), `YouTubeUploader.swift` (resumable upload, thumbnail), `YouTubeChannelClient.swift`, `YouTubeBridge.swift` (`YouTubeApi`).
 
 Web engine: `web/recedit_media.js` (record, edit, export), `recedit_frames.js` (reads movies
 in order for export), `recedit_storage.js` (OPFS and IndexedDB), `recedit_mp4.js`.
@@ -122,13 +124,17 @@ Run independent suites in parallel. Run only the suites your change can affect.
 - Web recording must not depend on Flutter frames or `requestAnimationFrame`.
   Never call WebM MP4; MP4 comes from WebCodecs and `recedit_mp4.js`.
 - No FFmpeg, third-party recording packages, remote backends, cloud services or
-  embedded AI generation.
+  embedded AI generation. The one exception: YouTube, when the user uploads or opens the YouTube page.
 
 ## MCP and privacy rules
 
 - The phone camera is the only feature that opens a port to the local network: only while a
   code is shown or a phone is being paired, and for up to two minutes after the link drops so
   the same phone can return. For one phone, always encrypted, with a one-use code. Keep it separate from MCP and never widen it without asking.
+- YouTube: the Mac talks straight to Google, only for a sign-in, an upload, a thumbnail, a new
+  publishing time or a disconnect the user starts, and to read their channel while the YouTube page is open. The user brings their own Google client; never put one in this public repository. Keys and
+  tokens stay in the Keychain and never reach Flutter, logs or MCP. MCP clients cannot upload. The access would allow deleting videos; RECedit never does that. Sign-in
+  uses the system browser, PKCE and a one-time listener on 127.0.0.1. New uploads start as private.
 - MCP is optional and off by default, bound to loopback only, authenticated with
   Keychain-backed credentials (pairing code and Bearer token for the web bridge),
   Origin-checked, scoped to permitted projects, and asks before applying changes

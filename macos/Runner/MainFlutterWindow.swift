@@ -4,6 +4,7 @@ import FlutterMacOS
 class MainFlutterWindow: NSWindow {
   private var projects: ProjectBridge?
   private var recorderBridge: RecorderBridge?
+  private var youTube: YouTubeBridge?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -23,6 +24,10 @@ class MainFlutterWindow: NSWindow {
     self.projects = projects
     (NSApp.delegate as? AppDelegate)?.projects = projects
     ProjectApiSetup.setUp(binaryMessenger: messenger, api: projects)
+    let youTube = YouTubeBridge(projects: projects)
+    projects.youTube = youTube
+    self.youTube = youTube
+    YouTubeApiSetup.setUp(binaryMessenger: messenger, api: youTube)
     recorderBridge = bridge
     RecorderHostApiSetup.setUp(binaryMessenger: messenger, api: bridge)
     PhoneCameraApiSetup.setUp(binaryMessenger: messenger, api: bridge)
@@ -43,6 +48,7 @@ class MainFlutterWindow: NSWindow {
     if let controller = contentViewController as? FlutterViewController {
       ProjectApiSetup.setUp(binaryMessenger: controller.engine.binaryMessenger, api: nil)
       RecorderHostApiSetup.setUp(binaryMessenger: controller.engine.binaryMessenger, api: nil)
+      YouTubeApiSetup.setUp(binaryMessenger: controller.engine.binaryMessenger, api: nil)
     }
     recorderBridge = nil
     super.close()

@@ -381,6 +381,7 @@ const thumbnailTools = <String>{
   'commit_thumbnail_upload',
   'abort_thumbnail_upload',
   'set_project_thumbnail',
+  'set_thumbnail_from_asset',
   'clear_project_thumbnail',
 };
 const projectV2 = <String>{
@@ -402,6 +403,7 @@ const coreTools = <String>{
   'list_timeline_clips',
   'list_project_assets',
   ...mediaToolNames,
+  'set_thumbnail_from_asset',
   'begin_visual_upload',
   'append_visual_chunk',
   'commit_asset_upload',
@@ -1105,6 +1107,7 @@ Spec extendedSchema(String n) {
     need('mimeType', thumbnailMimeType);
     need('dataBase64', visualInlineData);
   }
+  if (n == 'set_thumbnail_from_asset') need('assetId', string);
   if (n == 'clear_project_thumbnail') {
     args.addAll({
       'previewOnly': flag,
