@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/widgets/brand_logo.dart';
 import '../../../../core/platform/media_widgets.dart';
 import '../../../../core/theme/desktop.dart';
 import '../../../editor/presentation/controllers/editor_controller.dart';
@@ -93,7 +94,8 @@ class _YouTubeThumbnailDialogState
     return PopScope(
       canPop: !sending,
       child: AlertDialog(
-        title: Text(
+        title: BrandTitle(
+          Brand.youTube,
           done ? 'Thumbnail updated' : 'Use this thumbnail on YouTube',
         ),
         content: SizedBox(

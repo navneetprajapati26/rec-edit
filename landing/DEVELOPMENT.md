@@ -17,7 +17,7 @@ relative to `landing/` unless they start with `../`.
 - The `formats` list in `app/page.jsx` draws each canvas from the built-in layouts in
   `../lib/features/editor/domain/edit_model.dart`. Update both together.
 - `app/PlatformLogos.jsx` holds the platform logos as inline single-color SVG paths
-  from Simple Icons. RECedit exports files. Only the Mac app uploads, and only to YouTube, so
+  from Simple Icons. RECedit exports files. Only the Mac app uploads, and only to YouTube and Instagram, so
   keep the copy clear about that. The footer carries the trademark note.
   In the hero they are the round bubbles under the screenshot.
 - `app/StudioTour.jsx` is the six-step tour. Each step has one screenshot and close-up

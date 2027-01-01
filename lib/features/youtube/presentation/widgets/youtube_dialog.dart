@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/widgets/brand_logo.dart';
 import '../../../../core/theme/desktop.dart';
 import '../../../../core/widgets/controls.dart';
 import '../../../../generated/recorder.g.dart';
@@ -121,7 +122,7 @@ class _YouTubeDialogState extends ConsumerState<YouTubeDialog> {
     return PopScope(
       canPop: !working,
       child: AlertDialog(
-        title: Text(heading),
+        title: BrandTitle(Brand.youTube, heading),
         content: SizedBox(
           width: 480,
           child: SingleChildScrollView(

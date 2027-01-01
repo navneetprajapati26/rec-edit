@@ -305,6 +305,22 @@ enum YouTubePage: Int, CaseIterable {
   case channel = 3
 }
 
+enum InstagramStage: Int, CaseIterable {
+  case idle = 0
+  case rendering = 1
+  case uploading = 2
+  case processing = 3
+  case publishing = 4
+}
+
+/// Pages that open in the browser.
+enum InstagramPage: Int, CaseIterable {
+  case createPage = 0
+  case createApp = 1
+  case apps = 2
+  case post = 3
+}
+
 /// Generated class from Pigeon that represents data sent in messages.
 struct SystemInformation: Hashable, CustomStringConvertible {
   var macOSVersion: String
@@ -2043,6 +2059,182 @@ struct YouTubeLink: Hashable, CustomStringConvertible {
   }
 }
 
+/// Generated class from Pigeon that represents data sent in messages.
+struct InstagramAccount: Hashable, CustomStringConvertible {
+  /// The user's own Meta app was added. Its secret never comes here.
+  var hasApp: Bool
+  var connected: Bool
+  var username: String? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> InstagramAccount? {
+    let hasApp = pigeonVar_list[0] as! Bool
+    let connected = pigeonVar_list[1] as! Bool
+    let username: String? = nilOrValue(pigeonVar_list[2])
+
+    return InstagramAccount(
+      hasApp: hasApp,
+      connected: connected,
+      username: username
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      hasApp,
+      connected,
+      username,
+    ]
+  }
+  static func == (lhs: InstagramAccount, rhs: InstagramAccount) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.hasApp, rhs.hasApp) && RecorderPigeonInternal.deepEquals(lhs.connected, rhs.connected) && RecorderPigeonInternal.deepEquals(lhs.username, rhs.username)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("InstagramAccount")
+    RecorderPigeonInternal.deepHash(value: hasApp, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: connected, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: username, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "InstagramAccount(hasApp: \(String(describing: hasApp)), connected: \(String(describing: connected)), username: \(String(describing: username)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct InstagramReel: Hashable, CustomStringConvertible {
+  var caption: String
+  /// The frame that Instagram shows as the cover.
+  var coverMs: Int64
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> InstagramReel? {
+    let caption = pigeonVar_list[0] as! String
+    let coverMs = pigeonVar_list[1] as! Int64
+
+    return InstagramReel(
+      caption: caption,
+      coverMs: coverMs
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      caption,
+      coverMs,
+    ]
+  }
+  static func == (lhs: InstagramReel, rhs: InstagramReel) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.caption, rhs.caption) && RecorderPigeonInternal.deepEquals(lhs.coverMs, rhs.coverMs)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("InstagramReel")
+    RecorderPigeonInternal.deepHash(value: caption, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: coverMs, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "InstagramReel(caption: \(String(describing: caption)), coverMs: \(String(describing: coverMs)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct InstagramProgress: Hashable, CustomStringConvertible {
+  var stage: InstagramStage
+  var fraction: Double
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> InstagramProgress? {
+    let stage = pigeonVar_list[0] as! InstagramStage
+    let fraction = pigeonVar_list[1] as! Double
+
+    return InstagramProgress(
+      stage: stage,
+      fraction: fraction
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      stage,
+      fraction,
+    ]
+  }
+  static func == (lhs: InstagramProgress, rhs: InstagramProgress) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.stage, rhs.stage) && RecorderPigeonInternal.deepEquals(lhs.fraction, rhs.fraction)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("InstagramProgress")
+    RecorderPigeonInternal.deepHash(value: stage, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: fraction, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "InstagramProgress(stage: \(String(describing: stage)), fraction: \(String(describing: fraction)))"
+  }
+}
+
+/// The project's Reel.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct InstagramPost: Hashable, CustomStringConvertible {
+  /// Null when Instagram published the Reel but gave no link.
+  var url: String? = nil
+  var username: String? = nil
+  /// Null for a link that the user added.
+  var publishedMs: Int64? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> InstagramPost? {
+    let url: String? = nilOrValue(pigeonVar_list[0])
+    let username: String? = nilOrValue(pigeonVar_list[1])
+    let publishedMs: Int64? = nilOrValue(pigeonVar_list[2])
+
+    return InstagramPost(
+      url: url,
+      username: username,
+      publishedMs: publishedMs
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      url,
+      username,
+      publishedMs,
+    ]
+  }
+  static func == (lhs: InstagramPost, rhs: InstagramPost) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.url, rhs.url) && RecorderPigeonInternal.deepEquals(lhs.username, rhs.username) && RecorderPigeonInternal.deepEquals(lhs.publishedMs, rhs.publishedMs)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("InstagramPost")
+    RecorderPigeonInternal.deepHash(value: url, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: username, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: publishedMs, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "InstagramPost(url: \(String(describing: url)), username: \(String(describing: username)), publishedMs: \(String(describing: publishedMs)))"
+  }
+}
+
 private class RecorderPigeonCodecReader: FlutterStandardReader {
   override func readValue(ofType type: UInt8) -> Any? {
     switch type {
@@ -2137,69 +2329,89 @@ private class RecorderPigeonCodecReader: FlutterStandardReader {
       }
       return nil
     case 144:
-      return SystemInformation.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return InstagramStage(rawValue: enumResultAsInt)
+      }
+      return nil
     case 145:
-      return RecorderPermissions.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return InstagramPage(rawValue: enumResultAsInt)
+      }
+      return nil
     case 146:
-      return CameraDevice.fromList(self.readValue() as! [Any?])
+      return SystemInformation.fromList(self.readValue() as! [Any?])
     case 147:
-      return MicrophoneDevice.fromList(self.readValue() as! [Any?])
+      return RecorderPermissions.fromList(self.readValue() as! [Any?])
     case 148:
-      return DisplayDevice.fromList(self.readValue() as! [Any?])
+      return CameraDevice.fromList(self.readValue() as! [Any?])
     case 149:
-      return WindowDevice.fromList(self.readValue() as! [Any?])
+      return MicrophoneDevice.fromList(self.readValue() as! [Any?])
     case 150:
-      return DeviceInventory.fromList(self.readValue() as! [Any?])
+      return DisplayDevice.fromList(self.readValue() as! [Any?])
     case 151:
-      return RecordingConfiguration.fromList(self.readValue() as! [Any?])
+      return WindowDevice.fromList(self.readValue() as! [Any?])
     case 152:
-      return RecordingResult.fromList(self.readValue() as! [Any?])
+      return DeviceInventory.fromList(self.readValue() as! [Any?])
     case 153:
-      return RecordingStatus.fromList(self.readValue() as! [Any?])
+      return RecordingConfiguration.fromList(self.readValue() as! [Any?])
     case 154:
-      return RecordingError.fromList(self.readValue() as! [Any?])
+      return RecordingResult.fromList(self.readValue() as! [Any?])
     case 155:
-      return ExportOptions.fromList(self.readValue() as! [Any?])
+      return RecordingStatus.fromList(self.readValue() as! [Any?])
     case 156:
-      return MediaFolderInfo.fromList(self.readValue() as! [Any?])
+      return RecordingError.fromList(self.readValue() as! [Any?])
     case 157:
-      return FolderFile.fromList(self.readValue() as! [Any?])
+      return ExportOptions.fromList(self.readValue() as! [Any?])
     case 158:
-      return VoiceInfo.fromList(self.readValue() as! [Any?])
+      return MediaFolderInfo.fromList(self.readValue() as! [Any?])
     case 159:
-      return VoiceRequest.fromList(self.readValue() as! [Any?])
+      return FolderFile.fromList(self.readValue() as! [Any?])
     case 160:
-      return AudioSpan.fromList(self.readValue() as! [Any?])
+      return VoiceInfo.fromList(self.readValue() as! [Any?])
     case 161:
-      return AudioRequest.fromList(self.readValue() as! [Any?])
+      return VoiceRequest.fromList(self.readValue() as! [Any?])
     case 162:
-      return QuietSection.fromList(self.readValue() as! [Any?])
+      return AudioSpan.fromList(self.readValue() as! [Any?])
     case 163:
-      return SpeechRequest.fromList(self.readValue() as! [Any?])
+      return AudioRequest.fromList(self.readValue() as! [Any?])
     case 164:
-      return SpeechSegment.fromList(self.readValue() as! [Any?])
+      return QuietSection.fromList(self.readValue() as! [Any?])
     case 165:
-      return SpeechResult.fromList(self.readValue() as! [Any?])
+      return SpeechRequest.fromList(self.readValue() as! [Any?])
     case 166:
-      return FrameSample.fromList(self.readValue() as! [Any?])
+      return SpeechSegment.fromList(self.readValue() as! [Any?])
     case 167:
-      return PhoneLinkStatus.fromList(self.readValue() as! [Any?])
+      return SpeechResult.fromList(self.readValue() as! [Any?])
     case 168:
-      return WebcamStatus.fromList(self.readValue() as! [Any?])
+      return FrameSample.fromList(self.readValue() as! [Any?])
     case 169:
-      return YouTubeAccount.fromList(self.readValue() as! [Any?])
+      return PhoneLinkStatus.fromList(self.readValue() as! [Any?])
     case 170:
-      return YouTubeChannel.fromList(self.readValue() as! [Any?])
+      return WebcamStatus.fromList(self.readValue() as! [Any?])
     case 171:
-      return YouTubeChannelVideo.fromList(self.readValue() as! [Any?])
+      return YouTubeAccount.fromList(self.readValue() as! [Any?])
     case 172:
-      return YouTubeVideo.fromList(self.readValue() as! [Any?])
+      return YouTubeChannel.fromList(self.readValue() as! [Any?])
     case 173:
-      return YouTubeProgress.fromList(self.readValue() as! [Any?])
+      return YouTubeChannelVideo.fromList(self.readValue() as! [Any?])
     case 174:
-      return YouTubeUpload.fromList(self.readValue() as! [Any?])
+      return YouTubeVideo.fromList(self.readValue() as! [Any?])
     case 175:
+      return YouTubeProgress.fromList(self.readValue() as! [Any?])
+    case 176:
+      return YouTubeUpload.fromList(self.readValue() as! [Any?])
+    case 177:
       return YouTubeLink.fromList(self.readValue() as! [Any?])
+    case 178:
+      return InstagramAccount.fromList(self.readValue() as! [Any?])
+    case 179:
+      return InstagramReel.fromList(self.readValue() as! [Any?])
+    case 180:
+      return InstagramProgress.fromList(self.readValue() as! [Any?])
+    case 181:
+      return InstagramPost.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -2253,101 +2465,119 @@ private class RecorderPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? YouTubePage {
       super.writeByte(143)
       super.writeValue(value.rawValue)
-    } else if let value = value as? SystemInformation {
+    } else if let value = value as? InstagramStage {
       super.writeByte(144)
-      super.writeValue(value.toList())
-    } else if let value = value as? RecorderPermissions {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? InstagramPage {
       super.writeByte(145)
-      super.writeValue(value.toList())
-    } else if let value = value as? CameraDevice {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? SystemInformation {
       super.writeByte(146)
       super.writeValue(value.toList())
-    } else if let value = value as? MicrophoneDevice {
+    } else if let value = value as? RecorderPermissions {
       super.writeByte(147)
       super.writeValue(value.toList())
-    } else if let value = value as? DisplayDevice {
+    } else if let value = value as? CameraDevice {
       super.writeByte(148)
       super.writeValue(value.toList())
-    } else if let value = value as? WindowDevice {
+    } else if let value = value as? MicrophoneDevice {
       super.writeByte(149)
       super.writeValue(value.toList())
-    } else if let value = value as? DeviceInventory {
+    } else if let value = value as? DisplayDevice {
       super.writeByte(150)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingConfiguration {
+    } else if let value = value as? WindowDevice {
       super.writeByte(151)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingResult {
+    } else if let value = value as? DeviceInventory {
       super.writeByte(152)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingStatus {
+    } else if let value = value as? RecordingConfiguration {
       super.writeByte(153)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingError {
+    } else if let value = value as? RecordingResult {
       super.writeByte(154)
       super.writeValue(value.toList())
-    } else if let value = value as? ExportOptions {
+    } else if let value = value as? RecordingStatus {
       super.writeByte(155)
       super.writeValue(value.toList())
-    } else if let value = value as? MediaFolderInfo {
+    } else if let value = value as? RecordingError {
       super.writeByte(156)
       super.writeValue(value.toList())
-    } else if let value = value as? FolderFile {
+    } else if let value = value as? ExportOptions {
       super.writeByte(157)
       super.writeValue(value.toList())
-    } else if let value = value as? VoiceInfo {
+    } else if let value = value as? MediaFolderInfo {
       super.writeByte(158)
       super.writeValue(value.toList())
-    } else if let value = value as? VoiceRequest {
+    } else if let value = value as? FolderFile {
       super.writeByte(159)
       super.writeValue(value.toList())
-    } else if let value = value as? AudioSpan {
+    } else if let value = value as? VoiceInfo {
       super.writeByte(160)
       super.writeValue(value.toList())
-    } else if let value = value as? AudioRequest {
+    } else if let value = value as? VoiceRequest {
       super.writeByte(161)
       super.writeValue(value.toList())
-    } else if let value = value as? QuietSection {
+    } else if let value = value as? AudioSpan {
       super.writeByte(162)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechRequest {
+    } else if let value = value as? AudioRequest {
       super.writeByte(163)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechSegment {
+    } else if let value = value as? QuietSection {
       super.writeByte(164)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechResult {
+    } else if let value = value as? SpeechRequest {
       super.writeByte(165)
       super.writeValue(value.toList())
-    } else if let value = value as? FrameSample {
+    } else if let value = value as? SpeechSegment {
       super.writeByte(166)
       super.writeValue(value.toList())
-    } else if let value = value as? PhoneLinkStatus {
+    } else if let value = value as? SpeechResult {
       super.writeByte(167)
       super.writeValue(value.toList())
-    } else if let value = value as? WebcamStatus {
+    } else if let value = value as? FrameSample {
       super.writeByte(168)
       super.writeValue(value.toList())
-    } else if let value = value as? YouTubeAccount {
+    } else if let value = value as? PhoneLinkStatus {
       super.writeByte(169)
       super.writeValue(value.toList())
-    } else if let value = value as? YouTubeChannel {
+    } else if let value = value as? WebcamStatus {
       super.writeByte(170)
       super.writeValue(value.toList())
-    } else if let value = value as? YouTubeChannelVideo {
+    } else if let value = value as? YouTubeAccount {
       super.writeByte(171)
       super.writeValue(value.toList())
-    } else if let value = value as? YouTubeVideo {
+    } else if let value = value as? YouTubeChannel {
       super.writeByte(172)
       super.writeValue(value.toList())
-    } else if let value = value as? YouTubeProgress {
+    } else if let value = value as? YouTubeChannelVideo {
       super.writeByte(173)
       super.writeValue(value.toList())
-    } else if let value = value as? YouTubeUpload {
+    } else if let value = value as? YouTubeVideo {
       super.writeByte(174)
       super.writeValue(value.toList())
-    } else if let value = value as? YouTubeLink {
+    } else if let value = value as? YouTubeProgress {
       super.writeByte(175)
+      super.writeValue(value.toList())
+    } else if let value = value as? YouTubeUpload {
+      super.writeByte(176)
+      super.writeValue(value.toList())
+    } else if let value = value as? YouTubeLink {
+      super.writeByte(177)
+      super.writeValue(value.toList())
+    } else if let value = value as? InstagramAccount {
+      super.writeByte(178)
+      super.writeValue(value.toList())
+    } else if let value = value as? InstagramReel {
+      super.writeByte(179)
+      super.writeValue(value.toList())
+    } else if let value = value as? InstagramProgress {
+      super.writeByte(180)
+      super.writeValue(value.toList())
+    } else if let value = value as? InstagramPost {
+      super.writeByte(181)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -4701,6 +4931,210 @@ class YouTubeApiSetup {
       }
     } else {
       setYouTubePublishTimeChannel.setMessageHandler(nil)
+    }
+  }
+}
+/// Only the Mac app sets this up. The app secret and tokens never cross to Flutter.
+///
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol InstagramApi {
+  func instagramAccount() async throws -> InstagramAccount
+  /// Asks for the id and secret of the user's Meta app in a Mac window. Cancelling changes nothing.
+  func enterInstagramApp() async throws -> InstagramAccount
+  /// Opens Facebook's sign-in in the browser and waits for the answer.
+  func connectInstagram() async throws -> InstagramAccount
+  func cancelInstagramSignIn() throws
+  func disconnectInstagram() async throws -> InstagramAccount
+  /// Renders the open project and publishes it as a Reel. Null when it was cancelled before publishing.
+  func publishToInstagram(projectId: String, reel: InstagramReel, options: ExportOptions) async throws -> InstagramPost?
+  func instagramProgress() throws -> InstagramProgress
+  /// Does nothing any more once Instagram was asked to publish.
+  func cancelInstagramUpload() throws
+  func instagramPost(projectId: String) async throws -> InstagramPost?
+  /// Changes only what RECedit remembers, never the Reel. Null forgets it.
+  func setInstagramPost(projectId: String, url: String?) async throws
+  func openInstagramPage(page: InstagramPage, url: String?) throws
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class InstagramApiSetup {
+  static var codec: FlutterStandardMessageCodec { RecorderPigeonCodec.shared }
+  /// Sets up an instance of `InstagramApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: InstagramApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let instagramAccountChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.InstagramApi.instagramAccount\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      instagramAccountChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.instagramAccount()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      instagramAccountChannel.setMessageHandler(nil)
+    }
+    /// Asks for the id and secret of the user's Meta app in a Mac window. Cancelling changes nothing.
+    let enterInstagramAppChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.InstagramApi.enterInstagramApp\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      enterInstagramAppChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.enterInstagramApp()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      enterInstagramAppChannel.setMessageHandler(nil)
+    }
+    /// Opens Facebook's sign-in in the browser and waits for the answer.
+    let connectInstagramChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.InstagramApi.connectInstagram\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      connectInstagramChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.connectInstagram()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      connectInstagramChannel.setMessageHandler(nil)
+    }
+    let cancelInstagramSignInChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.InstagramApi.cancelInstagramSignIn\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      cancelInstagramSignInChannel.setMessageHandler { _, reply in
+        do {
+          try api.cancelInstagramSignIn()
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      cancelInstagramSignInChannel.setMessageHandler(nil)
+    }
+    let disconnectInstagramChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.InstagramApi.disconnectInstagram\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      disconnectInstagramChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.disconnectInstagram()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      disconnectInstagramChannel.setMessageHandler(nil)
+    }
+    /// Renders the open project and publishes it as a Reel. Null when it was cancelled before publishing.
+    let publishToInstagramChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.InstagramApi.publishToInstagram\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      publishToInstagramChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let reelArg = args[1] as! InstagramReel
+        let optionsArg = args[2] as! ExportOptions
+        Task { @MainActor in
+          do {
+            let result = try await api.publishToInstagram(projectId: projectIdArg, reel: reelArg, options: optionsArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      publishToInstagramChannel.setMessageHandler(nil)
+    }
+    let instagramProgressChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.InstagramApi.instagramProgress\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      instagramProgressChannel.setMessageHandler { _, reply in
+        do {
+          let result = try api.instagramProgress()
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      instagramProgressChannel.setMessageHandler(nil)
+    }
+    /// Does nothing any more once Instagram was asked to publish.
+    let cancelInstagramUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.InstagramApi.cancelInstagramUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      cancelInstagramUploadChannel.setMessageHandler { _, reply in
+        do {
+          try api.cancelInstagramUpload()
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      cancelInstagramUploadChannel.setMessageHandler(nil)
+    }
+    let instagramPostChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.InstagramApi.instagramPost\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      instagramPostChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.instagramPost(projectId: projectIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      instagramPostChannel.setMessageHandler(nil)
+    }
+    /// Changes only what RECedit remembers, never the Reel. Null forgets it.
+    let setInstagramPostChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.InstagramApi.setInstagramPost\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setInstagramPostChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let urlArg: String? = nilOrValue(args[1])
+        Task { @MainActor in
+          do {
+            try await api.setInstagramPost(projectId: projectIdArg, url: urlArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      setInstagramPostChannel.setMessageHandler(nil)
+    }
+    let openInstagramPageChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.InstagramApi.openInstagramPage\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      openInstagramPageChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let pageArg = args[0] as! InstagramPage
+        let urlArg: String? = nilOrValue(args[1])
+        do {
+          try api.openInstagramPage(page: pageArg, url: urlArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      openInstagramPageChannel.setMessageHandler(nil)
     }
   }
 }

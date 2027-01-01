@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:recedit/core/widgets/brand_logo.dart';
 import 'package:recedit/core/platform/native_backend.dart';
 import 'package:recedit/core/platform/platform_selection.dart';
 import 'package:recedit/core/platform/portable_project.dart';
@@ -513,7 +514,7 @@ void main() {
           expect(find.text('MCP Integration'), findsNothing);
 
           // Home has a YouTube button only while it is connected.
-          expect(find.byIcon(Icons.smart_display_rounded), findsNothing);
+          expect(find.byType(BrandLogo), findsNothing);
           await tester.tap(
             find.byIcon(Icons.settings_rounded).first,
           );
@@ -577,7 +578,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.smart_display_rounded));
+      await tester.tap(find.byType(BrandLogo));
       await tester.pumpAndSettle();
       expect(find.text('Connect again'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.settings_rounded).first);

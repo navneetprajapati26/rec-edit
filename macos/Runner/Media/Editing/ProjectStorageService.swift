@@ -1220,6 +1220,29 @@ actor ProjectStorageService {
     }
   }
 
+  /// The project's Reel. Kept like the video on YouTube, in its own file.
+  struct InstagramRecord: Codable, Equatable {
+    var version = 1
+    var url: String?
+    var username: String?
+    var publishedMs: Int64?
+  }
+
+  func instagramRecord(_ id: String) throws -> InstagramRecord? {
+    let url = try location(id).appendingPathComponent("instagram.json")
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    return try? JSONDecoder().decode(InstagramRecord.self, from: data)
+  }
+
+  func saveInstagramRecord(_ record: InstagramRecord?, for id: String) throws {
+    let url = try location(id).appendingPathComponent("instagram.json")
+    if let record {
+      try JSONEncoder().encode(record).write(to: url, options: .atomic)
+    } else if fm.fileExists(atPath: url.path) {
+      try fm.removeItem(at: url)
+    }
+  }
+
   func projectThumbnailURL(_ id: String) throws -> URL? {
     let folder = try location(id)
     let project = try Self.read(folder)

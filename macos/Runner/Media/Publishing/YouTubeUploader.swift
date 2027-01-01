@@ -291,7 +291,7 @@ struct YouTubeThumbnail: Equatable {
   }
 }
 
-private final class SendWatcher: NSObject, URLSessionTaskDelegate {
+final class SendWatcher: NSObject, URLSessionTaskDelegate {
   private let sent: @Sendable (Int64) -> Void
   init(_ sent: @escaping @Sendable (Int64) -> Void) { self.sent = sent }
 

@@ -436,6 +436,38 @@ enum class YouTubePage(val raw: Int) {
   }
 }
 
+enum class InstagramStage(val raw: Int) {
+  IDLE(0),
+  RENDERING(1),
+  UPLOADING(2),
+  PROCESSING(3),
+  PUBLISHING(4);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): InstagramStage? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+/** Pages that open in the browser. */
+enum class InstagramPage(val raw: Int) {
+  CREATE_PAGE(0),
+  CREATE_APP(1),
+  APPS(2),
+  POST(3);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): InstagramPage? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
 /** Generated class from Pigeon that represents data sent in messages. */
 data class SystemInformation (
   val macOSVersion: String,
@@ -2120,6 +2152,186 @@ data class YouTubeLink (
     return "YouTubeLink(videoId=$videoId, channel=$channel, visibility=$visibility, publishAtMs=$publishAtMs, uploadedMs=$uploadedMs)"
   }
 }
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class InstagramAccount (
+  /** The user's own Meta app was added. Its secret never comes here. */
+  val hasApp: Boolean,
+  val connected: Boolean,
+  val username: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): InstagramAccount {
+      val hasApp = pigeonVar_list[0] as Boolean
+      val connected = pigeonVar_list[1] as Boolean
+      val username = pigeonVar_list[2] as String?
+      return InstagramAccount(hasApp, connected, username)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      hasApp,
+      connected,
+      username,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as InstagramAccount
+    return RecorderPigeonUtils.deepEquals(this.hasApp, other.hasApp) && RecorderPigeonUtils.deepEquals(this.connected, other.connected) && RecorderPigeonUtils.deepEquals(this.username, other.username)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.hasApp)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.connected)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.username)
+    return result
+  }
+  override fun toString(): String {
+    return "InstagramAccount(hasApp=$hasApp, connected=$connected, username=$username)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class InstagramReel (
+  val caption: String,
+  /** The frame that Instagram shows as the cover. */
+  val coverMs: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): InstagramReel {
+      val caption = pigeonVar_list[0] as String
+      val coverMs = pigeonVar_list[1] as Long
+      return InstagramReel(caption, coverMs)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      caption,
+      coverMs,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as InstagramReel
+    return RecorderPigeonUtils.deepEquals(this.caption, other.caption) && RecorderPigeonUtils.deepEquals(this.coverMs, other.coverMs)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.caption)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.coverMs)
+    return result
+  }
+  override fun toString(): String {
+    return "InstagramReel(caption=$caption, coverMs=$coverMs)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class InstagramProgress (
+  val stage: InstagramStage,
+  val fraction: Double
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): InstagramProgress {
+      val stage = pigeonVar_list[0] as InstagramStage
+      val fraction = pigeonVar_list[1] as Double
+      return InstagramProgress(stage, fraction)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      stage,
+      fraction,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as InstagramProgress
+    return RecorderPigeonUtils.deepEquals(this.stage, other.stage) && RecorderPigeonUtils.deepEquals(this.fraction, other.fraction)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.stage)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.fraction)
+    return result
+  }
+  override fun toString(): String {
+    return "InstagramProgress(stage=$stage, fraction=$fraction)"
+  }
+}
+
+/**
+ * The project's Reel.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class InstagramPost (
+  /** Null when Instagram published the Reel but gave no link. */
+  val url: String? = null,
+  val username: String? = null,
+  /** Null for a link that the user added. */
+  val publishedMs: Long? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): InstagramPost {
+      val url = pigeonVar_list[0] as String?
+      val username = pigeonVar_list[1] as String?
+      val publishedMs = pigeonVar_list[2] as Long?
+      return InstagramPost(url, username, publishedMs)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      url,
+      username,
+      publishedMs,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as InstagramPost
+    return RecorderPigeonUtils.deepEquals(this.url, other.url) && RecorderPigeonUtils.deepEquals(this.username, other.username) && RecorderPigeonUtils.deepEquals(this.publishedMs, other.publishedMs)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.url)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.username)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.publishedMs)
+    return result
+  }
+  override fun toString(): String {
+    return "InstagramPost(url=$url, username=$username, publishedMs=$publishedMs)"
+  }
+}
 private open class RecorderPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -2199,163 +2411,193 @@ private open class RecorderPigeonCodec : StandardMessageCodec() {
         }
       }
       144.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          SystemInformation.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          InstagramStage.ofRaw(it.toInt())
         }
       }
       145.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          RecorderPermissions.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          InstagramPage.ofRaw(it.toInt())
         }
       }
       146.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          CameraDevice.fromList(it)
+          SystemInformation.fromList(it)
         }
       }
       147.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          MicrophoneDevice.fromList(it)
+          RecorderPermissions.fromList(it)
         }
       }
       148.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          DisplayDevice.fromList(it)
+          CameraDevice.fromList(it)
         }
       }
       149.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          WindowDevice.fromList(it)
+          MicrophoneDevice.fromList(it)
         }
       }
       150.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          DeviceInventory.fromList(it)
+          DisplayDevice.fromList(it)
         }
       }
       151.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingConfiguration.fromList(it)
+          WindowDevice.fromList(it)
         }
       }
       152.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingResult.fromList(it)
+          DeviceInventory.fromList(it)
         }
       }
       153.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingStatus.fromList(it)
+          RecordingConfiguration.fromList(it)
         }
       }
       154.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingError.fromList(it)
+          RecordingResult.fromList(it)
         }
       }
       155.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportOptions.fromList(it)
+          RecordingStatus.fromList(it)
         }
       }
       156.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          MediaFolderInfo.fromList(it)
+          RecordingError.fromList(it)
         }
       }
       157.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          FolderFile.fromList(it)
+          ExportOptions.fromList(it)
         }
       }
       158.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VoiceInfo.fromList(it)
+          MediaFolderInfo.fromList(it)
         }
       }
       159.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VoiceRequest.fromList(it)
+          FolderFile.fromList(it)
         }
       }
       160.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AudioSpan.fromList(it)
+          VoiceInfo.fromList(it)
         }
       }
       161.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AudioRequest.fromList(it)
+          VoiceRequest.fromList(it)
         }
       }
       162.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          QuietSection.fromList(it)
+          AudioSpan.fromList(it)
         }
       }
       163.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeechRequest.fromList(it)
+          AudioRequest.fromList(it)
         }
       }
       164.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeechSegment.fromList(it)
+          QuietSection.fromList(it)
         }
       }
       165.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeechResult.fromList(it)
+          SpeechRequest.fromList(it)
         }
       }
       166.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          FrameSample.fromList(it)
+          SpeechSegment.fromList(it)
         }
       }
       167.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PhoneLinkStatus.fromList(it)
+          SpeechResult.fromList(it)
         }
       }
       168.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          WebcamStatus.fromList(it)
+          FrameSample.fromList(it)
         }
       }
       169.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          YouTubeAccount.fromList(it)
+          PhoneLinkStatus.fromList(it)
         }
       }
       170.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          YouTubeChannel.fromList(it)
+          WebcamStatus.fromList(it)
         }
       }
       171.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          YouTubeChannelVideo.fromList(it)
+          YouTubeAccount.fromList(it)
         }
       }
       172.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          YouTubeVideo.fromList(it)
+          YouTubeChannel.fromList(it)
         }
       }
       173.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          YouTubeProgress.fromList(it)
+          YouTubeChannelVideo.fromList(it)
         }
       }
       174.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          YouTubeUpload.fromList(it)
+          YouTubeVideo.fromList(it)
         }
       }
       175.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
+          YouTubeProgress.fromList(it)
+        }
+      }
+      176.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          YouTubeUpload.fromList(it)
+        }
+      }
+      177.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
           YouTubeLink.fromList(it)
+        }
+      }
+      178.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          InstagramAccount.fromList(it)
+        }
+      }
+      179.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          InstagramReel.fromList(it)
+        }
+      }
+      180.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          InstagramProgress.fromList(it)
+        }
+      }
+      181.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          InstagramPost.fromList(it)
         }
       }
       else -> super.readValueOfType(type, buffer)
@@ -2423,132 +2665,156 @@ private open class RecorderPigeonCodec : StandardMessageCodec() {
         stream.write(143)
         writeValue(stream, value.raw.toLong())
       }
-      is SystemInformation -> {
+      is InstagramStage -> {
         stream.write(144)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is RecorderPermissions -> {
+      is InstagramPage -> {
         stream.write(145)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is CameraDevice -> {
+      is SystemInformation -> {
         stream.write(146)
         writeValue(stream, value.toList())
       }
-      is MicrophoneDevice -> {
+      is RecorderPermissions -> {
         stream.write(147)
         writeValue(stream, value.toList())
       }
-      is DisplayDevice -> {
+      is CameraDevice -> {
         stream.write(148)
         writeValue(stream, value.toList())
       }
-      is WindowDevice -> {
+      is MicrophoneDevice -> {
         stream.write(149)
         writeValue(stream, value.toList())
       }
-      is DeviceInventory -> {
+      is DisplayDevice -> {
         stream.write(150)
         writeValue(stream, value.toList())
       }
-      is RecordingConfiguration -> {
+      is WindowDevice -> {
         stream.write(151)
         writeValue(stream, value.toList())
       }
-      is RecordingResult -> {
+      is DeviceInventory -> {
         stream.write(152)
         writeValue(stream, value.toList())
       }
-      is RecordingStatus -> {
+      is RecordingConfiguration -> {
         stream.write(153)
         writeValue(stream, value.toList())
       }
-      is RecordingError -> {
+      is RecordingResult -> {
         stream.write(154)
         writeValue(stream, value.toList())
       }
-      is ExportOptions -> {
+      is RecordingStatus -> {
         stream.write(155)
         writeValue(stream, value.toList())
       }
-      is MediaFolderInfo -> {
+      is RecordingError -> {
         stream.write(156)
         writeValue(stream, value.toList())
       }
-      is FolderFile -> {
+      is ExportOptions -> {
         stream.write(157)
         writeValue(stream, value.toList())
       }
-      is VoiceInfo -> {
+      is MediaFolderInfo -> {
         stream.write(158)
         writeValue(stream, value.toList())
       }
-      is VoiceRequest -> {
+      is FolderFile -> {
         stream.write(159)
         writeValue(stream, value.toList())
       }
-      is AudioSpan -> {
+      is VoiceInfo -> {
         stream.write(160)
         writeValue(stream, value.toList())
       }
-      is AudioRequest -> {
+      is VoiceRequest -> {
         stream.write(161)
         writeValue(stream, value.toList())
       }
-      is QuietSection -> {
+      is AudioSpan -> {
         stream.write(162)
         writeValue(stream, value.toList())
       }
-      is SpeechRequest -> {
+      is AudioRequest -> {
         stream.write(163)
         writeValue(stream, value.toList())
       }
-      is SpeechSegment -> {
+      is QuietSection -> {
         stream.write(164)
         writeValue(stream, value.toList())
       }
-      is SpeechResult -> {
+      is SpeechRequest -> {
         stream.write(165)
         writeValue(stream, value.toList())
       }
-      is FrameSample -> {
+      is SpeechSegment -> {
         stream.write(166)
         writeValue(stream, value.toList())
       }
-      is PhoneLinkStatus -> {
+      is SpeechResult -> {
         stream.write(167)
         writeValue(stream, value.toList())
       }
-      is WebcamStatus -> {
+      is FrameSample -> {
         stream.write(168)
         writeValue(stream, value.toList())
       }
-      is YouTubeAccount -> {
+      is PhoneLinkStatus -> {
         stream.write(169)
         writeValue(stream, value.toList())
       }
-      is YouTubeChannel -> {
+      is WebcamStatus -> {
         stream.write(170)
         writeValue(stream, value.toList())
       }
-      is YouTubeChannelVideo -> {
+      is YouTubeAccount -> {
         stream.write(171)
         writeValue(stream, value.toList())
       }
-      is YouTubeVideo -> {
+      is YouTubeChannel -> {
         stream.write(172)
         writeValue(stream, value.toList())
       }
-      is YouTubeProgress -> {
+      is YouTubeChannelVideo -> {
         stream.write(173)
         writeValue(stream, value.toList())
       }
-      is YouTubeUpload -> {
+      is YouTubeVideo -> {
         stream.write(174)
         writeValue(stream, value.toList())
       }
-      is YouTubeLink -> {
+      is YouTubeProgress -> {
         stream.write(175)
+        writeValue(stream, value.toList())
+      }
+      is YouTubeUpload -> {
+        stream.write(176)
+        writeValue(stream, value.toList())
+      }
+      is YouTubeLink -> {
+        stream.write(177)
+        writeValue(stream, value.toList())
+      }
+      is InstagramAccount -> {
+        stream.write(178)
+        writeValue(stream, value.toList())
+      }
+      is InstagramReel -> {
+        stream.write(179)
+        writeValue(stream, value.toList())
+      }
+      is InstagramProgress -> {
+        stream.write(180)
+        writeValue(stream, value.toList())
+      }
+      is InstagramPost -> {
+        stream.write(181)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -5086,6 +5352,236 @@ interface YouTubeApi {
               }
               reply.reply(wrapped)
             }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+    }
+  }
+}
+/**
+ * Only the Mac app sets this up. The app secret and tokens never cross to Flutter.
+ *
+ * Generated interface from Pigeon that represents a handler of messages from Flutter.
+ */
+interface InstagramApi {
+  suspend fun instagramAccount(): InstagramAccount
+  /** Asks for the id and secret of the user's Meta app in a Mac window. Cancelling changes nothing. */
+  suspend fun enterInstagramApp(): InstagramAccount
+  /** Opens Facebook's sign-in in the browser and waits for the answer. */
+  suspend fun connectInstagram(): InstagramAccount
+  fun cancelInstagramSignIn()
+  suspend fun disconnectInstagram(): InstagramAccount
+  /** Renders the open project and publishes it as a Reel. Null when it was cancelled before publishing. */
+  suspend fun publishToInstagram(projectId: String, reel: InstagramReel, options: ExportOptions): InstagramPost?
+  fun instagramProgress(): InstagramProgress
+  /** Does nothing any more once Instagram was asked to publish. */
+  fun cancelInstagramUpload()
+  suspend fun instagramPost(projectId: String): InstagramPost?
+  /** Changes only what RECedit remembers, never the Reel. Null forgets it. */
+  suspend fun setInstagramPost(projectId: String, url: String?)
+  fun openInstagramPage(page: InstagramPage, url: String?)
+
+  companion object {
+    /** The codec used by InstagramApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      RecorderPigeonCodec()
+    }
+    /** Sets up an instance of `InstagramApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: InstagramApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.InstagramApi.instagramAccount$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.instagramAccount())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.InstagramApi.enterInstagramApp$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.enterInstagramApp())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.InstagramApi.connectInstagram$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.connectInstagram())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.InstagramApi.cancelInstagramSignIn$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.cancelInstagramSignIn()
+              listOf(null)
+            } catch (exception: Throwable) {
+              RecorderPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.InstagramApi.disconnectInstagram$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.disconnectInstagram())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.InstagramApi.publishToInstagram$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val reelArg = args[1] as InstagramReel
+            val optionsArg = args[2] as ExportOptions
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.publishToInstagram(projectIdArg, reelArg, optionsArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.InstagramApi.instagramProgress$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.instagramProgress())
+            } catch (exception: Throwable) {
+              RecorderPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.InstagramApi.cancelInstagramUpload$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.cancelInstagramUpload()
+              listOf(null)
+            } catch (exception: Throwable) {
+              RecorderPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.InstagramApi.instagramPost$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.instagramPost(projectIdArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.InstagramApi.setInstagramPost$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val urlArg = args[1] as String?
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.setInstagramPost(projectIdArg, urlArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.InstagramApi.openInstagramPage$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pageArg = args[0] as InstagramPage
+            val urlArg = args[1] as String?
+            val wrapped: List<Any?> = try {
+              api.openInstagramPage(pageArg, urlArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              RecorderPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)

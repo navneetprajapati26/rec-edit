@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/widgets/brand_logo.dart';
 import '../../../../core/theme/desktop.dart';
 import '../controllers/youtube_controller.dart';
 import 'youtube_guide.dart';
@@ -107,7 +108,8 @@ class YouTubeSettings extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
+          BrandTitle(
+            Brand.youTube,
             title,
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
           ),

@@ -37,7 +37,7 @@ class RecorderBridge(
         availableDisplayCount = 1L,
     )
 
-    override fun getNativeVersion(): String = "1.3.0-android"
+    override fun getNativeVersion(): String = "1.4.0-android"
 
     override fun checkPermissions(): RecorderPermissions = permissions.checkPermissions()
 

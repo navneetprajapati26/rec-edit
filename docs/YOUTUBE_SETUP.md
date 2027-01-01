@@ -52,7 +52,7 @@ test. The size and quality are those of the export dialog (1080p at first).
 ## After the upload
 
 - The **Project** tab shows **Already on YouTube** with the link, or **Scheduled on YouTube** with the time.
-  A scheduled video hides **Upload to YouTube**; **⋯ → Upload again…** still makes a second video. For a video from before this was
+  A project that is already on YouTube hides **Upload to YouTube**; **⋯ → Upload again…** still makes a second video. For a video from before this was
   possible, press **Already on YouTube? Add its link**.
 - **Use this thumbnail on YouTube**, below the thumbnail, replaces the thumbnail of that video.
 - The home page has a **YouTube** button while YouTube is connected. It shows your channel, its link,

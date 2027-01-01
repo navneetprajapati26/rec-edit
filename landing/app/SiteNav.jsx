@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 
-const links=[['#studio','Studio'],['#features','Features'],['#youtube','YouTube'],['#phone','Phone camera'],['#mcp','Edit with AI'],['#download','Download']];
+const links=[['#studio','Studio'],['#features','Features'],['#publish','Publish'],['#phone','Phone camera'],['#mcp','Edit with AI'],['#download','Download']];
 
 // On wide screens the links sit in the header. On narrow ones the button opens them as a menu.
 export default function SiteNav(){

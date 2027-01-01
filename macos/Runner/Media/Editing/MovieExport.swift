@@ -9,6 +9,9 @@ final class MovieExport: @unchecked Sendable {
   /// Loudness of the exported sound and of the mix before it. Set by exports with a target.
   private(set) var loudness: (result: Double, source: Double)?
 
+  /// Puts the index before the pictures, as Instagram requires. Set before `write`.
+  var indexFirst = false
+
   private func check() throws {
     if state.withLock({ $0.cancelled }) { throw CancellationError() }
   }
@@ -103,6 +106,7 @@ final class MovieExport: @unchecked Sendable {
     defer { try? fm.removeItem(at: temp) }
     let url = temp.appendingPathComponent("render.mp4")
     let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+    writer.shouldOptimizeForNetworkUse = indexFirst
     let size = edit.layout.size(shortSide: Int(options.height))
     let encoding: [String: Any] = [
       AVVideoCodecKey: options.hevc ? AVVideoCodecType.hevc : AVVideoCodecType.h264,

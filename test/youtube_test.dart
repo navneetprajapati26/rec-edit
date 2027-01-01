@@ -672,7 +672,7 @@ void main() {
       await open(tester, YouTubeLinkCard('project-1', upload: () => again++));
       expect(find.text('Already on YouTube'), findsOneWidget);
       expect(find.text('Change time'), findsNothing);
-      expect(find.text('Upload to YouTube'), findsOneWidget);
+      expect(find.text('Upload to YouTube'), findsNothing);
     });
 
     testWidgets('can be linked, is shown, and can be forgotten', (
@@ -699,6 +699,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(youTube.link, null);
       expect(find.textContaining('Add its link'), findsOneWidget);
+      expect(find.text('Upload to YouTube'), findsOneWidget);
     });
   });
 
