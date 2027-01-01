@@ -11,5 +11,5 @@ export const developer='https://navneet.asyncapps.com/';
 export const description='Record your screen, camera and voice, cut the take on a timeline and export tutorials, full-length videos, reels and shorts. Free, open-source studio for macOS, Android and the browser.';
 
 // The download buttons use this version. Raise it, and check the sizes on the page, after each release.
-export const release='1.2.0';
+export const release='1.2.1';
 export const download=file=>`${github}/releases/download/v${release}/RECedit-${release}-${file}`;
