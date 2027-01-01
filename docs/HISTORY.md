@@ -1238,3 +1238,8 @@ closed the port. With full-screen control, later the same day, it also passed im
 undo, export (H.264 and AAC, 1920 × 1080, 10 s), favourite, Trash and restore, and MCP (server on,
 reads, a split applied, a second one rejected). Found: the two items added to `to-do.md`. Not tried:
 recording (needs the permissions granted by the user) and a real phone.
+
+**Export button fixed (1 January 2027).** `export()` now calls `e.refresh()` after the dialog closes,
+so the button and the status bar no longer stay in the exporting state. A widget test in
+`test/playhead_test.dart` failed without the change. Analyze clean, 456 Flutter tests passed; not
+tried again in the real app.

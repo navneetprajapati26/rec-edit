@@ -186,6 +186,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       }
     } finally {
       e.externalBusy = false;
+      e.refresh();
     }
   }
 

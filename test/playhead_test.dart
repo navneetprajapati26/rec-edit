@@ -260,6 +260,42 @@ void main() {
     expect(_x(tester), inInclusiveRange(0, 1000));
   });
 
+  testWidgets('closing the export dialog enables Export again', (tester) async {
+    tester.view
+      ..physicalSize = const Size(1280, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _Api();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [unloadedWorkspace(api)],
+        child: MaterialApp(
+          theme: desktopTheme(),
+          home: EditorScreen({'texture': -1, 'project': _project()}),
+        ),
+      ),
+    );
+    await tester.pump();
+    final e = tester.widget<TimelineView>(find.byType(TimelineView)).editor;
+    e.addClipFromAsset(_asset, startMs: 0);
+    await tester.pumpAndSettle();
+    final button = find.ancestor(
+      of: find.text('Export'),
+      matching: find.bySubtype<FilledButton>(),
+    );
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    // Export progress redraws the screen behind the dialog.
+    e.refresh();
+    await tester.pump();
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+  });
+
   for (final size in const [Size(1280, 800), Size(600, 900)]) {
     testWidgets('the time label follows playback at ${size.width}', (
       tester,
