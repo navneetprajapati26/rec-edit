@@ -28,7 +28,7 @@ clients) and `presentation/` (`controllers/`, `screens/`, `widgets/`). What feat
 | --- | --- |
 | Home, sidebar, recording list | `features/library/presentation/screens/library_screen.dart` |
 | Settings page, layout presets | `features/library/presentation/screens/settings.dart` |
-| Preferences, presets and project list; shared widgets | `core/workspace/workspace.dart`; `core/widgets/`; theme and cards in `core/theme/desktop.dart` |
+| Preferences, presets and project list; shared widgets | `core/workspace/workspace.dart`; `core/widgets/` (YouTube and Instagram logos in `brand_logo.dart`); theme and cards in `core/theme/desktop.dart` |
 | Editor state and commands | `features/editor/presentation/controllers/editor_controller.dart` |
 | Edit model: timeline, undo, canvas resize | `features/editor/domain/edit_model.dart` |
 | Tracks: order, frames, sound rules, presets, v3 migration | `features/editor/domain/track_model.dart` (Swift and JS copies must match; shared cases in `test/fixtures/track_*.json`) |
@@ -37,6 +37,7 @@ clients) and `presentation/` (`controllers/`, `screens/`, `widgets/`). What feat
 | Phone as camera: laptop code dialog, phone screen | `features/phone_camera/presentation/`: `phone_camera_controller`, `pairing_dialog`, `webcam_screen` |
 | Silence removal, speech, analysis queue | `features/silence/`; in `features/editor/`, `presentation/controllers/analysis.dart`, `domain/speech.dart` |
 | YouTube upload (Mac): rules, connection and progress, upload dialog; Settings → YouTube | `features/youtube/` (`youtube_settings`, and `youtube_guide` with the same steps as `docs/YOUTUBE_SETUP.md`); the button is in the editor's `panels.dart`. Home → YouTube is `youtube_screen`; the link kept per project is `youtube_link_card`, the thumbnail of an uploaded video `youtube_thumbnail_dialog` |
+| Instagram Reels (Mac): rules, connection and progress, dialog, Settings → Instagram, card in the Project panel | `features/instagram/`; `instagram_guide` has the same steps as `docs/INSTAGRAM_SETUP.md` |
 | MCP permissions and calls | `features/mcp/application/`: `mcp_state`, `mcp_notifier` (the only place that holds permissions), `integration` (runs the tools); tools in `domain/catalog` (`coreTools` are the ones listed by default), `tools`, `plans`, `inspect`, `control`; folder import and voices in `media_catalog`, `media_tools` |
 | MCP permission groups and dialog | `features/mcp/application/permissions.dart` (groups, hints, tools per permission), `presentation/widgets/permissions_dialog.dart` |
 | MCP settings and setup guide | `features/mcp/presentation/widgets/settings.dart`, `web_connection_guide.dart` |
@@ -49,7 +50,8 @@ Mac engine (`macos/Runner/`): `RecorderBridge.swift` (recording API);
 `ProjectBridge.swift`, `MovieExport.swift`, `LoudnessMeter.swift` (export loudness),
 `MediaFolderStore.swift` (approved import and export folders), `VoiceService.swift` (text to speech),
 `AudioAnalysisService.swift`, `SpeechAnalysisService.swift`. In `Media/Publishing`, `GoogleSignIn.swift`
-(sign-in, Keychain), `YouTubeUploader.swift` (resumable upload, thumbnail), `YouTubeChannelClient.swift`, `YouTubeBridge.swift` (`YouTubeApi`).
+(sign-in, Keychain), `YouTubeUploader.swift` (resumable upload, thumbnail), `YouTubeChannelClient.swift`, `YouTubeBridge.swift` (`YouTubeApi`);
+`InstagramSignIn.swift` (Meta app, sign-in), `InstagramPublisher.swift`, `InstagramBridge.swift` (`InstagramApi`).
 
 Web engine: `web/recedit_media.js` (record, edit, export), `recedit_frames.js` (reads movies
 in order for export), `recedit_storage.js` (OPFS and IndexedDB), `recedit_mp4.js`.
@@ -66,7 +68,7 @@ finds data saved by older versions (`AppFolder`, `recedit_storage.js`, Android s
 
 ## Commands
 
-Use `fvm` (Flutter 3.50.1).
+Use `fvm` (Flutter 3.50.1). Every command, also for a release: [docs/COMMANDS.md](docs/COMMANDS.md).
 
 | Purpose | Command |
 | --- | --- |
@@ -77,6 +79,7 @@ Use `fvm` (Flutter 3.50.1).
 | Bridge test | `fvm dart run tools/recedit_mcp_bridge/test/bridge_test.dart` |
 | Run | `fvm flutter run -d macos` (or `-d chrome`) |
 | Build landing page | `cd landing && npm ci && npm run build` |
+| Update the local Mac app, with a backup (RECedit must be closed) | `zsh tool/update_mac_app.sh` |
 | After editing Pigeon | `fvm dart run tool/pigeon.dart` |
 | After changing tool contracts | `fvm dart run tool/document_mcp.dart` |
 
@@ -124,7 +127,7 @@ Run independent suites in parallel. Run only the suites your change can affect.
 - Web recording must not depend on Flutter frames or `requestAnimationFrame`.
   Never call WebM MP4; MP4 comes from WebCodecs and `recedit_mp4.js`.
 - No FFmpeg, third-party recording packages, remote backends, cloud services or
-  embedded AI generation. The one exception: YouTube, when the user uploads or opens the YouTube page.
+  embedded AI generation. The only exceptions: YouTube, when the user uploads or opens the YouTube page, and Instagram, when the user connects or publishes.
 
 ## MCP and privacy rules
 
@@ -135,6 +138,9 @@ Run independent suites in parallel. Run only the suites your change can affect.
   publishing time or a disconnect the user starts, and to read their channel while the YouTube page is open. The user brings their own Google client; never put one in this public repository. Keys and
   tokens stay in the Keychain and never reach Flutter, logs or MCP. MCP clients cannot upload. The access would allow deleting videos; RECedit never does that. Sign-in
   uses the system browser, PKCE and a one-time listener on 127.0.0.1. New uploads start as private.
+- Instagram: the same rules. The Mac talks straight to Meta, only for a sign-in, a Reel or a disconnect the user
+  starts. The user brings their own Meta app; its secret is typed in a Mac window and stays in the Keychain. A Reel
+  is public at once, so the dialog says so, and nothing is published after a cancel. MCP clients cannot publish.
 - MCP is optional and off by default, bound to loopback only, authenticated with
   Keychain-backed credentials (pairing code and Bearer token for the web bridge),
   Origin-checked, scoped to permitted projects, and asks before applying changes

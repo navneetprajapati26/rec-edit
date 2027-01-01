@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/widgets/brand_logo.dart';
 import '../../../../core/platform/platform_selection.dart';
 import '../../../../core/theme/desktop.dart';
 import '../../../../core/widgets/controls.dart';
@@ -12,6 +13,7 @@ import '../../../editor/domain/track_model.dart';
 import '../../../editor/presentation/widgets/track_header.dart';
 import '../../../mcp/presentation/widgets/settings.dart';
 import '../../../setup/presentation/controllers/setup_controller.dart';
+import '../../../instagram/presentation/widgets/instagram_settings.dart';
 import '../../../youtube/presentation/widgets/youtube_settings.dart';
 
 Future<void> savePreset(
@@ -187,6 +189,13 @@ enum SettingsSection {
     'YouTube',
     Icons.smart_display_rounded,
     'Connect your channel once to upload from any project',
+    Brand.youTube,
+  ),
+  instagram(
+    'Instagram',
+    Icons.photo_camera_rounded,
+    'Connect your account once to publish Reels from any project',
+    Brand.instagram,
   ),
   mcp(
     'MCP integration',
@@ -195,10 +204,17 @@ enum SettingsSection {
   ),
   about('About', Icons.info_outline_rounded, 'Version and device support');
 
-  const SettingsSection(this.title, this.icon, this.description);
+  const SettingsSection(this.title, this.icon, this.description, [this.brand]);
   final String title;
   final IconData icon;
   final String description;
+
+  /// Shown in place of the icon.
+  final Brand? brand;
+
+  Widget mark({required double size, Color? color}) => brand == null
+      ? Icon(icon, size: size, color: color)
+      : BrandLogo(brand!, size: size);
 }
 
 /// Category list beside the content when wide, a chip row above it when narrow.
@@ -223,7 +239,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     builder: (context, constraints) {
       final sections = [
         for (final item in SettingsSection.values)
-          if (item != SettingsSection.youTube || caps.supportsYouTube) item,
+          if (switch (item) {
+            SettingsSection.youTube => caps.supportsYouTube,
+            SettingsSection.instagram => caps.supportsInstagram,
+            _ => true,
+          })
+            item,
       ];
       final wide = constraints.maxWidth >= 720;
       final scheme = Theme.of(context).colorScheme;
@@ -270,7 +291,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
-                        avatar: Icon(item.icon, size: 16),
+                        avatar: item.mark(size: 16),
                         showCheckmark: false,
                         label: Text(item.title),
                         selected: item == section,
@@ -306,8 +327,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         shape: const RoundedRectangleBorder(
                           borderRadius: radius,
                         ),
-                        leading: Icon(
-                          item.icon,
+                        leading: item.mark(
                           size: 19,
                           color: item == section
                               ? accent
@@ -444,13 +464,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         return card([
           option('Camera', 'camera', '', {
             '': 'Choose at recording',
-            for (final d in devices?.cameras ?? <CameraDevice>[])
-              d.id: d.name,
+            for (final d in devices?.cameras ?? <CameraDevice>[]) d.id: d.name,
           }),
           option('Microphone', 'mic', '', {
             '': 'Choose at recording',
-            for (final d
-                in devices?.microphones ?? <MicrophoneDevice>[])
+            for (final d in devices?.microphones ?? <MicrophoneDevice>[])
               d.id: d.name,
           }),
           option('Screen limit', 'capture', 2160, resolutions),
@@ -531,6 +549,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ]);
       case SettingsSection.youTube:
         return const YouTubeSettings();
+      case SettingsSection.instagram:
+        return const InstagramSettings();
       case SettingsSection.mcp:
         return const McpSettings();
       case SettingsSection.about:

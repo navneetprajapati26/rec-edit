@@ -41,6 +41,7 @@ class PlatformCapabilities {
     this.supportsVoiceClips = false,
     this.supportsLoudness = false,
     this.supportsYouTube = false,
+    this.supportsInstagram = false,
   });
 
   final PlatformKind platform;
@@ -95,6 +96,9 @@ class PlatformCapabilities {
   /// Videos can be uploaded to the user's YouTube channel.
   final bool supportsYouTube;
 
+  /// Reels can be published to the user's Instagram account.
+  final bool supportsInstagram;
+
   bool get isWeb => platform == PlatformKind.web;
   bool get isMacOS => platform == PlatformKind.macos;
   bool get isAndroid => platform == PlatformKind.android;
@@ -143,6 +147,7 @@ class PlatformCapabilities {
     'supportsVoiceClips': supportsVoiceClips,
     'supportsLoudness': supportsLoudness,
     'supportsYouTube': supportsYouTube,
+    'supportsInstagram': supportsInstagram,
   };
 }
 

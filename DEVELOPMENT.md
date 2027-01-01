@@ -23,22 +23,15 @@ Also merged and live (December 2026):
 Also released to web in December 2026: free clip dragging, light theme surfaces, a compact Assets
 panel, smooth playhead, faster editing and web export, the rename, and the bridge zip `mcp-bridge-v1.1.0`.
 
-Release `v1.1.0` (30 December 2026, web, Mac and Android): the phone as camera for the Mac app
-and Chrome, with front and back camera, plus everything above. See the
-[plan](docs/PHONE_CAMERA_PLAN.md).
-
-Release `v1.1.1` (31 December 2026, web, Mac and Android): on Mac the voice no longer fades towards
-the end of a clip, and MCP permissions are in six groups with the tools each one unlocks.
-
-Release `v1.2.0` (31 December 2026, web, Mac and Android): MCP tools work on clips,
-saved permissions without extra questions, complete long transcripts, import and export folders, voice
-clips, audio files and export loudness. Details at the end of HISTORY.
-
-Release `v1.2.1` (1 January 2027, web, Mac and Android): the same feature folders everywhere and plain
-Riverpod notifiers, with no change in behaviour meant, and the Export button works again right after an export.
+Releases for web, Mac and Android, with details at the end of HISTORY: `v1.1.0` (phone as camera,
+[plan](docs/PHONE_CAMERA_PLAN.md)), `v1.1.1` (Mac sound fix, MCP permission groups), `v1.2.0` (MCP on clips, voice
+clips, folders, export loudness), `v1.2.1` (feature folders, plain Riverpod notifiers).
 
 Release `v1.3.0` (2 January 2027, web, Mac and Android): upload to YouTube from the Mac app, and the MCP tool
 `set_thumbnail_from_asset`.
+
+Release `v1.4.0` (2 January 2027, web, Mac and Android): publish Reels to Instagram from the Mac app, and no
+second upload by mistake.
 
 ## Next
 
@@ -52,15 +45,15 @@ Open work, next phases and checks still to do are in [to-do.md](to-do.md).
   clip or music plays, so check the proposal first.
 - Voice clips and the approved import and export folders are Mac only.
 - YouTube upload is Mac only, and every user needs a client file from their own Google account.
+- Instagram Reels are Mac only and need the user's own Meta app, a Page and a professional account.
 - Web export gives MP4 only when the browser can encode H.264 and AAC at the chosen
   size; otherwise it gives WebM. Only Chrome on a Mac has been checked.
 - A web app installed from the old GitHub address must be reinstalled from
   https://recedit.xyz/app/. Browser recordings made there do not appear on the new domain.
 
-## Last checks (2 January 2027, released in v1.3.0)
+## Last checks (2 January 2027, released in v1.4.0)
 
-[Phase 11, part 2](docs/phase_11/README.md): upload to YouTube from the Project panel, connected once in Settings → YouTube, Mac only
-([setup](docs/YOUTUBE_SETUP.md)). The upload can be scheduled and brings the project's own thumbnail; the
-project keeps its link and time; home shows the connected channel, changes the time of a scheduled video and opens
-its project. Analyze clean, 494 Flutter tests, 94 Mac tests, Android Kotlin compiles. The user
-tried it with the real YouTube, thumbnails included. Checks left: see to-do.
+Phase 11, [part 2](docs/phase_11/README.md) (YouTube) and [part 3](docs/phase_11/INSTAGRAM.md) (Instagram), both
+Mac only. Analyze clean; 508 Flutter, 105 Mac, 75 web engine and the Android unit tests passed.
+The user tried YouTube and one Reel with real accounts. Checks left: see to-do. All commands, also for updating the
+local app with a backup: [COMMANDS.md](docs/COMMANDS.md).

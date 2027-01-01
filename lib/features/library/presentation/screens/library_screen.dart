@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/widgets/brand_logo.dart';
 import '../../../../core/platform/platform_selection.dart';
 import '../../../../core/platform/responsive.dart';
 import '../../../../core/theme/desktop.dart';
@@ -356,6 +357,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     Icons.smart_display_rounded,
     Icons.settings_rounded,
   ];
+
+  static Widget _mark(int page, {double? size, Color? color}) =>
+      page == youTubePage
+      ? BrandLogo(Brand.youTube, size: size)
+      : Icon(icons[page], size: size, color: color);
 
   /// Pages that show no recordings.
   bool get otherPage => page == youTubePage || page == settingsPage;
@@ -738,11 +744,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         fit: StackFit.expand,
         children: [
           if (ready)
-            Thumbnail(
-              actions.api,
-              id,
-              key: ValueKey('$id-${item['modified']}'),
-            )
+            Thumbnail(actions.api, id, key: ValueKey('$id-${item['modified']}'))
           else
             ColoredBox(
               color: Theme.of(context).colorScheme.surfaceContainerHigh,
@@ -1372,7 +1374,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             destinations: [
               for (final i in pages)
                 NavigationDestination(
-                  icon: Icon(icons[i]),
+                  icon: _mark(i),
                   label: i == allPage ? 'Library' : sections[i],
                 ),
             ],
@@ -1414,7 +1416,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           NavigationRailDestination(
                             icon: Tooltip(
                               message: sections[i],
-                              child: Icon(icons[i]),
+                              child: _mark(i),
                             ),
                             label: Text(sections[i]),
                           ),
@@ -1468,8 +1470,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                   ),
                                   child: Row(
                                     children: [
-                                      Icon(
-                                        icons[i],
+                                      _mark(
+                                        i,
                                         size: 19,
                                         color: i == page
                                             ? accent

@@ -19,6 +19,8 @@ import '../../../mcp/presentation/widgets/permissions_dialog.dart';
 import '../../../mcp/presentation/widgets/settings.dart';
 import '../../../silence/presentation/widgets/panel.dart';
 import '../../../studio/presentation/screens/studio_screen.dart';
+import '../../../instagram/presentation/widgets/instagram_card.dart';
+import '../../../instagram/presentation/widgets/instagram_dialog.dart';
 import '../../../youtube/presentation/widgets/youtube_dialog.dart';
 import '../../../youtube/presentation/widgets/youtube_link_card.dart';
 import '../../../youtube/presentation/widgets/youtube_thumbnail_dialog.dart';
@@ -174,6 +176,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   bool get supportsYouTube =>
       ref.read(platformBundleProvider).capabilities.supportsYouTube;
 
+  bool get supportsInstagram =>
+      ref.read(platformBundleProvider).capabilities.supportsInstagram;
+
   Future<void> openSettings([
     SettingsSection section = SettingsSection.general,
   ]) => showDialog<void>(
@@ -190,21 +195,25 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     ),
   );
 
-  Future<void> uploadToYouTube() => _youTube(
-    YouTubeDialog(
+  Future<void> uploadToYouTube() => _publishing(
+    YouTubeDialog(e, openSettings: () => openSettings(SettingsSection.youTube)),
+  );
+
+  Future<void> publishToInstagram() => _publishing(
+    InstagramDialog(
       e,
-      openSettings: () => openSettings(SettingsSection.youTube),
+      openSettings: () => openSettings(SettingsSection.instagram),
     ),
   );
 
-  Future<void> sendYouTubeThumbnail() => _youTube(
+  Future<void> sendYouTubeThumbnail() => _publishing(
     YouTubeThumbnailDialog(
       e,
       openSettings: () => openSettings(SettingsSection.youTube),
     ),
   );
 
-  Future<void> _youTube(Widget dialog) async {
+  Future<void> _publishing(Widget dialog) async {
     if (e.blocked) return;
     e.externalBusy = true;
     try {
@@ -317,7 +326,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                       ? null
                       : () =>
                             running ? integration.stop() : integration.start(),
-                  color: running ? Theme.of(context).colorScheme.legible(success) : null,
+                  color: running
+                      ? Theme.of(context).colorScheme.legible(success)
+                      : null,
                 ),
               if (canEmbed)
                 pillIcon(
@@ -333,7 +344,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 'MCP Permissions (${mcp.allowed}/${rights.length} allowed)',
                 Icons.verified_user_outlined,
                 () => showMcpPermissionsDialog(context),
-                color: mcp.allPermissionsAllowed ? Theme.of(context).colorScheme.legible(success) : null,
+                color: mcp.allPermissionsAllowed
+                    ? Theme.of(context).colorScheme.legible(success)
+                    : null,
               ),
               pillIcon(
                 'Copy AI Prompt',
@@ -381,10 +394,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 Text(
                   'Record a screen or camera take, import media, or add an AI Clip Slot from Assets.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.white60,
-                  ),
+                  style: TextStyle(fontSize: 12, color: Colors.white60),
                 ),
               ],
             ),
@@ -983,7 +993,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: Theme.of(context).colorScheme.legible(warn),
+                                  color: Theme.of(context).colorScheme
+                                      .legible(warn),
                                   fontSize: 11,
                                 ),
                               ),
@@ -1025,7 +1036,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                               v,
                               LayerCanvas(
                                 layout: e.canvasBoxes,
-                                trackFrames: full ? const [] : e.emptyTrackFrames,
+                                trackFrames: full
+                                    ? const []
+                                    : e.emptyTrackFrames,
                                 selected: full
                                     ? 'layout'
                                     : _effectiveSelectedLayer,
@@ -1517,11 +1530,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           label: const Text('Export'),
                         ),
                         _topBarDivider(),
-                        tool(
-                          'Settings',
-                          Icons.settings_outlined,
-                          openSettings,
-                        ),
+                        tool('Settings', Icons.settings_outlined, openSettings),
                       ],
                     ),
                   ),
@@ -1593,6 +1602,13 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                     ? (upload) =>
                                           YouTubeLinkCard(e.id, upload: upload)
                                     : null,
+                                onInstagram: supportsInstagram
+                                    ? publishToInstagram
+                                    : null,
+                                instagramCard: supportsInstagram
+                                    ? (publish) =>
+                                          InstagramCard(e.id, publish: publish)
+                                    : null,
                               ),
                             ),
                           ),
@@ -1650,7 +1666,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                       v,
                                       LayerCanvas(
                                         layout: e.canvasBoxes,
-                                        trackFrames: full ? const [] : e.emptyTrackFrames,
+                                        trackFrames: full
+                                            ? const []
+                                            : e.emptyTrackFrames,
                                         selected: full
                                             ? 'layout'
                                             : _effectiveSelectedLayer,
@@ -1913,7 +1931,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                         Icon(
                           Icons.circle,
                           size: 7,
-                          color: e.saveError == null ? Theme.of(context).colorScheme.legible(success) : Theme.of(context).colorScheme.legible(warn),
+                          color: e.saveError == null
+                              ? Theme.of(context).colorScheme.legible(success)
+                              : Theme.of(context).colorScheme.legible(warn),
                         ),
                         Expanded(
                           child: Text(
@@ -1937,7 +1957,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                   : 'MCP  off',
                               style: TextStyle(
                                 color: running
-                                    ? Theme.of(context).colorScheme.legible(success)
+                                    ? Theme.of(context).colorScheme
+                                          .legible(success)
                                     : Theme.of(context)
                                           .colorScheme
                                           .onSurfaceVariant,

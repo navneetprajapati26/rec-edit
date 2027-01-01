@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 final class ProjectBridge: @preconcurrency ProjectApi {
   weak var window: NSWindow?
   weak var youTube: YouTubeBridge?
+  weak var instagram: InstagramBridge?
   private let storage = ProjectStorageService.shared
   private let uploads = VisualUploadService()
   private let sampler = FrameSampler()
@@ -213,6 +214,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
     do {
       try? await mcp.stopServer()
       await youTube?.stop()
+      await instagram?.stop()
       analysis.cancel()
       speech.cancel()
       guard let editor else { return true }
@@ -320,7 +322,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   func cancelExport() async { editor?.export?.cancel() }
 
   /// Renders the open project into a temporary file. It does not count as an export of the project.
-  func render(_ id: String, options: ExportOptions, to url: URL) async throws {
+  func render(_ id: String, options: ExportOptions, to url: URL, indexFirst: Bool = false) async throws {
     guard let editor, editor.project.id == id, !editor.previewing, editor.export == nil else {
       throw MediaFailure("Editor unavailable or already exporting.")
     }
@@ -328,6 +330,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
       throw MediaFailure("Add at least one clip to the timeline first.")
     }
     let job = MovieExport()
+    job.indexFirst = indexFirst
     editor.export = job
     defer { editor.export = nil }
     editor.player.pause()

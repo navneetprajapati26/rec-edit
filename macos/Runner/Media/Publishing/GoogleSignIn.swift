@@ -39,8 +39,10 @@ struct SignInRequest {
   static let scope = "\(upload) \(read) \(edit)"
   let verifier: String
   let state: String
+  private let service: String
 
-  init() throws {
+  init(service: String = "Google") throws {
+    self.service = service
     verifier = try Self.random()
     state = try Self.random()
   }
@@ -86,13 +88,13 @@ struct SignInRequest {
     if let problem = value("error") {
       throw MediaFailure(problem == "access_denied"
         ? "Access was not allowed in the browser. Connect again when you are ready."
-        : "Google refused the sign-in (\(problem.prefix(80))).")
+        : "\(service) refused the sign-in (\(problem.prefix(80))).")
     }
     return value("code")
   }
 }
 
-/// Waits for Google's answer on 127.0.0.1, which only this Mac can reach, and closes after it.
+/// Waits for the browser's answer on 127.0.0.1, which only this Mac can reach, and closes after it.
 final class SignInReceiver: @unchecked Sendable {
   private let queue = DispatchQueue(label: "RECedit.signIn")
   private let request: SignInRequest
@@ -107,7 +109,7 @@ final class SignInReceiver: @unchecked Sendable {
     listener = try NWListener(using: parameters)
   }
 
-  /// Returns the address to give to Google.
+  /// Returns the address where the browser must bring the answer.
   func start() async throws -> String {
     listener.stateUpdateHandler = { [weak self] state in
       guard let self else { return }
@@ -347,7 +349,7 @@ actor GoogleConnection {
   }
 }
 
-/// Google's addresses answer directly. Following a redirect could hand a token to another host.
+/// The addresses used here answer directly. Following a redirect could hand a token to another host.
 private final class NoRedirects: NSObject, URLSessionTaskDelegate {
   func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                   newRequest request: URLRequest) async -> URLRequest? { nil }

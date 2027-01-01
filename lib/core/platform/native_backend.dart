@@ -26,6 +26,7 @@ class NativePlatformCapabilitiesService implements PlatformCapabilitiesService {
         supportsVoiceClips: true,
         supportsLoudness: true,
         supportsYouTube: true,
+        supportsInstagram: true,
         screenCapture: true,
         cameraCapture: true,
         microphoneCapture: true,

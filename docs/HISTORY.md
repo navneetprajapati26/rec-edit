@@ -1355,3 +1355,33 @@ Merged to `master` on 2 January 2027, after the user tried it with the real YouT
 **Release 1.3.0 (2 January 2027).** Mac zip (universal, ad-hoc signed) and Android APK (same debug key as
 before), both built from the commit tagged `v1.3.0`. The landing page has a "Straight to YouTube" section, its MCP
 tool list was refreshed (217 tools), and the phone section no longer says "New in". Checked at 1280 and 375 px.
+
+**Instagram Reels (2 January 2027, branch `feat/instagram-upload`).** The Project tab has "Publish to Instagram",
+and Settings → Instagram the one-time setup. RECedit uses Facebook Login, because only that way accepts a file from
+the Mac; Instagram's own login wants a public web address. The user adds the ID and secret of their own Meta app in
+a Mac window, so the secret never reaches Flutter. The browser brings the answer to `http://localhost`, and the
+Page's token is kept in the Keychain.
+
+Publishing renders an MP4 with its index first, makes a container, sends the file, waits until Instagram has
+prepared it, and publishes. Nothing is public before the last step: a broken upload starts again with a new
+container, and Cancel works until then. If the answer to the last step is lost, RECedit asks Instagram whether the
+Reel is public before it tries again. The link is kept in `instagram.json` next to the project. Height, frame rate
+and bitrate are lowered when needed to fit Instagram's limits. The guide widget is now shared with YouTube.
+
+Tested with a stand-in for Meta only. Open: see "Not certain yet" in `docs/INSTAGRAM_SETUP.md`.
+
+First real sign-in: it returned to the Mac with all permissions, but found no Page; a second try said that the code
+had been used. Codes now go to Facebook with POST, because macOS may repeat a GET. When the list of Pages has no
+Instagram account, RECedit also asks for the Pages that the user chose in the browser, and the message says whether
+the Page or its Instagram account is missing.
+
+Connecting worked with a real account after the user ticked the Page and the Instagram account by name ("current
+only") and tried again; what made the last try succeed is not known. The guide now has these screens and answers.
+YouTube and Instagram have their own logos in the app (`core/widgets/brand_logo.dart`), drawn without a package.
+
+The user published the first real Reel. A project that is already on YouTube or Instagram now hides its upload
+button, not only while a video is scheduled; "Upload again…" and "Publish again…" are in the cards' menus.
+
+Released as v1.4.0. Handoff: [Phase 11, part 3](phase_11/INSTAGRAM.md). `docs/COMMANDS.md` lists all commands, and
+`tool/update_mac_app.sh` updates the local Mac app after a checked backup. A release build can keep an old
+`App.framework` and then has an invalid signature; the script sets the products aside and builds again.

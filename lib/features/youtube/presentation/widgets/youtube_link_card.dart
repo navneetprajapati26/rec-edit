@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/widgets/brand_logo.dart';
 import '../../../../core/theme/desktop.dart';
 import '../../../../core/widgets/dialogs.dart';
 import '../../../../generated/recorder.g.dart';
@@ -10,7 +11,7 @@ import '../controllers/youtube_controller.dart';
 import 'youtube_time.dart';
 
 /// In the Project panel: the upload button and the project's video on YouTube, or a way to add its
-/// link. A video that waits for its time hides the button, so that it is not uploaded twice by mistake.
+/// link. A project with a video hides the button, so that it is not uploaded twice by mistake.
 class YouTubeLinkCard extends ConsumerWidget {
   const YouTubeLinkCard(this.projectId, {required this.upload, super.key});
   final String projectId;
@@ -59,10 +60,10 @@ class YouTubeLinkCard extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!waiting) ...[
+        if (link == null) ...[
           FilledButton.icon(
             onPressed: upload,
-            icon: const Icon(Icons.upload_rounded, size: 17),
+            icon: const BrandLogo(Brand.youTube, size: 17, plain: true),
             label: const Text('Upload to YouTube'),
           ),
           const SizedBox(height: 8),
@@ -185,12 +186,11 @@ class YouTubeLinkCard extends ConsumerWidget {
                 icon: const Icon(Icons.more_horiz_rounded, size: 18),
                 onSelected: (action) => action(),
                 itemBuilder: (_) => [
-                  if (waiting)
-                    PopupMenuItem(
-                      value: upload,
-                      enabled: upload != null,
-                      child: const Text('Upload again…'),
-                    ),
+                  PopupMenuItem(
+                    value: upload,
+                    enabled: upload != null,
+                    child: const Text('Upload again…'),
+                  ),
                   PopupMenuItem(
                     value: () => _change(context, ref, null),
                     child: const Text('Remove link (the video stays)'),

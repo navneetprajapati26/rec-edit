@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/theme/desktop.dart';
+import '../../../../core/widgets/setup_guide.dart';
 import '../../../../generated/recorder.g.dart';
 
 /// How to get the file from Google and connect a channel. `docs/YOUTUBE_SETUP.md` has the same steps.
@@ -88,96 +88,23 @@ class YouTubeGuide extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final muted = TextStyle(
-      fontSize: 13,
-      height: 1.45,
-      color: colors.onSurfaceVariant,
-    );
-    const heading = TextStyle(fontWeight: FontWeight.w600, fontSize: 14);
-
-    Widget step(int number, String text) => Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 22,
-            height: 22,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerHigh,
-              shape: BoxShape.circle,
-            ),
-            child: Text('$number', style: const TextStyle(fontSize: 11)),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(fontSize: 13, height: 1.5),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'You do this once. It takes about five minutes and is free. Google '
-          'wants to know which app uploads, so you make a small key file in '
-          'your own account and give it to RECedit.',
-          style: muted,
+  Widget build(BuildContext context) => SetupGuide(
+    intro:
+        'You do this once. It takes about five minutes and is free. Google '
+        'wants to know which app uploads, so you make a small key file in '
+        'your own account and give it to RECedit.',
+    parts: [
+      for (final part in _parts)
+        (
+          title: part.title,
+          open: part.page == null ? null : () => open(part.page!),
+          button: part.button,
+          steps: part.steps,
         ),
-        for (final part in _parts) ...[
-          const SizedBox(height: 14),
-          ModernCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(part.title, style: heading),
-                const SizedBox(height: 12),
-                for (final (index, text) in part.steps.indexed) ...[
-                  step(index + 1, text),
-                  if (part.page case final page? when index == 0)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 32, bottom: 12),
-                      child: OutlinedButton.icon(
-                        onPressed: () => open(page),
-                        icon: const Icon(Icons.open_in_new_rounded, size: 15),
-                        label: Text(part.button),
-                      ),
-                    ),
-                ],
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: 14),
-        ModernCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text('If something goes wrong', style: heading),
-              for (final (problem, answer) in _problems) ...[
-                const SizedBox(height: 12),
-                Text(problem, style: const TextStyle(fontSize: 13)),
-                const SizedBox(height: 2),
-                Text(answer, style: muted),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          'Keep the JSON file private: do not send it to anyone or put it on '
-          'GitHub. Videos go straight from this Mac to YouTube.',
-          style: muted,
-        ),
-      ],
-    );
-  }
+    ],
+    problems: _problems,
+    note:
+        'Keep the JSON file private: do not send it to anyone or put it on '
+        'GitHub. Videos go straight from this Mac to YouTube.',
+  );
 }

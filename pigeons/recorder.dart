@@ -19,6 +19,7 @@ import 'models/video/frames.dart';
 import 'models/phone_camera/phone_link.dart';
 import 'models/phone_camera/webcam.dart';
 import 'models/publishing/youtube.dart';
+import 'models/publishing/instagram.dart';
 
 @ConfigurePigeon(
   PigeonOptions(
@@ -383,4 +384,41 @@ abstract class YouTubeApi {
   /// Moves the publishing time of a video that is still waiting for it.
   @async
   void setYouTubePublishTime(String videoId, int publishAtMs);
+}
+
+/// Only the Mac app sets this up. The app secret and tokens never cross to Flutter.
+@HostApi()
+abstract class InstagramApi {
+  @async
+  InstagramAccount instagramAccount();
+
+  /// Asks for the id and secret of the user's Meta app in a Mac window. Cancelling changes nothing.
+  @async
+  InstagramAccount enterInstagramApp();
+
+  /// Opens Facebook's sign-in in the browser and waits for the answer.
+  @async
+  InstagramAccount connectInstagram();
+  void cancelInstagramSignIn();
+  @async
+  InstagramAccount disconnectInstagram();
+
+  /// Renders the open project and publishes it as a Reel. Null when it was cancelled before publishing.
+  @async
+  InstagramPost? publishToInstagram(
+    String projectId,
+    InstagramReel reel,
+    ExportOptions options,
+  );
+  InstagramProgress instagramProgress();
+
+  /// Does nothing any more once Instagram was asked to publish.
+  void cancelInstagramUpload();
+  @async
+  InstagramPost? instagramPost(String projectId);
+
+  /// Changes only what RECedit remembers, never the Reel. Null forgets it.
+  @async
+  void setInstagramPost(String projectId, String? url);
+  void openInstagramPage(InstagramPage page, String? url);
 }

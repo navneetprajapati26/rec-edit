@@ -3,8 +3,8 @@ import Foundation
 import Testing
 @testable import RECedit
 
-/// Answers requests in place of Google. Each test has its own, found by a header.
-private final class FakeGoogle: URLProtocol, @unchecked Sendable {
+/// Answers requests in place of Google or Meta. Each test has its own, found by a header.
+final class FakeGoogle: URLProtocol, @unchecked Sendable {
   struct Call {
     let request: URLRequest
     let body: Data
@@ -58,7 +58,7 @@ private final class FakeGoogle: URLProtocol, @unchecked Sendable {
   }
 }
 
-private final class MemoryStore: SecretStore, @unchecked Sendable {
+final class MemoryStore: SecretStore, @unchecked Sendable {
   private let lock = NSLock()
   private var values: [String: Data] = [:]
   func has(_ name: String) -> Bool { read(name) != nil }
@@ -67,7 +67,7 @@ private final class MemoryStore: SecretStore, @unchecked Sendable {
   func delete(_ name: String) { lock.withLock { values[name] = nil } }
 }
 
-private final class Log<Value>: @unchecked Sendable {
+final class Log<Value>: @unchecked Sendable {
   private let lock = NSLock()
   private var items: [Value] = []
   var all: [Value] { lock.withLock { items } }

@@ -2,7 +2,7 @@
 
 Changes that must come first go in [IMPORTANT_TODO.md](IMPORTANT_TODO.md); it is empty now.
 
-Everything that is left after release 1.3.0 (2 January 2027). Pick one item at a time. When it
+Everything that is left after release 1.4.0 (2 January 2027). Pick one item at a time. When it
 is done, remove it here and add the details to the end of [docs/HISTORY.md](docs/HISTORY.md).
 
 ## Next phases
@@ -14,7 +14,7 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
 3. **Timeline, phase 4: precision.** Sync lock, ripple, roll, slip, marquee, copy and paste.
 
 4. **Publishing for everyone.** YouTube works with the user's own Google client. One button for all users
-   needs an External Google project, a privacy policy page and Google's review. Then LinkedIn and Instagram.
+   needs an External Google project, a privacy policy page and Google's review. Then LinkedIn.
 
 ## Bugs and small improvements
 
@@ -54,7 +54,14 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
 
 - The user tried it with the real YouTube. Still worth a check: cancelling in both steps, Wi-Fi off and on
   during the upload, a video of more than an hour, disconnect.
-- Landing page: add a picture to the "Straight to YouTube" section.
+- Landing page: add a picture to the "Straight to YouTube and Instagram" section.
+
+## Instagram Reels (released in v1.4.0)
+
+- Connecting and one Reel worked with a real account. Still to check: who can see a Reel sent while the Meta app
+  is in Development mode, caption and cover, cancelling in every step, disconnecting. Open questions:
+  [INSTAGRAM_SETUP.md](docs/INSTAGRAM_SETUP.md).
+- When the second search for a Page fails, show Facebook's reason instead of "no Page".
 
 ## Check by hand
 

@@ -438,7 +438,14 @@ struct RunnerTests {
     trimmed.setEditWithoutClips(trimmedEdit)
     let flat = try await EditComposition.make(trimmed,flatSource)
     let second = base.appendingPathComponent("flattened.mp4")
-    try await MovieExport().write(flat,edit: trimmed.edit,options: settings,to: second)
+    // Instagram reads the index first.
+    let indexed = MovieExport()
+    indexed.indexFirst = true
+    try await indexed.write(flat,edit: trimmed.edit,options: settings,to: second)
+    let bytes = try Data(contentsOf: second)
+    let index = try #require(bytes.range(of: Data("moov".utf8)))
+    let pictures = try #require(bytes.range(of: Data("mdat".utf8)))
+    #expect(index.lowerBound < pictures.lowerBound)
     #expect(FileManager.default.fileExists(atPath: second.path))
     let original = try Data(contentsOf: output)
     let cancelled = MovieExport()

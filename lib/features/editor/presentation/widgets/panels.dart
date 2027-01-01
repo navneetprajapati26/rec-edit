@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/widgets/brand_logo.dart';
 import '../../../../core/platform/media_widgets.dart';
 import '../../../../core/theme/desktop.dart';
 import '../../../../core/widgets/controls.dart';
@@ -160,6 +161,8 @@ class SourceBrowser extends StatefulWidget {
     this.onYouTube,
     this.onYouTubeThumbnail,
     this.youTubeCard,
+    this.onInstagram,
+    this.instagramCard,
   });
   final EditorController e;
   final ValueChanged<String> open;
@@ -172,6 +175,10 @@ class SourceBrowser extends StatefulWidget {
 
   /// The upload button and the project's video on YouTube. Gets null while uploading is not possible.
   final Widget Function(VoidCallback? upload)? youTubeCard;
+
+  /// The same for a Reel on Instagram.
+  final Future<void> Function()? onInstagram;
+  final Widget Function(VoidCallback? publish)? instagramCard;
   @override
   State<SourceBrowser> createState() => _SourceBrowserState();
 }
@@ -354,7 +361,7 @@ class _SourceBrowserState extends State<SourceBrowser> {
   }
 
   /// Saves what is still being typed, so the upload gets the newest text.
-  Future<void> _uploadToYouTube() async {
+  Future<void> _upload(Future<void> Function()? open) async {
     _titleDebounce?.cancel();
     _descriptionDebounce?.cancel();
     await _persistTitle();
@@ -366,7 +373,7 @@ class _SourceBrowserState extends State<SourceBrowser> {
     ]);
     _tagController.clear();
     if (!_listEquals(tags, widget.e.projectTags)) await _persistTags(tags);
-    if (mounted) await widget.onYouTube?.call();
+    if (mounted) await open?.call();
   }
 
   void _removeTag(String tag) {
@@ -612,7 +619,7 @@ class _SourceBrowserState extends State<SourceBrowser> {
               onPressed: _thumbBusy || e.blocked
                   ? null
                   : widget.onYouTubeThumbnail,
-              icon: const Icon(Icons.smart_display_rounded, size: 15),
+              icon: const BrandLogo(Brand.youTube, size: 15),
               label: const Text(
                 'Use this thumbnail on YouTube',
                 style: TextStyle(fontSize: 12),
@@ -871,7 +878,15 @@ class _SourceBrowserState extends State<SourceBrowser> {
           card(
             e.blocked || e.duration == 0
                 ? null
-                : () => unawaited(_uploadToYouTube()),
+                : () => unawaited(_upload(widget.onYouTube)),
+          ),
+        ],
+        if (widget.instagramCard case final card?) ...[
+          const SizedBox(height: 10),
+          card(
+            e.blocked || e.duration == 0
+                ? null
+                : () => unawaited(_upload(widget.onInstagram)),
           ),
         ],
       ],
