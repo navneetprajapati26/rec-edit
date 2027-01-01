@@ -390,6 +390,52 @@ enum class WebcamState(val raw: Int) {
   }
 }
 
+/** A scheduled video is private until its time. */
+enum class YouTubeVisibility(val raw: Int) {
+  ONLY_ME(0),
+  UNLISTED(1),
+  EVERYONE(2),
+  SCHEDULED(3);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): YouTubeVisibility? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+enum class YouTubeStage(val raw: Int) {
+  IDLE(0),
+  RENDERING(1),
+  UPLOADING(2);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): YouTubeStage? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+/** Pages that open in the browser. */
+enum class YouTubePage(val raw: Int) {
+  CREATE_CLIENT(0),
+  ENABLE_API(1),
+  VIDEO(2),
+  CHANNEL(3);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): YouTubePage? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
 /** Generated class from Pigeon that represents data sent in messages. */
 data class SystemInformation (
   val macOSVersion: String,
@@ -1680,6 +1726,400 @@ data class WebcamStatus (
     return "WebcamStatus(state=$state, textureId=$textureId, width=$width, height=$height, laptopName=$laptopName, message=$message, canSwitch=$canSwitch)"
   }
 }
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class YouTubeAccount (
+  /** The file from the user's Google Cloud project was added. */
+  val hasClient: Boolean,
+  val connected: Boolean,
+  /** The channel may be shown too. Connections from before that only upload. */
+  val canRead: Boolean,
+  /** The time of a scheduled video may be changed. */
+  val canEdit: Boolean
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): YouTubeAccount {
+      val hasClient = pigeonVar_list[0] as Boolean
+      val connected = pigeonVar_list[1] as Boolean
+      val canRead = pigeonVar_list[2] as Boolean
+      val canEdit = pigeonVar_list[3] as Boolean
+      return YouTubeAccount(hasClient, connected, canRead, canEdit)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      hasClient,
+      connected,
+      canRead,
+      canEdit,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as YouTubeAccount
+    return RecorderPigeonUtils.deepEquals(this.hasClient, other.hasClient) && RecorderPigeonUtils.deepEquals(this.connected, other.connected) && RecorderPigeonUtils.deepEquals(this.canRead, other.canRead) && RecorderPigeonUtils.deepEquals(this.canEdit, other.canEdit)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.hasClient)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.connected)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.canRead)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.canEdit)
+    return result
+  }
+  override fun toString(): String {
+    return "YouTubeAccount(hasClient=$hasClient, connected=$connected, canRead=$canRead, canEdit=$canEdit)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class YouTubeChannel (
+  val id: String,
+  val title: String,
+  val handle: String? = null,
+  /** Rounded by YouTube. Null when the channel hides it. */
+  val subscribers: Long? = null,
+  val views: Long,
+  val videoCount: Long,
+  /** The newest uploads, at most 50. */
+  val videos: List<YouTubeChannelVideo>
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): YouTubeChannel {
+      val id = pigeonVar_list[0] as String
+      val title = pigeonVar_list[1] as String
+      val handle = pigeonVar_list[2] as String?
+      val subscribers = pigeonVar_list[3] as Long?
+      val views = pigeonVar_list[4] as Long
+      val videoCount = pigeonVar_list[5] as Long
+      val videos = pigeonVar_list[6] as List<YouTubeChannelVideo>
+      return YouTubeChannel(id, title, handle, subscribers, views, videoCount, videos)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      id,
+      title,
+      handle,
+      subscribers,
+      views,
+      videoCount,
+      videos,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as YouTubeChannel
+    return RecorderPigeonUtils.deepEquals(this.id, other.id) && RecorderPigeonUtils.deepEquals(this.title, other.title) && RecorderPigeonUtils.deepEquals(this.handle, other.handle) && RecorderPigeonUtils.deepEquals(this.subscribers, other.subscribers) && RecorderPigeonUtils.deepEquals(this.views, other.views) && RecorderPigeonUtils.deepEquals(this.videoCount, other.videoCount) && RecorderPigeonUtils.deepEquals(this.videos, other.videos)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.id)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.title)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.handle)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.subscribers)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.views)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.videoCount)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.videos)
+    return result
+  }
+  override fun toString(): String {
+    return "YouTubeChannel(id=$id, title=$title, handle=$handle, subscribers=$subscribers, views=$views, videoCount=$videoCount, videos=$videos)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class YouTubeChannelVideo (
+  val videoId: String,
+  val title: String,
+  val visibility: YouTubeVisibility? = null,
+  val publishAtMs: Long? = null,
+  val publishedMs: Long? = null,
+  val views: Long,
+  /** The projects here that keep the link of this video. */
+  val projectIds: List<String>
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): YouTubeChannelVideo {
+      val videoId = pigeonVar_list[0] as String
+      val title = pigeonVar_list[1] as String
+      val visibility = pigeonVar_list[2] as YouTubeVisibility?
+      val publishAtMs = pigeonVar_list[3] as Long?
+      val publishedMs = pigeonVar_list[4] as Long?
+      val views = pigeonVar_list[5] as Long
+      val projectIds = pigeonVar_list[6] as List<String>
+      return YouTubeChannelVideo(videoId, title, visibility, publishAtMs, publishedMs, views, projectIds)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      videoId,
+      title,
+      visibility,
+      publishAtMs,
+      publishedMs,
+      views,
+      projectIds,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as YouTubeChannelVideo
+    return RecorderPigeonUtils.deepEquals(this.videoId, other.videoId) && RecorderPigeonUtils.deepEquals(this.title, other.title) && RecorderPigeonUtils.deepEquals(this.visibility, other.visibility) && RecorderPigeonUtils.deepEquals(this.publishAtMs, other.publishAtMs) && RecorderPigeonUtils.deepEquals(this.publishedMs, other.publishedMs) && RecorderPigeonUtils.deepEquals(this.views, other.views) && RecorderPigeonUtils.deepEquals(this.projectIds, other.projectIds)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.videoId)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.title)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.visibility)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.publishAtMs)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.publishedMs)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.views)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.projectIds)
+    return result
+  }
+  override fun toString(): String {
+    return "YouTubeChannelVideo(videoId=$videoId, title=$title, visibility=$visibility, publishAtMs=$publishAtMs, publishedMs=$publishedMs, views=$views, projectIds=$projectIds)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class YouTubeVideo (
+  val title: String,
+  val about: String,
+  val tags: List<String>,
+  val visibility: YouTubeVisibility,
+  /** Only for a scheduled video. */
+  val publishAtMs: Long? = null,
+  val madeForKids: Boolean
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): YouTubeVideo {
+      val title = pigeonVar_list[0] as String
+      val about = pigeonVar_list[1] as String
+      val tags = pigeonVar_list[2] as List<String>
+      val visibility = pigeonVar_list[3] as YouTubeVisibility
+      val publishAtMs = pigeonVar_list[4] as Long?
+      val madeForKids = pigeonVar_list[5] as Boolean
+      return YouTubeVideo(title, about, tags, visibility, publishAtMs, madeForKids)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      title,
+      about,
+      tags,
+      visibility,
+      publishAtMs,
+      madeForKids,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as YouTubeVideo
+    return RecorderPigeonUtils.deepEquals(this.title, other.title) && RecorderPigeonUtils.deepEquals(this.about, other.about) && RecorderPigeonUtils.deepEquals(this.tags, other.tags) && RecorderPigeonUtils.deepEquals(this.visibility, other.visibility) && RecorderPigeonUtils.deepEquals(this.publishAtMs, other.publishAtMs) && RecorderPigeonUtils.deepEquals(this.madeForKids, other.madeForKids)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.title)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.about)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.tags)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.visibility)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.publishAtMs)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.madeForKids)
+    return result
+  }
+  override fun toString(): String {
+    return "YouTubeVideo(title=$title, about=$about, tags=$tags, visibility=$visibility, publishAtMs=$publishAtMs, madeForKids=$madeForKids)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class YouTubeProgress (
+  val stage: YouTubeStage,
+  val fraction: Double
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): YouTubeProgress {
+      val stage = pigeonVar_list[0] as YouTubeStage
+      val fraction = pigeonVar_list[1] as Double
+      return YouTubeProgress(stage, fraction)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      stage,
+      fraction,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as YouTubeProgress
+    return RecorderPigeonUtils.deepEquals(this.stage, other.stage) && RecorderPigeonUtils.deepEquals(this.fraction, other.fraction)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.stage)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.fraction)
+    return result
+  }
+  override fun toString(): String {
+    return "YouTubeProgress(stage=$stage, fraction=$fraction)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class YouTubeUpload (
+  val videoId: String,
+  val channel: String? = null,
+  /** What YouTube saved, which can differ from what was asked. */
+  val visibility: YouTubeVisibility? = null,
+  val publishAtMs: Long? = null,
+  /** The project's own thumbnail was set too. */
+  val thumbnail: Boolean,
+  /** Why it was not. The video is on YouTube all the same. */
+  val thumbnailProblem: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): YouTubeUpload {
+      val videoId = pigeonVar_list[0] as String
+      val channel = pigeonVar_list[1] as String?
+      val visibility = pigeonVar_list[2] as YouTubeVisibility?
+      val publishAtMs = pigeonVar_list[3] as Long?
+      val thumbnail = pigeonVar_list[4] as Boolean
+      val thumbnailProblem = pigeonVar_list[5] as String?
+      return YouTubeUpload(videoId, channel, visibility, publishAtMs, thumbnail, thumbnailProblem)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      videoId,
+      channel,
+      visibility,
+      publishAtMs,
+      thumbnail,
+      thumbnailProblem,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as YouTubeUpload
+    return RecorderPigeonUtils.deepEquals(this.videoId, other.videoId) && RecorderPigeonUtils.deepEquals(this.channel, other.channel) && RecorderPigeonUtils.deepEquals(this.visibility, other.visibility) && RecorderPigeonUtils.deepEquals(this.publishAtMs, other.publishAtMs) && RecorderPigeonUtils.deepEquals(this.thumbnail, other.thumbnail) && RecorderPigeonUtils.deepEquals(this.thumbnailProblem, other.thumbnailProblem)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.videoId)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.channel)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.visibility)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.publishAtMs)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.thumbnail)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.thumbnailProblem)
+    return result
+  }
+  override fun toString(): String {
+    return "YouTubeUpload(videoId=$videoId, channel=$channel, visibility=$visibility, publishAtMs=$publishAtMs, thumbnail=$thumbnail, thumbnailProblem=$thumbnailProblem)"
+  }
+}
+
+/**
+ * The video of a project on YouTube, as far as RECedit knows. Kept in the project's folder.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class YouTubeLink (
+  val videoId: String,
+  val channel: String? = null,
+  /** At the upload. Null for a link that the user added. It may have changed on YouTube since. */
+  val visibility: YouTubeVisibility? = null,
+  val publishAtMs: Long? = null,
+  val uploadedMs: Long? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): YouTubeLink {
+      val videoId = pigeonVar_list[0] as String
+      val channel = pigeonVar_list[1] as String?
+      val visibility = pigeonVar_list[2] as YouTubeVisibility?
+      val publishAtMs = pigeonVar_list[3] as Long?
+      val uploadedMs = pigeonVar_list[4] as Long?
+      return YouTubeLink(videoId, channel, visibility, publishAtMs, uploadedMs)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      videoId,
+      channel,
+      visibility,
+      publishAtMs,
+      uploadedMs,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as YouTubeLink
+    return RecorderPigeonUtils.deepEquals(this.videoId, other.videoId) && RecorderPigeonUtils.deepEquals(this.channel, other.channel) && RecorderPigeonUtils.deepEquals(this.visibility, other.visibility) && RecorderPigeonUtils.deepEquals(this.publishAtMs, other.publishAtMs) && RecorderPigeonUtils.deepEquals(this.uploadedMs, other.uploadedMs)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.videoId)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.channel)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.visibility)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.publishAtMs)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.uploadedMs)
+    return result
+  }
+  override fun toString(): String {
+    return "YouTubeLink(videoId=$videoId, channel=$channel, visibility=$visibility, publishAtMs=$publishAtMs, uploadedMs=$uploadedMs)"
+  }
+}
 private open class RecorderPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -1744,128 +2184,178 @@ private open class RecorderPigeonCodec : StandardMessageCodec() {
         }
       }
       141.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          SystemInformation.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          YouTubeVisibility.ofRaw(it.toInt())
         }
       }
       142.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          RecorderPermissions.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          YouTubeStage.ofRaw(it.toInt())
         }
       }
       143.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          CameraDevice.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          YouTubePage.ofRaw(it.toInt())
         }
       }
       144.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          MicrophoneDevice.fromList(it)
+          SystemInformation.fromList(it)
         }
       }
       145.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          DisplayDevice.fromList(it)
+          RecorderPermissions.fromList(it)
         }
       }
       146.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          WindowDevice.fromList(it)
+          CameraDevice.fromList(it)
         }
       }
       147.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          DeviceInventory.fromList(it)
+          MicrophoneDevice.fromList(it)
         }
       }
       148.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingConfiguration.fromList(it)
+          DisplayDevice.fromList(it)
         }
       }
       149.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingResult.fromList(it)
+          WindowDevice.fromList(it)
         }
       }
       150.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingStatus.fromList(it)
+          DeviceInventory.fromList(it)
         }
       }
       151.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingError.fromList(it)
+          RecordingConfiguration.fromList(it)
         }
       }
       152.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportOptions.fromList(it)
+          RecordingResult.fromList(it)
         }
       }
       153.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          MediaFolderInfo.fromList(it)
+          RecordingStatus.fromList(it)
         }
       }
       154.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          FolderFile.fromList(it)
+          RecordingError.fromList(it)
         }
       }
       155.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VoiceInfo.fromList(it)
+          ExportOptions.fromList(it)
         }
       }
       156.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VoiceRequest.fromList(it)
+          MediaFolderInfo.fromList(it)
         }
       }
       157.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AudioSpan.fromList(it)
+          FolderFile.fromList(it)
         }
       }
       158.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AudioRequest.fromList(it)
+          VoiceInfo.fromList(it)
         }
       }
       159.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          QuietSection.fromList(it)
+          VoiceRequest.fromList(it)
         }
       }
       160.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeechRequest.fromList(it)
+          AudioSpan.fromList(it)
         }
       }
       161.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeechSegment.fromList(it)
+          AudioRequest.fromList(it)
         }
       }
       162.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeechResult.fromList(it)
+          QuietSection.fromList(it)
         }
       }
       163.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          FrameSample.fromList(it)
+          SpeechRequest.fromList(it)
         }
       }
       164.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PhoneLinkStatus.fromList(it)
+          SpeechSegment.fromList(it)
         }
       }
       165.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
+          SpeechResult.fromList(it)
+        }
+      }
+      166.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          FrameSample.fromList(it)
+        }
+      }
+      167.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          PhoneLinkStatus.fromList(it)
+        }
+      }
+      168.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
           WebcamStatus.fromList(it)
+        }
+      }
+      169.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          YouTubeAccount.fromList(it)
+        }
+      }
+      170.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          YouTubeChannel.fromList(it)
+        }
+      }
+      171.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          YouTubeChannelVideo.fromList(it)
+        }
+      }
+      172.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          YouTubeVideo.fromList(it)
+        }
+      }
+      173.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          YouTubeProgress.fromList(it)
+        }
+      }
+      174.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          YouTubeUpload.fromList(it)
+        }
+      }
+      175.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          YouTubeLink.fromList(it)
         }
       }
       else -> super.readValueOfType(type, buffer)
@@ -1921,104 +2411,144 @@ private open class RecorderPigeonCodec : StandardMessageCodec() {
         stream.write(140)
         writeValue(stream, value.raw.toLong())
       }
-      is SystemInformation -> {
+      is YouTubeVisibility -> {
         stream.write(141)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is RecorderPermissions -> {
+      is YouTubeStage -> {
         stream.write(142)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is CameraDevice -> {
+      is YouTubePage -> {
         stream.write(143)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is MicrophoneDevice -> {
+      is SystemInformation -> {
         stream.write(144)
         writeValue(stream, value.toList())
       }
-      is DisplayDevice -> {
+      is RecorderPermissions -> {
         stream.write(145)
         writeValue(stream, value.toList())
       }
-      is WindowDevice -> {
+      is CameraDevice -> {
         stream.write(146)
         writeValue(stream, value.toList())
       }
-      is DeviceInventory -> {
+      is MicrophoneDevice -> {
         stream.write(147)
         writeValue(stream, value.toList())
       }
-      is RecordingConfiguration -> {
+      is DisplayDevice -> {
         stream.write(148)
         writeValue(stream, value.toList())
       }
-      is RecordingResult -> {
+      is WindowDevice -> {
         stream.write(149)
         writeValue(stream, value.toList())
       }
-      is RecordingStatus -> {
+      is DeviceInventory -> {
         stream.write(150)
         writeValue(stream, value.toList())
       }
-      is RecordingError -> {
+      is RecordingConfiguration -> {
         stream.write(151)
         writeValue(stream, value.toList())
       }
-      is ExportOptions -> {
+      is RecordingResult -> {
         stream.write(152)
         writeValue(stream, value.toList())
       }
-      is MediaFolderInfo -> {
+      is RecordingStatus -> {
         stream.write(153)
         writeValue(stream, value.toList())
       }
-      is FolderFile -> {
+      is RecordingError -> {
         stream.write(154)
         writeValue(stream, value.toList())
       }
-      is VoiceInfo -> {
+      is ExportOptions -> {
         stream.write(155)
         writeValue(stream, value.toList())
       }
-      is VoiceRequest -> {
+      is MediaFolderInfo -> {
         stream.write(156)
         writeValue(stream, value.toList())
       }
-      is AudioSpan -> {
+      is FolderFile -> {
         stream.write(157)
         writeValue(stream, value.toList())
       }
-      is AudioRequest -> {
+      is VoiceInfo -> {
         stream.write(158)
         writeValue(stream, value.toList())
       }
-      is QuietSection -> {
+      is VoiceRequest -> {
         stream.write(159)
         writeValue(stream, value.toList())
       }
-      is SpeechRequest -> {
+      is AudioSpan -> {
         stream.write(160)
         writeValue(stream, value.toList())
       }
-      is SpeechSegment -> {
+      is AudioRequest -> {
         stream.write(161)
         writeValue(stream, value.toList())
       }
-      is SpeechResult -> {
+      is QuietSection -> {
         stream.write(162)
         writeValue(stream, value.toList())
       }
-      is FrameSample -> {
+      is SpeechRequest -> {
         stream.write(163)
         writeValue(stream, value.toList())
       }
-      is PhoneLinkStatus -> {
+      is SpeechSegment -> {
         stream.write(164)
         writeValue(stream, value.toList())
       }
-      is WebcamStatus -> {
+      is SpeechResult -> {
         stream.write(165)
+        writeValue(stream, value.toList())
+      }
+      is FrameSample -> {
+        stream.write(166)
+        writeValue(stream, value.toList())
+      }
+      is PhoneLinkStatus -> {
+        stream.write(167)
+        writeValue(stream, value.toList())
+      }
+      is WebcamStatus -> {
+        stream.write(168)
+        writeValue(stream, value.toList())
+      }
+      is YouTubeAccount -> {
+        stream.write(169)
+        writeValue(stream, value.toList())
+      }
+      is YouTubeChannel -> {
+        stream.write(170)
+        writeValue(stream, value.toList())
+      }
+      is YouTubeChannelVideo -> {
+        stream.write(171)
+        writeValue(stream, value.toList())
+      }
+      is YouTubeVideo -> {
+        stream.write(172)
+        writeValue(stream, value.toList())
+      }
+      is YouTubeProgress -> {
+        stream.write(173)
+        writeValue(stream, value.toList())
+      }
+      is YouTubeUpload -> {
+        stream.write(174)
+        writeValue(stream, value.toList())
+      }
+      is YouTubeLink -> {
+        stream.write(175)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -2676,6 +3206,8 @@ interface ProjectApi {
   suspend fun appendThumbnailChunk(uploadId: String, offset: Long, chunk: ByteArray): Long
   suspend fun commitThumbnailUpload(uploadId: String): String
   suspend fun abortThumbnailUpload(uploadId: String)
+  /** Makes an image from the project's assets the thumbnail. The file is copied as it is. */
+  suspend fun setThumbnailFromAsset(projectId: String, assetId: String): String
   suspend fun clearProjectThumbnail(projectId: String)
   suspend fun getProjectThumbnailPath(projectId: String): String?
   suspend fun exportProjectThumbnail(projectId: String, suggestedName: String): String?
@@ -3906,6 +4438,26 @@ interface ProjectApi {
         }
       }
       run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.ProjectApi.setThumbnailFromAsset$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val assetIdArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.setThumbnailFromAsset(projectIdArg, assetIdArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.ProjectApi.clearProjectThumbnail$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
@@ -4244,6 +4796,300 @@ class WebcamEvents(private val binaryMessenger: BinaryMessenger, private val mes
         } else {
           continuation.resumeWithException(RecorderPigeonUtils.createConnectionError(channelName))
         } 
+      }
+    }
+  }
+}
+/**
+ * Only the Mac app sets this up. Keys and tokens never cross to Flutter.
+ *
+ * Generated interface from Pigeon that represents a handler of messages from Flutter.
+ */
+interface YouTubeApi {
+  suspend fun youTubeAccount(): YouTubeAccount
+  /** Asks for the JSON file of a Google "Desktop app" client. Cancelling changes nothing. */
+  suspend fun chooseYouTubeClient(): YouTubeAccount
+  /** Opens Google's sign-in in the browser and waits for the answer. */
+  suspend fun connectYouTube(): YouTubeAccount
+  fun cancelYouTubeSignIn()
+  suspend fun disconnectYouTube(): YouTubeAccount
+  /** Renders the open project and uploads it. Null when it was cancelled. */
+  suspend fun uploadToYouTube(projectId: String, video: YouTubeVideo, options: ExportOptions): YouTubeUpload?
+  fun youTubeProgress(): YouTubeProgress
+  /** Stops an upload, or the thumbnail. */
+  fun cancelYouTubeUpload()
+  /** Gives a video that is already on YouTube the project's own thumbnail. False when cancelled. */
+  suspend fun sendYouTubeThumbnail(projectId: String, videoId: String): Boolean
+  suspend fun youTubeLink(projectId: String): YouTubeLink?
+  /** Changes only what RECedit remembers, never the video. Null forgets the link. */
+  suspend fun setYouTubeLink(projectId: String, videoId: String?)
+  fun openYouTubePage(page: YouTubePage, id: String?)
+  /** The connected channel and its newest videos. Only reads. */
+  suspend fun youTubeChannel(): YouTubeChannel
+  /** Moves the publishing time of a video that is still waiting for it. */
+  suspend fun setYouTubePublishTime(videoId: String, publishAtMs: Long)
+
+  companion object {
+    /** The codec used by YouTubeApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      RecorderPigeonCodec()
+    }
+    /** Sets up an instance of `YouTubeApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: YouTubeApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.YouTubeApi.youTubeAccount$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.youTubeAccount())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.YouTubeApi.chooseYouTubeClient$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.chooseYouTubeClient())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.YouTubeApi.connectYouTube$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.connectYouTube())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.YouTubeApi.cancelYouTubeSignIn$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.cancelYouTubeSignIn()
+              listOf(null)
+            } catch (exception: Throwable) {
+              RecorderPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.YouTubeApi.disconnectYouTube$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.disconnectYouTube())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.YouTubeApi.uploadToYouTube$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val videoArg = args[1] as YouTubeVideo
+            val optionsArg = args[2] as ExportOptions
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.uploadToYouTube(projectIdArg, videoArg, optionsArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.YouTubeApi.youTubeProgress$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.youTubeProgress())
+            } catch (exception: Throwable) {
+              RecorderPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.YouTubeApi.cancelYouTubeUpload$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.cancelYouTubeUpload()
+              listOf(null)
+            } catch (exception: Throwable) {
+              RecorderPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.YouTubeApi.sendYouTubeThumbnail$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val videoIdArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.sendYouTubeThumbnail(projectIdArg, videoIdArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.YouTubeApi.youTubeLink$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.youTubeLink(projectIdArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.YouTubeApi.setYouTubeLink$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val videoIdArg = args[1] as String?
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.setYouTubeLink(projectIdArg, videoIdArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.YouTubeApi.openYouTubePage$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pageArg = args[0] as YouTubePage
+            val idArg = args[1] as String?
+            val wrapped: List<Any?> = try {
+              api.openYouTubePage(pageArg, idArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              RecorderPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.YouTubeApi.youTubeChannel$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.youTubeChannel())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.YouTubeApi.setYouTubePublishTime$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val videoIdArg = args[0] as String
+            val publishAtMsArg = args[1] as Long
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.setYouTubePublishTime(videoIdArg, publishAtMsArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
       }
     }
   }

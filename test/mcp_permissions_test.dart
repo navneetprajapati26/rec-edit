@@ -67,6 +67,7 @@ const _notReached = {
   'commit_thumbnail_upload',
   'abort_thumbnail_upload',
   'set_project_thumbnail',
+  'set_thumbnail_from_asset',
   'clear_project_thumbnail',
 };
 

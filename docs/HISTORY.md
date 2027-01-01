@@ -1261,3 +1261,91 @@ expected the wrong behaviour and was replaced. Not tried in the real app.
 choice, as the other permissions do. A project allowed before the first load ended was saved only with
 the next change, and one that was removed came back. Both are now kept and saved when the load ends. A
 test in `test/mcp_state_test.dart` failed before the change. Not tried in the real app.
+
+## Phase 11, part 2 · Publishing to YouTube (January 2027)
+
+The project title, description, tags and thumbnail of Phase 11 now go to YouTube with the video. Handoff:
+[phase_11](phase_11/README.md).
+
+**Upload to YouTube (1 January 2027, branch `feat/youtube-upload`).** The Project panel on Mac has an
+**Upload to YouTube** button. It saves the text being typed, renders the whole timeline into a temporary
+file (H.264, size and bitrate of the export dialog), and sends it with the title, description, tags,
+visibility and the "made for kids" answer. Private is the default. There is no server: the user makes a
+"Desktop app" client in Google's Personal mode and chooses its JSON file, because Google does not allow
+client secrets in open source code. Sign-in uses the system browser, PKCE, a random state and a listener
+on 127.0.0.1 that closes after one answer or five minutes. The client and the refresh token are in the
+Keychain (`RECedit.YouTube`) and do not cross to Flutter. Only the scope `youtube.upload` is asked for.
+
+The upload goes in parts of 16 MB. After a failure it asks YouTube how much arrived and continues there,
+so a lost last answer does not create a second video. Redirects are refused, and the movie goes only to
+`https://*.googleapis.com`. Access is checked before rendering. Closing the app cancels the upload and
+removes the temporary file; a leftover from a crash is removed at the next upload. The Mac app now has the
+`network.client` entitlement, which a sandboxed app needs for outgoing connections. Before this it had none.
+
+New: `YouTubeApi` in Pigeon, `macos/Runner/Media/Publishing/`, `lib/features/youtube/`, the capability
+`supportsYouTube`, 12 Swift tests against a fake Google and 13 Flutter tests. Analyze clean, 474 Flutter
+tests passed, Android Kotlin compiles. Of 82 Mac tests, `latePhoneFramesKeepTheirCaptureTime` failed while
+three suites ran together and passed alone. Not tried: a real Google account, a real upload, the real app.
+
+**YouTube setup in Settings (2 January 2027, same branch).** Choosing the Google file, connecting and
+disconnecting moved from the upload dialog to **Settings → YouTube** (Mac only), because they are done once
+for all projects. The page has the whole guide: how to get the JSON file, turn the API on, connect, and fix
+common problems. Without a connection, the upload dialog only offers **Open Settings** and follows the
+connection made there. A sign-in that waits in the browser survives leaving the page. One shared client for
+all users was discussed and not chosen: each user keeps an own client file. Checked with Flutter tests and
+rendered pictures of the page; not tried in the real app or with a real Google account.
+
+**Setup guide checked with the real page (2 January 2027, same branch).** The user opened Google's Personal
+mode page with the button in the app; it offers "Create a new project" and the type Desktop app. A first try
+had shown "URL not found" and "Select a project", so the guide now names what the page shows, and says to
+choose `personal-mode-app` before enabling the API. The longer way through an External project is only in
+`docs/YOUTUBE_SETUP.md`.
+
+**Thumbnail, schedule, link and channel page (2 January 2027, same branch).** The user connected and uploaded
+a real video; title and tags arrived. Then four things were added:
+
+- A project's own thumbnail goes up after the video (`thumbnails.set`). WebP becomes JPEG first. If this step
+  fails, the upload still counts as done and the dialog says why. "Use this thumbnail on YouTube" in the
+  Project tab does the same for a video that is already there.
+- Visibility "Scheduled" sends `publishAt` with a private video. A time in the past is refused, because
+  YouTube would publish at once.
+- The project's video is kept in `youtube.json` in the project folder, apart from `project.json`, so the edit
+  schema did not change and a duplicated project starts without it. Only the newest video is kept. A link can
+  be added by hand and removed; neither touches the video.
+- Home has a YouTube button while YouTube is connected: channel, link, subscribers, views, scheduled videos and
+  the 50 newest uploads (`channels`, `playlistItems` and `videos`, 3 quota units). This needs the second scope
+  `youtube.readonly`. Older connections keep uploading and are asked to connect again. Google lets the user
+  tick the scopes one by one, so the Keychain also notes whether reading was allowed.
+
+At start the app only asks the Keychain whether the connection exists, without opening it, so an updated app
+does not ask for a password before YouTube is used. Checked with 21 Swift tests against a fake Google, Flutter
+tests and rendered pictures. Not tried with the real YouTube: these four additions.
+
+**New time and the way to the project (2 January 2027, same branch).** A scheduled video can be moved with
+"Change time", on the YouTube page and in the Project tab. YouTube resets what a change leaves out (embedding
+and public statistics would be turned off), so the Mac reads the status first and sends it back with only the
+time changed. It refuses a past time and a video that is no longer scheduled, because both could publish it or
+take it back. This needs the scope `youtube.force-ssl`; Google offers no smaller one for changing a video. The
+user can leave its box empty and keep everything else.
+
+"Edit project" on the YouTube page opens the project that keeps the link of a video. The card in the Project tab
+says "Scheduled on YouTube" with the time until the video is public. Opening the YouTube page brings the cards up
+to date with changes made on YouTube.
+
+Fixed: when the channel could not be read, the page checked the connection, which rebuilt the page, which read
+the channel again, without end. The test for it fails with the old condition.
+
+**Thumbnails as PNG (2 January 2027, same branch).** AI clients sent WebP, because `set_project_thumbnail` takes
+only 48 KB. The MCP descriptions now ask for PNG at full size and point to the chunked upload for larger
+files; JPEG and WebP stay accepted for pictures that already have that format. On the way to YouTube, WebP now
+becomes PNG instead of JPEG, except when the PNG would be over YouTube's 50 MB.
+
+While a project's video is scheduled, the Project tab hides "Upload to YouTube", so that it is not uploaded
+twice by mistake. "Upload again…" is in the card's menu.
+
+**Thumbnail from an asset (2 January 2027, same branch).** An AI client imported a 400 KB PNG but could not make
+it the thumbnail: it would have had to write over 500,000 base64 characters itself. The new MCP tool
+`set_thumbnail_from_asset` takes only an `assetId`, for example after `import_files`. The app copies the image
+file byte for byte (PNG, JPEG or WebP up to 10 MB) and refuses other kinds of assets with the reason. It is one
+of the tools listed by default, needs the same permission as the other thumbnail tools, and works on the Mac and
+in the browser. The chunked upload stays for clients that run a script.

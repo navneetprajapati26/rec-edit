@@ -234,6 +234,9 @@ class _Api extends ProjectApi {
     'customThumbnailPath': 'Media/Thumbnails/thumbnail.png',
   });
   @override
+  Future<String> setThumbnailFromAsset(String projectId, String assetId) =>
+      commitThumbnailUpload(assetId);
+  @override
   Future<String> createAiPlaceholder(
     String projectId,
     String label,
@@ -1291,6 +1294,14 @@ void main() {
                       'timelineStartMs': 0,
                       'previewOnly': false,
                     });
+                  case 'set_thumbnail_from_asset':
+                    final image = {
+                      ...e.assets.first,
+                      'id': '90000000-0000-4000-8000-000000000009',
+                      'kind': 'image',
+                    };
+                    e.edit['assets'] = [...e.assets, image];
+                    known['assetId'] = image['id'];
                   case 'commit_thumbnail_upload':
                     known['uploadId'] =
                         (await invoke('begin_thumbnail_upload', {

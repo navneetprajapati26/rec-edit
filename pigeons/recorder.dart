@@ -18,6 +18,7 @@ import 'models/speech/speech.dart';
 import 'models/video/frames.dart';
 import 'models/phone_camera/phone_link.dart';
 import 'models/phone_camera/webcam.dart';
+import 'models/publishing/youtube.dart';
 
 @ConfigurePigeon(
   PigeonOptions(
@@ -275,6 +276,9 @@ abstract class ProjectApi {
   String commitThumbnailUpload(String uploadId);
   @async
   void abortThumbnailUpload(String uploadId);
+  /// Makes an image from the project's assets the thumbnail. The file is copied as it is.
+  @async
+  String setThumbnailFromAsset(String projectId, String assetId);
   @async
   void clearProjectThumbnail(String projectId);
   @async
@@ -329,4 +333,54 @@ abstract class WebcamApi {
 @FlutterApi()
 abstract class WebcamEvents {
   void onWebcamChanged(WebcamStatus status);
+}
+
+/// Only the Mac app sets this up. Keys and tokens never cross to Flutter.
+@HostApi()
+abstract class YouTubeApi {
+  @async
+  YouTubeAccount youTubeAccount();
+
+  /// Asks for the JSON file of a Google "Desktop app" client. Cancelling changes nothing.
+  @async
+  YouTubeAccount chooseYouTubeClient();
+
+  /// Opens Google's sign-in in the browser and waits for the answer.
+  @async
+  YouTubeAccount connectYouTube();
+  void cancelYouTubeSignIn();
+  @async
+  YouTubeAccount disconnectYouTube();
+
+  /// Renders the open project and uploads it. Null when it was cancelled.
+  @async
+  YouTubeUpload? uploadToYouTube(
+    String projectId,
+    YouTubeVideo video,
+    ExportOptions options,
+  );
+  YouTubeProgress youTubeProgress();
+
+  /// Stops an upload, or the thumbnail.
+  void cancelYouTubeUpload();
+
+  /// Gives a video that is already on YouTube the project's own thumbnail. False when cancelled.
+  @async
+  bool sendYouTubeThumbnail(String projectId, String videoId);
+
+  @async
+  YouTubeLink? youTubeLink(String projectId);
+
+  /// Changes only what RECedit remembers, never the video. Null forgets the link.
+  @async
+  void setYouTubeLink(String projectId, String? videoId);
+  void openYouTubePage(YouTubePage page, String? id);
+
+  /// The connected channel and its newest videos. Only reads.
+  @async
+  YouTubeChannel youTubeChannel();
+
+  /// Moves the publishing time of a video that is still waiting for it.
+  @async
+  void setYouTubePublishTime(String videoId, int publishAtMs);
 }

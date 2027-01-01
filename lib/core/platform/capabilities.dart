@@ -40,6 +40,7 @@ class PlatformCapabilities {
     this.supportsMediaFolders = false,
     this.supportsVoiceClips = false,
     this.supportsLoudness = false,
+    this.supportsYouTube = false,
   });
 
   final PlatformKind platform;
@@ -91,6 +92,9 @@ class PlatformCapabilities {
   /// An export can be brought to a chosen loudness (`ExportOptions.targetLufs`).
   final bool supportsLoudness;
 
+  /// Videos can be uploaded to the user's YouTube channel.
+  final bool supportsYouTube;
+
   bool get isWeb => platform == PlatformKind.web;
   bool get isMacOS => platform == PlatformKind.macos;
   bool get isAndroid => platform == PlatformKind.android;
@@ -138,6 +142,7 @@ class PlatformCapabilities {
     'supportsMediaFolders': supportsMediaFolders,
     'supportsVoiceClips': supportsVoiceClips,
     'supportsLoudness': supportsLoudness,
+    'supportsYouTube': supportsYouTube,
   };
 }
 

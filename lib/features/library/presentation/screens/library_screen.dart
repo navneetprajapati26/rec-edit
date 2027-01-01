@@ -17,6 +17,8 @@ import '../../../editor/presentation/screens/editor_screen.dart';
 import '../../../mcp/application/integration.dart';
 import '../../../phone_camera/presentation/screens/webcam_screen.dart';
 import '../../../studio/presentation/screens/studio_screen.dart';
+import '../../../youtube/presentation/controllers/youtube_controller.dart';
+import '../../../youtube/presentation/screens/youtube_screen.dart';
 import 'settings.dart';
 
 /// Quick-start option selected inside the "New Project" container dialog.
@@ -346,13 +348,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   String query = '', sort = 'Last modified';
   bool busy = false;
   RecordingFilter filter = RecordingFilter.all;
-  static const allPage = 0, trashPage = 1, settingsPage = 2;
-  static const sections = ['All Recordings', 'Trash', 'Settings'];
+  static const allPage = 0, trashPage = 1, youTubePage = 2, settingsPage = 3;
+  static const sections = ['All Recordings', 'Trash', 'YouTube', 'Settings'];
   static const icons = [
     Icons.video_library_rounded,
     Icons.delete_outline_rounded,
+    Icons.smart_display_rounded,
     Icons.settings_rounded,
   ];
+
+  /// Pages that show no recordings.
+  bool get otherPage => page == youTubePage || page == settingsPage;
 
   void go(int next) => setState(() {
     page = next;
@@ -1197,10 +1203,30 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       if (id != null && mounted) await edit(id);
     });
 
+    // Without a connection there is nothing to show. The page stays while it is open, so that it can
+    // say why the connection ended.
+    final connected =
+        ref.read(platformBundleProvider).capabilities.supportsYouTube &&
+        ref.watch(youTubeConnectedProvider);
+    final pages = [
+      allPage,
+      trashPage,
+      if (connected || page == youTubePage) youTubePage,
+      settingsPage,
+    ];
+
     final bodyContent = busy || model.loading
         ? const Center(child: CircularProgressIndicator())
         : page == settingsPage
         ? const SettingsScreen()
+        : page == youTubePage
+        ? YouTubeScreen(
+            projects: {
+              for (final project in model.projects)
+                if (project['trash'] != true) project['id'] as String,
+            },
+            onEdit: (id) => unawaited(run(() => edit(id))),
+          )
         : KeyedSubtree(
             key: ValueKey(page),
             child: library(model, compact: isCompact),
@@ -1318,7 +1344,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
           ),
         ),
-        floatingActionButton: page == settingsPage
+        floatingActionButton: otherPage
             ? null
             : FloatingActionButton.extended(
                 elevation: 2,
@@ -1341,10 +1367,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
           ),
           child: NavigationBar(
-            selectedIndex: page,
-            onDestinationSelected: go,
+            selectedIndex: pages.indexOf(page),
+            onDestinationSelected: (i) => go(pages[i]),
             destinations: [
-              for (var i = 0; i < sections.length; i++)
+              for (final i in pages)
                 NavigationDestination(
                   icon: Icon(icons[i]),
                   label: i == allPage ? 'Library' : sections[i],
@@ -1376,15 +1402,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       ),
                     ),
                     child: NavigationRail(
-                      selectedIndex: page,
-                      onDestinationSelected: go,
+                      selectedIndex: pages.indexOf(page),
+                      onDestinationSelected: (i) => go(pages[i]),
                       leading: const Padding(
                         padding: EdgeInsets.symmetric(vertical: 16),
                         child: BrandMark(size: 34),
                       ),
                       labelType: NavigationRailLabelType.none,
                       destinations: [
-                        for (var i = 0; i < sections.length; i++)
+                        for (final i in pages)
                           NavigationRailDestination(
                             icon: Tooltip(
                               message: sections[i],
@@ -1417,7 +1443,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             child: BrandMark(size: 32),
                           ),
                         ),
-                        for (var i = 0; i < sections.length; i++) ...[
+                        for (final i in pages) ...[
                           if (i == settingsPage)
                             const Padding(
                               padding: EdgeInsets.symmetric(vertical: 12),
@@ -1503,6 +1529,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                   Text(
                                     page == settingsPage
                                         ? 'Defaults, layouts, storage and AI assistants'
+                                        : page == youTubePage
+                                        ? 'Your channel, scheduled videos and latest uploads'
                                         : page == trashPage
                                         ? 'Restore or permanently delete projects'
                                         : '${model.projects.where((p) => p['trash'] != true).length} ${model.projects.where((p) => p['trash'] != true).length == 1 ? "recording" : "recordings"} in your local library',
@@ -1516,7 +1544,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                 ],
                               ),
                             ),
-                            if (page != settingsPage) ...[
+                            if (!otherPage) ...[
                               if (tight)
                                 _toolbarButton(
                                   'Import',

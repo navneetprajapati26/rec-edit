@@ -13,13 +13,9 @@ Also merged and live (December 2026):
 
 - Landing page from `landing/` at https://recedit.xyz/, with the Flutter app at
   `/app/`. One workflow publishes both on a push to `master`.
-- Web MP4 export above 720p; the H.264 level is chosen per export.
-- MIT licence.
-- App and landing page both use Inter. Light surfaces step up like the dark
-  ones: sand page, cream panel, white card, with a 3:1 border on controls (checked by
-  `test/theme_surface_test.dart`). The app page is darker than the landing page's cream.
-  Use `colorScheme.legible(color)` for colored text and icons. Empty states
-  show the logo.
+- Web MP4 export above 720p; the H.264 level is chosen per export. MIT licence.
+- App and landing page both use Inter. Light surfaces step up like the dark ones, with a 3:1 border
+  on controls (`test/theme_surface_test.dart`). Use `colorScheme.legible(color)` for colored text and icons.
 - Landing page with formats, a studio tour and the MCP tools in 11 categories.
 - Dynamic tracks and preset templates (project schema v3, phases 1 and 2).
 - App icon and favicons (the wordmark's orange REC circle).
@@ -52,12 +48,16 @@ Open work, next phases and checks still to do are in [to-do.md](to-do.md).
 - Removing silence listens to one sound, mainly the microphone. A cut can remove time where a voice
   clip or music plays, so check the proposal first.
 - Voice clips and the approved import and export folders are Mac only.
+- YouTube upload is Mac only, and every user needs a client file from their own Google account.
 - Web export gives MP4 only when the browser can encode H.264 and AAC at the chosen
   size; otherwise it gives WebM. Only Chrome on a Mac has been checked.
 - A web app installed from the old GitHub address must be reinstalled from
   https://recedit.xyz/app/. Browser recordings made there do not appear on the new domain.
 
-## Last checks (1 January 2027, branch `refactor/feature-layers`, not merged)
+## Last checks (2 January 2027, branch `feat/youtube-upload`, not merged)
 
-Feature folders and plain Riverpod notifiers; no new features. `flutter analyze` clean; 455 Flutter tests
-and the bridge test passed; web and Mac debug apps build. Not tried by hand.
+[Phase 11, part 2](docs/phase_11/README.md): upload to YouTube from the Project panel, connected once in Settings → YouTube, Mac only
+([setup](docs/YOUTUBE_SETUP.md)). The upload can be scheduled and brings the project's own thumbnail; the
+project keeps its link and time; home shows the connected channel, changes the time of a scheduled video and opens
+its project. Analyze clean, 494 Flutter tests, 94 Mac tests, Android Kotlin compiles. The user connected
+and uploaded a real video with its tags. Not tried for real yet: schedule, new time, thumbnail, channel page.

@@ -13,6 +13,9 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
    [TIMELINE_PROMPT.md](docs/TIMELINE_PROMPT.md).
 3. **Timeline, phase 4: precision.** Sync lock, ripple, roll, slip, marquee, copy and paste.
 
+4. **Publishing for everyone.** YouTube works with the user's own Google client. One button for all users
+   needs an External Google project, a privacy policy page and Google's review. Then LinkedIn and Instagram.
+
 ## Bugs and small improvements
 
 - Export dialog (Mac): the source rate reads "30.000001907348633 fps".
@@ -46,6 +49,14 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
 - Android 17: when Flutter moves to target API 37, add and ask for `ACCESS_LOCAL_NETWORK`.
 - Delete the old `rec-edit-webpage` repository.
 - Custom domain. Browser recordings do not follow to a new domain, so users must export first.
+
+## Before the YouTube upload is released
+
+- Try it for real (sign-in and an upload with tags already worked): connect again with every box ticked,
+  a scheduled upload, a new time for it, Edit project, a thumbnail with the upload and on an uploaded video, the YouTube page on home,
+  cancelling in both steps, Wi-Fi off and on during the upload, a video of more than an hour, disconnect.
+- The landing page says "Recordings and exports stay on your device" and "no account". Add that a YouTube
+  upload is the user's choice.
 
 ## Check by hand
 

@@ -331,6 +331,19 @@ test('an audio file becomes an audio asset without a picture', async () => {
   assert.equal(db.get(project).assets.length, 6);
 });
 
+test('an image asset becomes the thumbnail unchanged', async () => {
+  const { recedit, context, state, project } = await importer();
+  context.createImageBitmap = async () => ({ width: 1080, height: 1920, close() {} });
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
+  const image = JSON.parse(await recedit.importAsset(project, new File([png], 'Cover.PNG', { type: 'image/png' })));
+  const saved = JSON.parse(await recedit.setThumbnailFromAsset(project, image.id.toUpperCase()));
+  const stored = state.media[saved.customThumbnailPath.split('/').pop()];
+  assert.deepEqual(new Uint8Array(await stored.arrayBuffer()), png);
+  const sound = JSON.parse(await recedit.importAsset(project, soundFile('Voice.m4a')));
+  await assert.rejects(recedit.setThumbnailFromAsset(project, sound.id), /not an image/);
+  await assert.rejects(recedit.setThumbnailFromAsset(project, 'missing'), /not found/);
+});
+
 test('audio this browser cannot decode is refused with a reason', async () => {
   const { recedit, db, project } = await importer();
   await assert.rejects(recedit.importAsset(project, new File(['?'], 'Old.aif')), /cannot read this audio file\. Import a copy as MP3/);

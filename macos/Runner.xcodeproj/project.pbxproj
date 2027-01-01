@@ -26,6 +26,7 @@
 		A7F100000000000000000003 /* phone_link_v1.json in Resources */ = {isa = PBXBuildFile; fileRef = A7F200000000000000000003 /* phone_link_v1.json */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
 		AA9B1BA139B3F8BE8EF1713E /* ImportExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB9B1BA139B3F8BE8EF1713E /* ImportExportTests.swift */; };
+		A9F100000000000000000004 /* YouTubeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F200000000000000000004 /* YouTubeTests.swift */; };
 		AAB341316090AF825BE6B559 /* SpeechVoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBB341316090AF825BE6B559 /* SpeechVoiceTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
@@ -44,6 +45,10 @@
 		AA88497A31017B5F029F4ED3 /* ProjectBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB88497A31017B5F029F4ED3 /* ProjectBridge.swift */; };
 		AA3C29DF93E0E95ECA90DB63 /* EditComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB3C29DF93E0E95ECA90DB63 /* EditComposition.swift */; };
 		AAC30F980873585D39840075 /* MovieExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBC30F980873585D39840075 /* MovieExport.swift */; };
+		A9F100000000000000000003 /* YouTubeBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F200000000000000000003 /* YouTubeBridge.swift */; };
+		A9F100000000000000000005 /* YouTubeChannelClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F200000000000000000005 /* YouTubeChannelClient.swift */; };
+		A9F100000000000000000002 /* YouTubeUploader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F200000000000000000002 /* YouTubeUploader.swift */; };
+		A9F100000000000000000001 /* GoogleSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F200000000000000000001 /* GoogleSignIn.swift */; };
 		AAD20F2EB9DA5851A3AD5AE2 /* LayerRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBD20F2EB9DA5851A3AD5AE2 /* LayerRenderer.swift */; };
 		AA94B716360B1957BD8036EF /* Project.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB94B716360B1957BD8036EF /* Project.swift */; };
 		AAE65F4E44E17153EC800AEF /* ProjectStorageService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBE65F4E44E17153EC800AEF /* ProjectStorageService.swift */; };
@@ -103,6 +108,7 @@
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		BB9B1BA139B3F8BE8EF1713E /* ImportExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportExportTests.swift; sourceTree = "<group>"; };
+		A9F200000000000000000004 /* YouTubeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeTests.swift; sourceTree = "<group>"; };
 		BBB341316090AF825BE6B559 /* SpeechVoiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechVoiceTests.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
 		335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GeneratedPluginRegistrant.swift; sourceTree = "<group>"; };
@@ -124,6 +130,10 @@
 		BB88497A31017B5F029F4ED3 /* ProjectBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/ProjectBridge.swift; sourceTree = "<group>"; };
 		BB3C29DF93E0E95ECA90DB63 /* EditComposition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/EditComposition.swift; sourceTree = "<group>"; };
 		BBC30F980873585D39840075 /* MovieExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/MovieExport.swift; sourceTree = "<group>"; };
+		A9F200000000000000000003 /* YouTubeBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/YouTubeBridge.swift; sourceTree = "<group>"; };
+		A9F200000000000000000005 /* YouTubeChannelClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/YouTubeChannelClient.swift; sourceTree = "<group>"; };
+		A9F200000000000000000002 /* YouTubeUploader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/YouTubeUploader.swift; sourceTree = "<group>"; };
+		A9F200000000000000000001 /* GoogleSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/GoogleSignIn.swift; sourceTree = "<group>"; };
 		BBD20F2EB9DA5851A3AD5AE2 /* LayerRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Composition/LayerRenderer.swift; sourceTree = "<group>"; };
 		BB94B716360B1957BD8036EF /* Project.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/Project.swift; sourceTree = "<group>"; };
 		BBE65F4E44E17153EC800AEF /* ProjectStorageService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Editing/ProjectStorageService.swift; sourceTree = "<group>"; };
@@ -178,6 +188,7 @@
 			children = (
 				331C80D7294CF71000263BE5 /* RunnerTests.swift */,
 				BB9B1BA139B3F8BE8EF1713E /* ImportExportTests.swift */,
+				A9F200000000000000000004 /* YouTubeTests.swift */,
 				BBB341316090AF825BE6B559 /* SpeechVoiceTests.swift */,
 				A7F200000000000000000001 /* track_stacking.json */,
 				A7F200000000000000000002 /* track_migration.json */,
@@ -257,6 +268,10 @@
 				BB88497A31017B5F029F4ED3 /* ProjectBridge.swift */,
 				BB3C29DF93E0E95ECA90DB63 /* EditComposition.swift */,
 				BBC30F980873585D39840075 /* MovieExport.swift */,
+				A9F200000000000000000003 /* YouTubeBridge.swift */,
+				A9F200000000000000000005 /* YouTubeChannelClient.swift */,
+				A9F200000000000000000002 /* YouTubeUploader.swift */,
+				A9F200000000000000000001 /* GoogleSignIn.swift */,
 				BBD20F2EB9DA5851A3AD5AE2 /* LayerRenderer.swift */,
 				BB94B716360B1957BD8036EF /* Project.swift */,
 				BBE65F4E44E17153EC800AEF /* ProjectStorageService.swift */,
@@ -459,6 +474,7 @@
 			files = (
 				331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */,
 				AA9B1BA139B3F8BE8EF1713E /* ImportExportTests.swift in Sources */,
+				A9F100000000000000000004 /* YouTubeTests.swift in Sources */,
 				AAB341316090AF825BE6B559 /* SpeechVoiceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -480,6 +496,10 @@
 				AA88497A31017B5F029F4ED3 /* ProjectBridge.swift in Sources */,
 				AA3C29DF93E0E95ECA90DB63 /* EditComposition.swift in Sources */,
 				AAC30F980873585D39840075 /* MovieExport.swift in Sources */,
+				A9F100000000000000000003 /* YouTubeBridge.swift in Sources */,
+				A9F100000000000000000005 /* YouTubeChannelClient.swift in Sources */,
+				A9F100000000000000000002 /* YouTubeUploader.swift in Sources */,
+				A9F100000000000000000001 /* GoogleSignIn.swift in Sources */,
 				AAD20F2EB9DA5851A3AD5AE2 /* LayerRenderer.swift in Sources */,
 				AA94B716360B1957BD8036EF /* Project.swift in Sources */,
 				AAE65F4E44E17153EC800AEF /* ProjectStorageService.swift in Sources */,

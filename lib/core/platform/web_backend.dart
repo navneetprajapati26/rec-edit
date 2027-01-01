@@ -58,6 +58,8 @@ external JSPromise<JSString> _setThumbnail(
   JSUint8Array bytes,
   String mime,
 );
+@JS('recedit.setThumbnailFromAsset')
+external JSPromise<JSString> _setThumbnailFromAsset(String id, String assetId);
 @JS('recedit.clearThumbnail')
 external JSPromise _clearThumbnail(String id);
 @JS('recedit.customThumbnail')
@@ -946,6 +948,13 @@ class WebProjectApi implements ProjectApi {
   Future<void> abortThumbnailUpload(String uploadId) async {
     _thumbnailUploads.remove(uploadId);
   }
+
+  @override
+  Future<String> setThumbnailFromAsset(
+    String projectId,
+    String assetId,
+  ) async =>
+      (await _setThumbnailFromAsset(projectId, assetId).toDart).toDart;
 
   @override
   Future<void> clearProjectThumbnail(String projectId) async {

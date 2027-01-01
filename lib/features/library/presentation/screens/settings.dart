@@ -12,6 +12,7 @@ import '../../../editor/domain/track_model.dart';
 import '../../../editor/presentation/widgets/track_header.dart';
 import '../../../mcp/presentation/widgets/settings.dart';
 import '../../../setup/presentation/controllers/setup_controller.dart';
+import '../../../youtube/presentation/widgets/youtube_settings.dart';
 
 Future<void> savePreset(
   BuildContext context,
@@ -182,6 +183,11 @@ enum SettingsSection {
     'Saved canvas sizes, tracks and frames',
   ),
   storage('Storage', Icons.folder_rounded, 'Where projects are kept'),
+  youTube(
+    'YouTube',
+    Icons.smart_display_rounded,
+    'Connect your channel once to upload from any project',
+  ),
   mcp(
     'MCP integration',
     Icons.hub_rounded,
@@ -197,19 +203,28 @@ enum SettingsSection {
 
 /// Category list beside the content when wide, a chip row above it when narrow.
 class SettingsScreen extends ConsumerStatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({this.initial = SettingsSection.general, super.key});
+  final SettingsSection initial;
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  var section = SettingsSection.general;
+  late var section = widget.initial;
+
+  PlatformCapabilities get caps =>
+      ref.watch(platformCapabilitiesProvider).asData?.value ??
+      ref.read(platformBundleProvider).capabilities;
 
   void open(SettingsSection next) => setState(() => section = next);
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      final sections = [
+        for (final item in SettingsSection.values)
+          if (item != SettingsSection.youTube || caps.supportsYouTube) item,
+      ];
       final wide = constraints.maxWidth >= 720;
       final scheme = Theme.of(context).colorScheme;
       final content = SingleChildScrollView(
@@ -251,7 +266,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  for (final item in SettingsSection.values)
+                  for (final item in sections)
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
@@ -280,7 +295,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final item in SettingsSection.values)
+                  for (final item in sections)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 2),
                       child: ListTile(
@@ -316,9 +331,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget _body(BuildContext context) {
     final workspace = ref.watch(workspaceProvider);
     final actions = ref.read(workspaceProvider.notifier);
-    final caps =
-        ref.watch(platformCapabilitiesProvider).asData?.value ??
-        ref.read(platformBundleProvider).capabilities;
+    final caps = this.caps;
     final scheme = Theme.of(context).colorScheme;
     final muted = TextStyle(color: scheme.onSurfaceVariant, fontSize: 12);
     final prefs = workspace.prefs;
@@ -516,6 +529,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 : muted,
           ),
         ]);
+      case SettingsSection.youTube:
+        return const YouTubeSettings();
       case SettingsSection.mcp:
         return const McpSettings();
       case SettingsSection.about:

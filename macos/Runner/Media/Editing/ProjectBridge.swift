@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 @MainActor
 final class ProjectBridge: @preconcurrency ProjectApi {
   weak var window: NSWindow?
+  weak var youTube: YouTubeBridge?
   private let storage = ProjectStorageService.shared
   private let uploads = VisualUploadService()
   private let sampler = FrameSampler()
@@ -211,6 +212,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   func allowExit() async -> Bool {
     do {
       try? await mcp.stopServer()
+      await youTube?.stop()
       analysis.cancel()
       speech.cancel()
       guard let editor else { return true }
@@ -316,6 +318,28 @@ final class ProjectBridge: @preconcurrency ProjectApi {
     return destination.path
   }
   func cancelExport() async { editor?.export?.cancel() }
+
+  /// Renders the open project into a temporary file. It does not count as an export of the project.
+  func render(_ id: String, options: ExportOptions, to url: URL) async throws {
+    guard let editor, editor.project.id == id, !editor.previewing, editor.export == nil else {
+      throw MediaFailure("Editor unavailable or already exporting.")
+    }
+    guard !editor.timeline.isEmpty, editor.timeline.duration > .zero else {
+      throw MediaFailure("Add at least one clip to the timeline first.")
+    }
+    let job = MovieExport()
+    editor.export = job
+    defer { editor.export = nil }
+    editor.player.pause()
+    try await editor.flush()
+    let (timeline, edit) = (editor.timeline, editor.project.edit)
+    _ = try await withTaskCancellationHandler {
+      try await job.write(timeline, edit: edit, options: options, to: url)
+    } onCancel: {
+      job.cancel()
+    }
+  }
+  var renderProgress: Double { editor?.export?.progress ?? 0 }
 
   // Phase 10: Multi-clip projects & asset pool
   func createEmptyProject(name: String, layoutJson: String?, scriptText: String?) async throws -> String {
@@ -676,6 +700,16 @@ final class ProjectBridge: @preconcurrency ProjectApi {
 
   func abortThumbnailUpload(uploadId: String) async throws {
     await uploads.abortThumbnail(uploadId: uploadId)
+  }
+
+  func setThumbnailFromAsset(projectId: String, assetId: String) async throws -> String {
+    guard let editor, editor.project.id == projectId else {
+      throw MediaFailure("Open the project first.")
+    }
+    try await editor.flush()
+    let updated = try await storage.saveProjectThumbnail(projectId, fromAsset: assetId)
+    editor.updateCustomThumbnail(updated.customThumbnailPath)
+    return try updated.jsonString()
   }
 
   func clearProjectThumbnail(projectId: String) async throws {

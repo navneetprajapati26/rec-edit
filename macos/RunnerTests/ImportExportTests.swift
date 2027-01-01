@@ -565,4 +565,28 @@ struct ImportExportTests {
     #expect(ProjectBridge.voiceLabel("one two three\nfour five six seven") == "one two three four five six…")
     #expect(ProjectBridge.voiceLabel(String(repeating: "a", count: 200)).count == 60)
   }
+
+  @Test func anImageAssetBecomesTheThumbnailUnchanged() async throws {
+    let base = try temporaryFolder()
+    defer { try? fm.removeItem(at: base) }
+    let storage = storage(base)
+    let id = try await storage.createEmptyProject(name: "Cover").0.id
+    let context = try #require(CGContext(data: nil, width: 1080, height: 1920, bitsPerComponent: 8, bytesPerRow: 0,
+      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let picture = base.appendingPathComponent("cover.png")
+    let png = try #require(NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:]))
+    try png.write(to: picture)
+    let image = try await storage.importAsset(id, from: picture, origin: "ai_generated")
+    _ = try await storage.saveProjectThumbnail(id, fromAsset: image.id)
+    let saved = try #require(try await storage.projectThumbnailURL(id))
+    #expect(try Data(contentsOf: saved) == png)
+
+    let tone = base.appendingPathComponent("tone.wav")
+    try writeTone(tone, seconds: 0.2)
+    let sound = try await storage.importAsset(id, from: tone)
+    for wrong in [sound.id, UUID().uuidString] {
+      await #expect(throws: MediaFailure.self) { try await storage.saveProjectThumbnail(id, fromAsset: wrong) }
+    }
+    #expect(try Data(contentsOf: saved) == png)
+  }
 }

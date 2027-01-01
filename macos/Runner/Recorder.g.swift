@@ -283,6 +283,28 @@ enum WebcamState: Int, CaseIterable {
   case failed = 5
 }
 
+/// A scheduled video is private until its time.
+enum YouTubeVisibility: Int, CaseIterable {
+  case onlyMe = 0
+  case unlisted = 1
+  case everyone = 2
+  case scheduled = 3
+}
+
+enum YouTubeStage: Int, CaseIterable {
+  case idle = 0
+  case rendering = 1
+  case uploading = 2
+}
+
+/// Pages that open in the browser.
+enum YouTubePage: Int, CaseIterable {
+  case createClient = 0
+  case enableApi = 1
+  case video = 2
+  case channel = 3
+}
+
 /// Generated class from Pigeon that represents data sent in messages.
 struct SystemInformation: Hashable, CustomStringConvertible {
   var macOSVersion: String
@@ -1613,6 +1635,414 @@ struct WebcamStatus: Hashable, CustomStringConvertible {
   }
 }
 
+/// Generated class from Pigeon that represents data sent in messages.
+struct YouTubeAccount: Hashable, CustomStringConvertible {
+  /// The file from the user's Google Cloud project was added.
+  var hasClient: Bool
+  var connected: Bool
+  /// The channel may be shown too. Connections from before that only upload.
+  var canRead: Bool
+  /// The time of a scheduled video may be changed.
+  var canEdit: Bool
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> YouTubeAccount? {
+    let hasClient = pigeonVar_list[0] as! Bool
+    let connected = pigeonVar_list[1] as! Bool
+    let canRead = pigeonVar_list[2] as! Bool
+    let canEdit = pigeonVar_list[3] as! Bool
+
+    return YouTubeAccount(
+      hasClient: hasClient,
+      connected: connected,
+      canRead: canRead,
+      canEdit: canEdit
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      hasClient,
+      connected,
+      canRead,
+      canEdit,
+    ]
+  }
+  static func == (lhs: YouTubeAccount, rhs: YouTubeAccount) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.hasClient, rhs.hasClient) && RecorderPigeonInternal.deepEquals(lhs.connected, rhs.connected) && RecorderPigeonInternal.deepEquals(lhs.canRead, rhs.canRead) && RecorderPigeonInternal.deepEquals(lhs.canEdit, rhs.canEdit)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("YouTubeAccount")
+    RecorderPigeonInternal.deepHash(value: hasClient, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: connected, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: canRead, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: canEdit, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "YouTubeAccount(hasClient: \(String(describing: hasClient)), connected: \(String(describing: connected)), canRead: \(String(describing: canRead)), canEdit: \(String(describing: canEdit)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct YouTubeChannel: Hashable, CustomStringConvertible {
+  var id: String
+  var title: String
+  var handle: String? = nil
+  /// Rounded by YouTube. Null when the channel hides it.
+  var subscribers: Int64? = nil
+  var views: Int64
+  var videoCount: Int64
+  /// The newest uploads, at most 50.
+  var videos: [YouTubeChannelVideo]
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> YouTubeChannel? {
+    let id = pigeonVar_list[0] as! String
+    let title = pigeonVar_list[1] as! String
+    let handle: String? = nilOrValue(pigeonVar_list[2])
+    let subscribers: Int64? = nilOrValue(pigeonVar_list[3])
+    let views = pigeonVar_list[4] as! Int64
+    let videoCount = pigeonVar_list[5] as! Int64
+    let videos = pigeonVar_list[6] as! [YouTubeChannelVideo]
+
+    return YouTubeChannel(
+      id: id,
+      title: title,
+      handle: handle,
+      subscribers: subscribers,
+      views: views,
+      videoCount: videoCount,
+      videos: videos
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      id,
+      title,
+      handle,
+      subscribers,
+      views,
+      videoCount,
+      videos,
+    ]
+  }
+  static func == (lhs: YouTubeChannel, rhs: YouTubeChannel) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.id, rhs.id) && RecorderPigeonInternal.deepEquals(lhs.title, rhs.title) && RecorderPigeonInternal.deepEquals(lhs.handle, rhs.handle) && RecorderPigeonInternal.deepEquals(lhs.subscribers, rhs.subscribers) && RecorderPigeonInternal.deepEquals(lhs.views, rhs.views) && RecorderPigeonInternal.deepEquals(lhs.videoCount, rhs.videoCount) && RecorderPigeonInternal.deepEquals(lhs.videos, rhs.videos)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("YouTubeChannel")
+    RecorderPigeonInternal.deepHash(value: id, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: title, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: handle, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: subscribers, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: views, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: videoCount, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: videos, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "YouTubeChannel(id: \(String(describing: id)), title: \(String(describing: title)), handle: \(String(describing: handle)), subscribers: \(String(describing: subscribers)), views: \(String(describing: views)), videoCount: \(String(describing: videoCount)), videos: \(String(describing: videos)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct YouTubeChannelVideo: Hashable, CustomStringConvertible {
+  var videoId: String
+  var title: String
+  var visibility: YouTubeVisibility? = nil
+  var publishAtMs: Int64? = nil
+  var publishedMs: Int64? = nil
+  var views: Int64
+  /// The projects here that keep the link of this video.
+  var projectIds: [String]
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> YouTubeChannelVideo? {
+    let videoId = pigeonVar_list[0] as! String
+    let title = pigeonVar_list[1] as! String
+    let visibility: YouTubeVisibility? = nilOrValue(pigeonVar_list[2])
+    let publishAtMs: Int64? = nilOrValue(pigeonVar_list[3])
+    let publishedMs: Int64? = nilOrValue(pigeonVar_list[4])
+    let views = pigeonVar_list[5] as! Int64
+    let projectIds = pigeonVar_list[6] as! [String]
+
+    return YouTubeChannelVideo(
+      videoId: videoId,
+      title: title,
+      visibility: visibility,
+      publishAtMs: publishAtMs,
+      publishedMs: publishedMs,
+      views: views,
+      projectIds: projectIds
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      videoId,
+      title,
+      visibility,
+      publishAtMs,
+      publishedMs,
+      views,
+      projectIds,
+    ]
+  }
+  static func == (lhs: YouTubeChannelVideo, rhs: YouTubeChannelVideo) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.videoId, rhs.videoId) && RecorderPigeonInternal.deepEquals(lhs.title, rhs.title) && RecorderPigeonInternal.deepEquals(lhs.visibility, rhs.visibility) && RecorderPigeonInternal.deepEquals(lhs.publishAtMs, rhs.publishAtMs) && RecorderPigeonInternal.deepEquals(lhs.publishedMs, rhs.publishedMs) && RecorderPigeonInternal.deepEquals(lhs.views, rhs.views) && RecorderPigeonInternal.deepEquals(lhs.projectIds, rhs.projectIds)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("YouTubeChannelVideo")
+    RecorderPigeonInternal.deepHash(value: videoId, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: title, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: visibility, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: publishAtMs, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: publishedMs, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: views, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: projectIds, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "YouTubeChannelVideo(videoId: \(String(describing: videoId)), title: \(String(describing: title)), visibility: \(String(describing: visibility)), publishAtMs: \(String(describing: publishAtMs)), publishedMs: \(String(describing: publishedMs)), views: \(String(describing: views)), projectIds: \(String(describing: projectIds)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct YouTubeVideo: Hashable, CustomStringConvertible {
+  var title: String
+  var about: String
+  var tags: [String]
+  var visibility: YouTubeVisibility
+  /// Only for a scheduled video.
+  var publishAtMs: Int64? = nil
+  var madeForKids: Bool
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> YouTubeVideo? {
+    let title = pigeonVar_list[0] as! String
+    let about = pigeonVar_list[1] as! String
+    let tags = pigeonVar_list[2] as! [String]
+    let visibility = pigeonVar_list[3] as! YouTubeVisibility
+    let publishAtMs: Int64? = nilOrValue(pigeonVar_list[4])
+    let madeForKids = pigeonVar_list[5] as! Bool
+
+    return YouTubeVideo(
+      title: title,
+      about: about,
+      tags: tags,
+      visibility: visibility,
+      publishAtMs: publishAtMs,
+      madeForKids: madeForKids
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      title,
+      about,
+      tags,
+      visibility,
+      publishAtMs,
+      madeForKids,
+    ]
+  }
+  static func == (lhs: YouTubeVideo, rhs: YouTubeVideo) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.title, rhs.title) && RecorderPigeonInternal.deepEquals(lhs.about, rhs.about) && RecorderPigeonInternal.deepEquals(lhs.tags, rhs.tags) && RecorderPigeonInternal.deepEquals(lhs.visibility, rhs.visibility) && RecorderPigeonInternal.deepEquals(lhs.publishAtMs, rhs.publishAtMs) && RecorderPigeonInternal.deepEquals(lhs.madeForKids, rhs.madeForKids)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("YouTubeVideo")
+    RecorderPigeonInternal.deepHash(value: title, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: about, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: tags, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: visibility, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: publishAtMs, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: madeForKids, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "YouTubeVideo(title: \(String(describing: title)), about: \(String(describing: about)), tags: \(String(describing: tags)), visibility: \(String(describing: visibility)), publishAtMs: \(String(describing: publishAtMs)), madeForKids: \(String(describing: madeForKids)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct YouTubeProgress: Hashable, CustomStringConvertible {
+  var stage: YouTubeStage
+  var fraction: Double
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> YouTubeProgress? {
+    let stage = pigeonVar_list[0] as! YouTubeStage
+    let fraction = pigeonVar_list[1] as! Double
+
+    return YouTubeProgress(
+      stage: stage,
+      fraction: fraction
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      stage,
+      fraction,
+    ]
+  }
+  static func == (lhs: YouTubeProgress, rhs: YouTubeProgress) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.stage, rhs.stage) && RecorderPigeonInternal.deepEquals(lhs.fraction, rhs.fraction)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("YouTubeProgress")
+    RecorderPigeonInternal.deepHash(value: stage, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: fraction, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "YouTubeProgress(stage: \(String(describing: stage)), fraction: \(String(describing: fraction)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct YouTubeUpload: Hashable, CustomStringConvertible {
+  var videoId: String
+  var channel: String? = nil
+  /// What YouTube saved, which can differ from what was asked.
+  var visibility: YouTubeVisibility? = nil
+  var publishAtMs: Int64? = nil
+  /// The project's own thumbnail was set too.
+  var thumbnail: Bool
+  /// Why it was not. The video is on YouTube all the same.
+  var thumbnailProblem: String? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> YouTubeUpload? {
+    let videoId = pigeonVar_list[0] as! String
+    let channel: String? = nilOrValue(pigeonVar_list[1])
+    let visibility: YouTubeVisibility? = nilOrValue(pigeonVar_list[2])
+    let publishAtMs: Int64? = nilOrValue(pigeonVar_list[3])
+    let thumbnail = pigeonVar_list[4] as! Bool
+    let thumbnailProblem: String? = nilOrValue(pigeonVar_list[5])
+
+    return YouTubeUpload(
+      videoId: videoId,
+      channel: channel,
+      visibility: visibility,
+      publishAtMs: publishAtMs,
+      thumbnail: thumbnail,
+      thumbnailProblem: thumbnailProblem
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      videoId,
+      channel,
+      visibility,
+      publishAtMs,
+      thumbnail,
+      thumbnailProblem,
+    ]
+  }
+  static func == (lhs: YouTubeUpload, rhs: YouTubeUpload) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.videoId, rhs.videoId) && RecorderPigeonInternal.deepEquals(lhs.channel, rhs.channel) && RecorderPigeonInternal.deepEquals(lhs.visibility, rhs.visibility) && RecorderPigeonInternal.deepEquals(lhs.publishAtMs, rhs.publishAtMs) && RecorderPigeonInternal.deepEquals(lhs.thumbnail, rhs.thumbnail) && RecorderPigeonInternal.deepEquals(lhs.thumbnailProblem, rhs.thumbnailProblem)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("YouTubeUpload")
+    RecorderPigeonInternal.deepHash(value: videoId, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: channel, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: visibility, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: publishAtMs, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: thumbnail, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: thumbnailProblem, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "YouTubeUpload(videoId: \(String(describing: videoId)), channel: \(String(describing: channel)), visibility: \(String(describing: visibility)), publishAtMs: \(String(describing: publishAtMs)), thumbnail: \(String(describing: thumbnail)), thumbnailProblem: \(String(describing: thumbnailProblem)))"
+  }
+}
+
+/// The video of a project on YouTube, as far as RECedit knows. Kept in the project's folder.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct YouTubeLink: Hashable, CustomStringConvertible {
+  var videoId: String
+  var channel: String? = nil
+  /// At the upload. Null for a link that the user added. It may have changed on YouTube since.
+  var visibility: YouTubeVisibility? = nil
+  var publishAtMs: Int64? = nil
+  var uploadedMs: Int64? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> YouTubeLink? {
+    let videoId = pigeonVar_list[0] as! String
+    let channel: String? = nilOrValue(pigeonVar_list[1])
+    let visibility: YouTubeVisibility? = nilOrValue(pigeonVar_list[2])
+    let publishAtMs: Int64? = nilOrValue(pigeonVar_list[3])
+    let uploadedMs: Int64? = nilOrValue(pigeonVar_list[4])
+
+    return YouTubeLink(
+      videoId: videoId,
+      channel: channel,
+      visibility: visibility,
+      publishAtMs: publishAtMs,
+      uploadedMs: uploadedMs
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      videoId,
+      channel,
+      visibility,
+      publishAtMs,
+      uploadedMs,
+    ]
+  }
+  static func == (lhs: YouTubeLink, rhs: YouTubeLink) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.videoId, rhs.videoId) && RecorderPigeonInternal.deepEquals(lhs.channel, rhs.channel) && RecorderPigeonInternal.deepEquals(lhs.visibility, rhs.visibility) && RecorderPigeonInternal.deepEquals(lhs.publishAtMs, rhs.publishAtMs) && RecorderPigeonInternal.deepEquals(lhs.uploadedMs, rhs.uploadedMs)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("YouTubeLink")
+    RecorderPigeonInternal.deepHash(value: videoId, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: channel, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: visibility, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: publishAtMs, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: uploadedMs, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "YouTubeLink(videoId: \(String(describing: videoId)), channel: \(String(describing: channel)), visibility: \(String(describing: visibility)), publishAtMs: \(String(describing: publishAtMs)), uploadedMs: \(String(describing: uploadedMs)))"
+  }
+}
+
 private class RecorderPigeonCodecReader: FlutterStandardReader {
   override func readValue(ofType type: UInt8) -> Any? {
     switch type {
@@ -1689,55 +2119,87 @@ private class RecorderPigeonCodecReader: FlutterStandardReader {
       }
       return nil
     case 141:
-      return SystemInformation.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return YouTubeVisibility(rawValue: enumResultAsInt)
+      }
+      return nil
     case 142:
-      return RecorderPermissions.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return YouTubeStage(rawValue: enumResultAsInt)
+      }
+      return nil
     case 143:
-      return CameraDevice.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return YouTubePage(rawValue: enumResultAsInt)
+      }
+      return nil
     case 144:
-      return MicrophoneDevice.fromList(self.readValue() as! [Any?])
+      return SystemInformation.fromList(self.readValue() as! [Any?])
     case 145:
-      return DisplayDevice.fromList(self.readValue() as! [Any?])
+      return RecorderPermissions.fromList(self.readValue() as! [Any?])
     case 146:
-      return WindowDevice.fromList(self.readValue() as! [Any?])
+      return CameraDevice.fromList(self.readValue() as! [Any?])
     case 147:
-      return DeviceInventory.fromList(self.readValue() as! [Any?])
+      return MicrophoneDevice.fromList(self.readValue() as! [Any?])
     case 148:
-      return RecordingConfiguration.fromList(self.readValue() as! [Any?])
+      return DisplayDevice.fromList(self.readValue() as! [Any?])
     case 149:
-      return RecordingResult.fromList(self.readValue() as! [Any?])
+      return WindowDevice.fromList(self.readValue() as! [Any?])
     case 150:
-      return RecordingStatus.fromList(self.readValue() as! [Any?])
+      return DeviceInventory.fromList(self.readValue() as! [Any?])
     case 151:
-      return RecordingError.fromList(self.readValue() as! [Any?])
+      return RecordingConfiguration.fromList(self.readValue() as! [Any?])
     case 152:
-      return ExportOptions.fromList(self.readValue() as! [Any?])
+      return RecordingResult.fromList(self.readValue() as! [Any?])
     case 153:
-      return MediaFolderInfo.fromList(self.readValue() as! [Any?])
+      return RecordingStatus.fromList(self.readValue() as! [Any?])
     case 154:
-      return FolderFile.fromList(self.readValue() as! [Any?])
+      return RecordingError.fromList(self.readValue() as! [Any?])
     case 155:
-      return VoiceInfo.fromList(self.readValue() as! [Any?])
+      return ExportOptions.fromList(self.readValue() as! [Any?])
     case 156:
-      return VoiceRequest.fromList(self.readValue() as! [Any?])
+      return MediaFolderInfo.fromList(self.readValue() as! [Any?])
     case 157:
-      return AudioSpan.fromList(self.readValue() as! [Any?])
+      return FolderFile.fromList(self.readValue() as! [Any?])
     case 158:
-      return AudioRequest.fromList(self.readValue() as! [Any?])
+      return VoiceInfo.fromList(self.readValue() as! [Any?])
     case 159:
-      return QuietSection.fromList(self.readValue() as! [Any?])
+      return VoiceRequest.fromList(self.readValue() as! [Any?])
     case 160:
-      return SpeechRequest.fromList(self.readValue() as! [Any?])
+      return AudioSpan.fromList(self.readValue() as! [Any?])
     case 161:
-      return SpeechSegment.fromList(self.readValue() as! [Any?])
+      return AudioRequest.fromList(self.readValue() as! [Any?])
     case 162:
-      return SpeechResult.fromList(self.readValue() as! [Any?])
+      return QuietSection.fromList(self.readValue() as! [Any?])
     case 163:
-      return FrameSample.fromList(self.readValue() as! [Any?])
+      return SpeechRequest.fromList(self.readValue() as! [Any?])
     case 164:
-      return PhoneLinkStatus.fromList(self.readValue() as! [Any?])
+      return SpeechSegment.fromList(self.readValue() as! [Any?])
     case 165:
+      return SpeechResult.fromList(self.readValue() as! [Any?])
+    case 166:
+      return FrameSample.fromList(self.readValue() as! [Any?])
+    case 167:
+      return PhoneLinkStatus.fromList(self.readValue() as! [Any?])
+    case 168:
       return WebcamStatus.fromList(self.readValue() as! [Any?])
+    case 169:
+      return YouTubeAccount.fromList(self.readValue() as! [Any?])
+    case 170:
+      return YouTubeChannel.fromList(self.readValue() as! [Any?])
+    case 171:
+      return YouTubeChannelVideo.fromList(self.readValue() as! [Any?])
+    case 172:
+      return YouTubeVideo.fromList(self.readValue() as! [Any?])
+    case 173:
+      return YouTubeProgress.fromList(self.readValue() as! [Any?])
+    case 174:
+      return YouTubeUpload.fromList(self.readValue() as! [Any?])
+    case 175:
+      return YouTubeLink.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -1782,80 +2244,110 @@ private class RecorderPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? WebcamState {
       super.writeByte(140)
       super.writeValue(value.rawValue)
-    } else if let value = value as? SystemInformation {
+    } else if let value = value as? YouTubeVisibility {
       super.writeByte(141)
-      super.writeValue(value.toList())
-    } else if let value = value as? RecorderPermissions {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? YouTubeStage {
       super.writeByte(142)
-      super.writeValue(value.toList())
-    } else if let value = value as? CameraDevice {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? YouTubePage {
       super.writeByte(143)
-      super.writeValue(value.toList())
-    } else if let value = value as? MicrophoneDevice {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? SystemInformation {
       super.writeByte(144)
       super.writeValue(value.toList())
-    } else if let value = value as? DisplayDevice {
+    } else if let value = value as? RecorderPermissions {
       super.writeByte(145)
       super.writeValue(value.toList())
-    } else if let value = value as? WindowDevice {
+    } else if let value = value as? CameraDevice {
       super.writeByte(146)
       super.writeValue(value.toList())
-    } else if let value = value as? DeviceInventory {
+    } else if let value = value as? MicrophoneDevice {
       super.writeByte(147)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingConfiguration {
+    } else if let value = value as? DisplayDevice {
       super.writeByte(148)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingResult {
+    } else if let value = value as? WindowDevice {
       super.writeByte(149)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingStatus {
+    } else if let value = value as? DeviceInventory {
       super.writeByte(150)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingError {
+    } else if let value = value as? RecordingConfiguration {
       super.writeByte(151)
       super.writeValue(value.toList())
-    } else if let value = value as? ExportOptions {
+    } else if let value = value as? RecordingResult {
       super.writeByte(152)
       super.writeValue(value.toList())
-    } else if let value = value as? MediaFolderInfo {
+    } else if let value = value as? RecordingStatus {
       super.writeByte(153)
       super.writeValue(value.toList())
-    } else if let value = value as? FolderFile {
+    } else if let value = value as? RecordingError {
       super.writeByte(154)
       super.writeValue(value.toList())
-    } else if let value = value as? VoiceInfo {
+    } else if let value = value as? ExportOptions {
       super.writeByte(155)
       super.writeValue(value.toList())
-    } else if let value = value as? VoiceRequest {
+    } else if let value = value as? MediaFolderInfo {
       super.writeByte(156)
       super.writeValue(value.toList())
-    } else if let value = value as? AudioSpan {
+    } else if let value = value as? FolderFile {
       super.writeByte(157)
       super.writeValue(value.toList())
-    } else if let value = value as? AudioRequest {
+    } else if let value = value as? VoiceInfo {
       super.writeByte(158)
       super.writeValue(value.toList())
-    } else if let value = value as? QuietSection {
+    } else if let value = value as? VoiceRequest {
       super.writeByte(159)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechRequest {
+    } else if let value = value as? AudioSpan {
       super.writeByte(160)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechSegment {
+    } else if let value = value as? AudioRequest {
       super.writeByte(161)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechResult {
+    } else if let value = value as? QuietSection {
       super.writeByte(162)
       super.writeValue(value.toList())
-    } else if let value = value as? FrameSample {
+    } else if let value = value as? SpeechRequest {
       super.writeByte(163)
       super.writeValue(value.toList())
-    } else if let value = value as? PhoneLinkStatus {
+    } else if let value = value as? SpeechSegment {
       super.writeByte(164)
       super.writeValue(value.toList())
-    } else if let value = value as? WebcamStatus {
+    } else if let value = value as? SpeechResult {
       super.writeByte(165)
+      super.writeValue(value.toList())
+    } else if let value = value as? FrameSample {
+      super.writeByte(166)
+      super.writeValue(value.toList())
+    } else if let value = value as? PhoneLinkStatus {
+      super.writeByte(167)
+      super.writeValue(value.toList())
+    } else if let value = value as? WebcamStatus {
+      super.writeByte(168)
+      super.writeValue(value.toList())
+    } else if let value = value as? YouTubeAccount {
+      super.writeByte(169)
+      super.writeValue(value.toList())
+    } else if let value = value as? YouTubeChannel {
+      super.writeByte(170)
+      super.writeValue(value.toList())
+    } else if let value = value as? YouTubeChannelVideo {
+      super.writeByte(171)
+      super.writeValue(value.toList())
+    } else if let value = value as? YouTubeVideo {
+      super.writeByte(172)
+      super.writeValue(value.toList())
+    } else if let value = value as? YouTubeProgress {
+      super.writeByte(173)
+      super.writeValue(value.toList())
+    } else if let value = value as? YouTubeUpload {
+      super.writeByte(174)
+      super.writeValue(value.toList())
+    } else if let value = value as? YouTubeLink {
+      super.writeByte(175)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -2498,6 +2990,8 @@ protocol ProjectApi {
   func appendThumbnailChunk(uploadId: String, offset: Int64, chunk: FlutterStandardTypedData) async throws -> Int64
   func commitThumbnailUpload(uploadId: String) async throws -> String
   func abortThumbnailUpload(uploadId: String) async throws
+  /// Makes an image from the project's assets the thumbnail. The file is copied as it is.
+  func setThumbnailFromAsset(projectId: String, assetId: String) async throws -> String
   func clearProjectThumbnail(projectId: String) async throws
   func getProjectThumbnailPath(projectId: String) async throws -> String?
   func exportProjectThumbnail(projectId: String, suggestedName: String) async throws -> String?
@@ -3587,6 +4081,25 @@ class ProjectApiSetup {
     } else {
       abortThumbnailUploadChannel.setMessageHandler(nil)
     }
+    /// Makes an image from the project's assets the thumbnail. The file is copied as it is.
+    let setThumbnailFromAssetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.setThumbnailFromAsset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setThumbnailFromAssetChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let assetIdArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.setThumbnailFromAsset(projectId: projectIdArg, assetId: assetIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      setThumbnailFromAssetChannel.setMessageHandler(nil)
+    }
     let clearProjectThumbnailChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.clearProjectThumbnail\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       clearProjectThumbnailChannel.setMessageHandler { message, reply in
@@ -3924,6 +4437,270 @@ class WebcamEvents: WebcamEventsProtocol {
           continuation.resume()
         }
       }
+    }
+  }
+}
+/// Only the Mac app sets this up. Keys and tokens never cross to Flutter.
+///
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol YouTubeApi {
+  func youTubeAccount() async throws -> YouTubeAccount
+  /// Asks for the JSON file of a Google "Desktop app" client. Cancelling changes nothing.
+  func chooseYouTubeClient() async throws -> YouTubeAccount
+  /// Opens Google's sign-in in the browser and waits for the answer.
+  func connectYouTube() async throws -> YouTubeAccount
+  func cancelYouTubeSignIn() throws
+  func disconnectYouTube() async throws -> YouTubeAccount
+  /// Renders the open project and uploads it. Null when it was cancelled.
+  func uploadToYouTube(projectId: String, video: YouTubeVideo, options: ExportOptions) async throws -> YouTubeUpload?
+  func youTubeProgress() throws -> YouTubeProgress
+  /// Stops an upload, or the thumbnail.
+  func cancelYouTubeUpload() throws
+  /// Gives a video that is already on YouTube the project's own thumbnail. False when cancelled.
+  func sendYouTubeThumbnail(projectId: String, videoId: String) async throws -> Bool
+  func youTubeLink(projectId: String) async throws -> YouTubeLink?
+  /// Changes only what RECedit remembers, never the video. Null forgets the link.
+  func setYouTubeLink(projectId: String, videoId: String?) async throws
+  func openYouTubePage(page: YouTubePage, id: String?) throws
+  /// The connected channel and its newest videos. Only reads.
+  func youTubeChannel() async throws -> YouTubeChannel
+  /// Moves the publishing time of a video that is still waiting for it.
+  func setYouTubePublishTime(videoId: String, publishAtMs: Int64) async throws
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class YouTubeApiSetup {
+  static var codec: FlutterStandardMessageCodec { RecorderPigeonCodec.shared }
+  /// Sets up an instance of `YouTubeApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: YouTubeApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let youTubeAccountChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.YouTubeApi.youTubeAccount\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      youTubeAccountChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.youTubeAccount()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      youTubeAccountChannel.setMessageHandler(nil)
+    }
+    /// Asks for the JSON file of a Google "Desktop app" client. Cancelling changes nothing.
+    let chooseYouTubeClientChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.YouTubeApi.chooseYouTubeClient\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      chooseYouTubeClientChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.chooseYouTubeClient()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      chooseYouTubeClientChannel.setMessageHandler(nil)
+    }
+    /// Opens Google's sign-in in the browser and waits for the answer.
+    let connectYouTubeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.YouTubeApi.connectYouTube\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      connectYouTubeChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.connectYouTube()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      connectYouTubeChannel.setMessageHandler(nil)
+    }
+    let cancelYouTubeSignInChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.YouTubeApi.cancelYouTubeSignIn\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      cancelYouTubeSignInChannel.setMessageHandler { _, reply in
+        do {
+          try api.cancelYouTubeSignIn()
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      cancelYouTubeSignInChannel.setMessageHandler(nil)
+    }
+    let disconnectYouTubeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.YouTubeApi.disconnectYouTube\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      disconnectYouTubeChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.disconnectYouTube()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      disconnectYouTubeChannel.setMessageHandler(nil)
+    }
+    /// Renders the open project and uploads it. Null when it was cancelled.
+    let uploadToYouTubeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.YouTubeApi.uploadToYouTube\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      uploadToYouTubeChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let videoArg = args[1] as! YouTubeVideo
+        let optionsArg = args[2] as! ExportOptions
+        Task { @MainActor in
+          do {
+            let result = try await api.uploadToYouTube(projectId: projectIdArg, video: videoArg, options: optionsArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      uploadToYouTubeChannel.setMessageHandler(nil)
+    }
+    let youTubeProgressChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.YouTubeApi.youTubeProgress\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      youTubeProgressChannel.setMessageHandler { _, reply in
+        do {
+          let result = try api.youTubeProgress()
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      youTubeProgressChannel.setMessageHandler(nil)
+    }
+    /// Stops an upload, or the thumbnail.
+    let cancelYouTubeUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.YouTubeApi.cancelYouTubeUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      cancelYouTubeUploadChannel.setMessageHandler { _, reply in
+        do {
+          try api.cancelYouTubeUpload()
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      cancelYouTubeUploadChannel.setMessageHandler(nil)
+    }
+    /// Gives a video that is already on YouTube the project's own thumbnail. False when cancelled.
+    let sendYouTubeThumbnailChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.YouTubeApi.sendYouTubeThumbnail\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      sendYouTubeThumbnailChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let videoIdArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.sendYouTubeThumbnail(projectId: projectIdArg, videoId: videoIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      sendYouTubeThumbnailChannel.setMessageHandler(nil)
+    }
+    let youTubeLinkChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.YouTubeApi.youTubeLink\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      youTubeLinkChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.youTubeLink(projectId: projectIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      youTubeLinkChannel.setMessageHandler(nil)
+    }
+    /// Changes only what RECedit remembers, never the video. Null forgets the link.
+    let setYouTubeLinkChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.YouTubeApi.setYouTubeLink\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setYouTubeLinkChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let videoIdArg: String? = nilOrValue(args[1])
+        Task { @MainActor in
+          do {
+            try await api.setYouTubeLink(projectId: projectIdArg, videoId: videoIdArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      setYouTubeLinkChannel.setMessageHandler(nil)
+    }
+    let openYouTubePageChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.YouTubeApi.openYouTubePage\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      openYouTubePageChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let pageArg = args[0] as! YouTubePage
+        let idArg: String? = nilOrValue(args[1])
+        do {
+          try api.openYouTubePage(page: pageArg, id: idArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      openYouTubePageChannel.setMessageHandler(nil)
+    }
+    /// The connected channel and its newest videos. Only reads.
+    let youTubeChannelChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.YouTubeApi.youTubeChannel\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      youTubeChannelChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.youTubeChannel()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      youTubeChannelChannel.setMessageHandler(nil)
+    }
+    /// Moves the publishing time of a video that is still waiting for it.
+    let setYouTubePublishTimeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.YouTubeApi.setYouTubePublishTime\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setYouTubePublishTimeChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let videoIdArg = args[0] as! String
+        let publishAtMsArg = args[1] as! Int64
+        Task { @MainActor in
+          do {
+            try await api.setYouTubePublishTime(videoId: videoIdArg, publishAtMs: publishAtMsArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      setYouTubePublishTimeChannel.setMessageHandler(nil)
     }
   }
 }

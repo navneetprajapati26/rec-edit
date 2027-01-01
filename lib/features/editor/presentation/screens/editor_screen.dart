@@ -19,6 +19,9 @@ import '../../../mcp/presentation/widgets/permissions_dialog.dart';
 import '../../../mcp/presentation/widgets/settings.dart';
 import '../../../silence/presentation/widgets/panel.dart';
 import '../../../studio/presentation/screens/studio_screen.dart';
+import '../../../youtube/presentation/widgets/youtube_dialog.dart';
+import '../../../youtube/presentation/widgets/youtube_link_card.dart';
+import '../../../youtube/presentation/widgets/youtube_thumbnail_dialog.dart';
 import '../../domain/edit_model.dart';
 import '../controllers/editor_controller.dart';
 import '../widgets/assets_panel.dart';
@@ -165,6 +168,57 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       if (mounted) setState(() => e.project['name'] = next);
     } catch (error) {
       if (mounted) message(context, error);
+    }
+  }
+
+  bool get supportsYouTube =>
+      ref.read(platformBundleProvider).capabilities.supportsYouTube;
+
+  Future<void> openSettings([
+    SettingsSection section = SettingsSection.general,
+  ]) => showDialog<void>(
+    context: context,
+    builder: (_) => Dialog(
+      child: SizedBox(
+        width: 960,
+        height: 720,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: SettingsScreen(initial: section),
+        ),
+      ),
+    ),
+  );
+
+  Future<void> uploadToYouTube() => _youTube(
+    YouTubeDialog(
+      e,
+      openSettings: () => openSettings(SettingsSection.youTube),
+    ),
+  );
+
+  Future<void> sendYouTubeThumbnail() => _youTube(
+    YouTubeThumbnailDialog(
+      e,
+      openSettings: () => openSettings(SettingsSection.youTube),
+    ),
+  );
+
+  Future<void> _youTube(Widget dialog) async {
+    if (e.blocked) return;
+    e.externalBusy = true;
+    try {
+      if (e.playing) await e.command(EditorAction.playPause);
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => dialog,
+        );
+      }
+    } finally {
+      e.externalBusy = false;
+      if (mounted) e.refresh();
     }
   }
 
@@ -1466,19 +1520,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                         tool(
                           'Settings',
                           Icons.settings_outlined,
-                          () => showDialog<void>(
-                            context: context,
-                            builder: (_) => const Dialog(
-                              child: SizedBox(
-                                width: 960,
-                                height: 720,
-                                child: Padding(
-                                  padding: EdgeInsets.all(12),
-                                  child: SettingsScreen(),
-                                ),
-                              ),
-                            ),
-                          ),
+                          openSettings,
                         ),
                       ],
                     ),
@@ -1541,6 +1583,16 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                 leaveFor,
                                 assetsPanel: _buildAssetsPanel(),
                                 initialTab: e.isMultiClipProject ? 0 : 1,
+                                onYouTube: supportsYouTube
+                                    ? uploadToYouTube
+                                    : null,
+                                onYouTubeThumbnail: supportsYouTube
+                                    ? sendYouTubeThumbnail
+                                    : null,
+                                youTubeCard: supportsYouTube
+                                    ? (upload) =>
+                                          YouTubeLinkCard(e.id, upload: upload)
+                                    : null,
                               ),
                             ),
                           ),

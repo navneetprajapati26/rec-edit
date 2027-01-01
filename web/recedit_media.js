@@ -2941,6 +2941,21 @@ globalThis.recedit = (() => {
     return updateMetadata(id, JSON.stringify({ customThumbnailPath: 'Media/Thumbnails/' + fileName }));
   }
 
+  async function setThumbnailFromAsset(id, assetId) {
+    if (editorProject?.id !== id) throw new Error('Open the project first.');
+    const asset = editorProject.assets?.find(a => a.id.toLowerCase() === assetId.toLowerCase());
+    if (!asset) throw new Error('Asset not found.');
+    if (asset.kind !== 'image' || !asset.relativeMediaPath) {
+      throw new Error('This asset is not an image. Choose a PNG, JPEG or WebP asset.');
+    }
+    const name = asset.webTrackFiles?.screen || asset.relativeMediaPath.split('/').pop();
+    const blob = await storage().readMediaBlob(id, name, { fileName: name });
+    if (!blob) throw new Error('Missing media for ' + asset.label);
+    if (blob.size > 10 * 1024 * 1024) throw new Error('The image is over 10 MB, which is too large for a thumbnail.');
+    const mime = { png: 'image/png', webp: 'image/webp' }[name.split('.').pop().toLowerCase()] || 'image/jpeg';
+    return setThumbnail(id, new Uint8Array(await blob.arrayBuffer()), mime);
+  }
+
   async function customThumbnailBlob(id) {
     const project = await storage().getProject(id);
     const name = project?.customThumbnailPath?.split('/').pop();
@@ -3044,7 +3059,7 @@ globalThis.recedit = (() => {
     finalizeRecording, assetPlayerCommand, assetPlayerStatus, closeAssetPlayer,
     finishUpload, importVisual: id => importAsset(id, null, { visual: true }),
     createContainer, importAsset, importAssets, registerPlaceholder: (id, json) => registerAsset(id, { ...JSON.parse(json), id: crypto.randomUUID(), createdAt: Date.now() / 1000 }), assetAction,
-    updateMetadata, setThumbnail, customThumbnail, downloadThumbnail,
+    updateMetadata, setThumbnail, setThumbnailFromAsset, customThumbnail, downloadThumbnail,
     clearThumbnail: id => updateMetadata(id, JSON.stringify({ customThumbnailPath: null })),
     importMovie,
     chooseBackground,

@@ -12,6 +12,7 @@ import 'package:recedit/core/theme/desktop.dart';
 import 'package:recedit/features/editor/domain/edit_model.dart';
 import 'package:recedit/features/editor/presentation/screens/editor_screen.dart';
 import 'package:recedit/features/library/presentation/screens/library_screen.dart';
+import 'package:recedit/features/youtube/presentation/controllers/youtube_controller.dart';
 import 'package:recedit/generated/recorder.g.dart';
 
 class _FakeProjectApi extends Fake implements ProjectApi {
@@ -176,6 +177,20 @@ class _FakeCapsService implements PlatformCapabilitiesService {
   Future<PlatformCapabilities> detect() async => _caps;
 }
 
+class _FakeYouTubeApi extends Fake implements YouTubeApi {
+  _FakeYouTubeApi({this.connected = false});
+  final bool connected;
+
+  @override
+  Future<YouTubeAccount> youTubeAccount() async =>
+      YouTubeAccount(
+        hasClient: connected,
+        connected: connected,
+        canRead: false,
+        canEdit: false,
+      );
+}
+
 RECeditPlatformBundle _bundle(PlatformKind kind) {
   final caps = PlatformCapabilities(
     platform: kind,
@@ -209,6 +224,7 @@ RECeditPlatformBundle _bundle(PlatformKind kind) {
     supportsMediaStore: kind == PlatformKind.android,
     supportsLocalNotifications: kind == PlatformKind.android,
     supportsMultiClipProjects: kind == PlatformKind.macos,
+    supportsYouTube: kind == PlatformKind.macos,
     storageLabel: 'Test storage',
     fileManagerLabel: kind == PlatformKind.macos ? 'Reveal in Finder' : 'Open',
     disabledReasons: {},
@@ -476,6 +492,7 @@ void main() {
             ProviderScope(
               overrides: [
                 platformBundleProvider.overrideWithValue(_bundle(kind)),
+                youTubeApiProvider.overrideWithValue(_FakeYouTubeApi()),
               ],
               child: MaterialApp(
                 theme: desktopTheme(),
@@ -495,15 +512,21 @@ void main() {
           expect(find.text('Layout Presets'), findsNothing);
           expect(find.text('MCP Integration'), findsNothing);
 
+          // Home has a YouTube button only while it is connected.
+          expect(find.byIcon(Icons.smart_display_rounded), findsNothing);
           await tester.tap(
             find.byIcon(Icons.settings_rounded).first,
           );
           await tester.pumpAndSettle();
+          if (kind != PlatformKind.macos) {
+            expect(find.text('YouTube'), findsNothing);
+          }
           for (final title in [
             'Recording',
             'Export',
             'Layout presets',
             'Storage',
+            if (kind == PlatformKind.macos) 'YouTube',
             'MCP integration',
             'About',
             'General',
@@ -531,6 +554,39 @@ void main() {
         },
       );
     }
+  }
+
+  for (final size in const [Size(360, 800), Size(768, 1024), Size(1440, 900)]) {
+    testWidgets('home shows a connected YouTube at ${size.width.toInt()}', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            platformBundleProvider.overrideWithValue(
+              _bundle(PlatformKind.macos),
+            ),
+            youTubeApiProvider.overrideWithValue(
+              _FakeYouTubeApi(connected: true),
+            ),
+          ],
+          child: MaterialApp(theme: desktopTheme(), home: const LibraryScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.smart_display_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Connect again'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.settings_rounded).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Connect again'), findsNothing);
+      await tester.tap(find.byIcon(Icons.video_library_rounded).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Cross-Platform Demo'), findsOneWidget);
+    });
   }
 
   for (final size in [
