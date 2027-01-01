@@ -31,6 +31,12 @@ const extras=[
   ['Shortcuts','Split, mark in and out, undo and export without leaving the keyboard.'],
 ];
 
+const publishing=[
+  ['Everything goes along','The title, description, tags and your own thumbnail are sent with the video.'],
+  ['Now or later','Keep it private, share it, or schedule it, and move the time from RECedit.'],
+  ['Find it again','Each project keeps the link to its video, and your channel opens from home.'],
+];
+
 const questions=[
   ['Is RECedit really free?','Yes. It is open source under the MIT licence. There is no account, subscription or watermark.'],
   ['Where do my recordings go?','They stay with you. On a Mac they are in the app’s library, or in a folder you choose. In the browser they are in the browser’s own storage, so clearing site data removes them: export anything you want to keep. The Mac app can also send a finished video to your own YouTube channel, only when you connect it and press Upload.'],
@@ -68,7 +74,7 @@ export default function Home(){return <>
 </section>
 
 <section id="formats" className="block">
-  <div className="intro"><div><small>What you can make</small><h2>Reels, shorts or the full lesson.</h2></div><p>Pick a layout, make your cut and export the file. Then upload it wherever your audience is.</p></div>
+  <div className="intro"><div><small>What you can make</small><h2>Reels, shorts or the full lesson.</h2></div><p>Pick a layout, make your cut and export the file. Then upload it wherever your audience is, or send it to YouTube from the Mac app.</p></div>
   <div className="formatGrid" role="group" aria-label="Video formats" tabIndex="0">{formats.map(([title,ratio,width,height,screen,camera,body,names])=><article key={title}><div className="canvasStage" aria-hidden="true"><div className={width>height?'canvas wide':'canvas'} style={{aspectRatio:width+'/'+height}}><span style={box(screen,width,height)}/><span className="cam" style={box(camera,width,height)}/></div></div><h3>{title}</h3><b className="ratio">{ratio}</b><p>{body}</p><PlatformLogos names={names} label={title+' work well on'}/></article>)}</div>
 </section>
 
@@ -91,8 +97,14 @@ export default function Home(){return <>
   <div className="extras">{extras.map(([name,text])=><article key={name}><h3>{name}</h3><p>{text}</p></article>)}</div>
 </section>
 
+<section id="youtube" className="block">
+  <div className="intro"><div><small>New in {release}</small><h2>Straight to YouTube.</h2></div><p>Finish the edit, press Upload, and the Mac app sends the video to your own channel. No export, no browser tab, no server in between.</p></div>
+  <div className="extras">{publishing.map(([name,text])=><article key={name}><h3>{name}</h3><p>{text}</p></article>)}</div>
+  <p className="fine">Mac app only. You connect it once with a free Google client of your own; <a href={github+'/blob/HEAD/docs/YOUTUBE_SETUP.md'}>the guide shows every step ↗</a></p>
+</section>
+
 <section id="phone" className="panel phone">
-  <div className="phoneText"><small>New in {release}</small><h2>Your phone is the camera.</h2><p>The camera in your pocket can be better than the one in your laptop. Use it in the Mac app, or in Chrome on your computer.</p>
+  <div className="phoneText"><small>Phone camera</small><h2>Your phone is the camera.</h2><p>The camera in your pocket can be better than the one in your laptop. Use it in the Mac app, or in Chrome on your computer.</p>
     <ol><li><b>Choose “Use phone as camera”</b> on your computer to show a code.</li><li><b>Tap “Use as webcam”</b> in RECedit on your Android phone.</li><li><b>Scan the code once.</b> The phone’s picture becomes your camera.</li></ol>
     <p className="fine">The picture goes straight from the phone to the computer over your own network, encrypted. Switch between the front and back camera while you record.</p></div>
   <div className="phoneArt"><Crop name="sources" width={568} height={656} className="sources" alt="Recording sources with the Use phone as camera button"/><div className="handset" aria-hidden="true"><span className="lensDot"/><b className="live"><i/> LIVE</b><span className="person"/></div></div>

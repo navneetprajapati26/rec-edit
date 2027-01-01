@@ -54,7 +54,7 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
 
 - The user tried it with the real YouTube. Still worth a check: cancelling in both steps, Wi-Fi off and on
   during the upload, a video of more than an hour, disconnect.
-- The landing page mentions the upload only under "Where do my recordings go?". Give it its own place, with a picture.
+- Landing page: add a picture to the "Straight to YouTube" section.
 
 ## Check by hand
 

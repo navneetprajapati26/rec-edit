@@ -1351,3 +1351,7 @@ of the tools listed by default, needs the same permission as the other thumbnail
 in the browser. The chunked upload stays for clients that run a script.
 
 Merged to `master` on 2 January 2027, after the user tried it with the real YouTube. No Mac release was made.
+
+**Release 1.3.0 (2 January 2027).** Mac zip (universal, ad-hoc signed) and Android APK (same debug key as
+before), both built from the commit tagged `v1.3.0`. The landing page has a "Straight to YouTube" section, its MCP
+tool list was refreshed (217 tools), and the phone section no longer says "New in". Checked at 1280 and 375 px.
