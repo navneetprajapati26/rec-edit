@@ -1184,3 +1184,18 @@ export to the folder measured at -14.0 LUFS. The trial found these, now fixed:
 After these fixes: 376 Flutter, 70 Mac (1 skipped), 74 web, bridge and Android unit tests passed; the
 Mac and Android releases, web app and landing page build. The trial set the folders without the macOS folder window. Not checked: a real AI app, real recordings, starting a
 recording, and listening to the result. These are in `to-do.md`.
+
+## Pigeon models in their own files (1 January 2027)
+
+`pigeons/recorder.dart` now holds only the calls (332 lines, was 716). The data classes and enums are in
+`pigeons/models/`: `recording`, `project`, `video`, `audio`, `speech`, `mcp` and `phone_camera`.
+
+Pigeon 31.1.0 reads one file and refuses other imports, so `tool/pigeon.dart` joins the files in import
+order into `.dart_tool/pigeon/recorder.dart` and runs Pigeon on that. Generate with
+`fvm dart run tool/pigeon.dart`; the older command in the entries above no longer works. The script stops
+when a file in `models/` is not imported.
+
+Checked: the generated Dart, Swift and Kotlin files were deleted and generated again, and are identical to
+the committed ones. No app code changed.
+Analyze, 376 Flutter, 74 web, bridge and Android unit tests passed, and the Mac app and its tests build.
+The Mac tests were not run, because the installed app was open.

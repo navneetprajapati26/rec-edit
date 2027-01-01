@@ -1,4 +1,23 @@
+// The calls between Flutter and native code. Their data types are in models/.
+//
+// Pigeon reads only one file, so generate with `fvm dart run tool/pigeon.dart`,
+// which joins these files first. The order of the imports is the order of the types
+// in the generated code.
 import 'package:pigeon/pigeon.dart';
+
+import 'models/recording/system.dart';
+import 'models/recording/permissions.dart';
+import 'models/recording/devices.dart';
+import 'models/recording/recording.dart';
+import 'models/project/actions.dart';
+import 'models/video/export.dart';
+import 'models/mcp/media_folders.dart';
+import 'models/audio/voices.dart';
+import 'models/audio/analysis.dart';
+import 'models/speech/speech.dart';
+import 'models/video/frames.dart';
+import 'models/phone_camera/phone_link.dart';
+import 'models/phone_camera/webcam.dart';
 
 @ConfigurePigeon(
   PigeonOptions(
@@ -9,145 +28,6 @@ import 'package:pigeon/pigeon.dart';
     dartPackageName: 'recedit',
   ),
 )
-class SystemInformation {
-  SystemInformation({
-    required this.macOSVersion,
-    required this.deviceName,
-    required this.processorArchitecture,
-    required this.availableDisplayCount,
-  });
-
-  String macOSVersion;
-  String deviceName;
-  String processorArchitecture;
-  int availableDisplayCount;
-}
-
-enum PermissionKind { camera, microphone, screenRecording }
-
-enum PermissionStatus { notDetermined, denied, restricted, granted, notGranted }
-
-class RecorderPermissions {
-  RecorderPermissions({
-    required this.camera,
-    required this.microphone,
-    required this.screenRecording,
-  });
-  PermissionStatus camera;
-  PermissionStatus microphone;
-  PermissionStatus screenRecording;
-}
-
-class CameraDevice {
-  CameraDevice({required this.id, required this.name});
-  String id;
-  String name;
-}
-
-class MicrophoneDevice {
-  MicrophoneDevice({required this.id, required this.name});
-  String id;
-  String name;
-}
-
-class DisplayDevice {
-  DisplayDevice({required this.id, required this.name});
-  String id;
-  String name;
-}
-
-class WindowDevice {
-  WindowDevice({required this.id, required this.name});
-  String id;
-  String name;
-}
-
-class DeviceInventory {
-  DeviceInventory({
-    required this.cameras,
-    required this.microphones,
-    required this.displays,
-    required this.windows,
-    required this.screenDiscoveryError,
-  });
-  List<CameraDevice> cameras;
-  List<MicrophoneDevice> microphones;
-  List<DisplayDevice> displays;
-  List<WindowDevice> windows;
-  String? screenDiscoveryError;
-}
-
-enum RecorderState {
-  idle,
-  preparing,
-  previewing,
-  recording,
-  finalizing,
-  playback,
-  failed,
-}
-
-enum SourceKind { display, window }
-
-enum CaptureMode { screenCamera, screenOnly, cameraOnly }
-
-enum PlayerCommand { toggle, replay, reveal }
-
-class RecordingConfiguration {
-  RecordingConfiguration({
-    required this.cameraId,
-    required this.microphoneId,
-    required this.kind,
-    required this.sourceId,
-    this.layoutJson,
-    this.captureHeight,
-    this.captureMode,
-    this.scriptText,
-    this.projectId,
-    this.targetAssetId,
-  });
-  String cameraId;
-  String microphoneId;
-  SourceKind kind;
-  String sourceId;
-  String? layoutJson;
-  int? captureHeight;
-  CaptureMode? captureMode;
-  String? scriptText;
-  String? projectId;
-  String? targetAssetId;
-}
-
-class RecordingResult {
-  RecordingResult({
-    required this.path,
-    required this.durationMs,
-    this.projectId,
-    this.assetId,
-  });
-  String path;
-  int durationMs;
-  String? projectId;
-  String? assetId;
-}
-
-class RecordingStatus {
-  RecordingStatus({
-    required this.state,
-    required this.durationMs,
-    this.textureId,
-  });
-  RecorderState state;
-  int durationMs;
-  int? textureId;
-}
-
-class RecordingError {
-  RecordingError({required this.message, required this.stage});
-  String message;
-  RecorderState stage;
-}
-
 @HostApi()
 abstract class RecorderHostApi {
   SystemInformation getSystemInformation();
@@ -200,119 +80,6 @@ abstract class RecorderFlutterApi {
   void onDeviceDisconnected(String device);
   void onTimerTick(int tick);
   void onNativeError(String message);
-}
-
-enum LibraryAction {
-  rename,
-  duplicate,
-  trash,
-  restore,
-  deletePermanently,
-  reveal,
-  recover,
-}
-
-enum FolderAction { choose, useDefault, reveal, inspect }
-
-enum EditorAction {
-  playPause,
-  seek,
-  rate,
-  mute,
-  fullscreen,
-  minimize,
-  reveal,
-  openExport,
-  revealExport,
-}
-
-class ExportOptions {
-  ExportOptions({
-    required this.height,
-    required this.fps,
-    required this.hevc,
-    required this.mbps,
-    this.rangeJson,
-    this.omitAudio,
-    this.targetLufs,
-    this.toExportFolder,
-  });
-  int height;
-  int fps;
-  bool hevc;
-  int mbps;
-  String? rangeJson;
-  bool? omitAudio;
-
-  /// Integrated loudness of the exported sound, for example -14. Null keeps the mix.
-  double? targetLufs;
-
-  /// Save in the approved export folder, under a free name, without a save panel.
-  bool? toExportFolder;
-}
-
-/// A folder the user approved in a system dialog. Its path never leaves the app.
-enum MediaFolder { imports, exports }
-
-class MediaFolderInfo {
-  MediaFolderInfo({required this.name, required this.available});
-  String name;
-  bool available;
-}
-
-class FolderFile {
-  FolderFile({
-    required this.path,
-    required this.kind,
-    required this.bytes,
-    required this.modifiedMs,
-  });
-
-  /// Relative to the approved folder.
-  String path;
-
-  /// video, audio or image.
-  String kind;
-  int bytes;
-  int modifiedMs;
-}
-
-class VoiceInfo {
-  VoiceInfo({
-    required this.id,
-    required this.name,
-    required this.language,
-    required this.quality,
-  });
-  String id;
-  String name;
-  String language;
-
-  /// standard, enhanced or premium.
-  String quality;
-}
-
-class VoiceRequest {
-  VoiceRequest({
-    required this.projectId,
-    required this.text,
-    this.voiceId,
-    this.language,
-    this.rate,
-    this.pitch,
-    this.label,
-  });
-  String projectId;
-  String text;
-  String? voiceId;
-  String? language;
-
-  /// Speed relative to the voice's normal speed, 0.5 to 2.
-  double? rate;
-
-  /// 0.5 to 2.
-  double? pitch;
-  String? label;
 }
 
 @HostApi()
@@ -408,7 +175,11 @@ abstract class ProjectApi {
 
   // Phase 10: Multi-clip projects & asset pool
   @async
-  String createEmptyProject(String name, String? layoutJson, String? scriptText);
+  String createEmptyProject(
+    String name,
+    String? layoutJson,
+    String? scriptText,
+  );
   @async
   String createAiPlaceholder(
     String projectId,
@@ -518,142 +289,10 @@ abstract class EditorLifecycle {
   void flushEdits();
 }
 
-class AudioSpan {
-  AudioSpan({required this.start, required this.end});
-  int start;
-  int end;
-}
-
-class AudioRequest {
-  AudioRequest({
-    required this.operation,
-    required this.projectId,
-    required this.spans,
-    required this.threshold,
-    required this.minimum,
-    required this.before,
-    required this.after,
-    required this.pause,
-    required this.adaptive,
-    this.assetId,
-  });
-  String operation;
-  String projectId;
-  List<AudioSpan> spans;
-  double threshold;
-  int minimum;
-  int before;
-  int after;
-  int pause;
-  bool adaptive;
-
-  /// The asset the spans belong to. Null uses the first audible clip.
-  String? assetId;
-}
-
-class QuietSection {
-  QuietSection({
-    required this.start,
-    required this.end,
-    required this.duration,
-    required this.dbfs,
-    required this.cutStart,
-    required this.cutEnd,
-  });
-  int start;
-  int end;
-  int duration;
-  double dbfs;
-  int cutStart;
-  int cutEnd;
-}
-
-class SpeechRequest {
-  SpeechRequest({
-    required this.operation,
-    required this.projectId,
-    required this.spans,
-    this.locale,
-    this.assetId,
-  });
-  String operation;
-  String projectId;
-  List<AudioSpan> spans;
-  String? locale;
-
-  /// The asset the spans belong to. Null uses the first audible clip.
-  String? assetId;
-}
-
-class SpeechSegment {
-  SpeechSegment({
-    required this.start,
-    required this.end,
-    required this.text,
-    this.confidence,
-    this.energyPeak,
-  });
-  int start;
-  int end;
-  String text;
-  double? confidence;
-  double? energyPeak;
-}
-
-class SpeechResult {
-  SpeechResult({
-    required this.available,
-    required this.locale,
-    required this.segments,
-    this.reason,
-  });
-  bool available;
-  String locale;
-  List<SpeechSegment> segments;
-  String? reason;
-}
-
 @FlutterApi()
 abstract class McpLifecycle {
   @async
   void stopServer();
-}
-
-class FrameSample {
-  FrameSample({
-    required this.image,
-    required this.actualMs,
-    required this.width,
-    required this.height,
-    required this.change,
-  });
-  Uint8List image;
-  int actualMs;
-  int width;
-  int height;
-  double change;
-}
-
-// Phone as the camera. The laptop shows a code; the phone scans it and connects.
-
-/// reconnecting: the link dropped and the same phone may come back without a new code.
-enum PhoneLinkState { idle, waiting, connected, reconnecting, expired, lost }
-
-class PhoneLinkStatus {
-  PhoneLinkStatus({
-    required this.state,
-    this.code,
-    this.expiresInMs,
-    this.cameraId,
-    this.deviceName,
-    this.message,
-  });
-  PhoneLinkState state;
-  String? code;
-  int? expiresInMs;
-  String? cameraId;
-  String? deviceName;
-  String? message;
 }
 
 /// Laptop side. Only the Mac app sets this up.
@@ -674,29 +313,6 @@ abstract class PhoneCameraApi {
 @FlutterApi()
 abstract class PhoneCameraEvents {
   void onPhoneLinkChanged(PhoneLinkStatus status);
-}
-
-enum WebcamState { idle, scanning, connecting, sending, reconnecting, failed }
-
-class WebcamStatus {
-  WebcamStatus({
-    required this.state,
-    this.textureId,
-    required this.width,
-    required this.height,
-    this.laptopName,
-    this.message,
-    this.canSwitch = false,
-  });
-  WebcamState state;
-  int? textureId;
-  int width;
-  int height;
-  String? laptopName;
-  String? message;
-
-  /// The phone has both a front and a back camera.
-  bool canSwitch;
 }
 
 /// Phone side. Only the Android app sets this up.

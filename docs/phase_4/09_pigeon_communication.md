@@ -1,9 +1,9 @@
 # 9. Control messages and callbacks
 
-pigeons/recorder.dart is the source contract. Regenerate both outputs from the project root after changes.
+pigeons/recorder.dart is the source contract; its data types are in pigeons/models/. Regenerate both outputs from the project root after changes.
 
 ```sh
-fvm dart run pigeon --input pigeons/recorder.dart
+fvm dart run tool/pigeon.dart
 ```
 
 lib/generated/recorder.g.dart and macos/Runner/Recorder.g.swift contain matching codecs and channel names. RecorderBridge.swift implements the Swift protocol. MainFlutterWindow registers it on the binary messenger used by the Flutter view.

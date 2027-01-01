@@ -13,7 +13,7 @@ multimedia: teach through small, working increments.
 - Never read `MCP_TOOLS.md` (about 70k tokens, generated) or `docs/HISTORY.md`
   whole. Search them. Tool definitions live in `lib/features/mcp/catalog.dart`.
 - Never read generated code: `lib/generated/`, `*.g.swift`, `*.g.kt`. The source
-  is `pigeons/recorder.dart`.
+  is `pigeons/recorder.dart` (calls) and `pigeons/models/` (data types).
 - Skip `build/`, `.dart_tool/`, `docs/phase_*` and, in `landing/`, `node_modules/`,
   `.next/` and `out/`, unless the task is about them.
 - Keep test output short: send it to a file and show failures and the last line.
@@ -73,7 +73,7 @@ Use `fvm` (Flutter 3.50.1).
 | Bridge test | `fvm dart run tools/recedit_mcp_bridge/test/bridge_test.dart` |
 | Run | `fvm flutter run -d macos` (or `-d chrome`) |
 | Build landing page | `cd landing && npm ci && npm run build` |
-| After editing Pigeon | `fvm dart run pigeon --input pigeons/recorder.dart` |
+| After editing Pigeon | `fvm dart run tool/pigeon.dart` |
 | After changing tool contracts | `fvm dart run tool/document_mcp.dart` |
 
 Run independent suites in parallel. Run only the suites your change can affect.

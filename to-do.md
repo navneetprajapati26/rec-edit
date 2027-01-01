@@ -1,5 +1,7 @@
 # To do
 
+The changes to make first are in [IMPORTANT_TODO.md](IMPORTANT_TODO.md).
+
 Everything that is left after release 1.2.0 (31 December 2026). Pick one item at a time. When it
 is done, remove it here and add the details to the end of [docs/HISTORY.md](docs/HISTORY.md).
 
