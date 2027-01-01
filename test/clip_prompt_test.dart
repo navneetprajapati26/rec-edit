@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/mcp/clip_prompt.dart';
+import 'package:recedit/features/mcp/presentation/widgets/clip_prompt.dart';
 
 Map<String, dynamic> _sampleAsset({
   String id = 'asset-1',

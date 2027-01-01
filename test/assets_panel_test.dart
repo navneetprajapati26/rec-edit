@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/editor/assets_panel.dart';
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/library/library_screen.dart';
-import 'package:recedit/features/library/workspace.dart';
-import 'package:recedit/features/setup/setup_controller.dart';
-import 'package:recedit/features/studio/recording_controller.dart';
+import 'package:recedit/core/theme/desktop.dart';
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/presentation/widgets/assets_panel.dart';
+import 'package:recedit/features/library/presentation/screens/library_screen.dart';
+import 'package:recedit/features/setup/presentation/controllers/setup_controller.dart';
+import 'package:recedit/features/studio/presentation/controllers/recording_controller.dart';
 import 'package:recedit/generated/recorder.g.dart';
 
 class _FakeProjectApi extends Fake implements ProjectApi {

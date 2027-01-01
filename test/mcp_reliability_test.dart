@@ -4,16 +4,16 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/editor/commands.dart' show newUuid;
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/editor/editor_controller.dart';
-import 'package:recedit/features/editor/track_model.dart';
-import 'package:recedit/features/library/workspace.dart';
-import 'package:recedit/features/mcp/catalog.dart';
-import 'package:recedit/features/mcp/integration.dart';
-import 'package:recedit/features/mcp/media_catalog.dart';
-import 'package:recedit/features/mcp/permissions.dart';
-import 'package:recedit/features/mcp/tools.dart';
+import 'package:recedit/core/workspace/workspace.dart';
+import 'package:recedit/features/editor/domain/commands.dart' show newUuid;
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/domain/track_model.dart';
+import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
+import 'package:recedit/features/mcp/application/integration.dart';
+import 'package:recedit/features/mcp/application/permissions.dart';
+import 'package:recedit/features/mcp/domain/catalog.dart';
+import 'package:recedit/features/mcp/domain/media_catalog.dart';
+import 'package:recedit/features/mcp/domain/tools.dart';
 import 'package:recedit/generated/recorder.g.dart';
 
 const _projectId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';

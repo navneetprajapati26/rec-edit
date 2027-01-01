@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/library/desktop.dart';
+import 'package:recedit/core/theme/desktop.dart';
 
 /// WCAG contrast ratio, from 1 (same) to 21 (black on white).
 double contrast(Color a, Color b) {

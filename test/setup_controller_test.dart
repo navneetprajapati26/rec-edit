@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:recedit/features/setup/setup_controller.dart';
+import 'package:recedit/features/setup/presentation/controllers/setup_controller.dart';
 import 'package:recedit/generated/recorder.g.dart';
 
 class FakeDiscovery extends RecorderHostApi {

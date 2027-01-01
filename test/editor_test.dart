@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/editor/assets_panel.dart';
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/editor/layout_controls.dart';
-import 'package:recedit/features/library/workspace.dart';
+import 'package:recedit/core/theme/desktop.dart';
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/presentation/widgets/assets_panel.dart';
+import 'package:recedit/features/editor/presentation/widgets/layout_controls.dart';
 
 void main() {
   testWidgets('A rejected script save preserves the draft for retry', (

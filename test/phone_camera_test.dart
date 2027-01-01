@@ -4,8 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/phone_camera/pairing_dialog.dart';
-import 'package:recedit/features/phone_camera/webcam_screen.dart';
+import 'package:recedit/features/phone_camera/presentation/controllers/phone_camera_controller.dart';
+import 'package:recedit/features/phone_camera/presentation/screens/webcam_screen.dart';
+import 'package:recedit/features/phone_camera/presentation/widgets/pairing_dialog.dart';
 import 'package:recedit/generated/recorder.g.dart';
 
 const code = 'recedit://camera?v=1&s=00&k=00&h=10.0.0.2&p=5000';

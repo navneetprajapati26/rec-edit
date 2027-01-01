@@ -4,12 +4,12 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/editor/editor_screen.dart';
-import 'package:recedit/features/editor/speech.dart';
-import 'package:recedit/features/library/workspace.dart';
-import 'package:recedit/features/mcp/integration.dart';
-import 'package:recedit/features/mcp/tools.dart';
+import 'package:recedit/core/workspace/workspace.dart';
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/domain/speech.dart';
+import 'package:recedit/features/editor/presentation/screens/editor_screen.dart';
+import 'package:recedit/features/mcp/application/integration.dart';
+import 'package:recedit/features/mcp/domain/tools.dart';
 import 'package:recedit/generated/recorder.g.dart';
 
 class _FakeSpeechApi extends ProjectApi {

@@ -5,11 +5,11 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:recedit/features/editor/commands.dart';
-import 'package:recedit/features/editor/edit_model.dart';
-import 'package:recedit/features/editor/editor_controller.dart';
-import 'package:recedit/features/editor/inspection.dart';
-import 'package:recedit/features/editor/track_model.dart';
+import 'package:recedit/features/editor/application/inspection.dart';
+import 'package:recedit/features/editor/domain/commands.dart';
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/domain/track_model.dart';
+import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
 import 'package:recedit/generated/recorder.g.dart';
 
 String _id(int n) =>

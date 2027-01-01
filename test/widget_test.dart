@@ -3,9 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:recedit/features/library/workspace.dart';
-import 'package:recedit/features/editor/editor_screen.dart';
-import 'package:recedit/features/editor/edit_model.dart';
+import 'package:recedit/core/theme/desktop.dart';
+import 'package:recedit/core/workspace/workspace.dart';
+import 'package:recedit/features/editor/domain/edit_model.dart';
+import 'package:recedit/features/editor/presentation/screens/editor_screen.dart';
 import 'package:recedit/generated/recorder.g.dart';
 import 'package:recedit/main.dart';
 
