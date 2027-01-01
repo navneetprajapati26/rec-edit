@@ -837,7 +837,7 @@ globalThis.recedit = (() => {
   }
 
   // ---- Timeline tracks (schema v3) ----
-  // Same rules as lib/features/editor/track_model.dart, checked by the shared cases
+  // Same rules as lib/features/editor/domain/track_model.dart, checked by the shared cases
   // in test/fixtures/track_stacking.json. The first video track is the front.
   const PROJECT_VERSION = 3;
 
