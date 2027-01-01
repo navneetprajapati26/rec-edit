@@ -176,6 +176,7 @@ class McpNotifier extends Notifier<McpState> {
             : ({...current.authorized}..remove(id)),
       ),
     );
+    _touched.add(McpState.projectKey(id));
     update();
   }
 

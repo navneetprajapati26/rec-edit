@@ -177,6 +177,9 @@ class McpState {
     'projects': authorized.toList()..sort(),
   };
 
+  /// How the choice for project [id] is named in `touched`.
+  static String projectKey(String id) => 'project:$id';
+
   /// This state with the access of [saved], except for what the user already
   /// [touched]. A damaged value never widens access.
   McpState withSaved(Map saved, Set<String> touched) {
@@ -208,7 +211,9 @@ class McpState {
       automatic: read('automatic', automatic) && allowed.contains(4),
       authorized: {
         ...authorized,
-        if (saved['projects'] case final List ids) ...ids.whereType<String>(),
+        if (saved['projects'] case final List ids)
+          for (final id in ids.whereType<String>())
+            if (!touched.contains(projectKey(id))) id,
       },
     );
   }

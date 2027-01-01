@@ -1256,3 +1256,8 @@ before the first load ended was also saved alone and removed all the others. `Wo
 makes the changes again on top of the answer, and a save waits for the first load. Five tests in
 `test/workspace_test.dart`; four failed before the change, one of them for MCP access. One older test
 expected the wrong behaviour and was replaced. Not tried in the real app.
+
+**Project access chosen while the settings load (1 January 2027).** `setAuthorized` did not record the
+choice, as the other permissions do. A project allowed before the first load ended was saved only with
+the next change, and one that was removed came back. Both are now kept and saved when the load ends. A
+test in `test/mcp_state_test.dart` failed before the change. Not tried in the real app.
