@@ -19,8 +19,8 @@ class _Api implements ProjectApi {
     {'id': 'p', 'name': 'Demo', 'trash': false},
   ];
 
-  /// Holds the project list back until it completes.
-  Completer<void>? projectsGate;
+  /// Hold an answer or a save back until they complete.
+  Completer<void>? prefsGate, projectsGate, saveGate;
   Object? projectsError, saveError;
   int loads = 0;
   final saves = <Json>[];
@@ -28,7 +28,10 @@ class _Api implements ProjectApi {
   @override
   Future<String> preferences() async {
     loads++;
-    return jsonEncode(stored);
+    // What is stored when the read starts, as an app that answers late.
+    final answer = jsonEncode(stored);
+    await prefsGate?.future;
+    return answer;
   }
 
   @override
@@ -45,6 +48,8 @@ class _Api implements ProjectApi {
   Future<void> setPreferences(String json) async {
     saves.add(jsonDecode(json) as Json);
     if (saveError case final error?) throw error;
+    await saveGate?.future;
+    stored = jsonDecode(json) as Json;
   }
 
   @override
@@ -199,14 +204,101 @@ void main() {
     expect(() => states.first.projects.clear(), throwsUnsupportedError);
   });
 
-  test('a setting changed during a reload gives way to its answer', () async {
-    final api = _Api({'height': 720});
+  test('a setting changed during a reload stays', () async {
+    final api = _Api({'height': 720, 'codec': 'H264'});
     final container = workspaceContainer(api);
     final notifier = container.read(workspaceProvider.notifier);
+    await notifier.reload();
     final loading = notifier.reload();
     await notifier.setting('height', 2160);
     await loading;
-    expect(container.read(workspaceProvider).prefs['height'], 720);
+    expect(container.read(workspaceProvider).prefs['height'], 2160);
+    // The next save does not bring the older value back.
+    await notifier.setting('codec', 'HEVC');
+    expect(api.stored, {'height': 2160, 'codec': 'HEVC'});
+  });
+
+  test('a save that is still running when a reload starts stays', () async {
+    final api = _Api({'height': 720})..saveGate = Completer();
+    final container = workspaceContainer(api);
+    final notifier = container.read(workspaceProvider.notifier);
+    await notifier.reload();
+    final saving = notifier.setting('height', 2160);
+    await notifier.reload();
+    expect(container.read(workspaceProvider).prefs['height'], 2160);
+    api.saveGate!.complete();
+    await saving;
+
+    // A change that is saved does not hide what a later reload finds.
+    api.stored = {'height': 1080};
+    await notifier.reload();
+    expect(container.read(workspaceProvider).prefs['height'], 1080);
+  });
+
+  test('a change before the first load keeps the other settings', () async {
+    final custom = builtins()[tutorial]!;
+    final api = _Api({
+      'codec': 'HEVC',
+      'favorites': ['a'],
+      'preset': 'Mine',
+      'presets': {'Mine': custom, 'Other': custom},
+    })..prefsGate = Completer();
+    final container = _app(api);
+    final notifier = container.read(workspaceProvider.notifier);
+    final changes = [
+      notifier.setting('appearance', 'dark'),
+      notifier.star('b', true),
+      notifier.preset('Mine', null),
+    ];
+    expect(container.read(workspaceProvider).prefs['appearance'], 'dark');
+    await _settle();
+    expect(api.saves, isEmpty, reason: 'the other settings are not known yet');
+    api.prefsGate!.complete();
+    await Future.wait(changes);
+    await _settle();
+    for (final prefs in [api.stored, container.read(workspaceProvider).prefs]) {
+      expect(prefs['codec'], 'HEVC');
+      expect(prefs['appearance'], 'dark');
+      expect(prefs['favorites'], ['a', 'b']);
+      expect((prefs['presets'] as Map).keys, ['Other']);
+      expect(prefs['preset'], tutorial);
+    }
+  });
+
+  test('a change is saved when the first load fails', () async {
+    final api = _Api()..prefsGate = Completer();
+    final container = _app(api);
+    final saving = container
+        .read(workspaceProvider.notifier)
+        .setting('codec', 'HEVC');
+    await _settle();
+    api.prefsGate!.completeError(StateError('Unreadable'));
+    await saving;
+    expect(api.stored, {'codec': 'HEVC'});
+    expect(container.read(workspaceProvider).error, contains('Unreadable'));
+  });
+
+  test('MCP access taken away during a reload stays away', () async {
+    final api = _Api({
+      'mcpAccess': {
+        'rights': {'Export video': 'allow'},
+      },
+    });
+    final container = _app(api);
+    final mcp = container.read(mcpProvider.notifier);
+    await _settle();
+    expect(mcp.service.access.accessOf(14), McpAccess.allow);
+    final notifier = container.read(workspaceProvider.notifier);
+    final loading = notifier.reload();
+    mcp.setAccess([14], McpAccess.off);
+    await loading;
+    await notifier.setting('appearance', 'dark');
+
+    // As after a restart of the app.
+    final next = _app(api);
+    final restarted = next.read(mcpProvider.notifier).service;
+    await _settle();
+    expect(restarted.access.accessOf(14), McpAccess.off);
   });
 
   test('renaming or removing a preset moves the default in one save', () async {

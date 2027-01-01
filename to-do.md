@@ -33,8 +33,6 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
   ends (found by reading the code, not tried).
 - Removing silence should also look at voice clips, not only the main sound.
 - Voice clips and approved folders exist only on Mac. Web and Android say so.
-- A setting changed while the library reloads can be replaced by the older loaded value, and the next
-  save then writes the older one. This includes the saved MCP permissions.
 - A project authorized for MCP before the preferences have loaded is saved only with the next change
   of access.
 - Rewrite `TESTING.md`; it describes phase 8.
