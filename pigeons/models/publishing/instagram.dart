@@ -1,6 +1,14 @@
 // Reels on Instagram. The user starts every one of them, and each is public at once.
 
-enum InstagramStage { idle, rendering, uploading, processing, publishing }
+/// Waiting means that another movie is being made first.
+enum InstagramStage {
+  idle,
+  waiting,
+  rendering,
+  uploading,
+  processing,
+  publishing,
+}
 
 /// Pages that open in the browser.
 enum InstagramPage { createPage, createApp, apps, post }

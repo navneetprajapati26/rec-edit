@@ -2,6 +2,7 @@ import 'dart:math';
 
 /// What LinkedIn's own editor allows. Its documentation for apps gives no number.
 const maxLinkedInText = 3000;
+const maxLinkedInTitle = 200;
 
 /// A few good hashtags help more than many. The user can add others.
 const suggestedHashtags = 5;

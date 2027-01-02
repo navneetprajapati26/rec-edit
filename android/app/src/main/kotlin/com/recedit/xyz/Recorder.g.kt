@@ -406,10 +406,12 @@ enum class YouTubeVisibility(val raw: Int) {
   }
 }
 
+/** Waiting means that another movie is being made first. */
 enum class YouTubeStage(val raw: Int) {
   IDLE(0),
-  RENDERING(1),
-  UPLOADING(2);
+  WAITING(1),
+  RENDERING(2),
+  UPLOADING(3);
 
   companion object {
     private val pigeonValues = values()
@@ -436,12 +438,14 @@ enum class YouTubePage(val raw: Int) {
   }
 }
 
+/** Waiting means that another movie is being made first. */
 enum class InstagramStage(val raw: Int) {
   IDLE(0),
-  RENDERING(1),
-  UPLOADING(2),
-  PROCESSING(3),
-  PUBLISHING(4);
+  WAITING(1),
+  RENDERING(2),
+  UPLOADING(3),
+  PROCESSING(4),
+  PUBLISHING(5);
 
   companion object {
     private val pigeonValues = values()
@@ -468,12 +472,14 @@ enum class InstagramPage(val raw: Int) {
   }
 }
 
+/** Waiting means that another movie is being made first. */
 enum class LinkedInStage(val raw: Int) {
   IDLE(0),
-  RENDERING(1),
-  UPLOADING(2),
-  PROCESSING(3),
-  PUBLISHING(4);
+  WAITING(1),
+  RENDERING(2),
+  UPLOADING(3),
+  PROCESSING(4),
+  PUBLISHING(5);
 
   companion object {
     private val pigeonValues = values()
@@ -3769,6 +3775,8 @@ interface ProjectApi {
   suspend fun assetPreviewStatus(): String
   suspend fun closeAssetPreview()
   suspend fun updateProjectMetadata(id: String, name: String?, description: String?, tags: List<String>?): String
+  /** What each platform gets instead of the title, description and tags. Null forgets it all. */
+  suspend fun setPublishTexts(id: String, json: String?)
   suspend fun beginThumbnailUpload(projectId: String, mimeType: String, expectedBytes: Long): String
   suspend fun appendThumbnailChunk(uploadId: String, offset: Long, chunk: ByteArray): Long
   suspend fun commitThumbnailUpload(uploadId: String): String
@@ -4913,6 +4921,27 @@ interface ProjectApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.updateProjectMetadata(idArg, nameArg, descriptionArg, tagsArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.ProjectApi.setPublishTexts$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val idArg = args[0] as String
+            val jsonArg = args[1] as String?
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.setPublishTexts(idArg, jsonArg)
+                listOf(null)
               } catch (exception: Throwable) {
                 RecorderPigeonUtils.wrapError(exception)
               }

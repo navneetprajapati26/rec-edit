@@ -266,6 +266,10 @@ abstract class ProjectApi {
     String? description,
     List<String>? tags,
   );
+
+  /// What each platform gets instead of the title, description and tags. Null forgets it all.
+  @async
+  void setPublishTexts(String id, String? json);
   @async
   String beginThumbnailUpload(
     String projectId,

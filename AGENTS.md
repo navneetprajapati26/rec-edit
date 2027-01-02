@@ -36,10 +36,11 @@ clients) and `presentation/` (`controllers/`, `screens/`, `widgets/`). What feat
 | Recording setup and studio | `setupProvider` in `features/setup/`, `recordingProvider` in `features/studio/`; the test timer in `features/developer/` |
 | Phone as camera: laptop code dialog, phone screen | `features/phone_camera/presentation/`: `phone_camera_controller`, `pairing_dialog`, `webcam_screen` |
 | Silence removal, speech, analysis queue | `features/silence/`; in `features/editor/`, `presentation/controllers/analysis.dart`, `domain/speech.dart` |
-| YouTube upload (Mac): rules, connection and progress, upload dialog; Settings → YouTube | `features/youtube/` (`youtube_settings`, and `youtube_guide` with the same steps as `docs/YOUTUBE_SETUP.md`); the button is in the editor's `panels.dart`. Home → YouTube is `youtube_screen`; the link kept per project is `youtube_link_card`, the thumbnail of an uploaded video `youtube_thumbnail_dialog` |
-| Instagram Reels (Mac): rules, connection and progress, dialog, Settings → Instagram, card in the Project panel | `features/instagram/`; `instagram_guide` has the same steps as `docs/INSTAGRAM_SETUP.md` |
+| Publish tab (Mac): each platform's text, check page, uploads in the background, finished messages | `features/publish/`: `publish_texts` (rules, saved as `publishTexts` in the project), `publish_controller` (the uploads, for the whole app), `publish_choices`, `publish_panel`, `publish_notices` (in `main.dart`). Why it looks so: [PUBLISH_PROMPT.md](docs/PUBLISH_PROMPT.md) |
+| YouTube upload (Mac): rules, connection and progress; Settings → YouTube | `features/youtube/` (`youtube_settings`, and `youtube_guide` with the same steps as `docs/YOUTUBE_SETUP.md`). Home → YouTube is `youtube_screen`; the link kept per project is `youtube_link_card`, the thumbnail of an uploaded video `youtube_thumbnail_dialog` |
+| Instagram Reels (Mac): rules, connection and progress, Settings → Instagram, card in the Publish tab | `features/instagram/`; `instagram_guide` has the same steps as `docs/INSTAGRAM_SETUP.md` |
 | LinkedIn posts (Mac): the same parts as Instagram | `features/linkedin/`; `linkedin_guide` has the same steps as `docs/LINKEDIN_SETUP.md` |
-| MCP permissions and calls | `features/mcp/application/`: `mcp_state`, `mcp_notifier` (the only place that holds permissions), `integration` (runs the tools); tools in `domain/catalog` (`coreTools` are the ones listed by default), `tools`, `plans`, `inspect`, `control`; folder import and voices in `media_catalog`, `media_tools` |
+| MCP permissions and calls | `features/mcp/application/`: `mcp_state`, `mcp_notifier` (the only place that holds permissions), `integration` (runs the tools); tools in `domain/catalog` (`coreTools` are the ones listed by default), `tools`, `plans`, `inspect`, `control`; folder import and voices in `media_catalog`, `media_tools`; platform texts in `publish_tools` |
 | MCP permission groups and dialog | `features/mcp/application/permissions.dart` (groups, hints, tools per permission), `presentation/widgets/permissions_dialog.dart` |
 | MCP settings and setup guide | `features/mcp/presentation/widgets/settings.dart`, `web_connection_guide.dart` |
 | Platform boundary | `core/platform/`: `services.dart`, `native_backend.dart`, `web_backend.dart` |
@@ -54,7 +55,8 @@ Mac engine (`macos/Runner/`): `RecorderBridge.swift` (recording API);
 (sign-in, Keychain), `YouTubeUploader.swift` (resumable upload, thumbnail), `YouTubeChannelClient.swift`, `YouTubeBridge.swift` (`YouTubeApi`);
 `InstagramSignIn.swift` (Meta app, sign-in), `InstagramPublisher.swift`, `InstagramBridge.swift` (`InstagramApi`);
 `LinkedInSignIn.swift` (also the API version, which LinkedIn ends after a year), `LinkedInPublisher.swift`, `LinkedInBridge.swift`
-(`LinkedInApi`); `AppSecretSheet.swift` (Mac window for an app's id and secret).
+(`LinkedInApi`); `AppSecretSheet.swift` (Mac window for an app's id and secret);
+`UploadMovie.swift` (the movie for an upload, one at a time, from a copy of the edit).
 
 Web engine: `web/recedit_media.js` (record, edit, export), `recedit_frames.js` (reads movies
 in order for export), `recedit_storage.js` (OPFS and IndexedDB), `recedit_mp4.js`.
@@ -143,7 +145,9 @@ Run independent suites in parallel. Run only the suites your change can affect.
   uses the system browser, PKCE and a one-time listener on 127.0.0.1. New uploads start as private.
 - Instagram: the same rules. The Mac talks straight to Meta, only for a sign-in, a Reel or a disconnect the user
   starts. The user brings their own Meta app; its secret is typed in a Mac window and stays in the Keychain. A Reel
-  is public at once, so the dialog says so, and nothing is published after a cancel. MCP clients cannot publish.
+  is public at once, so the check page says so, and nothing is published after a cancel. MCP clients cannot publish.
+- MCP clients may write the title, description, tags, caption and post text for each platform. Only the user's click on the
+  check page uploads. One upload runs per platform; they do not wait for each other, and a closed editor does not stop them.
 - LinkedIn: the same rules, with the user's own LinkedIn app. Posts go only to the user's own profile, and only after the
   user's click (LinkedIn forbids automatic posts). The sign-in comes back to the fixed port 47811 on 127.0.0.1, open only
   while it runs. A post whose answer is lost is never sent again. MCP clients cannot post.

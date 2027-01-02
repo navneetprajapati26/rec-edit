@@ -88,6 +88,7 @@ final descriptions = {
   'update_asset': 'Preview or update asset label, folder assignment (folderId or moveToRoot), prompt, scriptBeatRef or transcriptRef. Preview only by default.',
   'delete_asset': 'Preview or permanently delete an unreferenced asset from the project asset pool. Rejects if still referenced by timeline clips. Preview only by default.',
   'update_project_metadata': 'Preview or update project title/name, YouTube description and normalized tags (supports full tags list, addTags, removeTags). Preview only by default.',
+  'update_publish_texts': 'Preview or write what each platform gets when the user publishes this project: YouTube title, description and tags; Instagram caption; LinkedIn title and post text. Write each one in the style of its platform. Only the platforms and fields you pass change; a field nobody wrote follows the project title, description and tags. Returns the texts of all platforms and any problems. It never publishes: the user checks the texts and uploads in the Publish tab. Mac app only. Preview only by default.',
   'set_thumbnail_from_asset': 'The simplest way to set the project thumbnail (cover), and the best for a PNG of any size up to 10 MB: one short call, no base64. First bring the image in with import_files, then pass its assetId here. The original file is used as it is, without compressing or resizing. Fails when the asset is not an image. Applies immediately. Check the result with get_project_thumbnail.',
   'begin_thumbnail_upload': 'Only for a client that runs a script; otherwise use import_files and set_thumbnail_from_asset. Begin a chunked custom project thumbnail upload (up to 10 MB). Always send image/png, at least 1280 x 720 and best 1920 x 1080 for 16:9. Never convert to WebP or JPEG or scale down to save bytes: that loses quality. Use image/jpeg or image/webp only when the original file already has that format. Returns uploadId and maxChunkBytes (65536). Never accepts host file paths.',
   'append_thumbnail_chunk': 'Append a base64-encoded chunk (up to 64 KB decoded) to an active thumbnail upload owned by this project.',
@@ -456,6 +457,8 @@ Json responseSchema(String n) {
         'deleted': flag,
         ...saved,
       },
+      if (n == 'update_publish_texts') 'problems': obj,
+      if (n == 'get_project_metadata') 'publishTexts': obj,
       if (projectMetadataTools.contains(n)) ...{
         'title': str,
         'name': str,

@@ -1061,6 +1061,16 @@ actor ProjectStorageService {
     return project
   }
 
+  @discardableResult
+  func setPublishTexts(_ id: String, _ texts: PublishTexts?) throws -> MovieProject {
+    let folder = try location(id)
+    var project = try Self.read(folder)
+    project.publishTexts = texts
+    project.modified = Date().timeIntervalSince1970
+    try Self.write(project, to: folder)
+    return project
+  }
+
   func validateThumbnailImage(data: Data, ext: String) throws {
     let normalizedExt = ext.lowercased()
     guard SchemaV2.imageExtensions.contains(normalizedExt) else {

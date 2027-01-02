@@ -77,13 +77,17 @@ in a chat, a screenshot or this repository.
 
 ## Publish a Reel
 
-1. Open a project, choose the **Project** tab and press **Publish to Instagram**.
-2. Check the caption. It starts with the project's title, description and first five tags.
-3. Choose the cover: the first picture, or the one at the playhead.
-4. Press **Publish Reel** and keep RECedit open. You can cancel until Instagram has prepared the video.
+1. Open a project, choose the **Publish** tab, tick Instagram and press the arrow beside it.
+2. Check the caption. It starts with the project's title, description and first five tags. A change here is only
+   for Instagram.
+3. The cover is the first picture. To use another one, move the playhead there and press **Use the picture at the
+   playhead**.
+4. Press **Check before uploading**, look at everything that goes out, and press **Upload to Instagram**. The Reel is
+   public at once. You can keep working, but leave RECedit open. You can cancel until Instagram has prepared the video.
 
-The project keeps the link of the Reel and hides **Publish to Instagram**, so that it is not published twice by
-mistake. **⋯ → Publish again…** still makes a second Reel. AI clients (MCP) cannot publish.
+A message with the link appears when the Reel is there. The project keeps that link and hides the tick of
+Instagram, so that it is not published twice by mistake. **⋯ → Publish again…** still makes a second Reel. AI clients
+(MCP) can write the caption but cannot publish.
 
 ## What Instagram accepts
 

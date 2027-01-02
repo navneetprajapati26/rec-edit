@@ -291,10 +291,12 @@ enum YouTubeVisibility: Int, CaseIterable {
   case scheduled = 3
 }
 
+/// Waiting means that another movie is being made first.
 enum YouTubeStage: Int, CaseIterable {
   case idle = 0
-  case rendering = 1
-  case uploading = 2
+  case waiting = 1
+  case rendering = 2
+  case uploading = 3
 }
 
 /// Pages that open in the browser.
@@ -305,12 +307,14 @@ enum YouTubePage: Int, CaseIterable {
   case channel = 3
 }
 
+/// Waiting means that another movie is being made first.
 enum InstagramStage: Int, CaseIterable {
   case idle = 0
-  case rendering = 1
-  case uploading = 2
-  case processing = 3
-  case publishing = 4
+  case waiting = 1
+  case rendering = 2
+  case uploading = 3
+  case processing = 4
+  case publishing = 5
 }
 
 /// Pages that open in the browser.
@@ -321,12 +325,14 @@ enum InstagramPage: Int, CaseIterable {
   case post = 3
 }
 
+/// Waiting means that another movie is being made first.
 enum LinkedInStage: Int, CaseIterable {
   case idle = 0
-  case rendering = 1
-  case uploading = 2
-  case processing = 3
-  case publishing = 4
+  case waiting = 1
+  case rendering = 2
+  case uploading = 3
+  case processing = 4
+  case publishing = 5
 }
 
 enum LinkedInAudience: Int, CaseIterable {
@@ -3476,6 +3482,8 @@ protocol ProjectApi {
   func assetPreviewStatus() async throws -> String
   func closeAssetPreview() async throws
   func updateProjectMetadata(id: String, name: String?, description: String?, tags: [String]?) async throws -> String
+  /// What each platform gets instead of the title, description and tags. Null forgets it all.
+  func setPublishTexts(id: String, json: String?) async throws
   func beginThumbnailUpload(projectId: String, mimeType: String, expectedBytes: Int64) async throws -> String
   func appendThumbnailChunk(uploadId: String, offset: Int64, chunk: FlutterStandardTypedData) async throws -> Int64
   func commitThumbnailUpload(uploadId: String) async throws -> String
@@ -4498,6 +4506,25 @@ class ProjectApiSetup {
       }
     } else {
       updateProjectMetadataChannel.setMessageHandler(nil)
+    }
+    /// What each platform gets instead of the title, description and tags. Null forgets it all.
+    let setPublishTextsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.setPublishTexts\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setPublishTextsChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let idArg = args[0] as! String
+        let jsonArg: String? = nilOrValue(args[1])
+        Task { @MainActor in
+          do {
+            try await api.setPublishTexts(id: idArg, json: jsonArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      setPublishTextsChannel.setMessageHandler(nil)
     }
     let beginThumbnailUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.ProjectApi.beginThumbnailUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {

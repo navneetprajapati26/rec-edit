@@ -210,8 +210,10 @@ enum YouTubeVisibility {
   scheduled;
 }
 
+/// Waiting means that another movie is being made first.
 enum YouTubeStage {
   idle,
+  waiting,
   rendering,
   uploading;
 }
@@ -224,8 +226,10 @@ enum YouTubePage {
   channel;
 }
 
+/// Waiting means that another movie is being made first.
 enum InstagramStage {
   idle,
+  waiting,
   rendering,
   uploading,
   processing,
@@ -240,8 +244,10 @@ enum InstagramPage {
   post;
 }
 
+/// Waiting means that another movie is being made first.
 enum LinkedInStage {
   idle,
+  waiting,
   rendering,
   uploading,
   processing,
@@ -4759,6 +4765,24 @@ class ProjectApi {
     )
     ;
     return pigeonVar_replyValue! as String;
+  }
+
+  /// What each platform gets instead of the title, description and tags. Null forgets it all.
+  Future<void> setPublishTexts(String id, String? json) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.ProjectApi.setPublishTexts$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[id, json]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
   }
 
   Future<String> beginThumbnailUpload(String projectId, String mimeType, int expectedBytes) async {

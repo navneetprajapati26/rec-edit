@@ -1,6 +1,14 @@
 // Video posts on the user's own LinkedIn profile. The user starts every one of them.
 
-enum LinkedInStage { idle, rendering, uploading, processing, publishing }
+/// Waiting means that another movie is being made first.
+enum LinkedInStage {
+  idle,
+  waiting,
+  rendering,
+  uploading,
+  processing,
+  publishing,
+}
 
 enum LinkedInAudience { anyone, connections }
 

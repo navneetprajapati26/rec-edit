@@ -227,6 +227,9 @@ class ProjectBridge(
         id: String, name: String?, description: String?, tags: List<String>?,
     ): String = throw FlutterError("unsupported", "Project metadata updates require macOS.", null)
 
+    override suspend fun setPublishTexts(id: String, json: String?): Unit =
+        throw FlutterError("unsupported", "Publishing requires macOS.", null)
+
     private fun unsupportedThumbnail(): Nothing =
         throw FlutterError("unsupported", "Custom project thumbnails require macOS.", null)
 

@@ -25,7 +25,7 @@ relative to `landing/` unless they start with `../`.
 - `app/Shot.jsx` renders the screenshots: `Shot` for a whole window (with a smaller copy
   for phones) and `Crop` for a detail.
 - `app/ToolBrowser.jsx` shows the MCP tools by category, with an example request for
-  each and a search across all of them. `app/tools.json` is a snapshot of all 217 tool
+  each and a search across all of them. `app/tools.json` is a snapshot of all 218 tool
   headings, descriptions and permissions from `../MCP_TOOLS.md`. Refresh it when that
   registry changes.
 - `app/toolCategories.mjs` puts each tool in one category. After adding, renaming or

@@ -1025,6 +1025,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
       _flushing = false;
     }
     if (_submitted < revision) throw StateError(saveError ?? 'Save failed');
+    await savePublishTexts();
     await api.saveProject();
     saved = _submitted;
     lastSavedAt = DateTime.now().toUtc();
@@ -2879,6 +2880,48 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     refresh();
   }
 
+  Timer? _textsTimer;
+  Future<void> _textsSaving = Future.value();
+  bool _textsUnsaved = false;
+
+  /// Keeps what each platform gets instead of the title, description and tags, while it is typed.
+  /// Saved after a short pause, and by [flush].
+  void writePublishTexts(Json? texts) {
+    project['publishTexts'] = texts;
+    _textsUnsaved = true;
+    _textsTimer?.cancel();
+    _textsTimer = Timer(const Duration(milliseconds: 600), () async {
+      try {
+        await savePublishTexts();
+      } catch (x) {
+        error = errorText(x, 'The texts for publishing were not saved.');
+        refresh();
+      }
+    });
+  }
+
+  Future<void> savePublishTexts() async {
+    _textsTimer?.cancel();
+    // One after the other, so that an older text never ends up last.
+    await _textsSaving;
+    if (!_textsUnsaved) return;
+    _textsUnsaved = false;
+    final texts = project['publishTexts'];
+    final saving = api.setPublishTexts(
+      id,
+      texts == null ? null : jsonEncode(texts),
+    );
+    _textsSaving = saving.catchError((_) {});
+    try {
+      await saving;
+    } catch (_) {
+      _textsUnsaved = true;
+      rethrow;
+    }
+    lastSavedAt = DateTime.now().toUtc();
+    refresh();
+  }
+
   Future<String?> getCustomThumbnailFilePath() => api.getProjectThumbnailPath(id);
 
   Future<void> clearCustomThumbnail() async {
@@ -3573,6 +3616,7 @@ class EditorController extends ChangeNotifier implements EditorLifecycle {
     cancelJobs();
     _timer.cancel();
     _refresh?.cancel();
+    _textsTimer?.cancel();
     _resumeSending();
     super.dispose();
   }

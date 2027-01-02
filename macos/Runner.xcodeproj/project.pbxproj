@@ -55,6 +55,7 @@
 		A9F10000000000000000000A /* LinkedInSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F20000000000000000000A /* LinkedInSignIn.swift */; };
 		A9F10000000000000000000B /* LinkedInPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F20000000000000000000B /* LinkedInPublisher.swift */; };
 		A9F10000000000000000000C /* LinkedInBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F20000000000000000000C /* LinkedInBridge.swift */; };
+		A9F10000000000000000000F /* UploadMovie.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F20000000000000000000F /* UploadMovie.swift */; };
 		A9F10000000000000000000D /* AppSecretSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F20000000000000000000D /* AppSecretSheet.swift */; };
 		A9F100000000000000000007 /* InstagramPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F200000000000000000007 /* InstagramPublisher.swift */; };
 		A9F100000000000000000008 /* InstagramBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F200000000000000000008 /* InstagramBridge.swift */; };
@@ -149,6 +150,7 @@
 		A9F20000000000000000000A /* LinkedInSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/LinkedInSignIn.swift; sourceTree = "<group>"; };
 		A9F20000000000000000000B /* LinkedInPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/LinkedInPublisher.swift; sourceTree = "<group>"; };
 		A9F20000000000000000000C /* LinkedInBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/LinkedInBridge.swift; sourceTree = "<group>"; };
+		A9F20000000000000000000F /* UploadMovie.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/UploadMovie.swift; sourceTree = "<group>"; };
 		A9F20000000000000000000D /* AppSecretSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/AppSecretSheet.swift; sourceTree = "<group>"; };
 		A9F200000000000000000007 /* InstagramPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/InstagramPublisher.swift; sourceTree = "<group>"; };
 		A9F200000000000000000008 /* InstagramBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/InstagramBridge.swift; sourceTree = "<group>"; };
@@ -296,6 +298,7 @@
 				A9F20000000000000000000A /* LinkedInSignIn.swift */,
 				A9F20000000000000000000B /* LinkedInPublisher.swift */,
 				A9F20000000000000000000C /* LinkedInBridge.swift */,
+				A9F20000000000000000000F /* UploadMovie.swift */,
 				A9F20000000000000000000D /* AppSecretSheet.swift */,
 				A9F200000000000000000007 /* InstagramPublisher.swift */,
 				A9F200000000000000000008 /* InstagramBridge.swift */,
@@ -533,6 +536,7 @@
 				A9F10000000000000000000A /* LinkedInSignIn.swift in Sources */,
 				A9F10000000000000000000B /* LinkedInPublisher.swift in Sources */,
 				A9F10000000000000000000C /* LinkedInBridge.swift in Sources */,
+				A9F10000000000000000000F /* UploadMovie.swift in Sources */,
 				A9F10000000000000000000D /* AppSecretSheet.swift in Sources */,
 				A9F100000000000000000007 /* InstagramPublisher.swift in Sources */,
 				A9F100000000000000000008 /* InstagramBridge.swift in Sources */,

@@ -33,6 +33,9 @@ Release `v1.3.0` (2 January 2027, web, Mac and Android): upload to YouTube from 
 Release `v1.4.0` (2 January 2027, web, Mac and Android): publish Reels to Instagram from the Mac app, and no
 second upload by mistake.
 
+Merged, not released yet: LinkedIn posts, and one Publish tab for all three platforms with uploads in the
+background and an MCP tool for their texts ([why it looks so](docs/PUBLISH_PROMPT.md)).
+
 ## Next
 
 Open work, next phases and checks still to do are in [to-do.md](to-do.md).
@@ -46,15 +49,13 @@ Open work, next phases and checks still to do are in [to-do.md](to-do.md).
 - Voice clips and the approved import and export folders are Mac only.
 - YouTube upload is Mac only, and every user needs a client file from their own Google account.
 - Instagram Reels are Mac only and need the user's own Meta app, a Page and a professional account.
-- LinkedIn posts (Mac, not released): a new sign-in every 60 days, and a new `LinkedInAPI.version` every year.
+- LinkedIn posts (Mac): a new sign-in every 60 days, and a new `LinkedInAPI.version` every year.
 - Web export gives MP4 only when the browser can encode H.264 and AAC at the chosen
   size; otherwise it gives WebM. Only Chrome on a Mac has been checked.
 - A web app installed from the old GitHub address must be reinstalled from
   https://recedit.xyz/app/. Browser recordings made there do not appear on the new domain.
 
-## Last checks (2 January 2027, released in v1.4.0)
+## Last checks (2 January 2027, Publish tab)
 
-Phase 11, [part 2](docs/phase_11/README.md) (YouTube) and [part 3](docs/phase_11/INSTAGRAM.md) (Instagram), both
-Mac only. Analyze clean; 508 Flutter, 105 Mac, 75 web engine and the Android unit tests passed.
-The user tried YouTube and one Reel with real accounts. Checks left: see to-do. All commands, also for updating the
-local app with a backup: [COMMANDS.md](docs/COMMANDS.md).
+Analyze clean; 515 Flutter, 141 Mac, 75 web engine and the Android unit tests passed. The Publish tab was tried with
+stand-ins only. All commands: [COMMANDS.md](docs/COMMANDS.md).

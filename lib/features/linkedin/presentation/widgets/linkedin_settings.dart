@@ -73,8 +73,7 @@ class LinkedInSettings extends ConsumerWidget {
           if (account.name case final name?) 'Profile: $name.',
           if (until != null)
             'Until $until. After that, LinkedIn wants you to connect again.',
-          'To post, open a project, choose the Project tab and press Post to '
-              'LinkedIn.',
+          'To post, open a project and choose the Publish tab.',
         ].join(' '),
         <Widget>[
           OutlinedButton(

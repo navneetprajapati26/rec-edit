@@ -1,7 +1,7 @@
 # Post to LinkedIn: setup
 
 > **Status (2 January 2027):** works. A real account was connected and a first video was posted from the Mac app.
-> It is on the branch `feat/linkedin-upload`, not released yet.
+> It is merged, but not in a released version yet (newest: v1.4.0).
 
 You do this once, and it is free. It works in the Mac app only, and for your **own profile**, not for a company Page.
 The app shows the same steps in **Settings → LinkedIn**.
@@ -80,15 +80,18 @@ in a chat, a screenshot or this repository. RECedit asks for both in a Mac windo
 
 ## Posting a video
 
-1. Open the project, choose the **Project** tab and press **Post to LinkedIn**.
-2. Check the title and the text, and choose who can see it: anyone, or your connections only.
-3. Press **Post now**. RECedit makes the video, sends it, waits until LinkedIn has prepared it, and then posts it.
+1. Open the project, choose the **Publish** tab, tick LinkedIn and press the arrow beside it.
+2. Check the title and the text, and choose who can see it: anyone, or your connections only. A change here is only
+   for LinkedIn.
+3. Press **Check before uploading**, look at everything that goes out, and press **Upload to LinkedIn**. RECedit makes
+   the video, sends it, waits until LinkedIn has prepared it, and then posts it. You can keep working meanwhile, but
+   leave RECedit open. A message with the link appears when it is done.
 
 - Nothing is on LinkedIn before the last step, and **Cancel** works until then.
 - The project's own thumbnail goes along. If LinkedIn does not take it, the video is posted without it and RECedit
   says so.
 - Words with `#` become real hashtags. Mentions with `@` stay plain text.
-- Afterwards the button is replaced by a card with the link. **Post again…** is in its **⋯** menu.
+- Afterwards the card shows the link, and LinkedIn has no tick any more. **Post again…** is in its **⋯** menu.
 
 ## What LinkedIn accepts
 

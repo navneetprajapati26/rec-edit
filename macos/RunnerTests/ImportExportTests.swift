@@ -525,6 +525,54 @@ struct ImportExportTests {
     }
   }
 
+  /// Uploads make their movies one after the other, and one that waits can leave at once.
+  @Test @MainActor func uploadMoviesTakeTurns() async throws {
+    let base = try temporaryFolder()
+    defer { try? fm.removeItem(at: base) }
+    let (project, folder) = try await soundProject(storage(base), base, amplitude: 0.01)
+    let timeline = try await EditComposition.make(project, folder, projectFolder: folder)
+    let movies = (0..<3).map { _ in UploadMovie(project.id, timeline, project.edit) }
+    let files = (0..<3).map { base.appendingPathComponent("upload \($0).mp4") }
+    let options = settings
+    let first = Task { try await movies[0].write(to: files[0], options: options) }
+    while movies[0].waiting || !UploadMovie.isBeingMade(project.id) { await Task.yield() }
+    let second = Task { try await movies[1].write(to: files[1], options: options, indexFirst: true) }
+    let third = Task { try await movies[2].write(to: files[2], options: options) }
+    while !movies[1].waiting || !movies[2].waiting { await Task.yield() }
+    second.cancel()
+    await #expect(throws: CancellationError.self) { try await second.value }
+    try await first.value
+    try await third.value
+    #expect(files.map { fm.fileExists(atPath: $0.path) } == [true, false, true])
+    #expect(!UploadMovie.isBeingMade(project.id) && movies[2].progress == 1)
+  }
+
+  @Test func textsForEachPlatformStayWithTheProject() async throws {
+    let base = try temporaryFolder()
+    defer { try? fm.removeItem(at: base) }
+    let storage = storage(base)
+    let id = try await storage.createEmptyProject(name: "Video").0.id
+    let texts = try PublishTexts(json: #"{"youTube":{"title":"A","tags":["b"]},"instagram":{"caption":""}}"#)
+    try await storage.setPublishTexts(id, texts)
+    _ = try await storage.updateProjectMetadata(id, name: "New", description: nil, tags: nil)
+    let saved = try await storage.load(id).0
+    #expect(saved.publishTexts == texts && saved.name == "New")
+    #expect(saved.publishTexts?.youTube?.description == nil && saved.publishTexts?.instagram?.caption == "")
+    let json = try saved.jsonString()
+    #expect(json.contains(#""publishTexts""#))
+    // Damaged texts are left out; the project still opens.
+    var fields = try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+    fields["publishTexts"] = ["youTube": 1]
+    let damaged = try JSONDecoder().decode(MovieProject.self, from: JSONSerialization.data(withJSONObject: fields))
+    #expect(damaged.publishTexts == nil && damaged.name == "New")
+    try await storage.setPublishTexts(id, nil)
+    #expect(try await storage.load(id).0.publishTexts == nil)
+    #expect(throws: MediaFailure.self) { try PublishTexts(json: "[]") }
+    #expect(throws: MediaFailure.self) {
+      try PublishTexts(json: #"{"instagram":{"caption":"\#(String(repeating: "a", count: 65536))"}}"#)
+    }
+  }
+
   /// The other export path: a real video track, with its own sound mixed with an audio asset.
   @Test func videoExportReachesTheTargetLoudness() async throws {
     let base = try temporaryFolder()

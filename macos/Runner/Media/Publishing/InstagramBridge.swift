@@ -9,6 +9,8 @@ final class InstagramBridge: @preconcurrency InstagramApi {
   private let storage = ProjectStorageService.shared
   private var signIn: Task<Void, Error>?
   private var work: Task<InstagramPost, Error>?
+  private var movie: UploadMovie?
+  var uploading: Bool { work != nil }
   private let now = OSAllocatedUnfairLock(initialState: (stage: InstagramStage.idle, fraction: 0.0))
 
   init(projects: ProjectBridge) { self.projects = projects }
@@ -73,6 +75,7 @@ final class InstagramBridge: @preconcurrency InstagramApi {
     work = task
     defer {
       work = nil
+      movie = nil
       now.withLock { $0 = (.idle, 0) }
     }
     do { return try await task.value } catch is CancellationError { return nil }
@@ -80,6 +83,9 @@ final class InstagramBridge: @preconcurrency InstagramApi {
 
   private func publish(_ id: String, _ reel: InstagramReel, _ options: ExportOptions) async throws -> InstagramPost {
     now.withLock { $0 = (.rendering, 0) }
+    // First, so that what the user does from here on does not change it.
+    let source = try await projects.movieForUpload(id)
+    movie = source
     // Finds a missing connection before the long part.
     let publisher = InstagramPublisher(login: try await connection.login())
     // The folder is emptied first, in case the app was closed during an earlier upload.
@@ -87,13 +93,13 @@ final class InstagramBridge: @preconcurrency InstagramApi {
     try? FileManager.default.removeItem(at: folder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
-    let movie = folder.appendingPathComponent("reel.mp4")
-    try await projects.render(id, options: options, to: movie, indexFirst: true)
+    let file = folder.appendingPathComponent("reel.mp4")
+    try await source.write(to: file, options: options, indexFirst: true)
     try Task.checkCancellation()
 
     let reelId: String?
     do {
-      reelId = try await publisher.publish(movie, caption: reel.caption, coverMs: reel.coverMs) { [now] step, fraction in
+      reelId = try await publisher.publish(file, caption: reel.caption, coverMs: reel.coverMs) { [now] step, fraction in
         let stage: InstagramStage = switch step {
         case .uploading: .uploading
         case .processing: .processing
@@ -118,7 +124,8 @@ final class InstagramBridge: @preconcurrency InstagramApi {
 
   func instagramProgress() throws -> InstagramProgress {
     let (stage, fraction) = now.withLock { $0 }
-    return InstagramProgress(stage: stage, fraction: stage == .rendering ? projects.renderProgress : fraction)
+    guard stage == .rendering else { return InstagramProgress(stage: stage, fraction: fraction) }
+    return InstagramProgress(stage: movie?.waiting == true ? .waiting : .rendering, fraction: movie?.progress ?? 0)
   }
 
   func cancelInstagramUpload() throws { work?.cancel() }

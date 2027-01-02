@@ -5,16 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:recedit/core/widgets/brand_logo.dart';
-import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
-import 'package:recedit/features/editor/presentation/widgets/panels.dart';
 import 'package:recedit/features/linkedin/domain/linkedin_rules.dart';
 import 'package:recedit/features/linkedin/presentation/controllers/linkedin_controller.dart';
 import 'package:recedit/features/linkedin/presentation/widgets/linkedin_card.dart';
-import 'package:recedit/features/linkedin/presentation/widgets/linkedin_dialog.dart';
 import 'package:recedit/features/linkedin/presentation/widgets/linkedin_settings.dart';
 import 'package:recedit/generated/recorder.g.dart';
-
-import 'youtube_test.dart' show editorWith;
 
 const link =
     'https://www.linkedin.com/feed/update/urn:li:ugcPost:7123456789012345678/';
@@ -128,34 +123,6 @@ void main() {
     await tester.pump();
     await tester.pump();
   }
-
-  Future<EditorController> dialog(
-    WidgetTester tester, {
-    int duration = 60000,
-    void Function(EditorController)? change,
-  }) async {
-    final editor = editorWith(duration: duration);
-    addTearDown(editor.dispose);
-    change?.call(editor);
-    await pump(
-      tester,
-      Builder(
-        builder: (context) => LinkedInDialog(
-          editor,
-          openSettings: () => showDialog<void>(
-            context: context,
-            builder: (_) => const Dialog(
-              child: SingleChildScrollView(child: LinkedInSettings()),
-            ),
-          ),
-        ),
-      ),
-    );
-    return editor;
-  }
-
-  FilledButton button(WidgetTester tester, String label) =>
-      tester.widget(find.widgetWithText(FilledButton, label));
 
   Future<void> press(WidgetTester tester, Finder finder) async {
     await tester.ensureVisible(finder);
@@ -273,19 +240,6 @@ void main() {
     expect(find.text('Connect your profile'), findsOneWidget);
   });
 
-  testWidgets('sends the user to Settings first and follows the connection', (
-    tester,
-  ) async {
-    linkedIn.connected = false;
-    await dialog(tester);
-    await tester.tap(find.text('Open Settings'));
-    await tester.pumpAndSettle();
-    await press(tester, find.widgetWithText(FilledButton, 'Connect LinkedIn'));
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
-    expect(button(tester, 'Post now').onPressed, isNotNull);
-  });
-
   testWidgets('says when the connection ends and that it has ended', (
     tester,
   ) async {
@@ -301,142 +255,20 @@ void main() {
     expect(find.text('LinkedIn is connected'), findsOneWidget);
   });
 
-  testWidgets('posts the title, the text and the audience', (tester) async {
-    linkedIn.thumbnailProblem = 'too large';
-    await dialog(tester);
-    expect(find.textContaining('appears at once'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).first, 'My title');
-    await tester.enterText(find.byType(TextField).last, 'My text');
-    await press(tester, find.text('Anyone'));
-    await press(tester, find.text('My connections only').last);
-    await tester.tap(find.text('Post now'));
+  testWidgets('links a post, shows it and forgets it', (tester) async {
+    var opened = 0;
+    await pump(tester, LinkedInCard('project-1', again: () => opened++));
+    await press(tester, find.text('Already on LinkedIn? Add its link'));
+    await tester.enterText(find.byType(TextField).last, link);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    final (id, draft, options) = linkedIn.sent.single;
-    expect(
-      (id, draft.title, draft.text, draft.audience),
-      ('project-1', 'My title', 'My text', LinkedInAudience.connections),
-    );
-    expect((options.height, options.fps, options.hevc), (1080, 30, false));
-    expect(find.text('Posted on LinkedIn'), findsOneWidget);
-    expect(find.text(link), findsOneWidget);
-    expect(find.textContaining('too large'), findsOneWidget);
-    await tester.tap(find.text('Open LinkedIn'));
-    expect(linkedIn.opened, [LinkedInPage.post]);
-  });
-
-  testWidgets('does not start what LinkedIn would refuse', (tester) async {
-    await dialog(tester, duration: 2000);
-    expect(button(tester, 'Post now').onPressed, null);
-    expect(find.textContaining('at least 3 seconds'), findsOneWidget);
-  });
-
-  testWidgets('shows the steps, and cannot be cancelled while posting', (
-    tester,
-  ) async {
-    linkedIn.pending = Completer();
-    await dialog(tester);
-    await tester.tap(find.text('Post now'));
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump();
-    expect(find.textContaining('Step 1 of 3'), findsOneWidget);
-    linkedIn.progress = LinkedInProgress(
-      stage: LinkedInStage.publishing,
-      fraction: 0,
-    );
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump();
-    TextButton cancel() =>
-        tester.widget(find.widgetWithText(TextButton, 'Cancel'));
-    expect(cancel().onPressed, null);
-    linkedIn.progress = LinkedInProgress(
-      stage: LinkedInStage.processing,
-      fraction: 0,
-    );
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump();
-    expect(find.textContaining('Step 3 of 3'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(linkedIn.cancels, 1);
-    expect(button(tester, 'Post now').onPressed, isNotNull);
-  });
-
-  testWidgets('a failure shows its reason and a lost connection', (
-    tester,
-  ) async {
-    await dialog(tester);
-    linkedIn
-      ..failure = PlatformException(
-        code: 'LinkedIn ended the connection.',
-        message: 'MediaFailure',
-      )
-      ..connected = false;
-    await tester.tap(find.text('Post now'));
-    await tester.pumpAndSettle();
-    expect(find.text('LinkedIn ended the connection.'), findsOneWidget);
-    expect(find.text('Open Settings'), findsOneWidget);
-  });
-
-  group('Project panel', () {
-    Future<void> panel(
-      WidgetTester tester,
-      EditorController editor,
-      Future<void> Function()? open,
-    ) {
-      addTearDown(editor.dispose);
-      return pump(
-        tester,
-        SourceBrowser(
-          editor,
-          (_) {},
-          initialTab: 1,
-          onLinkedIn: open,
-          linkedInCard: open == null
-              ? null
-              : (publish) => LinkedInCard('project-1', publish: publish),
-        ),
-        size: const Size(400, 1400),
-      );
-    }
-
-    testWidgets('saves what is being typed before posting', (tester) async {
-      final editor = editorWith();
-      var title = '';
-      await panel(tester, editor, () async => title = editor.project['name']);
-      await tester.enterText(find.byType(TextField).first, 'New title');
-      await tester.tap(find.text('Post to LinkedIn'));
-      await tester.pumpAndSettle();
-      expect(title, 'New title');
-    });
-
-    testWidgets('has no button where it is not supported', (tester) async {
-      await panel(tester, editorWith(), null);
-      expect(find.text('Post to LinkedIn'), findsNothing);
-    });
-
-    testWidgets('needs something to post', (tester) async {
-      await panel(tester, editorWith(duration: 0), () async {});
-      expect(button(tester, 'Post to LinkedIn').onPressed, null);
-    });
-
-    testWidgets('links a post, shows it and forgets it', (tester) async {
-      var opened = 0;
-      await panel(tester, editorWith(), () async => opened++);
-      await press(tester, find.text('Already on LinkedIn? Add its link'));
-      await tester.enterText(find.byType(TextField).last, link);
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      expect(find.text('Already on LinkedIn'), findsOneWidget);
-      // Not twice by mistake, but still possible on purpose.
-      expect(find.text('Post to LinkedIn'), findsNothing);
-      await press(tester, find.byTooltip('More'));
-      await press(tester, find.text('Post again…'));
-      expect(opened, 1);
-      await press(tester, find.byTooltip('More'));
-      await press(tester, find.text('Forget it here (the post stays)'));
-      expect(linkedIn.post, null);
-      expect(find.text('Already on LinkedIn'), findsNothing);
-      expect(find.text('Post to LinkedIn'), findsOneWidget);
-    });
+    expect(find.text('Already on LinkedIn'), findsOneWidget);
+    await press(tester, find.byTooltip('More'));
+    await press(tester, find.text('Post again…'));
+    expect(opened, 1);
+    await press(tester, find.byTooltip('More'));
+    await press(tester, find.text('Forget it here (the post stays)'));
+    expect(linkedIn.post, null);
+    expect(find.text('Already on LinkedIn'), findsNothing);
   });
 }

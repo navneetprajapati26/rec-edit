@@ -19,7 +19,11 @@ import '../../editor/domain/edit_model.dart';
 import '../../editor/domain/speech.dart';
 import '../../editor/domain/track_model.dart';
 import '../../editor/presentation/controllers/editor_controller.dart';
+import '../../instagram/domain/instagram_rules.dart';
+import '../../linkedin/domain/linkedin_rules.dart';
+import '../../publish/domain/publish_texts.dart';
 import '../../silence/domain/proposal.dart';
+import '../../youtube/domain/youtube_rules.dart';
 import '../data/bridge_client.dart';
 import '../data/server.dart';
 import '../domain/tools.dart';
@@ -32,6 +36,7 @@ part 'control.dart';
 part 'plans.dart';
 part 'inspect.dart';
 part 'media_tools.dart';
+part 'publish_tools.dart';
 part 'mcp_notifier.dart';
 
 /// Runs the tools for AI apps, and holds the open screens they work on.
@@ -103,7 +108,7 @@ How to connect:
 2. First call initialize, then send notifications/initialized, then call tools/call.
 3. Start by calling get_application_status and get_active_project. If a call says RECedit is waiting for the user, ask them to answer the question in the app and try again.
 4. tools/list shows the ${coreTools.length} most useful tools. Search the other ones with find_tools and run them with call_tool.
-5. Media: list_import_files and import_files copy files from the import folder the user chose in Settings → MCP integration. For a file only you have, upload it in base64 chunks of up to 64 KB with begin_visual_upload -> append_visual_chunk -> commit_asset_upload (video, or audio as audio/mp4, audio/mpeg or audio/wav). For the project thumbnail, import a full-size PNG with import_files, then call set_thumbnail_from_asset. Never send host file paths.
+5. Media: list_import_files and import_files copy files from the import folder the user chose in Settings → MCP integration. For a file only you have, upload it in base64 chunks of up to 64 KB with begin_visual_upload -> append_visual_chunk -> commit_asset_upload (video, or audio as audio/mp4, audio/mpeg or audio/wav). For the project thumbnail, import a full-size PNG with import_files, then call set_thumbnail_from_asset. Never send host file paths. For publishing, write different texts for YouTube, Instagram and LinkedIn with update_publish_texts; the user checks and uploads them in the app.
 6. Voice: list_voices, then create_voice_clip speaks text on this Mac. For what the recording says, use analyze_speech, poll get_operation_status, then get_transcript.
 7. Edit: list_timeline_clips, then add_clip_to_timeline, move_clip, update_clip, split_clip or remove_clip. Cut time from the whole video with execute_edit_plan (trim_video, remove_ranges, remove_silence); this works on every project, also those made of clips. Tracks are listed top to bottom; index 0 is the front of the picture.
 8. Edits are previews by default: pass previewOnly false to apply. Results list only what changed. Check pictures with get_video_frame or get_video_contact_sheet, and the timeline with validate_timeline.

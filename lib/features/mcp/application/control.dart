@@ -310,6 +310,9 @@ extension Control on Integration {
     if (projectV2Assets.contains(n) || projectV2Edits.contains(n)) {
       return handleProjectV2(e, n, a, version, generation);
     }
+    if (n == 'update_publish_texts') {
+      return handlePublishTexts(e, n, a, version, generation);
+    }
     if (projectMetadataTools.contains(n)) {
       return handleProjectMetadata(e, n, a, version, generation);
     }
@@ -446,6 +449,7 @@ extension Control on Integration {
       return {
         ...result,
         ...details(e),
+        if (n == 'get_project_metadata') 'publishTexts': publishTexts(e.project),
         'markers': e.edit['markers'] ?? [],
         'playheadMs': e.position,
         'remainingMs': max(0, e.duration - e.position),

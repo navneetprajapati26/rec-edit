@@ -19,12 +19,9 @@ import '../../../mcp/presentation/widgets/permissions_dialog.dart';
 import '../../../mcp/presentation/widgets/settings.dart';
 import '../../../silence/presentation/widgets/panel.dart';
 import '../../../studio/presentation/screens/studio_screen.dart';
-import '../../../instagram/presentation/widgets/instagram_card.dart';
-import '../../../instagram/presentation/widgets/instagram_dialog.dart';
-import '../../../linkedin/presentation/widgets/linkedin_card.dart';
-import '../../../linkedin/presentation/widgets/linkedin_dialog.dart';
-import '../../../youtube/presentation/widgets/youtube_dialog.dart';
-import '../../../youtube/presentation/widgets/youtube_link_card.dart';
+import '../../../publish/domain/publish_texts.dart';
+import '../../../publish/presentation/controllers/publish_controller.dart';
+import '../../../publish/presentation/widgets/publish_panel.dart';
 import '../../../youtube/presentation/widgets/youtube_thumbnail_dialog.dart';
 import '../../domain/edit_model.dart';
 import '../controllers/editor_controller.dart';
@@ -178,11 +175,15 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   bool get supportsYouTube =>
       ref.read(platformBundleProvider).capabilities.supportsYouTube;
 
-  bool get supportsInstagram =>
-      ref.read(platformBundleProvider).capabilities.supportsInstagram;
-
-  bool get supportsLinkedIn =>
-      ref.read(platformBundleProvider).capabilities.supportsLinkedIn;
+  /// Where this device can publish to.
+  List<PublishPlatform> get platforms {
+    final can = ref.read(platformBundleProvider).capabilities;
+    return [
+      if (can.supportsYouTube) PublishPlatform.youTube,
+      if (can.supportsInstagram) PublishPlatform.instagram,
+      if (can.supportsLinkedIn) PublishPlatform.linkedIn,
+    ];
+  }
 
   Future<void> openSettings([
     SettingsSection section = SettingsSection.general,
@@ -200,32 +201,21 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     ),
   );
 
-  Future<void> uploadToYouTube() => _publishing(
-    YouTubeDialog(e, openSettings: () => openSettings(SettingsSection.youTube)),
-  );
+  Future<void> openPublishSettings(PublishPlatform platform) =>
+      openSettings(switch (platform) {
+        PublishPlatform.youTube => SettingsSection.youTube,
+        PublishPlatform.instagram => SettingsSection.instagram,
+        PublishPlatform.linkedIn => SettingsSection.linkedIn,
+      });
 
-  Future<void> publishToInstagram() => _publishing(
-    InstagramDialog(
-      e,
-      openSettings: () => openSettings(SettingsSection.instagram),
-    ),
-  );
-
-  Future<void> postToLinkedIn() => _publishing(
-    LinkedInDialog(
-      e,
-      openSettings: () => openSettings(SettingsSection.linkedIn),
-    ),
-  );
-
-  Future<void> sendYouTubeThumbnail() => _publishing(
+  Future<void> sendYouTubeThumbnail() => _thumbnailDialog(
     YouTubeThumbnailDialog(
       e,
       openSettings: () => openSettings(SettingsSection.youTube),
     ),
   );
 
-  Future<void> _publishing(Widget dialog) async {
+  Future<void> _thumbnailDialog(Widget dialog) async {
     if (e.blocked) return;
     e.externalBusy = true;
     try {
@@ -1599,35 +1589,32 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                             width: leftWidth,
                             child: GestureDetector(
                               onDoubleTap: () => toggle('left'),
-                              child: SourceBrowser(
-                                e,
-                                leaveFor,
-                                assetsPanel: _buildAssetsPanel(),
-                                initialTab: e.isMultiClipProject ? 0 : 1,
-                                onYouTube: supportsYouTube
-                                    ? uploadToYouTube
-                                    : null,
-                                onYouTubeThumbnail: supportsYouTube
-                                    ? sendYouTubeThumbnail
-                                    : null,
-                                youTubeCard: supportsYouTube
-                                    ? (upload) =>
-                                          YouTubeLinkCard(e.id, upload: upload)
-                                    : null,
-                                onInstagram: supportsInstagram
-                                    ? publishToInstagram
-                                    : null,
-                                instagramCard: supportsInstagram
-                                    ? (publish) =>
-                                          InstagramCard(e.id, publish: publish)
-                                    : null,
-                                onLinkedIn: supportsLinkedIn
-                                    ? postToLinkedIn
-                                    : null,
-                                linkedInCard: supportsLinkedIn
-                                    ? (publish) =>
-                                          LinkedInCard(e.id, publish: publish)
-                                    : null,
+                              child: Consumer(
+                                builder: (context, ref, _) {
+                                  final uploading = ref.watch(
+                                    publishProvider.select(
+                                      (runs) =>
+                                          runs.values.any((run) => run.active),
+                                    ),
+                                  );
+                                  return SourceBrowser(
+                                    e,
+                                    leaveFor,
+                                    assetsPanel: _buildAssetsPanel(),
+                                    initialTab: e.isMultiClipProject ? 0 : 1,
+                                    onYouTubeThumbnail: supportsYouTube
+                                        ? sendYouTubeThumbnail
+                                        : null,
+                                    publishPanel: platforms.isEmpty
+                                        ? null
+                                        : PublishPanel(
+                                            e,
+                                            platforms: platforms,
+                                            openSettings: openPublishSettings,
+                                          ),
+                                    publishing: uploading,
+                                  );
+                                },
                               ),
                             ),
                           ),

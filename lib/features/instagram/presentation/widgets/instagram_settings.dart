@@ -60,8 +60,7 @@ class InstagramSettings extends ConsumerWidget {
       _ => (
         'Instagram is connected',
         '${account.username == null ? '' : 'Account: @${account.username}. '}'
-            'To publish, open a project, choose the Project tab and press '
-            'Publish to Instagram.',
+            'To publish, open a project and choose the Publish tab.',
         <Widget>[
           OutlinedButton(
             onPressed: idle(instagram.disconnect),

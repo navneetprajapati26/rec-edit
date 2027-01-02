@@ -9,6 +9,8 @@ final class LinkedInBridge: @preconcurrency LinkedInApi {
   private let storage = ProjectStorageService.shared
   private var signIn: Task<Void, Error>?
   private var work: Task<LinkedInPost, Error>?
+  private var movie: UploadMovie?
+  var uploading: Bool { work != nil }
   private let now = OSAllocatedUnfairLock(initialState: (stage: LinkedInStage.idle, fraction: 0.0))
 
   init(projects: ProjectBridge) { self.projects = projects }
@@ -57,6 +59,7 @@ final class LinkedInBridge: @preconcurrency LinkedInApi {
     work = task
     defer {
       work = nil
+      movie = nil
       now.withLock { $0 = (.idle, 0) }
     }
     do { return try await task.value } catch is CancellationError { return nil }
@@ -64,6 +67,9 @@ final class LinkedInBridge: @preconcurrency LinkedInApi {
 
   private func publish(_ id: String, _ draft: LinkedInDraft, _ options: ExportOptions) async throws -> LinkedInPost {
     now.withLock { $0 = (.rendering, 0) }
+    // First, so that what the user does from here on does not change it.
+    let source = try await projects.movieForUpload(id)
+    movie = source
     // Finds a missing or ended connection before the long part.
     let publisher = LinkedInPublisher(login: try await connection.login())
     var problem: String?
@@ -78,13 +84,13 @@ final class LinkedInBridge: @preconcurrency LinkedInApi {
     try? FileManager.default.removeItem(at: folder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
-    let movie = folder.appendingPathComponent("video.mp4")
-    try await projects.render(id, options: options, to: movie, indexFirst: true)
+    let file = folder.appendingPathComponent("video.mp4")
+    try await source.write(to: file, options: options, indexFirst: true)
     try Task.checkCancellation()
 
     let sent: (url: String?, thumbnailProblem: String?)
     do {
-      sent = try await publisher.publish(movie,
+      sent = try await publisher.publish(file,
         .init(title: draft.title, text: draft.text, connectionsOnly: draft.audience == .connections),
         thumbnail: picture) { [now] step, fraction in
         let stage: LinkedInStage = switch step {
@@ -108,7 +114,8 @@ final class LinkedInBridge: @preconcurrency LinkedInApi {
 
   func linkedInProgress() throws -> LinkedInProgress {
     let (stage, fraction) = now.withLock { $0 }
-    return LinkedInProgress(stage: stage, fraction: stage == .rendering ? projects.renderProgress : fraction)
+    guard stage == .rendering else { return LinkedInProgress(stage: stage, fraction: fraction) }
+    return LinkedInProgress(stage: movie?.waiting == true ? .waiting : .rendering, fraction: movie?.progress ?? 0)
   }
 
   func cancelLinkedInUpload() throws { work?.cancel() }

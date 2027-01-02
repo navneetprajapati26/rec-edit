@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/platform/platform_selection.dart';
 import 'core/theme/desktop.dart';
 import 'core/workspace/workspace.dart';
+import 'features/publish/presentation/widgets/publish_notices.dart';
 import 'features/library/presentation/screens/library_screen.dart';
 
 void main() => runApp(
@@ -39,6 +40,7 @@ class _RECeditAppState extends ConsumerState<RECeditApp> {
       'dark' => ThemeMode.dark,
       _ => ThemeMode.system,
     },
+    builder: (_, child) => PublishNotices(child: child!),
     home: const LibraryScreen(),
   );
 }
