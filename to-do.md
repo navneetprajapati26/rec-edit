@@ -60,7 +60,8 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
 
 - The user tried it with the real YouTube. Still worth a check: cancelling in both steps, Wi-Fi off and on
   during the upload, a video of more than an hour, disconnect.
-- Landing page: add a picture to the "Straight to YouTube and Instagram" section.
+- Landing page: after the release with the Publish tab, correct the small print there and take new whole-window
+  screenshots (they still show the editor without that tab). `share.jpg` still has the old headline.
 
 ## Instagram Reels (released in v1.4.0)
 
