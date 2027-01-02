@@ -33,8 +33,8 @@ Release `v1.3.0` (2 January 2027, web, Mac and Android): upload to YouTube from 
 Release `v1.4.0` (2 January 2027, web, Mac and Android): publish Reels to Instagram from the Mac app, and no
 second upload by mistake.
 
-Merged, not released yet: LinkedIn posts, and one Publish tab for all three platforms with uploads in the
-background and an MCP tool for their texts ([why it looks so](docs/PUBLISH_PROMPT.md)).
+Release `v1.5.0` (2 January 2027, web, Mac and Android): LinkedIn posts, and one Publish tab for all three
+platforms with uploads in the background and an MCP tool for their texts ([why it looks so](docs/PUBLISH_PROMPT.md)).
 
 ## Next
 

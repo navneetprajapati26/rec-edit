@@ -109,18 +109,18 @@ If it says "nested code is modified or invalid", an old part was kept. Move
 ## Release
 
 **Every push to `master` publishes the landing page and the web app.** So work on a branch, and have the
-files ready before the merge. Replace `1.4.0` with the new version.
+files ready before the merge. Replace `1.5.0` with the new version.
 
 1. Raise the version in `pubspec.yaml` (also the number after `+`), `lib/core/platform/web_backend.dart`,
    `android/app/src/main/kotlin/com/recedit/xyz/ProjectBridge.kt` and `landing/app/site.mjs`.
 2. Run all checks, build the Mac app and the APK, and pack them:
 
    ```sh
-   ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/RECedit.app build/RECedit-1.4.0-macos.zip
+   ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/RECedit.app build/RECedit-1.5.0-macos.zip
    ```
 
    ```sh
-   cp build/app/outputs/flutter-apk/app-release.apk build/RECedit-1.4.0-android.apk
+   cp build/app/outputs/flutter-apk/app-release.apk build/RECedit-1.5.0-android.apk
    ```
 
 3. Put the file sizes in the download cards in `landing/app/page.jsx`. Commit, push and open a pull request:
@@ -132,13 +132,13 @@ files ready before the merge. Replace `1.4.0` with the new version.
 4. Make a draft release with the files. Nobody sees it yet:
 
    ```sh
-   gh release create v1.4.0 build/RECedit-1.4.0-macos.zip build/RECedit-1.4.0-android.apk --draft --title "RECedit 1.4.0" --notes-file notes.md
+   gh release create v1.5.0 build/RECedit-1.5.0-macos.zip build/RECedit-1.5.0-android.apk --draft --title "RECedit 1.5.0" --notes-file notes.md
    ```
 
 5. Merge, then publish the draft at once, so that the links on the website work:
 
    ```sh
-   gh pr merge --merge && gh release edit v1.4.0 --target master --draft=false --latest
+   gh pr merge --merge && gh release edit v1.5.0 --target master --draft=false --latest
    ```
 
 6. Watch the website being published, then open https://recedit.xyz/ and try both downloads:

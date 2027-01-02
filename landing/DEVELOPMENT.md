@@ -18,8 +18,7 @@ relative to `landing/` unless they start with `../`.
   `../lib/features/editor/domain/edit_model.dart`. Update both together.
 - `app/PlatformLogos.jsx` holds the platform logos as inline single-color SVG paths
   from Simple Icons. RECedit exports files. Only the Mac app uploads, and only to YouTube, Instagram and
-  LinkedIn, so keep the copy clear about that. The small print in the Publish section says what `release` can
-  do: correct it (and the first question) when a version with the Publish tab and LinkedIn is out. The footer carries the trademark note.
+  LinkedIn, so keep the copy clear about that. The footer carries the trademark note.
   In the hero they are the round bubbles under the screenshot.
 - `app/StudioTour.jsx` is the six-step tour. Each step has one screenshot and close-up
   buttons that zoom to a part of it; the zoom origins are in the `steps` list.

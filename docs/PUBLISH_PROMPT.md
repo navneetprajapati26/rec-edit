@@ -1,6 +1,6 @@
 # Build prompt: the Publish tab
 
-Status: built and merged, not released yet. What was built is described at the end of
+Status: released in v1.5.0. What was built is described at the end of
 [HISTORY.md](HISTORY.md); this file keeps the research and the rules behind it.
 
 ## Goal

@@ -1,7 +1,7 @@
 # Post to LinkedIn: setup
 
 > **Status (2 January 2027):** works. A real account was connected and a first video was posted from the Mac app.
-> It is merged, but not in a released version yet (newest: v1.4.0).
+> Released in v1.5.0.
 
 You do this once, and it is free. It works in the Mac app only, and for your **own profile**, not for a company Page.
 The app shows the same steps in **Settings → LinkedIn**.
