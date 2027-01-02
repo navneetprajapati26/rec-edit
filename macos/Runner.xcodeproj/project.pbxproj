@@ -28,6 +28,7 @@
 		AA9B1BA139B3F8BE8EF1713E /* ImportExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB9B1BA139B3F8BE8EF1713E /* ImportExportTests.swift */; };
 		A9F100000000000000000004 /* YouTubeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F200000000000000000004 /* YouTubeTests.swift */; };
 		A9F100000000000000000009 /* InstagramTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F200000000000000000009 /* InstagramTests.swift */; };
+		A9F10000000000000000000E /* LinkedInTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F20000000000000000000E /* LinkedInTests.swift */; };
 		AAB341316090AF825BE6B559 /* SpeechVoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBB341316090AF825BE6B559 /* SpeechVoiceTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
@@ -51,6 +52,10 @@
 		A9F100000000000000000002 /* YouTubeUploader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F200000000000000000002 /* YouTubeUploader.swift */; };
 		A9F100000000000000000001 /* GoogleSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F200000000000000000001 /* GoogleSignIn.swift */; };
 		A9F100000000000000000006 /* InstagramSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F200000000000000000006 /* InstagramSignIn.swift */; };
+		A9F10000000000000000000A /* LinkedInSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F20000000000000000000A /* LinkedInSignIn.swift */; };
+		A9F10000000000000000000B /* LinkedInPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F20000000000000000000B /* LinkedInPublisher.swift */; };
+		A9F10000000000000000000C /* LinkedInBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F20000000000000000000C /* LinkedInBridge.swift */; };
+		A9F10000000000000000000D /* AppSecretSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F20000000000000000000D /* AppSecretSheet.swift */; };
 		A9F100000000000000000007 /* InstagramPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F200000000000000000007 /* InstagramPublisher.swift */; };
 		A9F100000000000000000008 /* InstagramBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F200000000000000000008 /* InstagramBridge.swift */; };
 		AAD20F2EB9DA5851A3AD5AE2 /* LayerRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBD20F2EB9DA5851A3AD5AE2 /* LayerRenderer.swift */; };
@@ -114,6 +119,7 @@
 		BB9B1BA139B3F8BE8EF1713E /* ImportExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportExportTests.swift; sourceTree = "<group>"; };
 		A9F200000000000000000004 /* YouTubeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeTests.swift; sourceTree = "<group>"; };
 		A9F200000000000000000009 /* InstagramTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstagramTests.swift; sourceTree = "<group>"; };
+		A9F20000000000000000000E /* LinkedInTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkedInTests.swift; sourceTree = "<group>"; };
 		BBB341316090AF825BE6B559 /* SpeechVoiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechVoiceTests.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
 		335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GeneratedPluginRegistrant.swift; sourceTree = "<group>"; };
@@ -140,6 +146,10 @@
 		A9F200000000000000000002 /* YouTubeUploader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/YouTubeUploader.swift; sourceTree = "<group>"; };
 		A9F200000000000000000001 /* GoogleSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/GoogleSignIn.swift; sourceTree = "<group>"; };
 		A9F200000000000000000006 /* InstagramSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/InstagramSignIn.swift; sourceTree = "<group>"; };
+		A9F20000000000000000000A /* LinkedInSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/LinkedInSignIn.swift; sourceTree = "<group>"; };
+		A9F20000000000000000000B /* LinkedInPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/LinkedInPublisher.swift; sourceTree = "<group>"; };
+		A9F20000000000000000000C /* LinkedInBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/LinkedInBridge.swift; sourceTree = "<group>"; };
+		A9F20000000000000000000D /* AppSecretSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/AppSecretSheet.swift; sourceTree = "<group>"; };
 		A9F200000000000000000007 /* InstagramPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/InstagramPublisher.swift; sourceTree = "<group>"; };
 		A9F200000000000000000008 /* InstagramBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Publishing/InstagramBridge.swift; sourceTree = "<group>"; };
 		BBD20F2EB9DA5851A3AD5AE2 /* LayerRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media/Composition/LayerRenderer.swift; sourceTree = "<group>"; };
@@ -198,6 +208,7 @@
 				BB9B1BA139B3F8BE8EF1713E /* ImportExportTests.swift */,
 				A9F200000000000000000004 /* YouTubeTests.swift */,
 				A9F200000000000000000009 /* InstagramTests.swift */,
+				A9F20000000000000000000E /* LinkedInTests.swift */,
 				BBB341316090AF825BE6B559 /* SpeechVoiceTests.swift */,
 				A7F200000000000000000001 /* track_stacking.json */,
 				A7F200000000000000000002 /* track_migration.json */,
@@ -282,6 +293,10 @@
 				A9F200000000000000000002 /* YouTubeUploader.swift */,
 				A9F200000000000000000001 /* GoogleSignIn.swift */,
 				A9F200000000000000000006 /* InstagramSignIn.swift */,
+				A9F20000000000000000000A /* LinkedInSignIn.swift */,
+				A9F20000000000000000000B /* LinkedInPublisher.swift */,
+				A9F20000000000000000000C /* LinkedInBridge.swift */,
+				A9F20000000000000000000D /* AppSecretSheet.swift */,
 				A9F200000000000000000007 /* InstagramPublisher.swift */,
 				A9F200000000000000000008 /* InstagramBridge.swift */,
 				BBD20F2EB9DA5851A3AD5AE2 /* LayerRenderer.swift */,
@@ -488,6 +503,7 @@
 				AA9B1BA139B3F8BE8EF1713E /* ImportExportTests.swift in Sources */,
 				A9F100000000000000000004 /* YouTubeTests.swift in Sources */,
 				A9F100000000000000000009 /* InstagramTests.swift in Sources */,
+				A9F10000000000000000000E /* LinkedInTests.swift in Sources */,
 				AAB341316090AF825BE6B559 /* SpeechVoiceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -514,6 +530,10 @@
 				A9F100000000000000000002 /* YouTubeUploader.swift in Sources */,
 				A9F100000000000000000001 /* GoogleSignIn.swift in Sources */,
 				A9F100000000000000000006 /* InstagramSignIn.swift in Sources */,
+				A9F10000000000000000000A /* LinkedInSignIn.swift in Sources */,
+				A9F10000000000000000000B /* LinkedInPublisher.swift in Sources */,
+				A9F10000000000000000000C /* LinkedInBridge.swift in Sources */,
+				A9F10000000000000000000D /* AppSecretSheet.swift in Sources */,
 				A9F100000000000000000007 /* InstagramPublisher.swift in Sources */,
 				A9F100000000000000000008 /* InstagramBridge.swift in Sources */,
 				AAD20F2EB9DA5851A3AD5AE2 /* LayerRenderer.swift in Sources */,

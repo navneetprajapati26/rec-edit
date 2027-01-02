@@ -28,7 +28,7 @@ clients) and `presentation/` (`controllers/`, `screens/`, `widgets/`). What feat
 | --- | --- |
 | Home, sidebar, recording list | `features/library/presentation/screens/library_screen.dart` |
 | Settings page, layout presets | `features/library/presentation/screens/settings.dart` |
-| Preferences, presets and project list; shared widgets | `core/workspace/workspace.dart`; `core/widgets/` (YouTube and Instagram logos in `brand_logo.dart`); theme and cards in `core/theme/desktop.dart` |
+| Preferences, presets and project list; shared widgets | `core/workspace/workspace.dart`; `core/widgets/` (YouTube, Instagram and LinkedIn logos in `brand_logo.dart`); theme and cards in `core/theme/desktop.dart` |
 | Editor state and commands | `features/editor/presentation/controllers/editor_controller.dart` |
 | Edit model: timeline, undo, canvas resize | `features/editor/domain/edit_model.dart` |
 | Tracks: order, frames, sound rules, presets, v3 migration | `features/editor/domain/track_model.dart` (Swift and JS copies must match; shared cases in `test/fixtures/track_*.json`) |
@@ -38,6 +38,7 @@ clients) and `presentation/` (`controllers/`, `screens/`, `widgets/`). What feat
 | Silence removal, speech, analysis queue | `features/silence/`; in `features/editor/`, `presentation/controllers/analysis.dart`, `domain/speech.dart` |
 | YouTube upload (Mac): rules, connection and progress, upload dialog; Settings → YouTube | `features/youtube/` (`youtube_settings`, and `youtube_guide` with the same steps as `docs/YOUTUBE_SETUP.md`); the button is in the editor's `panels.dart`. Home → YouTube is `youtube_screen`; the link kept per project is `youtube_link_card`, the thumbnail of an uploaded video `youtube_thumbnail_dialog` |
 | Instagram Reels (Mac): rules, connection and progress, dialog, Settings → Instagram, card in the Project panel | `features/instagram/`; `instagram_guide` has the same steps as `docs/INSTAGRAM_SETUP.md` |
+| LinkedIn posts (Mac): the same parts as Instagram | `features/linkedin/`; `linkedin_guide` has the same steps as `docs/LINKEDIN_SETUP.md` |
 | MCP permissions and calls | `features/mcp/application/`: `mcp_state`, `mcp_notifier` (the only place that holds permissions), `integration` (runs the tools); tools in `domain/catalog` (`coreTools` are the ones listed by default), `tools`, `plans`, `inspect`, `control`; folder import and voices in `media_catalog`, `media_tools` |
 | MCP permission groups and dialog | `features/mcp/application/permissions.dart` (groups, hints, tools per permission), `presentation/widgets/permissions_dialog.dart` |
 | MCP settings and setup guide | `features/mcp/presentation/widgets/settings.dart`, `web_connection_guide.dart` |
@@ -51,7 +52,9 @@ Mac engine (`macos/Runner/`): `RecorderBridge.swift` (recording API);
 `MediaFolderStore.swift` (approved import and export folders), `VoiceService.swift` (text to speech),
 `AudioAnalysisService.swift`, `SpeechAnalysisService.swift`. In `Media/Publishing`, `GoogleSignIn.swift`
 (sign-in, Keychain), `YouTubeUploader.swift` (resumable upload, thumbnail), `YouTubeChannelClient.swift`, `YouTubeBridge.swift` (`YouTubeApi`);
-`InstagramSignIn.swift` (Meta app, sign-in), `InstagramPublisher.swift`, `InstagramBridge.swift` (`InstagramApi`).
+`InstagramSignIn.swift` (Meta app, sign-in), `InstagramPublisher.swift`, `InstagramBridge.swift` (`InstagramApi`);
+`LinkedInSignIn.swift` (also the API version, which LinkedIn ends after a year), `LinkedInPublisher.swift`, `LinkedInBridge.swift`
+(`LinkedInApi`); `AppSecretSheet.swift` (Mac window for an app's id and secret).
 
 Web engine: `web/recedit_media.js` (record, edit, export), `recedit_frames.js` (reads movies
 in order for export), `recedit_storage.js` (OPFS and IndexedDB), `recedit_mp4.js`.
@@ -127,7 +130,7 @@ Run independent suites in parallel. Run only the suites your change can affect.
 - Web recording must not depend on Flutter frames or `requestAnimationFrame`.
   Never call WebM MP4; MP4 comes from WebCodecs and `recedit_mp4.js`.
 - No FFmpeg, third-party recording packages, remote backends, cloud services or
-  embedded AI generation. The only exceptions: YouTube, when the user uploads or opens the YouTube page, and Instagram, when the user connects or publishes.
+  embedded AI generation. The only exceptions: YouTube, when the user uploads or opens the YouTube page, and Instagram and LinkedIn, when the user connects or publishes.
 
 ## MCP and privacy rules
 
@@ -141,6 +144,9 @@ Run independent suites in parallel. Run only the suites your change can affect.
 - Instagram: the same rules. The Mac talks straight to Meta, only for a sign-in, a Reel or a disconnect the user
   starts. The user brings their own Meta app; its secret is typed in a Mac window and stays in the Keychain. A Reel
   is public at once, so the dialog says so, and nothing is published after a cancel. MCP clients cannot publish.
+- LinkedIn: the same rules, with the user's own LinkedIn app. Posts go only to the user's own profile, and only after the
+  user's click (LinkedIn forbids automatic posts). The sign-in comes back to the fixed port 47811 on 127.0.0.1, open only
+  while it runs. A post whose answer is lost is never sent again. MCP clients cannot post.
 - MCP is optional and off by default, bound to loopback only, authenticated with
   Keychain-backed credentials (pairing code and Bearer token for the web bridge),
   Origin-checked, scoped to permitted projects, and asks before applying changes

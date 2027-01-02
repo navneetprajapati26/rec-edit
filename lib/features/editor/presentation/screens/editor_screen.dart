@@ -21,6 +21,8 @@ import '../../../silence/presentation/widgets/panel.dart';
 import '../../../studio/presentation/screens/studio_screen.dart';
 import '../../../instagram/presentation/widgets/instagram_card.dart';
 import '../../../instagram/presentation/widgets/instagram_dialog.dart';
+import '../../../linkedin/presentation/widgets/linkedin_card.dart';
+import '../../../linkedin/presentation/widgets/linkedin_dialog.dart';
 import '../../../youtube/presentation/widgets/youtube_dialog.dart';
 import '../../../youtube/presentation/widgets/youtube_link_card.dart';
 import '../../../youtube/presentation/widgets/youtube_thumbnail_dialog.dart';
@@ -179,6 +181,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   bool get supportsInstagram =>
       ref.read(platformBundleProvider).capabilities.supportsInstagram;
 
+  bool get supportsLinkedIn =>
+      ref.read(platformBundleProvider).capabilities.supportsLinkedIn;
+
   Future<void> openSettings([
     SettingsSection section = SettingsSection.general,
   ]) => showDialog<void>(
@@ -203,6 +208,13 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     InstagramDialog(
       e,
       openSettings: () => openSettings(SettingsSection.instagram),
+    ),
+  );
+
+  Future<void> postToLinkedIn() => _publishing(
+    LinkedInDialog(
+      e,
+      openSettings: () => openSettings(SettingsSection.linkedIn),
     ),
   );
 
@@ -1608,6 +1620,13 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                 instagramCard: supportsInstagram
                                     ? (publish) =>
                                           InstagramCard(e.id, publish: publish)
+                                    : null,
+                                onLinkedIn: supportsLinkedIn
+                                    ? postToLinkedIn
+                                    : null,
+                                linkedInCard: supportsLinkedIn
+                                    ? (publish) =>
+                                          LinkedInCard(e.id, publish: publish)
                                     : null,
                               ),
                             ),

@@ -7,6 +7,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   weak var window: NSWindow?
   weak var youTube: YouTubeBridge?
   weak var instagram: InstagramBridge?
+  weak var linkedIn: LinkedInBridge?
   private let storage = ProjectStorageService.shared
   private let uploads = VisualUploadService()
   private let sampler = FrameSampler()
@@ -215,6 +216,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
       try? await mcp.stopServer()
       await youTube?.stop()
       await instagram?.stop()
+      await linkedIn?.stop()
       analysis.cancel()
       speech.cancel()
       guard let editor else { return true }

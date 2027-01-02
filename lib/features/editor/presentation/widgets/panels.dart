@@ -163,6 +163,8 @@ class SourceBrowser extends StatefulWidget {
     this.youTubeCard,
     this.onInstagram,
     this.instagramCard,
+    this.onLinkedIn,
+    this.linkedInCard,
   });
   final EditorController e;
   final ValueChanged<String> open;
@@ -179,6 +181,10 @@ class SourceBrowser extends StatefulWidget {
   /// The same for a Reel on Instagram.
   final Future<void> Function()? onInstagram;
   final Widget Function(VoidCallback? publish)? instagramCard;
+
+  /// The same for a post on LinkedIn.
+  final Future<void> Function()? onLinkedIn;
+  final Widget Function(VoidCallback? publish)? linkedInCard;
   @override
   State<SourceBrowser> createState() => _SourceBrowserState();
 }
@@ -887,6 +893,14 @@ class _SourceBrowserState extends State<SourceBrowser> {
             e.blocked || e.duration == 0
                 ? null
                 : () => unawaited(_upload(widget.onInstagram)),
+          ),
+        ],
+        if (widget.linkedInCard case final card?) ...[
+          const SizedBox(height: 10),
+          card(
+            e.blocked || e.duration == 0
+                ? null
+                : () => unawaited(_upload(widget.onLinkedIn)),
           ),
         ],
       ],

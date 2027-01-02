@@ -13,8 +13,11 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
    [TIMELINE_PROMPT.md](docs/TIMELINE_PROMPT.md).
 3. **Timeline, phase 4: precision.** Sync lock, ripple, roll, slip, marquee, copy and paste.
 
-4. **Publishing for everyone.** YouTube works with the user's own Google client. One button for all users
-   needs an External Google project, a privacy policy page and Google's review. Then LinkedIn.
+4. **LinkedIn** (branch `feat/linkedin-upload`): connecting and one post worked with a real account. Merge, release, write
+   the handoff and add it to the landing page. Still to check: connections only, thumbnail, cancelling in every step,
+   disconnecting. Open questions: [LINKEDIN_SETUP.md](docs/LINKEDIN_SETUP.md).
+5. **Publishing for everyone.** YouTube works with the user's own Google client. One button for all users
+   needs an External Google project, a privacy policy page and Google's review.
 
 ## Bugs and small improvements
 
@@ -58,8 +61,8 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
 
 ## Instagram Reels (released in v1.4.0)
 
-- Connecting and one Reel worked with a real account. Still to check: who can see a Reel sent while the Meta app
-  is in Development mode, caption and cover, cancelling in every step, disconnecting. Open questions:
+- Connecting and one Reel worked with a real account. Other people saw it, liked it and commented.
+  Still to check: caption and cover, cancelling in every step, disconnecting. Open questions:
   [INSTAGRAM_SETUP.md](docs/INSTAGRAM_SETUP.md).
 - When the second search for a Page fails, show Facebook's reason instead of "no Page".
 

@@ -36,7 +36,8 @@ The landing page's app link gives a 404 locally, because the two are only combin
 ## Documentation
 
 - [Commands: update the app with a backup, run, test, build, release](docs/COMMANDS.md)
-- Publishing from the Mac app: [YouTube setup](docs/YOUTUBE_SETUP.md), [Instagram setup](docs/INSTAGRAM_SETUP.md)
+- Publishing from the Mac app: [YouTube setup](docs/YOUTUBE_SETUP.md), [Instagram setup](docs/INSTAGRAM_SETUP.md),
+  [LinkedIn setup](docs/LINKEDIN_SETUP.md)
 - [Development status and verification](DEVELOPMENT.md)
 - [To do: open work and next phases](to-do.md)
 - [Project guide for coding assistants](AGENTS.md)

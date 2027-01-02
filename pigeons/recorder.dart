@@ -20,6 +20,7 @@ import 'models/phone_camera/phone_link.dart';
 import 'models/phone_camera/webcam.dart';
 import 'models/publishing/youtube.dart';
 import 'models/publishing/instagram.dart';
+import 'models/publishing/linkedin.dart';
 
 @ConfigurePigeon(
   PigeonOptions(
@@ -277,6 +278,7 @@ abstract class ProjectApi {
   String commitThumbnailUpload(String uploadId);
   @async
   void abortThumbnailUpload(String uploadId);
+
   /// Makes an image from the project's assets the thumbnail. The file is copied as it is.
   @async
   String setThumbnailFromAsset(String projectId, String assetId);
@@ -421,4 +423,42 @@ abstract class InstagramApi {
   @async
   void setInstagramPost(String projectId, String? url);
   void openInstagramPage(InstagramPage page, String? url);
+}
+
+@HostApi()
+abstract class LinkedInApi {
+  @async
+  LinkedInAccount linkedInAccount();
+
+  /// Asks for the id and secret of the user's LinkedIn app in a Mac window. Cancelling changes nothing.
+  @async
+  LinkedInAccount enterLinkedInApp();
+
+  /// Opens LinkedIn's sign-in in the browser and waits for the answer.
+  @async
+  LinkedInAccount connectLinkedIn();
+  void cancelLinkedInSignIn();
+
+  /// Forgets the connection on this Mac.
+  @async
+  LinkedInAccount disconnectLinkedIn();
+
+  /// Renders the open project and posts it. Null when it was cancelled before posting.
+  @async
+  LinkedInPost? postToLinkedIn(
+    String projectId,
+    LinkedInDraft draft,
+    ExportOptions options,
+  );
+  LinkedInProgress linkedInProgress();
+
+  /// Does nothing any more once LinkedIn was asked to post.
+  void cancelLinkedInUpload();
+  @async
+  LinkedInPost? linkedInPost(String projectId);
+
+  /// Changes only what RECedit remembers, never the post. Null forgets it.
+  @async
+  void setLinkedInPost(String projectId, String? url);
+  void openLinkedInPage(LinkedInPage page, String? url);
 }

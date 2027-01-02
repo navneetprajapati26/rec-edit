@@ -240,6 +240,27 @@ enum InstagramPage {
   post;
 }
 
+enum LinkedInStage {
+  idle,
+  rendering,
+  uploading,
+  processing,
+  publishing;
+}
+
+enum LinkedInAudience {
+  anyone,
+  connections;
+}
+
+/// Pages that open in the browser.
+enum LinkedInPage {
+  createPage,
+  createApp,
+  apps,
+  post;
+}
+
 class SystemInformation {
   SystemInformation({
     required this.macOSVersion,
@@ -2512,6 +2533,237 @@ class InstagramPost {
   }
 }
 
+class LinkedInAccount {
+  LinkedInAccount({
+    required this.hasApp,
+    required this.connected,
+    this.name,
+    this.expiresMs,
+  });
+
+  /// The user's own LinkedIn app was added. Its secret never comes here.
+  bool hasApp;
+
+  bool connected;
+
+  String? name;
+
+  /// When LinkedIn ends the connection. In the past when it has ended.
+  int? expiresMs;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      hasApp,
+      connected,
+      name,
+      expiresMs,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static LinkedInAccount decode(Object result) {
+    result as List<Object?>;
+    return LinkedInAccount(
+      hasApp: result[0]! as bool,
+      connected: result[1]! as bool,
+      name: result[2] as String?,
+      expiresMs: result[3] as int?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! LinkedInAccount || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(hasApp, other.hasApp) && _deepEquals(connected, other.connected) && _deepEquals(name, other.name) && _deepEquals(expiresMs, other.expiresMs);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'LinkedInAccount(hasApp: $hasApp, connected: $connected, name: $name, expiresMs: $expiresMs)';
+  }
+}
+
+class LinkedInDraft {
+  LinkedInDraft({
+    required this.title,
+    required this.text,
+    required this.audience,
+  });
+
+  String title;
+
+  String text;
+
+  LinkedInAudience audience;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      title,
+      text,
+      audience,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static LinkedInDraft decode(Object result) {
+    result as List<Object?>;
+    return LinkedInDraft(
+      title: result[0]! as String,
+      text: result[1]! as String,
+      audience: result[2]! as LinkedInAudience,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! LinkedInDraft || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(title, other.title) && _deepEquals(text, other.text) && _deepEquals(audience, other.audience);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'LinkedInDraft(title: $title, text: $text, audience: $audience)';
+  }
+}
+
+class LinkedInProgress {
+  LinkedInProgress({
+    required this.stage,
+    required this.fraction,
+  });
+
+  LinkedInStage stage;
+
+  double fraction;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      stage,
+      fraction,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static LinkedInProgress decode(Object result) {
+    result as List<Object?>;
+    return LinkedInProgress(
+      stage: result[0]! as LinkedInStage,
+      fraction: result[1]! as double,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! LinkedInProgress || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(stage, other.stage) && _deepEquals(fraction, other.fraction);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'LinkedInProgress(stage: $stage, fraction: $fraction)';
+  }
+}
+
+/// The project's post.
+class LinkedInPost {
+  LinkedInPost({
+    this.url,
+    this.name,
+    this.publishedMs,
+    this.thumbnailProblem,
+  });
+
+  /// Null when LinkedIn made the post but gave no link.
+  String? url;
+
+  String? name;
+
+  /// Null for a link that the user added.
+  int? publishedMs;
+
+  /// Only right after posting: why the project's thumbnail is missing.
+  String? thumbnailProblem;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      url,
+      name,
+      publishedMs,
+      thumbnailProblem,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static LinkedInPost decode(Object result) {
+    result as List<Object?>;
+    return LinkedInPost(
+      url: result[0] as String?,
+      name: result[1] as String?,
+      publishedMs: result[2] as int?,
+      thumbnailProblem: result[3] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! LinkedInPost || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(url, other.url) && _deepEquals(name, other.name) && _deepEquals(publishedMs, other.publishedMs) && _deepEquals(thumbnailProblem, other.thumbnailProblem);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'LinkedInPost(url: $url, name: $name, publishedMs: $publishedMs, thumbnailProblem: $thumbnailProblem)';
+  }
+}
+
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -2571,113 +2823,134 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is InstagramPage) {
       buffer.putUint8(145);
       writeValue(buffer, value.index);
-    }    else if (value is SystemInformation) {
+    }    else if (value is LinkedInStage) {
       buffer.putUint8(146);
-      writeValue(buffer, value.encode());
-    }    else if (value is RecorderPermissions) {
+      writeValue(buffer, value.index);
+    }    else if (value is LinkedInAudience) {
       buffer.putUint8(147);
-      writeValue(buffer, value.encode());
-    }    else if (value is CameraDevice) {
+      writeValue(buffer, value.index);
+    }    else if (value is LinkedInPage) {
       buffer.putUint8(148);
-      writeValue(buffer, value.encode());
-    }    else if (value is MicrophoneDevice) {
+      writeValue(buffer, value.index);
+    }    else if (value is SystemInformation) {
       buffer.putUint8(149);
       writeValue(buffer, value.encode());
-    }    else if (value is DisplayDevice) {
+    }    else if (value is RecorderPermissions) {
       buffer.putUint8(150);
       writeValue(buffer, value.encode());
-    }    else if (value is WindowDevice) {
+    }    else if (value is CameraDevice) {
       buffer.putUint8(151);
       writeValue(buffer, value.encode());
-    }    else if (value is DeviceInventory) {
+    }    else if (value is MicrophoneDevice) {
       buffer.putUint8(152);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingConfiguration) {
+    }    else if (value is DisplayDevice) {
       buffer.putUint8(153);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingResult) {
+    }    else if (value is WindowDevice) {
       buffer.putUint8(154);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingStatus) {
+    }    else if (value is DeviceInventory) {
       buffer.putUint8(155);
       writeValue(buffer, value.encode());
-    }    else if (value is RecordingError) {
+    }    else if (value is RecordingConfiguration) {
       buffer.putUint8(156);
       writeValue(buffer, value.encode());
-    }    else if (value is ExportOptions) {
+    }    else if (value is RecordingResult) {
       buffer.putUint8(157);
       writeValue(buffer, value.encode());
-    }    else if (value is MediaFolderInfo) {
+    }    else if (value is RecordingStatus) {
       buffer.putUint8(158);
       writeValue(buffer, value.encode());
-    }    else if (value is FolderFile) {
+    }    else if (value is RecordingError) {
       buffer.putUint8(159);
       writeValue(buffer, value.encode());
-    }    else if (value is VoiceInfo) {
+    }    else if (value is ExportOptions) {
       buffer.putUint8(160);
       writeValue(buffer, value.encode());
-    }    else if (value is VoiceRequest) {
+    }    else if (value is MediaFolderInfo) {
       buffer.putUint8(161);
       writeValue(buffer, value.encode());
-    }    else if (value is AudioSpan) {
+    }    else if (value is FolderFile) {
       buffer.putUint8(162);
       writeValue(buffer, value.encode());
-    }    else if (value is AudioRequest) {
+    }    else if (value is VoiceInfo) {
       buffer.putUint8(163);
       writeValue(buffer, value.encode());
-    }    else if (value is QuietSection) {
+    }    else if (value is VoiceRequest) {
       buffer.putUint8(164);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeechRequest) {
+    }    else if (value is AudioSpan) {
       buffer.putUint8(165);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeechSegment) {
+    }    else if (value is AudioRequest) {
       buffer.putUint8(166);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeechResult) {
+    }    else if (value is QuietSection) {
       buffer.putUint8(167);
       writeValue(buffer, value.encode());
-    }    else if (value is FrameSample) {
+    }    else if (value is SpeechRequest) {
       buffer.putUint8(168);
       writeValue(buffer, value.encode());
-    }    else if (value is PhoneLinkStatus) {
+    }    else if (value is SpeechSegment) {
       buffer.putUint8(169);
       writeValue(buffer, value.encode());
-    }    else if (value is WebcamStatus) {
+    }    else if (value is SpeechResult) {
       buffer.putUint8(170);
       writeValue(buffer, value.encode());
-    }    else if (value is YouTubeAccount) {
+    }    else if (value is FrameSample) {
       buffer.putUint8(171);
       writeValue(buffer, value.encode());
-    }    else if (value is YouTubeChannel) {
+    }    else if (value is PhoneLinkStatus) {
       buffer.putUint8(172);
       writeValue(buffer, value.encode());
-    }    else if (value is YouTubeChannelVideo) {
+    }    else if (value is WebcamStatus) {
       buffer.putUint8(173);
       writeValue(buffer, value.encode());
-    }    else if (value is YouTubeVideo) {
+    }    else if (value is YouTubeAccount) {
       buffer.putUint8(174);
       writeValue(buffer, value.encode());
-    }    else if (value is YouTubeProgress) {
+    }    else if (value is YouTubeChannel) {
       buffer.putUint8(175);
       writeValue(buffer, value.encode());
-    }    else if (value is YouTubeUpload) {
+    }    else if (value is YouTubeChannelVideo) {
       buffer.putUint8(176);
       writeValue(buffer, value.encode());
-    }    else if (value is YouTubeLink) {
+    }    else if (value is YouTubeVideo) {
       buffer.putUint8(177);
       writeValue(buffer, value.encode());
-    }    else if (value is InstagramAccount) {
+    }    else if (value is YouTubeProgress) {
       buffer.putUint8(178);
       writeValue(buffer, value.encode());
-    }    else if (value is InstagramReel) {
+    }    else if (value is YouTubeUpload) {
       buffer.putUint8(179);
       writeValue(buffer, value.encode());
-    }    else if (value is InstagramProgress) {
+    }    else if (value is YouTubeLink) {
       buffer.putUint8(180);
       writeValue(buffer, value.encode());
-    }    else if (value is InstagramPost) {
+    }    else if (value is InstagramAccount) {
       buffer.putUint8(181);
+      writeValue(buffer, value.encode());
+    }    else if (value is InstagramReel) {
+      buffer.putUint8(182);
+      writeValue(buffer, value.encode());
+    }    else if (value is InstagramProgress) {
+      buffer.putUint8(183);
+      writeValue(buffer, value.encode());
+    }    else if (value is InstagramPost) {
+      buffer.putUint8(184);
+      writeValue(buffer, value.encode());
+    }    else if (value is LinkedInAccount) {
+      buffer.putUint8(185);
+      writeValue(buffer, value.encode());
+    }    else if (value is LinkedInDraft) {
+      buffer.putUint8(186);
+      writeValue(buffer, value.encode());
+    }    else if (value is LinkedInProgress) {
+      buffer.putUint8(187);
+      writeValue(buffer, value.encode());
+    }    else if (value is LinkedInPost) {
+      buffer.putUint8(188);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -2739,77 +3012,94 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : InstagramPage.values[value];
       case 146:
-        return SystemInformation.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : LinkedInStage.values[value];
       case 147:
-        return RecorderPermissions.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : LinkedInAudience.values[value];
       case 148:
-        return CameraDevice.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : LinkedInPage.values[value];
       case 149:
-        return MicrophoneDevice.decode(readValue(buffer)!);
+        return SystemInformation.decode(readValue(buffer)!);
       case 150:
-        return DisplayDevice.decode(readValue(buffer)!);
+        return RecorderPermissions.decode(readValue(buffer)!);
       case 151:
-        return WindowDevice.decode(readValue(buffer)!);
+        return CameraDevice.decode(readValue(buffer)!);
       case 152:
-        return DeviceInventory.decode(readValue(buffer)!);
+        return MicrophoneDevice.decode(readValue(buffer)!);
       case 153:
-        return RecordingConfiguration.decode(readValue(buffer)!);
+        return DisplayDevice.decode(readValue(buffer)!);
       case 154:
-        return RecordingResult.decode(readValue(buffer)!);
+        return WindowDevice.decode(readValue(buffer)!);
       case 155:
-        return RecordingStatus.decode(readValue(buffer)!);
+        return DeviceInventory.decode(readValue(buffer)!);
       case 156:
-        return RecordingError.decode(readValue(buffer)!);
+        return RecordingConfiguration.decode(readValue(buffer)!);
       case 157:
-        return ExportOptions.decode(readValue(buffer)!);
+        return RecordingResult.decode(readValue(buffer)!);
       case 158:
-        return MediaFolderInfo.decode(readValue(buffer)!);
+        return RecordingStatus.decode(readValue(buffer)!);
       case 159:
-        return FolderFile.decode(readValue(buffer)!);
+        return RecordingError.decode(readValue(buffer)!);
       case 160:
-        return VoiceInfo.decode(readValue(buffer)!);
+        return ExportOptions.decode(readValue(buffer)!);
       case 161:
-        return VoiceRequest.decode(readValue(buffer)!);
+        return MediaFolderInfo.decode(readValue(buffer)!);
       case 162:
-        return AudioSpan.decode(readValue(buffer)!);
+        return FolderFile.decode(readValue(buffer)!);
       case 163:
-        return AudioRequest.decode(readValue(buffer)!);
+        return VoiceInfo.decode(readValue(buffer)!);
       case 164:
-        return QuietSection.decode(readValue(buffer)!);
+        return VoiceRequest.decode(readValue(buffer)!);
       case 165:
-        return SpeechRequest.decode(readValue(buffer)!);
+        return AudioSpan.decode(readValue(buffer)!);
       case 166:
-        return SpeechSegment.decode(readValue(buffer)!);
+        return AudioRequest.decode(readValue(buffer)!);
       case 167:
-        return SpeechResult.decode(readValue(buffer)!);
+        return QuietSection.decode(readValue(buffer)!);
       case 168:
-        return FrameSample.decode(readValue(buffer)!);
+        return SpeechRequest.decode(readValue(buffer)!);
       case 169:
-        return PhoneLinkStatus.decode(readValue(buffer)!);
+        return SpeechSegment.decode(readValue(buffer)!);
       case 170:
-        return WebcamStatus.decode(readValue(buffer)!);
+        return SpeechResult.decode(readValue(buffer)!);
       case 171:
-        return YouTubeAccount.decode(readValue(buffer)!);
+        return FrameSample.decode(readValue(buffer)!);
       case 172:
-        return YouTubeChannel.decode(readValue(buffer)!);
+        return PhoneLinkStatus.decode(readValue(buffer)!);
       case 173:
-        return YouTubeChannelVideo.decode(readValue(buffer)!);
+        return WebcamStatus.decode(readValue(buffer)!);
       case 174:
-        return YouTubeVideo.decode(readValue(buffer)!);
+        return YouTubeAccount.decode(readValue(buffer)!);
       case 175:
-        return YouTubeProgress.decode(readValue(buffer)!);
+        return YouTubeChannel.decode(readValue(buffer)!);
       case 176:
-        return YouTubeUpload.decode(readValue(buffer)!);
+        return YouTubeChannelVideo.decode(readValue(buffer)!);
       case 177:
-        return YouTubeLink.decode(readValue(buffer)!);
+        return YouTubeVideo.decode(readValue(buffer)!);
       case 178:
-        return InstagramAccount.decode(readValue(buffer)!);
+        return YouTubeProgress.decode(readValue(buffer)!);
       case 179:
-        return InstagramReel.decode(readValue(buffer)!);
+        return YouTubeUpload.decode(readValue(buffer)!);
       case 180:
-        return InstagramProgress.decode(readValue(buffer)!);
+        return YouTubeLink.decode(readValue(buffer)!);
       case 181:
+        return InstagramAccount.decode(readValue(buffer)!);
+      case 182:
+        return InstagramReel.decode(readValue(buffer)!);
+      case 183:
+        return InstagramProgress.decode(readValue(buffer)!);
+      case 184:
         return InstagramPost.decode(readValue(buffer)!);
+      case 185:
+        return LinkedInAccount.decode(readValue(buffer)!);
+      case 186:
+        return LinkedInDraft.decode(readValue(buffer)!);
+      case 187:
+        return LinkedInProgress.decode(readValue(buffer)!);
+      case 188:
+        return LinkedInPost.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -5388,6 +5678,224 @@ class InstagramApi {
 
   Future<void> openInstagramPage(InstagramPage page, String? url) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.InstagramApi.openInstagramPage$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[page, url]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+}
+
+class LinkedInApi {
+  /// Constructor for [LinkedInApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  LinkedInApi({
+      BinaryMessenger? binaryMessenger, 
+      String messageChannelSuffix = '', 
+      })
+      : pigeonVar_binaryMessenger = binaryMessenger,
+        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+
+  Future<LinkedInAccount> linkedInAccount() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.LinkedInApi.linkedInAccount$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as LinkedInAccount;
+  }
+
+  /// Asks for the id and secret of the user's LinkedIn app in a Mac window. Cancelling changes nothing.
+  Future<LinkedInAccount> enterLinkedInApp() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.LinkedInApi.enterLinkedInApp$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as LinkedInAccount;
+  }
+
+  /// Opens LinkedIn's sign-in in the browser and waits for the answer.
+  Future<LinkedInAccount> connectLinkedIn() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.LinkedInApi.connectLinkedIn$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as LinkedInAccount;
+  }
+
+  Future<void> cancelLinkedInSignIn() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.LinkedInApi.cancelLinkedInSignIn$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  /// Forgets the connection on this Mac.
+  Future<LinkedInAccount> disconnectLinkedIn() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.LinkedInApi.disconnectLinkedIn$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as LinkedInAccount;
+  }
+
+  /// Renders the open project and posts it. Null when it was cancelled before posting.
+  Future<LinkedInPost?> postToLinkedIn(String projectId, LinkedInDraft draft, ExportOptions options) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.LinkedInApi.postToLinkedIn$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId, draft, options]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as LinkedInPost?;
+  }
+
+  Future<LinkedInProgress> linkedInProgress() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.LinkedInApi.linkedInProgress$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as LinkedInProgress;
+  }
+
+  /// Does nothing any more once LinkedIn was asked to post.
+  Future<void> cancelLinkedInUpload() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.LinkedInApi.cancelLinkedInUpload$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<LinkedInPost?> linkedInPost(String projectId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.LinkedInApi.linkedInPost$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as LinkedInPost?;
+  }
+
+  /// Changes only what RECedit remembers, never the post. Null forgets it.
+  Future<void> setLinkedInPost(String projectId, String? url) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.LinkedInApi.setLinkedInPost$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[projectId, url]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> openLinkedInPage(LinkedInPage page, String? url) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.recedit.LinkedInApi.openLinkedInPage$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,

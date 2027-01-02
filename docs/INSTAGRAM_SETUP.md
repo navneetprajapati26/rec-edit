@@ -118,9 +118,9 @@ mistake. **⋯ → Publish again…** still makes a second Reel. AI clients (MCP
 
 These need a try with a real account:
 
-- Who sees a Reel sent in Development mode. Meta says that only people with a role in the app see such posts. If
-  that is also true on Instagram, the app must be switched to **Live**, and that may ask for more, such as a
-  privacy policy address.
+- Whether everybody sees a Reel sent in Development mode. Meta says that only people with a role in the app see such
+  posts, but the first Reel sent this way was liked and commented on by other people. If nobody sees yours, switch
+  the app to **Live**, which may ask for more, such as a privacy policy address.
 - How long the connection lasts. RECedit keeps the Page's token, which should have no end date. When Meta ends it,
   RECedit asks you to connect again.
 

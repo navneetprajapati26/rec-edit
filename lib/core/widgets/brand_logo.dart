@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
-/// Services that RECedit publishes to. Their logos belong to Google and Meta.
-enum Brand { youTube, instagram }
+/// Services that RECedit publishes to. Their logos belong to Google, Meta and LinkedIn.
+enum Brand { youTube, instagram, linkedIn }
 
 /// A service's logo in its own colors, or in the color of the icons around it with [plain], for
 /// example on a filled button. The name always stands next to it, so it has no label of its own.
@@ -80,6 +80,31 @@ class _LogoPainter extends CustomPainter {
     ..lineTo(15.818, 12)
     ..close();
 
+  /// The box without the letters, so that they show what is behind it.
+  static final _box = Path()
+    ..fillType = PathFillType.evenOdd
+    ..addRRect(RRect.fromLTRBR(0, 0, 24, 24, const Radius.circular(1.75)))
+    ..addRect(const Rect.fromLTRB(3.555, 9, 7.119, 20.452))
+    ..addOval(
+      Rect.fromCircle(center: const Offset(5.337, 5.368), radius: 2.064),
+    )
+    ..addPath(_n, Offset.zero);
+  static final _n = Path()
+    ..moveTo(20.447, 20.452)
+    ..relativeLineTo(-3.554, 0)
+    ..relativeLineTo(0, -5.569)
+    ..relativeCubicTo(0, -1.328, -.027, -3.037, -1.852, -3.037)
+    ..relativeCubicTo(-1.853, 0, -2.136, 1.445, -2.136, 2.939)
+    ..relativeLineTo(0, 5.667)
+    ..lineTo(9.351, 20.452)
+    ..lineTo(9.351, 9)
+    ..relativeLineTo(3.414, 0)
+    ..relativeLineTo(0, 1.561)
+    ..relativeLineTo(.046, 0)
+    ..relativeCubicTo(.477, -.9, 1.637, -1.85, 3.37, -1.85)
+    ..relativeCubicTo(3.601, 0, 4.267, 2.37, 4.267, 5.455)
+    ..close();
+
   static const _gradient = RadialGradient(
     center: Alignment(-.45, 1.05),
     radius: 1.25,
@@ -124,6 +149,15 @@ class _LogoPainter extends CustomPainter {
             paint,
           )
           ..drawCircle(const Offset(12, 12), 5.08, paint);
+      case Brand.linkedIn:
+        if (color == null) {
+          canvas.drawRect(
+            const Rect.fromLTRB(2, 2, 22, 22),
+            Paint()..color = const Color(0xFFFFFFFF),
+          );
+          paint.color = const Color(0xFF0A66C2);
+        }
+        canvas.drawPath(_box, paint);
     }
   }
 

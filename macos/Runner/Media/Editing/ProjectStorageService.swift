@@ -1243,6 +1243,29 @@ actor ProjectStorageService {
     }
   }
 
+  /// The project's post on LinkedIn. Kept like the video on YouTube, in its own file.
+  struct LinkedInRecord: Codable, Equatable {
+    var version = 1
+    var url: String?
+    var name: String?
+    var publishedMs: Int64?
+  }
+
+  func linkedInRecord(_ id: String) throws -> LinkedInRecord? {
+    let url = try location(id).appendingPathComponent("linkedin.json")
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    return try? JSONDecoder().decode(LinkedInRecord.self, from: data)
+  }
+
+  func saveLinkedInRecord(_ record: LinkedInRecord?, for id: String) throws {
+    let url = try location(id).appendingPathComponent("linkedin.json")
+    if let record {
+      try JSONEncoder().encode(record).write(to: url, options: .atomic)
+    } else if fm.fileExists(atPath: url.path) {
+      try fm.removeItem(at: url)
+    }
+  }
+
   func projectThumbnailURL(_ id: String) throws -> URL? {
     let folder = try location(id)
     let project = try Self.read(folder)

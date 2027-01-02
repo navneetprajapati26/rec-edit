@@ -18,30 +18,12 @@ final class InstagramBridge: @preconcurrency InstagramApi {
     return InstagramAccount(hasApp: status.hasApp, connected: status.connected, username: status.username)
   }
 
-  /// A Mac window of its own, so that the secret never passes through Flutter.
   func enterInstagramApp() async throws -> InstagramAccount {
     guard work == nil, signIn == nil else { throw MediaFailure("Wait for the upload or sign-in, or cancel it first.") }
-    let id = NSTextField(), secret = NSSecureTextField()
-    id.placeholderString = "App ID"
-    secret.placeholderString = "App secret"
-    id.setAccessibilityLabel("App ID")
-    secret.setAccessibilityLabel("App secret")
-    let fields = NSStackView(views: [id, secret])
-    fields.orientation = .vertical
-    fields.spacing = 8
-    fields.frame = NSRect(x: 0, y: 0, width: 300, height: 56)
-    for field in [id, secret] { field.widthAnchor.constraint(equalToConstant: 300).isActive = true }
-    let alert = NSAlert()
-    alert.messageText = "Your Meta app"
-    alert.informativeText = "Both are in your app at developers.facebook.com, under Settings → Basic. RECedit keeps them in your Mac's Keychain."
-    alert.accessoryView = fields
-    alert.addButton(withTitle: "Save")
-    alert.addButton(withTitle: "Cancel")
-    alert.window.initialFirstResponder = id
-    id.nextKeyView = secret
-    let answer = if let window = projects.window { await alert.beginSheetModal(for: window) } else { alert.runModal() }
-    if answer == .alertFirstButtonReturn {
-      try await connection.use(MetaApp(id: id.stringValue, secret: secret.stringValue))
+    if let app = await AppSecretSheet.ask(title: "Your Meta app",
+      text: "Both are in your app at developers.facebook.com, under Settings → Basic. RECedit keeps them in your Mac's Keychain.",
+      id: "App ID", secret: "App secret", over: projects.window) {
+      try await connection.use(MetaApp(id: app.id, secret: app.secret))
     }
     return try await instagramAccount()
   }

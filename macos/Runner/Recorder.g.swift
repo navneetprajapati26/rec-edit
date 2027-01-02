@@ -321,6 +321,27 @@ enum InstagramPage: Int, CaseIterable {
   case post = 3
 }
 
+enum LinkedInStage: Int, CaseIterable {
+  case idle = 0
+  case rendering = 1
+  case uploading = 2
+  case processing = 3
+  case publishing = 4
+}
+
+enum LinkedInAudience: Int, CaseIterable {
+  case anyone = 0
+  case connections = 1
+}
+
+/// Pages that open in the browser.
+enum LinkedInPage: Int, CaseIterable {
+  case createPage = 0
+  case createApp = 1
+  case apps = 2
+  case post = 3
+}
+
 /// Generated class from Pigeon that represents data sent in messages.
 struct SystemInformation: Hashable, CustomStringConvertible {
   var macOSVersion: String
@@ -2235,6 +2256,198 @@ struct InstagramPost: Hashable, CustomStringConvertible {
   }
 }
 
+/// Generated class from Pigeon that represents data sent in messages.
+struct LinkedInAccount: Hashable, CustomStringConvertible {
+  /// The user's own LinkedIn app was added. Its secret never comes here.
+  var hasApp: Bool
+  var connected: Bool
+  var name: String? = nil
+  /// When LinkedIn ends the connection. In the past when it has ended.
+  var expiresMs: Int64? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> LinkedInAccount? {
+    let hasApp = pigeonVar_list[0] as! Bool
+    let connected = pigeonVar_list[1] as! Bool
+    let name: String? = nilOrValue(pigeonVar_list[2])
+    let expiresMs: Int64? = nilOrValue(pigeonVar_list[3])
+
+    return LinkedInAccount(
+      hasApp: hasApp,
+      connected: connected,
+      name: name,
+      expiresMs: expiresMs
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      hasApp,
+      connected,
+      name,
+      expiresMs,
+    ]
+  }
+  static func == (lhs: LinkedInAccount, rhs: LinkedInAccount) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.hasApp, rhs.hasApp) && RecorderPigeonInternal.deepEquals(lhs.connected, rhs.connected) && RecorderPigeonInternal.deepEquals(lhs.name, rhs.name) && RecorderPigeonInternal.deepEquals(lhs.expiresMs, rhs.expiresMs)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("LinkedInAccount")
+    RecorderPigeonInternal.deepHash(value: hasApp, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: connected, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: name, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: expiresMs, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "LinkedInAccount(hasApp: \(String(describing: hasApp)), connected: \(String(describing: connected)), name: \(String(describing: name)), expiresMs: \(String(describing: expiresMs)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct LinkedInDraft: Hashable, CustomStringConvertible {
+  var title: String
+  var text: String
+  var audience: LinkedInAudience
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> LinkedInDraft? {
+    let title = pigeonVar_list[0] as! String
+    let text = pigeonVar_list[1] as! String
+    let audience = pigeonVar_list[2] as! LinkedInAudience
+
+    return LinkedInDraft(
+      title: title,
+      text: text,
+      audience: audience
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      title,
+      text,
+      audience,
+    ]
+  }
+  static func == (lhs: LinkedInDraft, rhs: LinkedInDraft) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.title, rhs.title) && RecorderPigeonInternal.deepEquals(lhs.text, rhs.text) && RecorderPigeonInternal.deepEquals(lhs.audience, rhs.audience)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("LinkedInDraft")
+    RecorderPigeonInternal.deepHash(value: title, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: text, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: audience, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "LinkedInDraft(title: \(String(describing: title)), text: \(String(describing: text)), audience: \(String(describing: audience)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct LinkedInProgress: Hashable, CustomStringConvertible {
+  var stage: LinkedInStage
+  var fraction: Double
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> LinkedInProgress? {
+    let stage = pigeonVar_list[0] as! LinkedInStage
+    let fraction = pigeonVar_list[1] as! Double
+
+    return LinkedInProgress(
+      stage: stage,
+      fraction: fraction
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      stage,
+      fraction,
+    ]
+  }
+  static func == (lhs: LinkedInProgress, rhs: LinkedInProgress) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.stage, rhs.stage) && RecorderPigeonInternal.deepEquals(lhs.fraction, rhs.fraction)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("LinkedInProgress")
+    RecorderPigeonInternal.deepHash(value: stage, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: fraction, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "LinkedInProgress(stage: \(String(describing: stage)), fraction: \(String(describing: fraction)))"
+  }
+}
+
+/// The project's post.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct LinkedInPost: Hashable, CustomStringConvertible {
+  /// Null when LinkedIn made the post but gave no link.
+  var url: String? = nil
+  var name: String? = nil
+  /// Null for a link that the user added.
+  var publishedMs: Int64? = nil
+  /// Only right after posting: why the project's thumbnail is missing.
+  var thumbnailProblem: String? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> LinkedInPost? {
+    let url: String? = nilOrValue(pigeonVar_list[0])
+    let name: String? = nilOrValue(pigeonVar_list[1])
+    let publishedMs: Int64? = nilOrValue(pigeonVar_list[2])
+    let thumbnailProblem: String? = nilOrValue(pigeonVar_list[3])
+
+    return LinkedInPost(
+      url: url,
+      name: name,
+      publishedMs: publishedMs,
+      thumbnailProblem: thumbnailProblem
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      url,
+      name,
+      publishedMs,
+      thumbnailProblem,
+    ]
+  }
+  static func == (lhs: LinkedInPost, rhs: LinkedInPost) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return RecorderPigeonInternal.deepEquals(lhs.url, rhs.url) && RecorderPigeonInternal.deepEquals(lhs.name, rhs.name) && RecorderPigeonInternal.deepEquals(lhs.publishedMs, rhs.publishedMs) && RecorderPigeonInternal.deepEquals(lhs.thumbnailProblem, rhs.thumbnailProblem)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("LinkedInPost")
+    RecorderPigeonInternal.deepHash(value: url, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: name, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: publishedMs, hasher: &hasher)
+    RecorderPigeonInternal.deepHash(value: thumbnailProblem, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "LinkedInPost(url: \(String(describing: url)), name: \(String(describing: name)), publishedMs: \(String(describing: publishedMs)), thumbnailProblem: \(String(describing: thumbnailProblem)))"
+  }
+}
+
 private class RecorderPigeonCodecReader: FlutterStandardReader {
   override func readValue(ofType type: UInt8) -> Any? {
     switch type {
@@ -2341,77 +2554,103 @@ private class RecorderPigeonCodecReader: FlutterStandardReader {
       }
       return nil
     case 146:
-      return SystemInformation.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return LinkedInStage(rawValue: enumResultAsInt)
+      }
+      return nil
     case 147:
-      return RecorderPermissions.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return LinkedInAudience(rawValue: enumResultAsInt)
+      }
+      return nil
     case 148:
-      return CameraDevice.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return LinkedInPage(rawValue: enumResultAsInt)
+      }
+      return nil
     case 149:
-      return MicrophoneDevice.fromList(self.readValue() as! [Any?])
+      return SystemInformation.fromList(self.readValue() as! [Any?])
     case 150:
-      return DisplayDevice.fromList(self.readValue() as! [Any?])
+      return RecorderPermissions.fromList(self.readValue() as! [Any?])
     case 151:
-      return WindowDevice.fromList(self.readValue() as! [Any?])
+      return CameraDevice.fromList(self.readValue() as! [Any?])
     case 152:
-      return DeviceInventory.fromList(self.readValue() as! [Any?])
+      return MicrophoneDevice.fromList(self.readValue() as! [Any?])
     case 153:
-      return RecordingConfiguration.fromList(self.readValue() as! [Any?])
+      return DisplayDevice.fromList(self.readValue() as! [Any?])
     case 154:
-      return RecordingResult.fromList(self.readValue() as! [Any?])
+      return WindowDevice.fromList(self.readValue() as! [Any?])
     case 155:
-      return RecordingStatus.fromList(self.readValue() as! [Any?])
+      return DeviceInventory.fromList(self.readValue() as! [Any?])
     case 156:
-      return RecordingError.fromList(self.readValue() as! [Any?])
+      return RecordingConfiguration.fromList(self.readValue() as! [Any?])
     case 157:
-      return ExportOptions.fromList(self.readValue() as! [Any?])
+      return RecordingResult.fromList(self.readValue() as! [Any?])
     case 158:
-      return MediaFolderInfo.fromList(self.readValue() as! [Any?])
+      return RecordingStatus.fromList(self.readValue() as! [Any?])
     case 159:
-      return FolderFile.fromList(self.readValue() as! [Any?])
+      return RecordingError.fromList(self.readValue() as! [Any?])
     case 160:
-      return VoiceInfo.fromList(self.readValue() as! [Any?])
+      return ExportOptions.fromList(self.readValue() as! [Any?])
     case 161:
-      return VoiceRequest.fromList(self.readValue() as! [Any?])
+      return MediaFolderInfo.fromList(self.readValue() as! [Any?])
     case 162:
-      return AudioSpan.fromList(self.readValue() as! [Any?])
+      return FolderFile.fromList(self.readValue() as! [Any?])
     case 163:
-      return AudioRequest.fromList(self.readValue() as! [Any?])
+      return VoiceInfo.fromList(self.readValue() as! [Any?])
     case 164:
-      return QuietSection.fromList(self.readValue() as! [Any?])
+      return VoiceRequest.fromList(self.readValue() as! [Any?])
     case 165:
-      return SpeechRequest.fromList(self.readValue() as! [Any?])
+      return AudioSpan.fromList(self.readValue() as! [Any?])
     case 166:
-      return SpeechSegment.fromList(self.readValue() as! [Any?])
+      return AudioRequest.fromList(self.readValue() as! [Any?])
     case 167:
-      return SpeechResult.fromList(self.readValue() as! [Any?])
+      return QuietSection.fromList(self.readValue() as! [Any?])
     case 168:
-      return FrameSample.fromList(self.readValue() as! [Any?])
+      return SpeechRequest.fromList(self.readValue() as! [Any?])
     case 169:
-      return PhoneLinkStatus.fromList(self.readValue() as! [Any?])
+      return SpeechSegment.fromList(self.readValue() as! [Any?])
     case 170:
-      return WebcamStatus.fromList(self.readValue() as! [Any?])
+      return SpeechResult.fromList(self.readValue() as! [Any?])
     case 171:
-      return YouTubeAccount.fromList(self.readValue() as! [Any?])
+      return FrameSample.fromList(self.readValue() as! [Any?])
     case 172:
-      return YouTubeChannel.fromList(self.readValue() as! [Any?])
+      return PhoneLinkStatus.fromList(self.readValue() as! [Any?])
     case 173:
-      return YouTubeChannelVideo.fromList(self.readValue() as! [Any?])
+      return WebcamStatus.fromList(self.readValue() as! [Any?])
     case 174:
-      return YouTubeVideo.fromList(self.readValue() as! [Any?])
+      return YouTubeAccount.fromList(self.readValue() as! [Any?])
     case 175:
-      return YouTubeProgress.fromList(self.readValue() as! [Any?])
+      return YouTubeChannel.fromList(self.readValue() as! [Any?])
     case 176:
-      return YouTubeUpload.fromList(self.readValue() as! [Any?])
+      return YouTubeChannelVideo.fromList(self.readValue() as! [Any?])
     case 177:
-      return YouTubeLink.fromList(self.readValue() as! [Any?])
+      return YouTubeVideo.fromList(self.readValue() as! [Any?])
     case 178:
-      return InstagramAccount.fromList(self.readValue() as! [Any?])
+      return YouTubeProgress.fromList(self.readValue() as! [Any?])
     case 179:
-      return InstagramReel.fromList(self.readValue() as! [Any?])
+      return YouTubeUpload.fromList(self.readValue() as! [Any?])
     case 180:
-      return InstagramProgress.fromList(self.readValue() as! [Any?])
+      return YouTubeLink.fromList(self.readValue() as! [Any?])
     case 181:
+      return InstagramAccount.fromList(self.readValue() as! [Any?])
+    case 182:
+      return InstagramReel.fromList(self.readValue() as! [Any?])
+    case 183:
+      return InstagramProgress.fromList(self.readValue() as! [Any?])
+    case 184:
       return InstagramPost.fromList(self.readValue() as! [Any?])
+    case 185:
+      return LinkedInAccount.fromList(self.readValue() as! [Any?])
+    case 186:
+      return LinkedInDraft.fromList(self.readValue() as! [Any?])
+    case 187:
+      return LinkedInProgress.fromList(self.readValue() as! [Any?])
+    case 188:
+      return LinkedInPost.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -2471,113 +2710,134 @@ private class RecorderPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? InstagramPage {
       super.writeByte(145)
       super.writeValue(value.rawValue)
-    } else if let value = value as? SystemInformation {
+    } else if let value = value as? LinkedInStage {
       super.writeByte(146)
-      super.writeValue(value.toList())
-    } else if let value = value as? RecorderPermissions {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? LinkedInAudience {
       super.writeByte(147)
-      super.writeValue(value.toList())
-    } else if let value = value as? CameraDevice {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? LinkedInPage {
       super.writeByte(148)
-      super.writeValue(value.toList())
-    } else if let value = value as? MicrophoneDevice {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? SystemInformation {
       super.writeByte(149)
       super.writeValue(value.toList())
-    } else if let value = value as? DisplayDevice {
+    } else if let value = value as? RecorderPermissions {
       super.writeByte(150)
       super.writeValue(value.toList())
-    } else if let value = value as? WindowDevice {
+    } else if let value = value as? CameraDevice {
       super.writeByte(151)
       super.writeValue(value.toList())
-    } else if let value = value as? DeviceInventory {
+    } else if let value = value as? MicrophoneDevice {
       super.writeByte(152)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingConfiguration {
+    } else if let value = value as? DisplayDevice {
       super.writeByte(153)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingResult {
+    } else if let value = value as? WindowDevice {
       super.writeByte(154)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingStatus {
+    } else if let value = value as? DeviceInventory {
       super.writeByte(155)
       super.writeValue(value.toList())
-    } else if let value = value as? RecordingError {
+    } else if let value = value as? RecordingConfiguration {
       super.writeByte(156)
       super.writeValue(value.toList())
-    } else if let value = value as? ExportOptions {
+    } else if let value = value as? RecordingResult {
       super.writeByte(157)
       super.writeValue(value.toList())
-    } else if let value = value as? MediaFolderInfo {
+    } else if let value = value as? RecordingStatus {
       super.writeByte(158)
       super.writeValue(value.toList())
-    } else if let value = value as? FolderFile {
+    } else if let value = value as? RecordingError {
       super.writeByte(159)
       super.writeValue(value.toList())
-    } else if let value = value as? VoiceInfo {
+    } else if let value = value as? ExportOptions {
       super.writeByte(160)
       super.writeValue(value.toList())
-    } else if let value = value as? VoiceRequest {
+    } else if let value = value as? MediaFolderInfo {
       super.writeByte(161)
       super.writeValue(value.toList())
-    } else if let value = value as? AudioSpan {
+    } else if let value = value as? FolderFile {
       super.writeByte(162)
       super.writeValue(value.toList())
-    } else if let value = value as? AudioRequest {
+    } else if let value = value as? VoiceInfo {
       super.writeByte(163)
       super.writeValue(value.toList())
-    } else if let value = value as? QuietSection {
+    } else if let value = value as? VoiceRequest {
       super.writeByte(164)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechRequest {
+    } else if let value = value as? AudioSpan {
       super.writeByte(165)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechSegment {
+    } else if let value = value as? AudioRequest {
       super.writeByte(166)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechResult {
+    } else if let value = value as? QuietSection {
       super.writeByte(167)
       super.writeValue(value.toList())
-    } else if let value = value as? FrameSample {
+    } else if let value = value as? SpeechRequest {
       super.writeByte(168)
       super.writeValue(value.toList())
-    } else if let value = value as? PhoneLinkStatus {
+    } else if let value = value as? SpeechSegment {
       super.writeByte(169)
       super.writeValue(value.toList())
-    } else if let value = value as? WebcamStatus {
+    } else if let value = value as? SpeechResult {
       super.writeByte(170)
       super.writeValue(value.toList())
-    } else if let value = value as? YouTubeAccount {
+    } else if let value = value as? FrameSample {
       super.writeByte(171)
       super.writeValue(value.toList())
-    } else if let value = value as? YouTubeChannel {
+    } else if let value = value as? PhoneLinkStatus {
       super.writeByte(172)
       super.writeValue(value.toList())
-    } else if let value = value as? YouTubeChannelVideo {
+    } else if let value = value as? WebcamStatus {
       super.writeByte(173)
       super.writeValue(value.toList())
-    } else if let value = value as? YouTubeVideo {
+    } else if let value = value as? YouTubeAccount {
       super.writeByte(174)
       super.writeValue(value.toList())
-    } else if let value = value as? YouTubeProgress {
+    } else if let value = value as? YouTubeChannel {
       super.writeByte(175)
       super.writeValue(value.toList())
-    } else if let value = value as? YouTubeUpload {
+    } else if let value = value as? YouTubeChannelVideo {
       super.writeByte(176)
       super.writeValue(value.toList())
-    } else if let value = value as? YouTubeLink {
+    } else if let value = value as? YouTubeVideo {
       super.writeByte(177)
       super.writeValue(value.toList())
-    } else if let value = value as? InstagramAccount {
+    } else if let value = value as? YouTubeProgress {
       super.writeByte(178)
       super.writeValue(value.toList())
-    } else if let value = value as? InstagramReel {
+    } else if let value = value as? YouTubeUpload {
       super.writeByte(179)
       super.writeValue(value.toList())
-    } else if let value = value as? InstagramProgress {
+    } else if let value = value as? YouTubeLink {
       super.writeByte(180)
       super.writeValue(value.toList())
-    } else if let value = value as? InstagramPost {
+    } else if let value = value as? InstagramAccount {
       super.writeByte(181)
+      super.writeValue(value.toList())
+    } else if let value = value as? InstagramReel {
+      super.writeByte(182)
+      super.writeValue(value.toList())
+    } else if let value = value as? InstagramProgress {
+      super.writeByte(183)
+      super.writeValue(value.toList())
+    } else if let value = value as? InstagramPost {
+      super.writeByte(184)
+      super.writeValue(value.toList())
+    } else if let value = value as? LinkedInAccount {
+      super.writeByte(185)
+      super.writeValue(value.toList())
+    } else if let value = value as? LinkedInDraft {
+      super.writeByte(186)
+      super.writeValue(value.toList())
+    } else if let value = value as? LinkedInProgress {
+      super.writeByte(187)
+      super.writeValue(value.toList())
+    } else if let value = value as? LinkedInPost {
+      super.writeByte(188)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -5135,6 +5395,210 @@ class InstagramApiSetup {
       }
     } else {
       openInstagramPageChannel.setMessageHandler(nil)
+    }
+  }
+}
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol LinkedInApi {
+  func linkedInAccount() async throws -> LinkedInAccount
+  /// Asks for the id and secret of the user's LinkedIn app in a Mac window. Cancelling changes nothing.
+  func enterLinkedInApp() async throws -> LinkedInAccount
+  /// Opens LinkedIn's sign-in in the browser and waits for the answer.
+  func connectLinkedIn() async throws -> LinkedInAccount
+  func cancelLinkedInSignIn() throws
+  /// Forgets the connection on this Mac.
+  func disconnectLinkedIn() async throws -> LinkedInAccount
+  /// Renders the open project and posts it. Null when it was cancelled before posting.
+  func postToLinkedIn(projectId: String, draft: LinkedInDraft, options: ExportOptions) async throws -> LinkedInPost?
+  func linkedInProgress() throws -> LinkedInProgress
+  /// Does nothing any more once LinkedIn was asked to post.
+  func cancelLinkedInUpload() throws
+  func linkedInPost(projectId: String) async throws -> LinkedInPost?
+  /// Changes only what RECedit remembers, never the post. Null forgets it.
+  func setLinkedInPost(projectId: String, url: String?) async throws
+  func openLinkedInPage(page: LinkedInPage, url: String?) throws
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class LinkedInApiSetup {
+  static var codec: FlutterStandardMessageCodec { RecorderPigeonCodec.shared }
+  /// Sets up an instance of `LinkedInApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: LinkedInApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let linkedInAccountChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.LinkedInApi.linkedInAccount\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      linkedInAccountChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.linkedInAccount()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      linkedInAccountChannel.setMessageHandler(nil)
+    }
+    /// Asks for the id and secret of the user's LinkedIn app in a Mac window. Cancelling changes nothing.
+    let enterLinkedInAppChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.LinkedInApi.enterLinkedInApp\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      enterLinkedInAppChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.enterLinkedInApp()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      enterLinkedInAppChannel.setMessageHandler(nil)
+    }
+    /// Opens LinkedIn's sign-in in the browser and waits for the answer.
+    let connectLinkedInChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.LinkedInApi.connectLinkedIn\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      connectLinkedInChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.connectLinkedIn()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      connectLinkedInChannel.setMessageHandler(nil)
+    }
+    let cancelLinkedInSignInChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.LinkedInApi.cancelLinkedInSignIn\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      cancelLinkedInSignInChannel.setMessageHandler { _, reply in
+        do {
+          try api.cancelLinkedInSignIn()
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      cancelLinkedInSignInChannel.setMessageHandler(nil)
+    }
+    /// Forgets the connection on this Mac.
+    let disconnectLinkedInChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.LinkedInApi.disconnectLinkedIn\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      disconnectLinkedInChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            let result = try await api.disconnectLinkedIn()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      disconnectLinkedInChannel.setMessageHandler(nil)
+    }
+    /// Renders the open project and posts it. Null when it was cancelled before posting.
+    let postToLinkedInChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.LinkedInApi.postToLinkedIn\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      postToLinkedInChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let draftArg = args[1] as! LinkedInDraft
+        let optionsArg = args[2] as! ExportOptions
+        Task { @MainActor in
+          do {
+            let result = try await api.postToLinkedIn(projectId: projectIdArg, draft: draftArg, options: optionsArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      postToLinkedInChannel.setMessageHandler(nil)
+    }
+    let linkedInProgressChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.LinkedInApi.linkedInProgress\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      linkedInProgressChannel.setMessageHandler { _, reply in
+        do {
+          let result = try api.linkedInProgress()
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      linkedInProgressChannel.setMessageHandler(nil)
+    }
+    /// Does nothing any more once LinkedIn was asked to post.
+    let cancelLinkedInUploadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.LinkedInApi.cancelLinkedInUpload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      cancelLinkedInUploadChannel.setMessageHandler { _, reply in
+        do {
+          try api.cancelLinkedInUpload()
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      cancelLinkedInUploadChannel.setMessageHandler(nil)
+    }
+    let linkedInPostChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.LinkedInApi.linkedInPost\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      linkedInPostChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.linkedInPost(projectId: projectIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      linkedInPostChannel.setMessageHandler(nil)
+    }
+    /// Changes only what RECedit remembers, never the post. Null forgets it.
+    let setLinkedInPostChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.LinkedInApi.setLinkedInPost\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setLinkedInPostChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let projectIdArg = args[0] as! String
+        let urlArg: String? = nilOrValue(args[1])
+        Task { @MainActor in
+          do {
+            try await api.setLinkedInPost(projectId: projectIdArg, url: urlArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      setLinkedInPostChannel.setMessageHandler(nil)
+    }
+    let openLinkedInPageChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.recedit.LinkedInApi.openLinkedInPage\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      openLinkedInPageChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let pageArg = args[0] as! LinkedInPage
+        let urlArg: String? = nilOrValue(args[1])
+        do {
+          try api.openLinkedInPage(page: pageArg, url: urlArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      openLinkedInPageChannel.setMessageHandler(nil)
     }
   }
 }

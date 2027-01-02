@@ -86,7 +86,7 @@ struct SignInRequest {
     func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
     guard value("state") == state else { return nil }
     if let problem = value("error") {
-      throw MediaFailure(problem == "access_denied"
+      throw MediaFailure(["access_denied", "user_cancelled_login", "user_cancelled_authorize"].contains(problem)
         ? "Access was not allowed in the browser. Connect again when you are ready."
         : "\(service) refused the sign-in (\(problem.prefix(80))).")
     }
@@ -102,10 +102,13 @@ final class SignInReceiver: @unchecked Sendable {
   private let ports = AsyncThrowingStream<UInt16, Error>.makeStream()
   private let codes = AsyncThrowingStream<String, Error>.makeStream()
 
-  init(_ request: SignInRequest) throws {
+  /// Without a [port] the Mac chooses a free one.
+  init(_ request: SignInRequest, port: UInt16? = nil) throws {
     self.request = request
     let parameters = NWParameters.tcp
-    parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+    parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: port.flatMap(NWEndpoint.Port.init(rawValue:)) ?? .any)
+    // A second sign-in right after the first one needs the same port again.
+    parameters.allowLocalEndpointReuse = port != nil
     listener = try NWListener(using: parameters)
   }
 

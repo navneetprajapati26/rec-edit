@@ -46,6 +46,7 @@ Open work, next phases and checks still to do are in [to-do.md](to-do.md).
 - Voice clips and the approved import and export folders are Mac only.
 - YouTube upload is Mac only, and every user needs a client file from their own Google account.
 - Instagram Reels are Mac only and need the user's own Meta app, a Page and a professional account.
+- LinkedIn posts (Mac, not released): a new sign-in every 60 days, and a new `LinkedInAPI.version` every year.
 - Web export gives MP4 only when the browser can encode H.264 and AAC at the chosen
   size; otherwise it gives WebM. Only Chrome on a Mac has been checked.
 - A web app installed from the old GitHub address must be reinstalled from
