@@ -10,15 +10,16 @@ relative to `landing/` unless they start with `../`.
 - `app/site.mjs` reads `PAGES_BASE_PATH` and `SITE_URL`, and holds the GitHub link
   and site description. `app/sitemap.js` and `app/robots.js` use it.
 - `app/page.jsx` is the home page, in this order: hero with the editor screenshot,
-  formats, studio tour, feature tiles, phone camera, MCP, downloads, questions and the
+  formats, studio tour, Publish tab, feature tiles, phone camera, MCP, downloads, questions and the
   closing call to action. It also holds the JSON-LD data.
 - `release` in `app/site.mjs` sets the version shown on the page and the Mac and Android
   download links. After a release, raise it and check the file sizes in the download cards.
 - The `formats` list in `app/page.jsx` draws each canvas from the built-in layouts in
   `../lib/features/editor/domain/edit_model.dart`. Update both together.
 - `app/PlatformLogos.jsx` holds the platform logos as inline single-color SVG paths
-  from Simple Icons. RECedit exports files. Only the Mac app uploads, and only to YouTube and Instagram, so
-  keep the copy clear about that. The footer carries the trademark note.
+  from Simple Icons. RECedit exports files. Only the Mac app uploads, and only to YouTube, Instagram and
+  LinkedIn, so keep the copy clear about that. The small print in the Publish section says what `release` can
+  do: correct it (and the first question) when a version with the Publish tab and LinkedIn is out. The footer carries the trademark note.
   In the hero they are the round bubbles under the screenshot.
 - `app/StudioTour.jsx` is the six-step tour. Each step has one screenshot and close-up
   buttons that zoom to a part of it; the zoom origins are in the `steps` list.
@@ -44,6 +45,8 @@ relative to `landing/` unless they start with `../`.
 - `public/shots/` holds the screenshots, all from the Mac app in its dark theme. Whole
   windows are 2480 × 1560 WebP files without the title bar, each with a `-1240` copy.
   The `crop-*` files are details cut from them (and from Settings) for the feature tiles.
+- `crop-publish-*` and `crop-notice` show the real Publish tab with made-up accounts, drawn by a temporary
+  widget test at twice the size, so that no real account or upload is needed. Never show real account names.
 - To refresh them, set Settings → General → Appearance to Dark, use a 1240 × 812 window
   on a Retina display, and capture the same screens. Do not publish the phone pairing
   code, an MCP token, or device, window and file names that are private. When a crop

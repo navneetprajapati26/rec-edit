@@ -11,10 +11,10 @@ const jsonLd={'@context':'https://schema.org','@type':'SoftwareApplication',name
 
 // Canvas size, then the screen and camera boxes [x, y, width, height] of the app's built-in layouts.
 const formats=[
-  ['Tutorials','16:9',1920,1080,[6,8,1632,1064],[1646,810,262,262],'Show your screen, keep your face in the corner and talk people through it.',['youtube']],
+  ['Tutorials','16:9',1920,1080,[6,8,1632,1064],[1646,810,262,262],'Show your screen, keep your face in the corner and talk people through it.',['youtube','linkedin']],
   ['Full-length videos','16:9',1920,1080,[0,0,1920,1080],[1590,750,300,300],'Record a whole lesson, demo or walkthrough, then cut the pauses and mistakes.',['youtube','facebook']],
   ['Reels & Shorts','9:16',1080,1920,[24,40,1032,1180],[24,1244,1032,616],'Stack your screen above your camera and fill a phone from edge to edge.',['instagram','youtubeshorts','facebook']],
-  ['Social posts','1:1 or 4:5',1080,1080,[24,24,1032,680],[24,728,1032,328],'Turn one good moment into a square or portrait clip for the feed.',['instagram','facebook','x']]
+  ['Social posts','1:1 or 4:5',1080,1080,[24,24,1032,680],[24,728,1032,328],'Turn one good moment into a square or portrait clip for the feed.',['instagram','linkedin','facebook','x']]
 ];
 const box=([x,y,w,h],width,height)=>({left:x/width*100+'%',top:y/height*100+'%',width:w/width*100+'%',height:h/height*100+'%'});
 
@@ -31,15 +31,22 @@ const extras=[
   ['Shortcuts','Split, mark in and out, undo and export without leaving the keyboard.'],
 ];
 
+// Crop name, title, text and alternative text of the three steps of publishing.
 const publishing=[
-  ['Everything goes along','The title, description, tags and your own thumbnail go to YouTube with the video. A Reel takes its caption and a cover frame.'],
-  ['Now or later','On YouTube, keep it private, share it or schedule it. A Reel is public as soon as you publish it.'],
-  ['Find it again','Each project keeps the links to its video and its Reel, and your channel opens from home.'],
+  ['publish-choose','Tick where it goes','One platform or all three. Nothing is ticked for you, and RECedit shows where the video already is, with its link.','Publish tab with YouTube, Instagram and LinkedIn ticked and a YouTube video scheduled'],
+  ['publish-check','See what goes out','The picture, every word and who can see it, for each platform, before anything leaves your Mac.','Check page with the cover, caption and size of an Instagram Reel'],
+  ['publish-running','Keep working','The uploads run side by side in the background. When one is done, a message brings you its link.','YouTube at 64 percent, Instagram at 38 percent and LinkedIn waiting for its turn'],
+];
+
+const publishingMore=[
+  ['Words for each place','A title and tags for YouTube, a caption for Instagram, a post for LinkedIn. Each starts from your project and changes on its own.'],
+  ['Now, later or only you','Keep a YouTube video private, make it public at once, or choose the day and time. A Reel and a LinkedIn post appear at once.'],
+  ['Your accounts, no middleman','Your Mac talks straight to each platform. There is no RECedit server, and the keys stay in your Keychain.'],
 ];
 
 const questions=[
   ['Is RECedit really free?','Yes. It is open source under the MIT licence. There is no account, subscription or watermark.'],
-  ['Where do my recordings go?','They stay with you. On a Mac they are in the app’s library, or in a folder you choose. In the browser they are in the browser’s own storage, so clearing site data removes them: export anything you want to keep. The Mac app can also send a finished video to your own YouTube channel or Instagram account, only when you connect it and press the button.'],
+  ['Where do my recordings go?','They stay with you. On a Mac they are in the app’s library, or in a folder you choose. In the browser they are in the browser’s own storage, so clearing site data removes them: export anything you want to keep. The Mac app can also send a finished video to your own YouTube channel or Instagram account, and soon to LinkedIn, only when you connect it and press the button.'],
   ['Which browser should I use?','A desktop browser such as Chrome or Edge. You get MP4 when the browser can encode H.264 and AAC at the size you choose, and WebM otherwise.'],
   ['Why does macOS block the first launch?','The Mac app is not notarized by Apple yet. Open System Settings → Privacy & Security and choose Open Anyway. You only do this once.'],
   ['Does an AI see my videos?','Not unless you connect one. MCP starts turned off and you choose the projects. A connected assistant can receive the still frames, transcripts and project details you allow, but never your raw recordings.'],
@@ -56,9 +63,9 @@ export default function Home(){return <>
 
 <section className="hero">
   <small><i/> Free, open-source tutorial studio</small>
-  <h1><span>Record it.</span> <em>Edit it.</em></h1>
+  <h1><span>Record.</span> <span>Edit.</span> <em>Publish.</em></h1>
   <div className="heroRow">
-    <p>Your screen, camera and voice in one workspace. Make tutorials, full-length videos, reels and shorts from the same recording.</p>
+    <p>Your screen, camera and voice in one workspace. Cut tutorials, reels and shorts from the same recording, then send them to your channels.</p>
     <div className="heroActions">
       <a className="button start" href={appUrl}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none"/></svg>Start recording</a>
       <a className="button ghost" href="#download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg>Get the app</a>
@@ -67,20 +74,27 @@ export default function Home(){return <>
   </div>
   <div className="poster">
     <div className="rings" aria-hidden="true"/>
-    <div className="frame"><Shot name="editor" alt="The RECedit editor in dark theme: project clips, a vertical video with a slide above the camera, layout controls and a two-track timeline" loading="eager" fetchPriority="high"/><p className="chat" aria-hidden="true">Cut the pauses and make it a reel</p></div>
+    <div className="frame"><Shot name="editor" alt="The RECedit editor in dark theme: project clips, a vertical video with a slide above the camera, layout controls and a two-track timeline" loading="eager" fetchPriority="high"/><p className="chat" aria-hidden="true">Cut the pauses and make it a reel</p><Crop name="notice" width={760} height={300} className="toast" alt="Message in the app: Your video is on YouTube, with its link"/></div>
     <div className="posterFoot"><p className="pitch">You’re the creator. <a href="#mcp">Edit with AI in RECedit. <span aria-hidden="true">↓</span></a></p><PlatformLogos names={allPlatforms} label="Make videos for these platforms" className="bubbles"/></div>
   </div>
   <dl className="facts">{facts.map(([name,text])=><div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
 </section>
 
 <section id="formats" className="block">
-  <div className="intro"><div><small>What you can make</small><h2>Reels, shorts or the full lesson.</h2></div><p>Pick a layout, make your cut and export the file. Then upload it wherever your audience is, or send it to YouTube and Instagram from the Mac app.</p></div>
+  <div className="intro"><div><small>What you can make</small><h2>Reels, shorts or the full lesson.</h2></div><p>Pick a layout, make your cut and export the file. Then upload it wherever your audience is, or publish it straight from the Mac app.</p></div>
   <div className="formatGrid" role="group" aria-label="Video formats" tabIndex="0">{formats.map(([title,ratio,width,height,screen,camera,body,names])=><article key={title}><div className="canvasStage" aria-hidden="true"><div className={width>height?'canvas wide':'canvas'} style={{aspectRatio:width+'/'+height}}><span style={box(screen,width,height)}/><span className="cam" style={box(camera,width,height)}/></div></div><h3>{title}</h3><b className="ratio">{ratio}</b><p>{body}</p><PlatformLogos names={names} label={title+' work well on'}/></article>)}</div>
 </section>
 
 <section id="studio" className="panel studio">
   <div className="intro"><div><small>Inside the studio</small><h2>From setup to export.</h2></div><p>Six steps, one window. Choose a step, then move closer to see how it works.</p></div>
   <StudioTour/>
+</section>
+
+<section id="publish" className="panel publish">
+  <div className="intro"><div><small>New: the Publish tab</small><h2>One edit. Every feed.</h2></div><p>Finish the cut, then send it to YouTube, Instagram and LinkedIn from the editor. No export, no browser tabs, no copying the same text three times.</p></div>
+  <ol className="publishSteps">{publishing.map(([file,title,body,alt])=><li key={file}><div className="sheet"><Crop name={file} width={680} height={1500} alt={alt}/>{file==='publish-running'&&<Crop name="notice" width={760} height={300} className="notice" alt="Message: Your video is on YouTube, with its link"/>}</div><h3>{title}</h3><p>{body}</p></li>)}</ol>
+  <div className="extras">{publishingMore.map(([name,text])=><article key={name}><h3>{name}</h3><p>{text}</p></article>)}</div>
+  <p className="fine">Mac app only. Version {release} uploads to YouTube and Instagram; the Publish tab and LinkedIn come with the next version. You connect each platform once, with a free app or client of your own: <a href={github+'/blob/HEAD/docs/YOUTUBE_SETUP.md'}>YouTube guide ↗</a> <a href={github+'/blob/HEAD/docs/INSTAGRAM_SETUP.md'}>Instagram guide ↗</a> <a href={github+'/blob/HEAD/docs/LINKEDIN_SETUP.md'}>LinkedIn guide ↗</a></p>
 </section>
 
 <section id="features" className="block">
@@ -91,16 +105,10 @@ export default function Home(){return <>
     <article className="tile peach"><div><h3>Drag it into place</h3><p>Move and resize the camera right on the picture.</p></div><Crop name="frame" width={645} height={806} className="peek low" alt="Vertical video with resize handles around the camera"/></article>
     <article className="tile soft"><div><h3>Layouts to start from</h3><p>Use a built-in preset, or save your own for the next lesson.</p></div><Crop name="presets" width={900} height={656} className="peek side" alt="Layout presets, including Circular Webcam Overlay and Mobile Reels / Shorts"/></article>
     <article className="tile soft"><div><h3>Media in one place</h3><p>Sort recordings and imported clips into folders, then drop them at the playhead.</p></div><Crop name="assets" width={624} height={700} className="peek" alt="Asset folder with four short clips"/></article>
-    <article className="tile orange"><div><h3>Ready to upload</h3><p>Keep the thumbnail, title and description beside the edit.</p></div><Crop name="details" width={620} height={860} className="peek" alt="Project panel with a thumbnail, title and description"/></article>
+    <article className="tile orange"><div><h3>Words that travel</h3><p>Write the title, description and tags beside the edit. They go out with the video.</p></div><Crop name="publish-text" width={680} height={1320} className="peek" alt="YouTube card with its schedule, title, description and tags"/></article>
     <article className="tile night"><div><h3>Export on your terms</h3><p>Set the size, frame rate and quality, then render locally.</p></div><Crop name="export" width={1536} height={1464} className="peek side" alt="Export dialog set to 1080p, H.264 and 30 frames per second"/></article>
   </div>
   <div className="extras">{extras.map(([name,text])=><article key={name}><h3>{name}</h3><p>{text}</p></article>)}</div>
-</section>
-
-<section id="publish" className="block">
-  <div className="intro"><div><small>New in {release}</small><h2>Straight to YouTube and Instagram.</h2></div><p>Finish the edit, press one button, and the Mac app sends the video to your own channel or publishes it as a Reel. No export, no browser tab, no server in between.</p></div>
-  <div className="extras">{publishing.map(([name,text])=><article key={name}><h3>{name}</h3><p>{text}</p></article>)}</div>
-  <p className="fine">Mac app only. You connect each once, with a free Google client or Meta app of your own. Instagram also needs a professional account and a Facebook Page. Every step: <a href={github+'/blob/HEAD/docs/YOUTUBE_SETUP.md'}>YouTube guide ↗</a> <a href={github+'/blob/HEAD/docs/INSTAGRAM_SETUP.md'}>Instagram guide ↗</a></p>
 </section>
 
 <section id="phone" className="panel phone">

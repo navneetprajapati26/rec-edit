@@ -1427,3 +1427,8 @@ failed once while other work ran on the Mac, and passed when the suite ran alone
 After the user saw the first version: nothing is ticked at first, the check page has a tick per platform, and YouTube's
 private, public or scheduled choice is on its card and on the check page. Installed on the user's Mac with a checked
 backup, then merged together with LinkedIn. Not released.
+
+**Homepage around publishing (2 January 2027).** The headline is now "Record. Edit. Publish." and a picture-led section
+shows the Publish tab in three steps: choose, check, keep working. The pictures are the real interface with made-up
+accounts. LinkedIn is among the platforms. The small print says that v1.4.0 does not have the Publish tab or LinkedIn
+yet. Checked in the built-in browser at 1280, 900 and 390 px, light and dark; the static build passes.

@@ -8,7 +8,7 @@ export const siteUrl=(process.env.SITE_URL||'').trim().replace(/\/+$/,'').replac
 
 export const github='https://github.com/navneetprajapati26/rec-edit';
 export const developer='https://navneet.asyncapps.com/';
-export const description='Record your screen, camera and voice, cut the take on a timeline and export tutorials, full-length videos, reels and shorts. Free, open-source studio for macOS, Android and the browser.';
+export const description='Record your screen, camera and voice, cut the take on a timeline and publish tutorials, full-length videos, reels and shorts. Free, open-source studio for macOS, Android and the browser.';
 
 // The download buttons use this version. Raise it, and check the sizes on the page, after each release.
 export const release='1.4.0';
