@@ -374,6 +374,7 @@ const projectV2Edits = <String>{
 };
 const projectMetadataTools = <String>{
   'update_project_metadata',
+  'update_publish_texts',
 };
 const thumbnailTools = <String>{
   'begin_thumbnail_upload',
@@ -404,6 +405,7 @@ const coreTools = <String>{
   'list_project_assets',
   ...mediaToolNames,
   'set_thumbnail_from_asset',
+  'update_publish_texts',
   'begin_visual_upload',
   'append_visual_chunk',
   'commit_asset_upload',
@@ -1087,6 +1089,33 @@ Spec extendedSchema(String n) {
       'tags': array(projectTag, 50, 0),
       'addTags': array(projectTag, 50, 0),
       'removeTags': array(projectTag, 50, 0),
+      'previewOnly': flag,
+      'revision': time,
+    });
+  }
+  if (n == 'update_publish_texts') {
+    Spec words(int max, String about) => {
+      'type': 'string',
+      'maxLength': max,
+      'description': about,
+    };
+    args.addAll({
+      'youTube': fields({
+        'title': words(100, 'Short and searchable. No < or >.'),
+        'description': words(5000, 'Plain text with line breaks. No < or >.'),
+        'tags': array(projectTag, 50, 0),
+      }),
+      'instagram': fields({
+        'caption': words(2200, 'Caption of the Reel, with up to 30 hashtags in it. Links are not clickable.'),
+      }),
+      'linkedIn': fields({
+        'title': words(200, 'Shown on the video.'),
+        'text': words(3000, 'Text of the post, with a few hashtags in it.'),
+      }),
+      'useProjectText': {
+        ...array(choice(['youTube', 'instagram', 'linkedIn']), 3, 0),
+        'description': 'Platforms that follow the title, description and tags of the project again.',
+      },
       'previewOnly': flag,
       'revision': time,
     });

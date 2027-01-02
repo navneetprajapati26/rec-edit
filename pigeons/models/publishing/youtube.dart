@@ -3,7 +3,8 @@
 /// A scheduled video is private until its time.
 enum YouTubeVisibility { onlyMe, unlisted, everyone, scheduled }
 
-enum YouTubeStage { idle, rendering, uploading }
+/// Waiting means that another movie is being made first.
+enum YouTubeStage { idle, waiting, rendering, uploading }
 
 /// Pages that open in the browser.
 enum YouTubePage { createClient, enableApi, video, channel }

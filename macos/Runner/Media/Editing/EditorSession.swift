@@ -433,6 +433,11 @@ final class EditorSession {
     project.modified = Date().timeIntervalSince1970
   }
 
+  func updatePublishTexts(_ texts: PublishTexts?) {
+    project.publishTexts = texts
+    project.modified = Date().timeIntervalSince1970
+  }
+
   func updateCustomThumbnail(_ path: String?) {
     project.customThumbnailPath = path
     project.modified = Date().timeIntervalSince1970

@@ -9,6 +9,8 @@ final class InstagramBridge: @preconcurrency InstagramApi {
   private let storage = ProjectStorageService.shared
   private var signIn: Task<Void, Error>?
   private var work: Task<InstagramPost, Error>?
+  private var movie: UploadMovie?
+  var uploading: Bool { work != nil }
   private let now = OSAllocatedUnfairLock(initialState: (stage: InstagramStage.idle, fraction: 0.0))
 
   init(projects: ProjectBridge) { self.projects = projects }
@@ -18,30 +20,12 @@ final class InstagramBridge: @preconcurrency InstagramApi {
     return InstagramAccount(hasApp: status.hasApp, connected: status.connected, username: status.username)
   }
 
-  /// A Mac window of its own, so that the secret never passes through Flutter.
   func enterInstagramApp() async throws -> InstagramAccount {
     guard work == nil, signIn == nil else { throw MediaFailure("Wait for the upload or sign-in, or cancel it first.") }
-    let id = NSTextField(), secret = NSSecureTextField()
-    id.placeholderString = "App ID"
-    secret.placeholderString = "App secret"
-    id.setAccessibilityLabel("App ID")
-    secret.setAccessibilityLabel("App secret")
-    let fields = NSStackView(views: [id, secret])
-    fields.orientation = .vertical
-    fields.spacing = 8
-    fields.frame = NSRect(x: 0, y: 0, width: 300, height: 56)
-    for field in [id, secret] { field.widthAnchor.constraint(equalToConstant: 300).isActive = true }
-    let alert = NSAlert()
-    alert.messageText = "Your Meta app"
-    alert.informativeText = "Both are in your app at developers.facebook.com, under Settings → Basic. RECedit keeps them in your Mac's Keychain."
-    alert.accessoryView = fields
-    alert.addButton(withTitle: "Save")
-    alert.addButton(withTitle: "Cancel")
-    alert.window.initialFirstResponder = id
-    id.nextKeyView = secret
-    let answer = if let window = projects.window { await alert.beginSheetModal(for: window) } else { alert.runModal() }
-    if answer == .alertFirstButtonReturn {
-      try await connection.use(MetaApp(id: id.stringValue, secret: secret.stringValue))
+    if let app = await AppSecretSheet.ask(title: "Your Meta app",
+      text: "Both are in your app at developers.facebook.com, under Settings → Basic. RECedit keeps them in your Mac's Keychain.",
+      id: "App ID", secret: "App secret", over: projects.window) {
+      try await connection.use(MetaApp(id: app.id, secret: app.secret))
     }
     return try await instagramAccount()
   }
@@ -91,6 +75,7 @@ final class InstagramBridge: @preconcurrency InstagramApi {
     work = task
     defer {
       work = nil
+      movie = nil
       now.withLock { $0 = (.idle, 0) }
     }
     do { return try await task.value } catch is CancellationError { return nil }
@@ -98,6 +83,9 @@ final class InstagramBridge: @preconcurrency InstagramApi {
 
   private func publish(_ id: String, _ reel: InstagramReel, _ options: ExportOptions) async throws -> InstagramPost {
     now.withLock { $0 = (.rendering, 0) }
+    // First, so that what the user does from here on does not change it.
+    let source = try await projects.movieForUpload(id)
+    movie = source
     // Finds a missing connection before the long part.
     let publisher = InstagramPublisher(login: try await connection.login())
     // The folder is emptied first, in case the app was closed during an earlier upload.
@@ -105,13 +93,13 @@ final class InstagramBridge: @preconcurrency InstagramApi {
     try? FileManager.default.removeItem(at: folder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
-    let movie = folder.appendingPathComponent("reel.mp4")
-    try await projects.render(id, options: options, to: movie, indexFirst: true)
+    let file = folder.appendingPathComponent("reel.mp4")
+    try await source.write(to: file, options: options, indexFirst: true)
     try Task.checkCancellation()
 
     let reelId: String?
     do {
-      reelId = try await publisher.publish(movie, caption: reel.caption, coverMs: reel.coverMs) { [now] step, fraction in
+      reelId = try await publisher.publish(file, caption: reel.caption, coverMs: reel.coverMs) { [now] step, fraction in
         let stage: InstagramStage = switch step {
         case .uploading: .uploading
         case .processing: .processing
@@ -136,7 +124,8 @@ final class InstagramBridge: @preconcurrency InstagramApi {
 
   func instagramProgress() throws -> InstagramProgress {
     let (stage, fraction) = now.withLock { $0 }
-    return InstagramProgress(stage: stage, fraction: stage == .rendering ? projects.renderProgress : fraction)
+    guard stage == .rendering else { return InstagramProgress(stage: stage, fraction: fraction) }
+    return InstagramProgress(stage: movie?.waiting == true ? .waiting : .rendering, fraction: movie?.progress ?? 0)
   }
 
   func cancelInstagramUpload() throws { work?.cancel() }

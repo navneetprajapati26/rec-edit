@@ -885,6 +885,10 @@ class WebProjectApi implements ProjectApi {
     ).toDart).toDart;
   }
 
+  @override
+  Future<void> setPublishTexts(String id, String? json) =>
+      throw UnsupportedError('Publishing needs the Mac app.');
+
   final _thumbnailUploads =
       <String, ({String project, String mime, int size, BytesBuilder data})>{};
   int _nextUpload = 0;

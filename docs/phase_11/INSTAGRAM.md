@@ -75,8 +75,8 @@ from the Mac app and without any server of RECedit. Setup for users: [INSTAGRAM_
 - The Reel is on the profile with its caption and cover, and the card "Already on Instagram" opens it.
 - A cancelled Reel never appears, and no temporary movie is left.
 
-The user connected a real account and published one Reel on 2 January 2027. Who sees a Reel while the Meta app is
-in Development mode, cancelling with the real Instagram and disconnecting were not checked.
+The user connected a real account and published one Reel on 2 January 2027. Other people saw it, liked it
+and commented. Cancelling with the real Instagram and disconnecting were not checked.
 
 ## 10. Common failure scenarios
 

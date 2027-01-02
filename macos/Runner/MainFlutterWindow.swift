@@ -6,6 +6,7 @@ class MainFlutterWindow: NSWindow {
   private var recorderBridge: RecorderBridge?
   private var youTube: YouTubeBridge?
   private var instagram: InstagramBridge?
+  private var linkedIn: LinkedInBridge?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -33,6 +34,10 @@ class MainFlutterWindow: NSWindow {
     projects.instagram = instagram
     self.instagram = instagram
     InstagramApiSetup.setUp(binaryMessenger: messenger, api: instagram)
+    let linkedIn = LinkedInBridge(projects: projects)
+    projects.linkedIn = linkedIn
+    self.linkedIn = linkedIn
+    LinkedInApiSetup.setUp(binaryMessenger: messenger, api: linkedIn)
     recorderBridge = bridge
     RecorderHostApiSetup.setUp(binaryMessenger: messenger, api: bridge)
     PhoneCameraApiSetup.setUp(binaryMessenger: messenger, api: bridge)
@@ -55,6 +60,7 @@ class MainFlutterWindow: NSWindow {
       RecorderHostApiSetup.setUp(binaryMessenger: controller.engine.binaryMessenger, api: nil)
       YouTubeApiSetup.setUp(binaryMessenger: controller.engine.binaryMessenger, api: nil)
       InstagramApiSetup.setUp(binaryMessenger: controller.engine.binaryMessenger, api: nil)
+      LinkedInApiSetup.setUp(binaryMessenger: controller.engine.binaryMessenger, api: nil)
     }
     recorderBridge = nil
     super.close()

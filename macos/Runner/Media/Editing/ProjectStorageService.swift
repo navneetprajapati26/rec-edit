@@ -1061,6 +1061,16 @@ actor ProjectStorageService {
     return project
   }
 
+  @discardableResult
+  func setPublishTexts(_ id: String, _ texts: PublishTexts?) throws -> MovieProject {
+    let folder = try location(id)
+    var project = try Self.read(folder)
+    project.publishTexts = texts
+    project.modified = Date().timeIntervalSince1970
+    try Self.write(project, to: folder)
+    return project
+  }
+
   func validateThumbnailImage(data: Data, ext: String) throws {
     let normalizedExt = ext.lowercased()
     guard SchemaV2.imageExtensions.contains(normalizedExt) else {
@@ -1236,6 +1246,29 @@ actor ProjectStorageService {
 
   func saveInstagramRecord(_ record: InstagramRecord?, for id: String) throws {
     let url = try location(id).appendingPathComponent("instagram.json")
+    if let record {
+      try JSONEncoder().encode(record).write(to: url, options: .atomic)
+    } else if fm.fileExists(atPath: url.path) {
+      try fm.removeItem(at: url)
+    }
+  }
+
+  /// The project's post on LinkedIn. Kept like the video on YouTube, in its own file.
+  struct LinkedInRecord: Codable, Equatable {
+    var version = 1
+    var url: String?
+    var name: String?
+    var publishedMs: Int64?
+  }
+
+  func linkedInRecord(_ id: String) throws -> LinkedInRecord? {
+    let url = try location(id).appendingPathComponent("linkedin.json")
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    return try? JSONDecoder().decode(LinkedInRecord.self, from: data)
+  }
+
+  func saveLinkedInRecord(_ record: LinkedInRecord?, for id: String) throws {
+    let url = try location(id).appendingPathComponent("linkedin.json")
     if let record {
       try JSONEncoder().encode(record).write(to: url, options: .atomic)
     } else if fm.fileExists(atPath: url.path) {

@@ -1385,3 +1385,45 @@ button, not only while a video is scheduled; "Upload again…" and "Publish agai
 Released as v1.4.0. Handoff: [Phase 11, part 3](phase_11/INSTAGRAM.md). `docs/COMMANDS.md` lists all commands, and
 `tool/update_mac_app.sh` updates the local Mac app after a checked backup. A release build can keep an old
 `App.framework` and then has an invalid signature; the script sets the products aside and builds again.
+
+After the release, other people liked and commented on the first Reel, so it was visible to everybody. The guide still
+says what to do if that is not so. Work on LinkedIn starts on `feat/linkedin-upload`, with the setup
+guide `docs/LINKEDIN_SETUP.md`.
+
+**LinkedIn posts (2 January 2027, branch `feat/linkedin-upload`).** The Project tab has "Post to LinkedIn", and
+Settings → LinkedIn the one-time setup with the user's own LinkedIn app. The sign-in needs the app's secret, asked for in
+a Mac window (`AppSecretSheet`, now shared with Instagram), and comes back to the fixed address `http://localhost:47811/`,
+because LinkedIn accepts only an address entered before. The connection lasts about 60 days; Settings shows its last day.
+
+Posting renders an MP4, sends it in the parts that LinkedIn asks for, waits until it is ready and makes the post. Only a
+broken part is sent again. Special characters in the text are marked, because LinkedIn reads them as commands, and
+hashtags become real ones. LinkedIn cannot be asked whether a post exists, so after a lost answer RECedit does not try
+again and sends the user to their profile. The link is kept in `linkedin.json` next to the project.
+
+The first real sign-in ended on LinkedIn's page "Bummer, something went wrong": the LinkedIn app had only
+`w_member_social`, because the product "Sign In with LinkedIn using OpenID Connect" was not added. After that, connecting
+worked and the user posted a first real video. Both guides now ask to check the three scopes first. Open: see "Not
+certain yet" in `docs/LINKEDIN_SETUP.md`.
+
+**Publish tab (2 January 2027, branch `feat/publish-page`).** The editor has a third tab beside Assets and Project. It
+shows on which platforms the video already is, with links, and replaces the three upload dialogs and the three buttons
+in the Project tab. The research and the brief are in [PUBLISH_PROMPT.md](PUBLISH_PROMPT.md).
+
+Nothing is ticked at first, and each platform can still be unticked on the check page, so that one click never sends the
+video where the user did not choose. Each platform has its own texts, which follow the project's title,
+description and tags until they are changed; they are saved as `publishTexts` in the project. "Check before uploading"
+shows everything that goes out, and only its button sends. All chosen uploads start together from the same copy of the
+edit. Movies are made one after the other (`UploadMovie`), because two at once are not faster; sending overlaps. One
+failure or cancel does not touch the others. The uploads belong to the app, not to the editor, so the user can edit on or
+close the project. The Mac does not fall asleep meanwhile, and quitting asks first. A message with the link stays in
+the corner of every screen until it is closed.
+
+MCP: `update_publish_texts` previews or writes the texts for YouTube, Instagram and LinkedIn, and
+`get_project_metadata` returns them. No tool can publish.
+
+Checked with stand-ins for the three platforms; not yet with real accounts. One existing Mac test about late phone frames
+failed once while other work ran on the Mac, and passed when the suite ran alone.
+
+After the user saw the first version: nothing is ticked at first, the check page has a tick per platform, and YouTube's
+private, public or scheduled choice is on its card and on the check page. Installed on the user's Mac with a checked
+backup, then merged together with LinkedIn. Not released.

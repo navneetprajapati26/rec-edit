@@ -14,6 +14,7 @@ import '../../../editor/presentation/widgets/track_header.dart';
 import '../../../mcp/presentation/widgets/settings.dart';
 import '../../../setup/presentation/controllers/setup_controller.dart';
 import '../../../instagram/presentation/widgets/instagram_settings.dart';
+import '../../../linkedin/presentation/widgets/linkedin_settings.dart';
 import '../../../youtube/presentation/widgets/youtube_settings.dart';
 
 Future<void> savePreset(
@@ -197,6 +198,12 @@ enum SettingsSection {
     'Connect your account once to publish Reels from any project',
     Brand.instagram,
   ),
+  linkedIn(
+    'LinkedIn',
+    Icons.work_rounded,
+    'Connect your profile once to post from any project',
+    Brand.linkedIn,
+  ),
   mcp(
     'MCP integration',
     Icons.hub_rounded,
@@ -242,6 +249,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           if (switch (item) {
             SettingsSection.youTube => caps.supportsYouTube,
             SettingsSection.instagram => caps.supportsInstagram,
+            SettingsSection.linkedIn => caps.supportsLinkedIn,
             _ => true,
           })
             item,
@@ -551,6 +559,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         return const YouTubeSettings();
       case SettingsSection.instagram:
         return const InstagramSettings();
+      case SettingsSection.linkedIn:
+        return const LinkedInSettings();
       case SettingsSection.mcp:
         return const McpSettings();
       case SettingsSection.about:

@@ -37,8 +37,15 @@ Only your own account can use it.
 
 ## Every upload after that
 
-1. Open a project and fill in the title, description and tags in the **Project** tab.
-2. Press **Upload to YouTube** below the tags, choose who can see the video, and press **Upload**.
+1. Open a project and choose the **Publish** tab. Tick YouTube; nothing is ticked at first.
+2. Press the arrow beside YouTube for its title, description and tags. Who can see it is
+   on the card itself and on the check page. The texts come from the
+   **Project** tab until you change them here; a change here is only for YouTube.
+3. Press **Check before uploading**. The page shows exactly what goes out. Then press **Upload to YouTube**.
+
+You can tick Instagram and LinkedIn too and send the video to all of them with one click. Each platform can still be
+unticked on the check page. The upload runs while
+you work on. Keep RECedit open; a message with the link appears when it is done.
 
 RECedit renders the whole video and sends it. **Private** is chosen at first, so nobody else sees a
 test. The size and quality are those of the export dialog (1080p at first).
@@ -51,14 +58,14 @@ test. The size and quality are those of the export dialog (1080p at first).
 
 ## After the upload
 
-- The **Project** tab shows **Already on YouTube** with the link, or **Scheduled on YouTube** with the time.
-  A project that is already on YouTube hides **Upload to YouTube**; **⋯ → Upload again…** still makes a second video. For a video from before this was
-  possible, press **Already on YouTube? Add its link**.
-- **Use this thumbnail on YouTube**, below the thumbnail, replaces the thumbnail of that video.
+- The **Publish** tab shows **Already on YouTube** with the link, or **Scheduled on YouTube** with the time.
+  Such a project cannot be ticked by mistake; **⋯ → Upload again…** still makes a second video. For a video from before
+  this was possible, press **Already on YouTube? Add its link**.
+- **Use this thumbnail on YouTube**, below the thumbnail in the **Project** tab, replaces the thumbnail of that video.
 - The home page has a **YouTube** button while YouTube is connected. It shows your channel, its link,
   subscribers and views, the scheduled videos and the 50 newest uploads. **Edit project** opens the project of
   a video, if RECedit knows its link.
-- **Change time**, on that page and in the Project tab, moves a scheduled video.
+- **Change time**, on that page and in the Publish tab, moves a scheduled video.
 - If **Settings → YouTube** says **Connect again**, your connection is from before one of these things existed.
   Press it once and tick every box.
 

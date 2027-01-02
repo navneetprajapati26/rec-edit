@@ -6,11 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:recedit/features/editor/domain/edit_model.dart';
 import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
-import 'package:recedit/features/editor/presentation/widgets/panels.dart';
 import 'package:recedit/features/youtube/domain/youtube_rules.dart';
 import 'package:recedit/features/youtube/presentation/controllers/youtube_controller.dart';
 import 'package:recedit/features/youtube/presentation/screens/youtube_screen.dart';
-import 'package:recedit/features/youtube/presentation/widgets/youtube_dialog.dart';
 import 'package:recedit/features/youtube/presentation/widgets/youtube_link_card.dart';
 import 'package:recedit/features/youtube/presentation/widgets/youtube_settings.dart';
 import 'package:recedit/features/youtube/presentation/widgets/youtube_thumbnail_dialog.dart';
@@ -134,6 +132,26 @@ class FakeYouTube extends Fake implements YouTubeApi {
 class FakeProjects extends Fake implements ProjectApi {
   final saved = <String>[];
 
+  /// The saved texts for each platform, newest last.
+  final texts = <String?>[];
+
+  @override
+  Future<void> setPublishTexts(String id, String? json) async =>
+      texts.add(json);
+
+  @override
+  Future<List<FrameSample>> sampleFrames(
+    String id,
+    String editJson,
+    String source,
+    List<int> times,
+    int width,
+    int height,
+    bool png,
+    double quality,
+    bool measure,
+  ) async => [];
+
   @override
   Future<String?> getProjectThumbnailPath(String projectId) async => '';
 
@@ -185,41 +203,6 @@ EditorController editorWith({
 void main() {
   late FakeYouTube youTube;
   setUp(() => youTube = FakeYouTube());
-
-  Future<EditorController> show(
-    WidgetTester tester, {
-    String name = 'My tutorial',
-  }) async {
-    final editor = editorWith(name: name);
-    addTearDown(editor.dispose);
-    tester.view.physicalSize = const Size(900, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [youTubeApiProvider.overrideWithValue(youTube)],
-        child: MaterialApp(
-          home: Builder(
-            builder: (context) => YouTubeDialog(
-              editor,
-              openSettings: () => showDialog<void>(
-                context: context,
-                builder: (_) => const Dialog(
-                  child: SingleChildScrollView(child: YouTubeSettings()),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-    await tester.pump();
-    return editor;
-  }
-
-  FilledButton button(WidgetTester tester, String label) =>
-      tester.widget(find.widgetWithText(FilledButton, label));
 
   group('rules', () {
     test('accept what YouTube accepts', () {
@@ -273,23 +256,6 @@ void main() {
       expect(youTubeTagsLength(['one', 'two']), 7);
       expect(youTubeTagsLength(['one two']), 9);
     });
-  });
-
-  testWidgets('sends the user to Settings first and follows the connection', (
-    tester,
-  ) async {
-    youTube.connected = false;
-    await show(tester);
-    expect(find.text('Connect YouTube first'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Upload'), findsNothing);
-    await tester.tap(find.text('Open Settings'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Connect YouTube'));
-    await tester.pumpAndSettle();
-    expect(find.text('YouTube is connected'), findsOneWidget);
-    Navigator.pop(tester.element(find.byType(YouTubeSettings)));
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(FilledButton, 'Upload'), findsOneWidget);
   });
 
   group('Settings', () {
@@ -389,85 +355,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
-  });
-
-  testWidgets('uploads title, description and tags, private by default', (
-    tester,
-  ) async {
-    final editor = await show(tester);
-    // Settings of an earlier export must not cut the video or its sound.
-    editor.exportConfig.addAll({
-      'selected': true,
-      'omitAudio': true,
-      'codec': 'HEVC',
-    });
-    await tester.tap(find.widgetWithText(FilledButton, 'Upload'));
-    await tester.pumpAndSettle();
-    final (id, video, options) = youTube.uploads.single;
-    expect(id, 'project-1');
-    expect(video.title, 'My tutorial');
-    expect(video.about, 'What you learn.');
-    expect(video.tags, ['flutter', 'screen recording']);
-    expect(video.visibility, YouTubeVisibility.onlyMe);
-    expect(video.madeForKids, false);
-    expect(
-      [options.hevc, options.rangeJson, options.omitAudio, options.height],
-      [false, null, null, 1080],
-    );
-    expect(find.text('Uploaded to YouTube'), findsOneWidget);
-    expect(find.textContaining('My channel'), findsOneWidget);
-    await tester.tap(find.text('Open on YouTube'));
-    expect(youTube.opened.single, (YouTubePage.video, 'abc'));
-  });
-
-  testWidgets('sends the chosen visibility and audience', (tester) async {
-    await show(tester);
-    await tester.tap(find.text('Private · only you'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Public · everyone').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(CheckboxListTile));
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Upload'));
-    await tester.pumpAndSettle();
-    expect(youTube.uploads.single.$2.visibility, YouTubeVisibility.everyone);
-    expect(youTube.uploads.single.$2.madeForKids, true);
-  });
-
-  testWidgets('schedules for the chosen time', (tester) async {
-    await show(tester);
-    await tester.tap(find.text('Private · only you'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Scheduled · public at a chosen time').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.schedule_rounded));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('OK'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('OK'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Upload'));
-    await tester.pumpAndSettle();
-    final video = youTube.uploads.single.$2;
-    final tomorrow = DateUtils.dateOnly(DateTime.now())
-        .add(const Duration(days: 1, hours: 18));
-    expect(video.visibility, YouTubeVisibility.scheduled);
-    expect(video.publishAtMs, tomorrow.millisecondsSinceEpoch);
-    expect(find.textContaining('Private now. Public from'), findsOneWidget);
-  });
-
-  testWidgets('a thumbnail problem does not hide the finished upload', (
-    tester,
-  ) async {
-    youTube
-      ..thumbnailProblem = 'Verify your phone number.'
-      ..link = YouTubeLink(videoId: 'old');
-    await show(tester);
-    expect(find.textContaining('already on YouTube'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Upload'));
-    await tester.pumpAndSettle();
-    expect(find.text('Uploaded to YouTube'), findsOneWidget);
-    expect(find.textContaining('Verify your phone number.'), findsOneWidget);
   });
 
   group('The YouTube page', () {
@@ -655,12 +542,11 @@ void main() {
         visibility: YouTubeVisibility.scheduled,
         publishAtMs: now.add(const Duration(days: 1)).millisecondsSinceEpoch,
       );
-      await open(tester, YouTubeLinkCard('project-1', upload: () => again++));
+      await open(tester, YouTubeLinkCard('project-1', again: () => again++));
       expect(find.text('Scheduled on YouTube'), findsOneWidget);
       expect(find.text('Already on YouTube'), findsNothing);
       expect(find.textContaining('Public from'), findsOneWidget);
       expect(find.text('Change time'), findsOneWidget);
-      expect(find.text('Upload to YouTube'), findsNothing);
       await tester.tap(find.byTooltip('More'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Upload again…'));
@@ -669,16 +555,15 @@ void main() {
 
       youTube.link!.publishAtMs = now.millisecondsSinceEpoch - 1000;
       await tester.pumpWidget(const SizedBox());
-      await open(tester, YouTubeLinkCard('project-1', upload: () => again++));
+      await open(tester, YouTubeLinkCard('project-1', again: () => again++));
       expect(find.text('Already on YouTube'), findsOneWidget);
       expect(find.text('Change time'), findsNothing);
-      expect(find.text('Upload to YouTube'), findsNothing);
     });
 
     testWidgets('can be linked, is shown, and can be forgotten', (
       tester,
     ) async {
-      await open(tester, YouTubeLinkCard('project-1', upload: () => again++));
+      await open(tester, YouTubeLinkCard('project-1', again: () => again++));
       await tester.tap(find.textContaining('Add its link'));
       await tester.pumpAndSettle();
       await tester.enterText(
@@ -699,117 +584,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(youTube.link, null);
       expect(find.textContaining('Add its link'), findsOneWidget);
-      expect(find.text('Upload to YouTube'), findsOneWidget);
-    });
-  });
-
-  testWidgets('shows both steps and stays open until cancelled', (
-    tester,
-  ) async {
-    youTube.pending = Completer();
-    await show(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Upload'));
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump();
-    expect(find.textContaining('Step 1 of 2'), findsOneWidget);
-    expect(find.textContaining('25%'), findsOneWidget);
-    youTube.progress = YouTubeProgress(
-      stage: YouTubeStage.uploading,
-      fraction: .5,
-    );
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump();
-    expect(find.textContaining('Step 2 of 2'), findsOneWidget);
-    expect(find.text('Close'), findsNothing);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(youTube.uploadCancels, 1);
-    expect(find.widgetWithText(FilledButton, 'Upload'), findsOneWidget);
-  });
-
-  testWidgets('a failure shows its reason and a lost connection', (
-    tester,
-  ) async {
-    await show(tester);
-    youTube
-      ..failure = PlatformException(
-        code: 'Google ended the connection. Connect YouTube again.',
-        message: 'MediaFailure',
-      )
-      ..connected = false;
-    await tester.tap(find.widgetWithText(FilledButton, 'Upload'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Google ended the connection'), findsOneWidget);
-    expect(find.text('Open Settings'), findsOneWidget);
-  });
-
-  testWidgets('does not start what YouTube would refuse', (tester) async {
-    await show(tester, name: 'a' * 101);
-    expect(find.textContaining('101 characters'), findsOneWidget);
-    expect(button(tester, 'Upload').onPressed, null);
-  });
-
-  group('Project panel', () {
-    Future<void> panel(
-      WidgetTester tester,
-      EditorController editor,
-      Future<void> Function()? onYouTube,
-    ) async {
-      addTearDown(editor.dispose);
-      tester.view.physicalSize = const Size(400, 1400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [youTubeApiProvider.overrideWithValue(youTube)],
-          child: MaterialApp(
-            home: Scaffold(
-              body: SourceBrowser(
-                editor,
-                (_) {},
-                initialTab: 1,
-                onYouTube: onYouTube,
-                onYouTubeThumbnail: onYouTube == null ? null : () {},
-                youTubeCard: onYouTube == null
-                    ? null
-                    : (upload) => YouTubeLinkCard('project-1', upload: upload),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
-    }
-
-    testWidgets('saves what is being typed before the upload', (tester) async {
-      final editor = editorWith();
-      var title = '';
-      await panel(tester, editor, () async => title = editor.project['name']);
-      await tester.enterText(find.byType(TextField).first, 'New title');
-      await tester.enterText(find.byType(TextField).last, 'swift');
-      await tester.tap(find.text('Upload to YouTube'));
-      await tester.pumpAndSettle();
-      expect(title, 'New title');
-      expect(editor.projectTags, contains('swift'));
-    });
-
-    testWidgets('offers its own thumbnail to YouTube', (tester) async {
-      const label = 'Use this thumbnail on YouTube';
-      await panel(tester, editorWith(), () async {});
-      expect(find.text(label), findsNothing);
-      await panel(tester, editorWith(thumbnail: true), () async {});
-      expect(find.text(label), findsOneWidget);
-    });
-
-    testWidgets('has no button where YouTube is not supported', (tester) async {
-      await panel(tester, editorWith(), null);
-      expect(find.text('Upload to YouTube'), findsNothing);
-    });
-
-    testWidgets('needs something to upload', (tester) async {
-      await panel(tester, editorWith(duration: 0), () async {});
-      expect(button(tester, 'Upload to YouTube').onPressed, null);
     });
   });
 }

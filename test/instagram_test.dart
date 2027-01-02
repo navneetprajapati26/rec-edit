@@ -5,16 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:recedit/core/widgets/brand_logo.dart';
-import 'package:recedit/features/editor/presentation/controllers/editor_controller.dart';
-import 'package:recedit/features/editor/presentation/widgets/panels.dart';
 import 'package:recedit/features/instagram/domain/instagram_rules.dart';
 import 'package:recedit/features/instagram/presentation/controllers/instagram_controller.dart';
 import 'package:recedit/features/instagram/presentation/widgets/instagram_card.dart';
-import 'package:recedit/features/instagram/presentation/widgets/instagram_dialog.dart';
 import 'package:recedit/features/instagram/presentation/widgets/instagram_settings.dart';
 import 'package:recedit/generated/recorder.g.dart';
-
-import 'youtube_test.dart' show editorWith;
 
 class FakeInstagram extends Fake implements InstagramApi {
   bool hasApp = true, connected = true;
@@ -121,34 +116,6 @@ void main() {
     await tester.pump();
     await tester.pump();
   }
-
-  Future<EditorController> dialog(
-    WidgetTester tester, {
-    int duration = 60000,
-    void Function(EditorController)? change,
-  }) async {
-    final editor = editorWith(duration: duration);
-    addTearDown(editor.dispose);
-    change?.call(editor);
-    await pump(
-      tester,
-      Builder(
-        builder: (context) => InstagramDialog(
-          editor,
-          openSettings: () => showDialog<void>(
-            context: context,
-            builder: (_) => const Dialog(
-              child: SingleChildScrollView(child: InstagramSettings()),
-            ),
-          ),
-        ),
-      ),
-    );
-    return editor;
-  }
-
-  FilledButton button(WidgetTester tester, String label) =>
-      tester.widget(find.widgetWithText(FilledButton, label));
 
   Future<void> press(WidgetTester tester, Finder finder) async {
     await tester.ensureVisible(finder);
@@ -262,159 +229,23 @@ void main() {
     expect(find.text('Connect your account'), findsOneWidget);
   });
 
-  testWidgets('sends the user to Settings first and follows the connection', (
-    tester,
-  ) async {
-    instagram.connected = false;
-    await dialog(tester);
-    await tester.tap(find.text('Open Settings'));
-    await tester.pumpAndSettle();
-    await press(tester, find.widgetWithText(FilledButton, 'Connect Instagram'));
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
-    expect(button(tester, 'Publish Reel').onPressed, isNotNull);
-  });
-
-  testWidgets('publishes the caption and the chosen cover', (tester) async {
-    await dialog(tester, change: (e) => e.position = 12000);
-    expect(find.textContaining('can see the Reel at once'), findsOneWidget);
-    expect(find.textContaining('not upright'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'My caption');
-    await press(tester, find.text('First picture'));
-    await press(tester, find.textContaining('Picture at').last);
-    await tester.tap(find.text('Publish Reel'));
-    await tester.pumpAndSettle();
-    final (id, reel, options) = instagram.sent.single;
-    expect(
-      (id, reel.caption, reel.coverMs),
-      ('project-1', 'My caption', 12000),
+  testWidgets('links a Reel, shows it and forgets it', (tester) async {
+    var opened = 0;
+    await pump(tester, InstagramCard('project-1', again: () => opened++));
+    await press(tester, find.text('Already on Instagram? Add its link'));
+    await tester.enterText(
+      find.byType(TextField).last,
+      'https://www.instagram.com/reel/ABCdef123/',
     );
-    expect((options.height, options.fps, options.hevc), (1080, 30, false));
-    expect(find.text('Published on Instagram'), findsOneWidget);
-    expect(
-      find.text('https://www.instagram.com/reel/ABCdef123/'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Open Instagram'));
-    expect(instagram.opened, [InstagramPage.post]);
-  });
-
-  testWidgets('does not start what Instagram would refuse', (tester) async {
-    await dialog(tester, duration: 2000);
-    expect(button(tester, 'Publish Reel').onPressed, null);
-    expect(find.textContaining('at least 3 seconds'), findsOneWidget);
-  });
-
-  testWidgets('shows the steps, and cannot be cancelled while publishing', (
-    tester,
-  ) async {
-    instagram.pending = Completer();
-    await dialog(tester);
-    await tester.tap(find.text('Publish Reel'));
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump();
-    expect(find.textContaining('Step 1 of 3'), findsOneWidget);
-    instagram.progress = InstagramProgress(
-      stage: InstagramStage.publishing,
-      fraction: 0,
-    );
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump();
-    TextButton cancel() =>
-        tester.widget(find.widgetWithText(TextButton, 'Cancel'));
-    expect(cancel().onPressed, null);
-    instagram.progress = InstagramProgress(
-      stage: InstagramStage.processing,
-      fraction: 0,
-    );
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump();
-    expect(find.textContaining('Step 3 of 3'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(instagram.cancels, 1);
-    expect(button(tester, 'Publish Reel').onPressed, isNotNull);
-  });
-
-  testWidgets('a failure shows its reason and a lost connection', (
-    tester,
-  ) async {
-    await dialog(tester);
-    instagram
-      ..failure = PlatformException(
-        code: 'Meta ended the connection.',
-        message: 'MediaFailure',
-      )
-      ..connected = false;
-    await tester.tap(find.text('Publish Reel'));
-    await tester.pumpAndSettle();
-    expect(find.text('Meta ended the connection.'), findsOneWidget);
-    expect(find.text('Open Settings'), findsOneWidget);
-  });
-
-  group('Project panel', () {
-    Future<void> panel(
-      WidgetTester tester,
-      EditorController editor,
-      Future<void> Function()? open,
-    ) {
-      addTearDown(editor.dispose);
-      return pump(
-        tester,
-        SourceBrowser(
-          editor,
-          (_) {},
-          initialTab: 1,
-          onInstagram: open,
-          instagramCard: open == null
-              ? null
-              : (publish) => InstagramCard('project-1', publish: publish),
-        ),
-        size: const Size(400, 1400),
-      );
-    }
-
-    testWidgets('saves what is being typed before publishing', (tester) async {
-      final editor = editorWith();
-      var title = '';
-      await panel(tester, editor, () async => title = editor.project['name']);
-      await tester.enterText(find.byType(TextField).first, 'New title');
-      await tester.tap(find.text('Publish to Instagram'));
-      await tester.pumpAndSettle();
-      expect(title, 'New title');
-    });
-
-    testWidgets('has no button where it is not supported', (tester) async {
-      await panel(tester, editorWith(), null);
-      expect(find.text('Publish to Instagram'), findsNothing);
-    });
-
-    testWidgets('needs something to publish', (tester) async {
-      await panel(tester, editorWith(duration: 0), () async {});
-      expect(button(tester, 'Publish to Instagram').onPressed, null);
-    });
-
-    testWidgets('links a Reel, shows it and forgets it', (tester) async {
-      var opened = 0;
-      await panel(tester, editorWith(), () async => opened++);
-      await press(tester, find.text('Already on Instagram? Add its link'));
-      await tester.enterText(
-        find.byType(TextField).last,
-        'https://www.instagram.com/reel/ABCdef123/',
-      );
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      expect(find.text('Already on Instagram'), findsOneWidget);
-      // Not twice by mistake, but still possible on purpose.
-      expect(find.text('Publish to Instagram'), findsNothing);
-      await press(tester, find.byTooltip('More'));
-      await press(tester, find.text('Publish again…'));
-      expect(opened, 1);
-      await press(tester, find.byTooltip('More'));
-      await press(tester, find.text('Forget it here (the Reel stays)'));
-      expect(instagram.post, null);
-      expect(find.text('Already on Instagram'), findsNothing);
-      expect(find.text('Publish to Instagram'), findsOneWidget);
-    });
+    expect(find.text('Already on Instagram'), findsOneWidget);
+    await press(tester, find.byTooltip('More'));
+    await press(tester, find.text('Publish again…'));
+    expect(opened, 1);
+    await press(tester, find.byTooltip('More'));
+    await press(tester, find.text('Forget it here (the Reel stays)'));
+    expect(instagram.post, null);
+    expect(find.text('Already on Instagram'), findsNothing);
   });
 }

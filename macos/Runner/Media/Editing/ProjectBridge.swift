@@ -7,6 +7,7 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   weak var window: NSWindow?
   weak var youTube: YouTubeBridge?
   weak var instagram: InstagramBridge?
+  weak var linkedIn: LinkedInBridge?
   private let storage = ProjectStorageService.shared
   private let uploads = VisualUploadService()
   private let sampler = FrameSampler()
@@ -68,6 +69,9 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   func manage(id: String, action: LibraryAction, name: String) async throws -> String {
     if editor?.project.id == id && action != .rename && action != .reveal {
       throw MediaFailure("Close this project first.")
+    }
+    if UploadMovie.isBeingMade(id) && action != .rename && action != .reveal {
+      throw MediaFailure("The video of this project is being made for an upload. Wait for it, or cancel the upload.")
     }
     let result = try await storage.manage(id,action: action,name: name)
     if action == .reveal { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: result)]) }
@@ -210,11 +214,25 @@ final class ProjectBridge: @preconcurrency ProjectApi {
     await cache.cancel()
   }
 
+  /// An upload that stops in the middle is lost, so the user decides.
+  private func stopsUploads() async -> Bool {
+    guard youTube?.uploading == true || instagram?.uploading == true || linkedIn?.uploading == true else { return true }
+    let alert = NSAlert()
+    alert.messageText = "A video is still uploading"
+    alert.informativeText = "Quitting stops the upload. Videos that are already online stay there."
+    alert.addButton(withTitle: "Keep Uploading")
+    alert.addButton(withTitle: "Stop and Quit")
+    let answer = if let window, window.attachedSheet == nil { await alert.beginSheetModal(for: window) } else { alert.runModal() }
+    return answer == .alertSecondButtonReturn
+  }
+
   func allowExit() async -> Bool {
+    guard await stopsUploads() else { return false }
     do {
       try? await mcp.stopServer()
       await youTube?.stop()
       await instagram?.stop()
+      await linkedIn?.stop()
       analysis.cancel()
       speech.cancel()
       guard let editor else { return true }
@@ -321,28 +339,15 @@ final class ProjectBridge: @preconcurrency ProjectApi {
   }
   func cancelExport() async { editor?.export?.cancel() }
 
-  /// Renders the open project into a temporary file. It does not count as an export of the project.
-  func render(_ id: String, options: ExportOptions, to url: URL, indexFirst: Bool = false) async throws {
-    guard let editor, editor.project.id == id, !editor.previewing, editor.export == nil else {
-      throw MediaFailure("Editor unavailable or already exporting.")
-    }
+  /// What the open project shows now, for an upload in the background.
+  func movieForUpload(_ id: String) async throws -> UploadMovie {
+    guard let editor, editor.project.id == id, !editor.previewing else { throw MediaFailure("Open the project first.") }
     guard !editor.timeline.isEmpty, editor.timeline.duration > .zero else {
       throw MediaFailure("Add at least one clip to the timeline first.")
     }
-    let job = MovieExport()
-    job.indexFirst = indexFirst
-    editor.export = job
-    defer { editor.export = nil }
-    editor.player.pause()
     try await editor.flush()
-    let (timeline, edit) = (editor.timeline, editor.project.edit)
-    _ = try await withTaskCancellationHandler {
-      try await job.write(timeline, edit: edit, options: options, to: url)
-    } onCancel: {
-      job.cancel()
-    }
+    return UploadMovie(id, editor.timeline, editor.project.edit)
   }
-  var renderProgress: Double { editor?.export?.progress ?? 0 }
 
   // Phase 10: Multi-clip projects & asset pool
   func createEmptyProject(name: String, layoutJson: String?, scriptText: String?) async throws -> String {
@@ -678,6 +683,13 @@ final class ProjectBridge: @preconcurrency ProjectApi {
       editor.updateMetadata(name: name, description: description, tags: tags)
     }
     return try updated.jsonString()
+  }
+
+  func setPublishTexts(id: String, json: String?) async throws {
+    let texts = try json.map(PublishTexts.init(json:))
+    if let editor, editor.project.id == id { try await editor.flush() }
+    try await storage.setPublishTexts(id, texts)
+    if let editor, editor.project.id == id { editor.updatePublishTexts(texts) }
   }
 
   func beginThumbnailUpload(projectId: String, mimeType: String, expectedBytes: Int64) async throws -> String {

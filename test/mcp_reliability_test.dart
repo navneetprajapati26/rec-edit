@@ -1356,6 +1356,9 @@ void main() {
                   ],
                 },
                 'call_tool' => {'arguments': known['arguments']},
+                'update_publish_texts' => {
+                  'linkedIn': {'text': 'Hello.'},
+                },
                 _ => const <String, dynamic>{},
               };
               for (final detail in [null, 'full']) {

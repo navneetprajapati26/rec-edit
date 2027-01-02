@@ -17,7 +17,7 @@ final instagramPostProvider = FutureProvider.autoDispose
       retry: (_, _) => null,
     );
 
-/// Shared by Settings and the dialog. It lives while one of them is shown or something runs.
+/// Shared by Settings and the Publish tab. It lives while one of them is shown or something runs.
 final instagramProvider =
     NotifierProvider.autoDispose<InstagramNotifier, InstagramState>(
       InstagramNotifier.new,
@@ -88,23 +88,27 @@ class InstagramNotifier extends Notifier<InstagramState> {
     InstagramReel reel,
     ExportOptions options,
     Future<void> Function() prepare,
-  ) => _run(InstagramWork.publishing, () async {
-    final clock = Timer.periodic(
-      const Duration(milliseconds: 300),
-      (_) => unawaited(_readProgress()),
-    );
-    ref.onDispose(clock.cancel);
-    try {
-      await prepare();
-      final result = await _api.publishToInstagram(projectId, reel, options);
-      if (!ref.mounted) return;
-      state = state.copyWith(result: result);
-      ref.invalidate(instagramPostProvider(projectId));
-    } finally {
-      clock.cancel();
-      if (ref.mounted) state = state.copyWith(progress: () => null);
-    }
-  });
+  ) {
+    // Nothing of an earlier one may look like the result of this one.
+    if (!state.busy) state = InstagramState(account: state.account);
+    return _run(InstagramWork.publishing, () async {
+      final clock = Timer.periodic(
+        const Duration(milliseconds: 300),
+        (_) => unawaited(_readProgress()),
+      );
+      ref.onDispose(clock.cancel);
+      try {
+        await prepare();
+        final result = await _api.publishToInstagram(projectId, reel, options);
+        if (!ref.mounted) return;
+        state = state.copyWith(result: result);
+        ref.invalidate(instagramPostProvider(projectId));
+      } finally {
+        clock.cancel();
+        if (ref.mounted) state = state.copyWith(progress: () => null);
+      }
+    });
+  }
 
   Future<void> _readProgress() async {
     try {

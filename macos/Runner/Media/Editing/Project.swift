@@ -1049,6 +1049,8 @@ struct MovieProject: Codable {
   var description: String = ""
   var tags: [String] = []
   var customThumbnailPath: String? = nil
+  /// Texts written for one platform only.
+  var publishTexts: PublishTexts?
   /// The primary recording has been turned into assets and clips, so an empty
   /// clip list means the user emptied the timeline. Web projects use the same key.
   var sourcesAdopted = false
@@ -1070,6 +1072,7 @@ struct MovieProject: Codable {
     case width, height, fps, audioRate, channels, firstSampleOffsets, trackOffsets, trackIDs
     case initialLayout, edit, lastExport, exportedAt, legacy, thumbnail, recordingMode, script
     case assets, clips, tracks, groups, assetFolders, description, tags, customThumbnailPath, sourcesAdopted
+    case publishTexts
   }
 
   init(
@@ -1180,6 +1183,8 @@ struct MovieProject: Codable {
     description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
     tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
     customThumbnailPath = try c.decodeIfPresent(String.self, forKey: .customThumbnailPath)
+    // Damaged texts must not keep a project from opening.
+    publishTexts = try? c.decodeIfPresent(PublishTexts.self, forKey: .publishTexts)
     // Projects saved before this marker existed still hold their assets or clips.
     sourcesAdopted = try c.decodeIfPresent(Bool.self, forKey: .sourcesAdopted)
       ?? (version >= 2 && !(assets.isEmpty && clips.isEmpty))

@@ -47,7 +47,7 @@ class YouTubeConnected extends Notifier<bool> {
   void set(bool connected) => state = connected;
 }
 
-/// Shared by Settings, the YouTube page and the dialogs. It lives while one of them is shown or
+/// Shared by Settings, the YouTube page and the Publish tab. It lives while one of them is shown or
 /// something runs.
 final youTubeProvider =
     NotifierProvider.autoDispose<YouTubeNotifier, YouTubeState>(
@@ -123,24 +123,28 @@ class YouTubeNotifier extends Notifier<YouTubeState> {
     YouTubeVideo video,
     ExportOptions options,
     Future<void> Function() prepare,
-  ) => _run(YouTubeWork.uploading, () async {
-    final clock = Timer.periodic(
-      const Duration(milliseconds: 300),
-      (_) => unawaited(_readProgress()),
-    );
-    ref.onDispose(clock.cancel);
-    try {
-      await prepare();
-      final result = await _api.uploadToYouTube(projectId, video, options);
-      if (!ref.mounted) return;
-      state = state.copyWith(result: result);
-      ref.invalidate(youTubeLinkProvider(projectId));
-      ref.invalidate(youTubeChannelProvider);
-    } finally {
-      clock.cancel();
-      if (ref.mounted) state = state.copyWith(progress: () => null);
-    }
-  });
+  ) {
+    // Nothing of an earlier one may look like the result of this one.
+    if (!state.busy) state = YouTubeState(account: state.account);
+    return _run(YouTubeWork.uploading, () async {
+      final clock = Timer.periodic(
+        const Duration(milliseconds: 300),
+        (_) => unawaited(_readProgress()),
+      );
+      ref.onDispose(clock.cancel);
+      try {
+        await prepare();
+        final result = await _api.uploadToYouTube(projectId, video, options);
+        if (!ref.mounted) return;
+        state = state.copyWith(result: result);
+        ref.invalidate(youTubeLinkProvider(projectId));
+        ref.invalidate(youTubeChannelProvider);
+      } finally {
+        clock.cancel();
+        if (ref.mounted) state = state.copyWith(progress: () => null);
+      }
+    });
+  }
 
   Future<void> sendThumbnail(String projectId, String videoId) =>
       _run(YouTubeWork.thumbnail, () async {

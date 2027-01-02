@@ -42,6 +42,7 @@ class PlatformCapabilities {
     this.supportsLoudness = false,
     this.supportsYouTube = false,
     this.supportsInstagram = false,
+    this.supportsLinkedIn = false,
   });
 
   final PlatformKind platform;
@@ -99,6 +100,9 @@ class PlatformCapabilities {
   /// Reels can be published to the user's Instagram account.
   final bool supportsInstagram;
 
+  /// Videos can be posted to the user's LinkedIn profile.
+  final bool supportsLinkedIn;
+
   bool get isWeb => platform == PlatformKind.web;
   bool get isMacOS => platform == PlatformKind.macos;
   bool get isAndroid => platform == PlatformKind.android;
@@ -148,6 +152,7 @@ class PlatformCapabilities {
     'supportsLoudness': supportsLoudness,
     'supportsYouTube': supportsYouTube,
     'supportsInstagram': supportsInstagram,
+    'supportsLinkedIn': supportsLinkedIn,
   };
 }
 

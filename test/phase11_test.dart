@@ -30,6 +30,12 @@ class _FakePhase11Api extends ProjectApi {
   final Map<String, BytesBuilder> _thumbBuffers = {};
   final List<String> deletedAssetIds = [];
   final List<Map<String, dynamic>> metadataUpdates = [];
+  final List<String?> publishTexts = [];
+
+  @override
+  Future<void> setPublishTexts(String id, String? json) async =>
+      publishTexts.add(json);
+
   String? customThumbPath;
   int clearThumbCalls = 0;
   int exportThumbCalls = 0;
@@ -571,6 +577,65 @@ void main() {
         expect(responseSchema(name)['type'], 'object');
       }
       expect(extraTools.containsAll(expectedTools), isTrue);
+    });
+
+    test('each platform gets its own text, and nothing is published', () async {
+      Future<Map<String, dynamic>> write(Map<String, dynamic> args) =>
+          integration.invoke('Test', 'update_publish_texts', {
+            'projectId': _projectId,
+            ...args,
+          });
+      final texts = {
+        'youTube': {
+          'title': 'For YouTube',
+          'tags': ['one', 'One', 'two'],
+        },
+        'instagram': {'caption': 'For Instagram'},
+        'linkedIn': {'text': 'For LinkedIn'},
+      };
+      final preview = await write(texts);
+      expect(preview['preview'], isTrue);
+      expect(preview['proposed']['instagram']['caption'], 'For Instagram');
+      expect(api.publishTexts, isEmpty);
+      expect(editor.project['publishTexts'], null);
+
+      await write({...texts, 'previewOnly': false});
+      expect(jsonDecode(api.publishTexts.single!), {
+        'youTube': {
+          'title': 'For YouTube',
+          'tags': ['one', 'two'],
+        },
+        'instagram': {'caption': 'For Instagram'},
+        'linkedIn': {'text': 'For LinkedIn'},
+      });
+      final read = await integration.invoke('Test', 'get_project_metadata', {
+        'projectId': _projectId,
+      });
+      expect(read['publishTexts']['youTube']['title'], 'For YouTube');
+      expect(read['publishTexts']['linkedIn']['text'], 'For LinkedIn');
+      // Written by nobody, so it still follows the project.
+      expect(
+        read['publishTexts']['youTube']['description'],
+        editor.project['description'] ?? '',
+      );
+
+      final problem = await write({
+        'instagram': {'caption': List.filled(31, '#a').join(' ')},
+      });
+      expect(problem['problems'].keys, contains('instagram'));
+      await write({
+        'useProjectText': ['youTube', 'instagram', 'linkedIn'],
+        'previewOnly': false,
+      });
+      expect(api.publishTexts.last, null);
+      await expectLater(write({}), throwsFormatException);
+      await expectLater(
+        write({
+          ...texts,
+          'revision': editor.revision + 1,
+        }),
+        throwsFormatException,
+      );
     });
 
     test('folder CRUD and asset move/update/delete enforce previewOnly and clip guards', () async {

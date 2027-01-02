@@ -1070,6 +1070,11 @@
     "Create proposals (preview) or Manage and save projects (apply)"
   ],
   [
+    "update_publish_texts",
+    "Preview or write what each platform gets when the user publishes this project: YouTube title, description and tags; Instagram caption; LinkedIn title and post text. Write each one in the style of its platform. Only the platforms and fields you pass change; a field nobody wrote follows the project title, description and tags. Returns the texts of all platforms and any problems. It never publishes: the user checks the texts and uploads in the Publish tab. Mac app only. Preview only by default.",
+    "Create proposals (preview) or Manage and save projects (apply)"
+  ],
+  [
     "update_track",
     "Rename a track, or lock, hide, mute, solo, recolor or resize it. Clips on a locked track cannot be edited until it is unlocked. Preview only by default: set previewOnly false to apply in one undo step.",
     "Create proposals (preview) or Manage project assets, clips & groups (apply)"

@@ -9,6 +9,8 @@ final class YouTubeBridge: @preconcurrency YouTubeApi {
   private var signIn: Task<Void, Error>?
   private var work: Task<YouTubeUpload, Error>?
   private var thumbnail: Task<Void, Error>?
+  private var movie: UploadMovie?
+  var uploading: Bool { work != nil }
   private let storage = ProjectStorageService.shared
   private var stage = YouTubeStage.idle
   private let sent = OSAllocatedUnfairLock(initialState: 0.0)
@@ -65,6 +67,7 @@ final class YouTubeBridge: @preconcurrency YouTubeApi {
     work = task
     defer {
       work = nil
+      movie = nil
       stage = .idle
     }
     do { return try await task.value } catch is CancellationError { return nil }
@@ -73,6 +76,9 @@ final class YouTubeBridge: @preconcurrency YouTubeApi {
   private func upload(_ id: String, _ video: YouTubeVideo, _ options: ExportOptions) async throws -> YouTubeUpload {
     sent.withLock { $0 = 0 }
     stage = .rendering
+    // First, so that what the user does from here on does not change it.
+    let source = try await projects.movieForUpload(id)
+    movie = source
     // Finds an ended connection before the long part.
     _ = try await google.accessToken()
     // Read now, so that the picture is the one the user saw when pressing Upload.
@@ -82,13 +88,13 @@ final class YouTubeBridge: @preconcurrency YouTubeApi {
     try? FileManager.default.removeItem(at: folder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
-    let movie = folder.appendingPathComponent("video.mp4")
-    try await projects.render(id, options: options, to: movie)
+    let file = folder.appendingPathComponent("video.mp4")
+    try await source.write(to: file, options: options)
     try Task.checkCancellation()
 
     stage = .uploading
     let uploader = YouTubeUploader { [google] in try await google.accessToken() }
-    let saved = try await uploader.upload(movie, details: YouTubeUploader.details(video)) { [sent] fraction in
+    let saved = try await uploader.upload(file, details: YouTubeUploader.details(video)) { [sent] fraction in
       sent.withLock { $0 = fraction }
     }
     let (visibility, publishAtMs) = YouTubeUploader.visibility(saved.status)
@@ -148,7 +154,8 @@ final class YouTubeBridge: @preconcurrency YouTubeApi {
   }
 
   func youTubeProgress() throws -> YouTubeProgress {
-    YouTubeProgress(stage: stage, fraction: stage == .rendering ? projects.renderProgress : sent.withLock { $0 })
+    guard stage == .rendering else { return YouTubeProgress(stage: stage, fraction: sent.withLock { $0 }) }
+    return YouTubeProgress(stage: movie?.waiting == true ? .waiting : .rendering, fraction: movie?.progress ?? 0)
   }
 
   func cancelYouTubeUpload() throws {

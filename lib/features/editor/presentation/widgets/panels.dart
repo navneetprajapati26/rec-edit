@@ -158,33 +158,29 @@ class SourceBrowser extends StatefulWidget {
     super.key,
     this.assetsPanel,
     this.initialTab = 0,
-    this.onYouTube,
     this.onYouTubeThumbnail,
-    this.youTubeCard,
-    this.onInstagram,
-    this.instagramCard,
+    this.publishPanel,
+    this.publishing = false,
   });
   final EditorController e;
   final ValueChanged<String> open;
   final Widget? assetsPanel;
   final int initialTab;
 
-  /// Opens the YouTube upload. Null where it is not supported.
-  final Future<void> Function()? onYouTube;
+  /// Gives a video on YouTube the project's thumbnail. Null where it is not supported.
   final VoidCallback? onYouTubeThumbnail;
 
-  /// The upload button and the project's video on YouTube. Gets null while uploading is not possible.
-  final Widget Function(VoidCallback? upload)? youTubeCard;
+  /// The Publish tab. Null where publishing is not supported.
+  final Widget? publishPanel;
 
-  /// The same for a Reel on Instagram.
-  final Future<void> Function()? onInstagram;
-  final Widget Function(VoidCallback? publish)? instagramCard;
+  /// Something uploads, which that tab shows from outside too.
+  final bool publishing;
   @override
   State<SourceBrowser> createState() => _SourceBrowserState();
 }
 
 class _SourceBrowserState extends State<SourceBrowser> {
-  late int _tab = widget.assetsPanel != null ? widget.initialTab : 1;
+  late int _tab = widget.initialTab;
 
   late final TextEditingController _titleController = TextEditingController();
   late final TextEditingController _descriptionController =
@@ -221,7 +217,8 @@ class _SourceBrowserState extends State<SourceBrowser> {
   @override
   void didUpdateWidget(covariant SourceBrowser oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.assetsPanel == null && _tab == 0) {
+    if ((widget.assetsPanel == null && _tab == 0) ||
+        (widget.publishPanel == null && _tab == 2)) {
       _tab = 1;
     }
     _syncFromEditor(force: widget.e.id != _lastSyncedProjectId);
@@ -360,8 +357,8 @@ class _SourceBrowserState extends State<SourceBrowser> {
     return true;
   }
 
-  /// Saves what is still being typed, so the upload gets the newest text.
-  Future<void> _upload(Future<void> Function()? open) async {
+  /// Saves what is still being typed, so the Publish tab shows the newest text.
+  Future<void> _saveTyped() async {
     _titleDebounce?.cancel();
     _descriptionDebounce?.cancel();
     await _persistTitle();
@@ -373,7 +370,6 @@ class _SourceBrowserState extends State<SourceBrowser> {
     ]);
     _tagController.clear();
     if (!_listEquals(tags, widget.e.projectTags)) await _persistTags(tags);
-    if (mounted) await open?.call();
   }
 
   void _removeTag(String tag) {
@@ -873,27 +869,16 @@ class _SourceBrowserState extends State<SourceBrowser> {
             ],
           ),
         ),
-        if (widget.youTubeCard case final card?) ...[
-          const SizedBox(height: 10),
-          card(
-            e.blocked || e.duration == 0
-                ? null
-                : () => unawaited(_upload(widget.onYouTube)),
-          ),
-        ],
-        if (widget.instagramCard case final card?) ...[
-          const SizedBox(height: 10),
-          card(
-            e.blocked || e.duration == 0
-                ? null
-                : () => unawaited(_upload(widget.onInstagram)),
-          ),
-        ],
       ],
     );
   }
 
-  Widget _tabButton(int index, IconData icon, String label) {
+  Widget _tabButton(
+    int index,
+    IconData icon,
+    String label, {
+    bool busy = false,
+  }) {
     final active = _tab == index;
     return Expanded(
       child: Material(
@@ -903,19 +888,28 @@ class _SourceBrowserState extends State<SourceBrowser> {
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
-          onTap: () => setState(() => _tab = index),
+          onTap: () {
+            if (_tab == 1 && index != 1) unawaited(_saveTyped());
+            setState(() => _tab = index);
+          },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  icon,
-                  size: 14,
-                  color: active
-                      ? accent
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+                if (busy)
+                  const SizedBox.square(
+                    dimension: 12,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  Icon(
+                    icon,
+                    size: 14,
+                    color: active
+                        ? accent
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 const SizedBox(width: 5),
                 Flexible(
                   child: Text(
@@ -945,6 +939,7 @@ class _SourceBrowserState extends State<SourceBrowser> {
     _syncFromEditor();
     final hasAssetsTab = widget.assetsPanel != null;
     final showAssets = hasAssetsTab && _tab == 0;
+    final publishPanel = widget.publishPanel;
     final collapse = tool('Collapse sources', Icons.chevron_left, () {
       e.view.browser = false;
       e.refresh();
@@ -953,7 +948,7 @@ class _SourceBrowserState extends State<SourceBrowser> {
       color: Theme.of(context).colorScheme.surface,
       child: Column(
         children: [
-          if (!hasAssetsTab)
+          if (!hasAssetsTab && publishPanel == null)
             PanelBar('Project', actions: [collapse])
           else
             // The tabs name the panel, so they need no title bar above them.
@@ -975,12 +970,24 @@ class _SourceBrowserState extends State<SourceBrowser> {
                       ),
                       child: Row(
                         children: [
-                          _tabButton(0, Icons.video_library_outlined, 'Assets'),
+                          if (hasAssetsTab)
+                            _tabButton(
+                              0,
+                              Icons.video_library_outlined,
+                              'Assets',
+                            ),
                           _tabButton(
                             1,
                             Icons.video_settings_outlined,
                             'Project',
                           ),
+                          if (publishPanel != null)
+                            _tabButton(
+                              2,
+                              Icons.upload_rounded,
+                              'Publish',
+                              busy: widget.publishing,
+                            ),
                         ],
                       ),
                     ),
@@ -990,7 +997,11 @@ class _SourceBrowserState extends State<SourceBrowser> {
               ),
             ),
           Expanded(
-            child: showAssets ? widget.assetsPanel! : _buildProjectTab(e),
+            child: showAssets
+                ? widget.assetsPanel!
+                : _tab == 2 && publishPanel != null
+                ? publishPanel
+                : _buildProjectTab(e),
           ),
         ],
       ),

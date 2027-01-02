@@ -1,0 +1,149 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/theme/desktop.dart';
+import '../../../../core/widgets/dialogs.dart';
+import '../../../../generated/recorder.g.dart';
+import '../../../youtube/presentation/widgets/youtube_time.dart';
+import '../controllers/linkedin_controller.dart';
+
+/// In the Publish tab: the project's post, or a way to add its link.
+class LinkedInCard extends ConsumerWidget {
+  const LinkedInCard(this.projectId, {required this.again, super.key});
+  final String projectId;
+
+  /// Chooses it once more. Null while that is not possible.
+  final VoidCallback? again;
+
+  Future<void> _change(BuildContext context, WidgetRef ref, String? url) async {
+    try {
+      await ref.read(linkedInApiProvider).setLinkedInPost(projectId, url);
+      if (context.mounted) ref.invalidate(linkedInPostProvider(projectId));
+    } catch (error) {
+      if (context.mounted) message(context, error);
+    }
+  }
+
+  Future<void> _add(BuildContext context, WidgetRef ref) async {
+    final text = await askName(context, 'Paste the link of the post', '');
+    if (text != null && context.mounted) {
+      await _change(context, ref, text.trim());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final answer = ref.watch(linkedInPostProvider(projectId));
+    if (!answer.hasValue && !answer.hasError) return const SizedBox.shrink();
+    final post = answer.value;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (post == null) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => _add(context, ref),
+              child: const Text(
+                'Already on LinkedIn? Add its link',
+                style: TextStyle(fontSize: 12),
+              ),
+            ),
+          ),
+        ] else
+          _card(context, ref, post),
+      ],
+    );
+  }
+
+  Widget _card(BuildContext context, WidgetRef ref, LinkedInPost post) {
+    final colors = Theme.of(context).colorScheme;
+    final url = post.url;
+    final details = [
+      if (post.publishedMs case final time?)
+        'Posted ${youTubeTime(context, time)}',
+      ?post.name,
+    ].join(' · ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.check_circle_rounded,
+              size: 16,
+              color: colors.legible(success),
+            ),
+            const SizedBox(width: 6),
+            const Flexible(
+              child: Text(
+                'Already on LinkedIn',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+        if (url != null) ...[
+          const SizedBox(height: 6),
+          SelectableText(url, style: const TextStyle(fontSize: 12)),
+        ],
+        if (details.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            details,
+            style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant),
+          ),
+        ],
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 4,
+          children: [
+            if (url == null)
+              TextButton(
+                onPressed: () => _add(context, ref),
+                child: const Text('Add link'),
+              )
+            else ...[
+              TextButton(
+                onPressed: () async {
+                  try {
+                    await ref
+                        .read(linkedInApiProvider)
+                        .openLinkedInPage(LinkedInPage.post, url);
+                  } catch (error) {
+                    if (context.mounted) message(context, error);
+                  }
+                },
+                child: const Text('Open'),
+              ),
+              TextButton(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: url));
+                  if (context.mounted) message(context, 'Link copied');
+                },
+                child: const Text('Copy link'),
+              ),
+            ],
+            PopupMenuButton<VoidCallback>(
+              tooltip: 'More',
+              icon: const Icon(Icons.more_horiz_rounded, size: 18),
+              onSelected: (action) => action(),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: again,
+                  enabled: again != null,
+                  child: const Text('Post again…'),
+                ),
+                PopupMenuItem(
+                  value: () => _change(context, ref, null),
+                  child: const Text('Forget it here (the post stays)'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}

@@ -406,10 +406,12 @@ enum class YouTubeVisibility(val raw: Int) {
   }
 }
 
+/** Waiting means that another movie is being made first. */
 enum class YouTubeStage(val raw: Int) {
   IDLE(0),
-  RENDERING(1),
-  UPLOADING(2);
+  WAITING(1),
+  RENDERING(2),
+  UPLOADING(3);
 
   companion object {
     private val pigeonValues = values()
@@ -436,12 +438,14 @@ enum class YouTubePage(val raw: Int) {
   }
 }
 
+/** Waiting means that another movie is being made first. */
 enum class InstagramStage(val raw: Int) {
   IDLE(0),
-  RENDERING(1),
-  UPLOADING(2),
-  PROCESSING(3),
-  PUBLISHING(4);
+  WAITING(1),
+  RENDERING(2),
+  UPLOADING(3),
+  PROCESSING(4),
+  PUBLISHING(5);
 
   companion object {
     private val pigeonValues = values()
@@ -463,6 +467,53 @@ enum class InstagramPage(val raw: Int) {
     private val pigeonValues = values()
 
     fun ofRaw(raw: Int): InstagramPage? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+/** Waiting means that another movie is being made first. */
+enum class LinkedInStage(val raw: Int) {
+  IDLE(0),
+  WAITING(1),
+  RENDERING(2),
+  UPLOADING(3),
+  PROCESSING(4),
+  PUBLISHING(5);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): LinkedInStage? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+enum class LinkedInAudience(val raw: Int) {
+  ANYONE(0),
+  CONNECTIONS(1);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): LinkedInAudience? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+/** Pages that open in the browser. */
+enum class LinkedInPage(val raw: Int) {
+  CREATE_PAGE(0),
+  CREATE_APP(1),
+  APPS(2),
+  POST(3);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): LinkedInPage? {
       return pigeonValues.getOrNull(raw)
     }
   }
@@ -2332,6 +2383,199 @@ data class InstagramPost (
     return "InstagramPost(url=$url, username=$username, publishedMs=$publishedMs)"
   }
 }
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class LinkedInAccount (
+  /** The user's own LinkedIn app was added. Its secret never comes here. */
+  val hasApp: Boolean,
+  val connected: Boolean,
+  val name: String? = null,
+  /** When LinkedIn ends the connection. In the past when it has ended. */
+  val expiresMs: Long? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): LinkedInAccount {
+      val hasApp = pigeonVar_list[0] as Boolean
+      val connected = pigeonVar_list[1] as Boolean
+      val name = pigeonVar_list[2] as String?
+      val expiresMs = pigeonVar_list[3] as Long?
+      return LinkedInAccount(hasApp, connected, name, expiresMs)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      hasApp,
+      connected,
+      name,
+      expiresMs,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as LinkedInAccount
+    return RecorderPigeonUtils.deepEquals(this.hasApp, other.hasApp) && RecorderPigeonUtils.deepEquals(this.connected, other.connected) && RecorderPigeonUtils.deepEquals(this.name, other.name) && RecorderPigeonUtils.deepEquals(this.expiresMs, other.expiresMs)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.hasApp)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.connected)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.name)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.expiresMs)
+    return result
+  }
+  override fun toString(): String {
+    return "LinkedInAccount(hasApp=$hasApp, connected=$connected, name=$name, expiresMs=$expiresMs)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class LinkedInDraft (
+  val title: String,
+  val text: String,
+  val audience: LinkedInAudience
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): LinkedInDraft {
+      val title = pigeonVar_list[0] as String
+      val text = pigeonVar_list[1] as String
+      val audience = pigeonVar_list[2] as LinkedInAudience
+      return LinkedInDraft(title, text, audience)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      title,
+      text,
+      audience,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as LinkedInDraft
+    return RecorderPigeonUtils.deepEquals(this.title, other.title) && RecorderPigeonUtils.deepEquals(this.text, other.text) && RecorderPigeonUtils.deepEquals(this.audience, other.audience)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.title)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.text)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.audience)
+    return result
+  }
+  override fun toString(): String {
+    return "LinkedInDraft(title=$title, text=$text, audience=$audience)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class LinkedInProgress (
+  val stage: LinkedInStage,
+  val fraction: Double
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): LinkedInProgress {
+      val stage = pigeonVar_list[0] as LinkedInStage
+      val fraction = pigeonVar_list[1] as Double
+      return LinkedInProgress(stage, fraction)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      stage,
+      fraction,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as LinkedInProgress
+    return RecorderPigeonUtils.deepEquals(this.stage, other.stage) && RecorderPigeonUtils.deepEquals(this.fraction, other.fraction)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.stage)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.fraction)
+    return result
+  }
+  override fun toString(): String {
+    return "LinkedInProgress(stage=$stage, fraction=$fraction)"
+  }
+}
+
+/**
+ * The project's post.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class LinkedInPost (
+  /** Null when LinkedIn made the post but gave no link. */
+  val url: String? = null,
+  val name: String? = null,
+  /** Null for a link that the user added. */
+  val publishedMs: Long? = null,
+  /** Only right after posting: why the project's thumbnail is missing. */
+  val thumbnailProblem: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): LinkedInPost {
+      val url = pigeonVar_list[0] as String?
+      val name = pigeonVar_list[1] as String?
+      val publishedMs = pigeonVar_list[2] as Long?
+      val thumbnailProblem = pigeonVar_list[3] as String?
+      return LinkedInPost(url, name, publishedMs, thumbnailProblem)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      url,
+      name,
+      publishedMs,
+      thumbnailProblem,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as LinkedInPost
+    return RecorderPigeonUtils.deepEquals(this.url, other.url) && RecorderPigeonUtils.deepEquals(this.name, other.name) && RecorderPigeonUtils.deepEquals(this.publishedMs, other.publishedMs) && RecorderPigeonUtils.deepEquals(this.thumbnailProblem, other.thumbnailProblem)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.url)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.name)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.publishedMs)
+    result = 31 * result + RecorderPigeonUtils.deepHash(this.thumbnailProblem)
+    return result
+  }
+  override fun toString(): String {
+    return "LinkedInPost(url=$url, name=$name, publishedMs=$publishedMs, thumbnailProblem=$thumbnailProblem)"
+  }
+}
 private open class RecorderPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -2421,183 +2665,218 @@ private open class RecorderPigeonCodec : StandardMessageCodec() {
         }
       }
       146.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          SystemInformation.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          LinkedInStage.ofRaw(it.toInt())
         }
       }
       147.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          RecorderPermissions.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          LinkedInAudience.ofRaw(it.toInt())
         }
       }
       148.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          CameraDevice.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          LinkedInPage.ofRaw(it.toInt())
         }
       }
       149.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          MicrophoneDevice.fromList(it)
+          SystemInformation.fromList(it)
         }
       }
       150.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          DisplayDevice.fromList(it)
+          RecorderPermissions.fromList(it)
         }
       }
       151.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          WindowDevice.fromList(it)
+          CameraDevice.fromList(it)
         }
       }
       152.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          DeviceInventory.fromList(it)
+          MicrophoneDevice.fromList(it)
         }
       }
       153.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingConfiguration.fromList(it)
+          DisplayDevice.fromList(it)
         }
       }
       154.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingResult.fromList(it)
+          WindowDevice.fromList(it)
         }
       }
       155.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingStatus.fromList(it)
+          DeviceInventory.fromList(it)
         }
       }
       156.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          RecordingError.fromList(it)
+          RecordingConfiguration.fromList(it)
         }
       }
       157.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportOptions.fromList(it)
+          RecordingResult.fromList(it)
         }
       }
       158.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          MediaFolderInfo.fromList(it)
+          RecordingStatus.fromList(it)
         }
       }
       159.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          FolderFile.fromList(it)
+          RecordingError.fromList(it)
         }
       }
       160.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VoiceInfo.fromList(it)
+          ExportOptions.fromList(it)
         }
       }
       161.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VoiceRequest.fromList(it)
+          MediaFolderInfo.fromList(it)
         }
       }
       162.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AudioSpan.fromList(it)
+          FolderFile.fromList(it)
         }
       }
       163.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AudioRequest.fromList(it)
+          VoiceInfo.fromList(it)
         }
       }
       164.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          QuietSection.fromList(it)
+          VoiceRequest.fromList(it)
         }
       }
       165.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeechRequest.fromList(it)
+          AudioSpan.fromList(it)
         }
       }
       166.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeechSegment.fromList(it)
+          AudioRequest.fromList(it)
         }
       }
       167.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeechResult.fromList(it)
+          QuietSection.fromList(it)
         }
       }
       168.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          FrameSample.fromList(it)
+          SpeechRequest.fromList(it)
         }
       }
       169.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PhoneLinkStatus.fromList(it)
+          SpeechSegment.fromList(it)
         }
       }
       170.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          WebcamStatus.fromList(it)
+          SpeechResult.fromList(it)
         }
       }
       171.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          YouTubeAccount.fromList(it)
+          FrameSample.fromList(it)
         }
       }
       172.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          YouTubeChannel.fromList(it)
+          PhoneLinkStatus.fromList(it)
         }
       }
       173.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          YouTubeChannelVideo.fromList(it)
+          WebcamStatus.fromList(it)
         }
       }
       174.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          YouTubeVideo.fromList(it)
+          YouTubeAccount.fromList(it)
         }
       }
       175.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          YouTubeProgress.fromList(it)
+          YouTubeChannel.fromList(it)
         }
       }
       176.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          YouTubeUpload.fromList(it)
+          YouTubeChannelVideo.fromList(it)
         }
       }
       177.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          YouTubeLink.fromList(it)
+          YouTubeVideo.fromList(it)
         }
       }
       178.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          InstagramAccount.fromList(it)
+          YouTubeProgress.fromList(it)
         }
       }
       179.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          InstagramReel.fromList(it)
+          YouTubeUpload.fromList(it)
         }
       }
       180.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          InstagramProgress.fromList(it)
+          YouTubeLink.fromList(it)
         }
       }
       181.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
+          InstagramAccount.fromList(it)
+        }
+      }
+      182.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          InstagramReel.fromList(it)
+        }
+      }
+      183.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          InstagramProgress.fromList(it)
+        }
+      }
+      184.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
           InstagramPost.fromList(it)
+        }
+      }
+      185.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          LinkedInAccount.fromList(it)
+        }
+      }
+      186.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          LinkedInDraft.fromList(it)
+        }
+      }
+      187.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          LinkedInProgress.fromList(it)
+        }
+      }
+      188.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          LinkedInPost.fromList(it)
         }
       }
       else -> super.readValueOfType(type, buffer)
@@ -2673,148 +2952,176 @@ private open class RecorderPigeonCodec : StandardMessageCodec() {
         stream.write(145)
         writeValue(stream, value.raw.toLong())
       }
-      is SystemInformation -> {
+      is LinkedInStage -> {
         stream.write(146)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is RecorderPermissions -> {
+      is LinkedInAudience -> {
         stream.write(147)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is CameraDevice -> {
+      is LinkedInPage -> {
         stream.write(148)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is MicrophoneDevice -> {
+      is SystemInformation -> {
         stream.write(149)
         writeValue(stream, value.toList())
       }
-      is DisplayDevice -> {
+      is RecorderPermissions -> {
         stream.write(150)
         writeValue(stream, value.toList())
       }
-      is WindowDevice -> {
+      is CameraDevice -> {
         stream.write(151)
         writeValue(stream, value.toList())
       }
-      is DeviceInventory -> {
+      is MicrophoneDevice -> {
         stream.write(152)
         writeValue(stream, value.toList())
       }
-      is RecordingConfiguration -> {
+      is DisplayDevice -> {
         stream.write(153)
         writeValue(stream, value.toList())
       }
-      is RecordingResult -> {
+      is WindowDevice -> {
         stream.write(154)
         writeValue(stream, value.toList())
       }
-      is RecordingStatus -> {
+      is DeviceInventory -> {
         stream.write(155)
         writeValue(stream, value.toList())
       }
-      is RecordingError -> {
+      is RecordingConfiguration -> {
         stream.write(156)
         writeValue(stream, value.toList())
       }
-      is ExportOptions -> {
+      is RecordingResult -> {
         stream.write(157)
         writeValue(stream, value.toList())
       }
-      is MediaFolderInfo -> {
+      is RecordingStatus -> {
         stream.write(158)
         writeValue(stream, value.toList())
       }
-      is FolderFile -> {
+      is RecordingError -> {
         stream.write(159)
         writeValue(stream, value.toList())
       }
-      is VoiceInfo -> {
+      is ExportOptions -> {
         stream.write(160)
         writeValue(stream, value.toList())
       }
-      is VoiceRequest -> {
+      is MediaFolderInfo -> {
         stream.write(161)
         writeValue(stream, value.toList())
       }
-      is AudioSpan -> {
+      is FolderFile -> {
         stream.write(162)
         writeValue(stream, value.toList())
       }
-      is AudioRequest -> {
+      is VoiceInfo -> {
         stream.write(163)
         writeValue(stream, value.toList())
       }
-      is QuietSection -> {
+      is VoiceRequest -> {
         stream.write(164)
         writeValue(stream, value.toList())
       }
-      is SpeechRequest -> {
+      is AudioSpan -> {
         stream.write(165)
         writeValue(stream, value.toList())
       }
-      is SpeechSegment -> {
+      is AudioRequest -> {
         stream.write(166)
         writeValue(stream, value.toList())
       }
-      is SpeechResult -> {
+      is QuietSection -> {
         stream.write(167)
         writeValue(stream, value.toList())
       }
-      is FrameSample -> {
+      is SpeechRequest -> {
         stream.write(168)
         writeValue(stream, value.toList())
       }
-      is PhoneLinkStatus -> {
+      is SpeechSegment -> {
         stream.write(169)
         writeValue(stream, value.toList())
       }
-      is WebcamStatus -> {
+      is SpeechResult -> {
         stream.write(170)
         writeValue(stream, value.toList())
       }
-      is YouTubeAccount -> {
+      is FrameSample -> {
         stream.write(171)
         writeValue(stream, value.toList())
       }
-      is YouTubeChannel -> {
+      is PhoneLinkStatus -> {
         stream.write(172)
         writeValue(stream, value.toList())
       }
-      is YouTubeChannelVideo -> {
+      is WebcamStatus -> {
         stream.write(173)
         writeValue(stream, value.toList())
       }
-      is YouTubeVideo -> {
+      is YouTubeAccount -> {
         stream.write(174)
         writeValue(stream, value.toList())
       }
-      is YouTubeProgress -> {
+      is YouTubeChannel -> {
         stream.write(175)
         writeValue(stream, value.toList())
       }
-      is YouTubeUpload -> {
+      is YouTubeChannelVideo -> {
         stream.write(176)
         writeValue(stream, value.toList())
       }
-      is YouTubeLink -> {
+      is YouTubeVideo -> {
         stream.write(177)
         writeValue(stream, value.toList())
       }
-      is InstagramAccount -> {
+      is YouTubeProgress -> {
         stream.write(178)
         writeValue(stream, value.toList())
       }
-      is InstagramReel -> {
+      is YouTubeUpload -> {
         stream.write(179)
         writeValue(stream, value.toList())
       }
-      is InstagramProgress -> {
+      is YouTubeLink -> {
         stream.write(180)
         writeValue(stream, value.toList())
       }
-      is InstagramPost -> {
+      is InstagramAccount -> {
         stream.write(181)
+        writeValue(stream, value.toList())
+      }
+      is InstagramReel -> {
+        stream.write(182)
+        writeValue(stream, value.toList())
+      }
+      is InstagramProgress -> {
+        stream.write(183)
+        writeValue(stream, value.toList())
+      }
+      is InstagramPost -> {
+        stream.write(184)
+        writeValue(stream, value.toList())
+      }
+      is LinkedInAccount -> {
+        stream.write(185)
+        writeValue(stream, value.toList())
+      }
+      is LinkedInDraft -> {
+        stream.write(186)
+        writeValue(stream, value.toList())
+      }
+      is LinkedInProgress -> {
+        stream.write(187)
+        writeValue(stream, value.toList())
+      }
+      is LinkedInPost -> {
+        stream.write(188)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -3468,6 +3775,8 @@ interface ProjectApi {
   suspend fun assetPreviewStatus(): String
   suspend fun closeAssetPreview()
   suspend fun updateProjectMetadata(id: String, name: String?, description: String?, tags: List<String>?): String
+  /** What each platform gets instead of the title, description and tags. Null forgets it all. */
+  suspend fun setPublishTexts(id: String, json: String?)
   suspend fun beginThumbnailUpload(projectId: String, mimeType: String, expectedBytes: Long): String
   suspend fun appendThumbnailChunk(uploadId: String, offset: Long, chunk: ByteArray): Long
   suspend fun commitThumbnailUpload(uploadId: String): String
@@ -4623,6 +4932,27 @@ interface ProjectApi {
         }
       }
       run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.ProjectApi.setPublishTexts$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val idArg = args[0] as String
+            val jsonArg = args[1] as String?
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.setPublishTexts(idArg, jsonArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.ProjectApi.beginThumbnailUpload$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
@@ -5577,6 +5907,233 @@ interface InstagramApi {
             val urlArg = args[1] as String?
             val wrapped: List<Any?> = try {
               api.openInstagramPage(pageArg, urlArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              RecorderPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+    }
+  }
+}
+/** Generated interface from Pigeon that represents a handler of messages from Flutter. */
+interface LinkedInApi {
+  suspend fun linkedInAccount(): LinkedInAccount
+  /** Asks for the id and secret of the user's LinkedIn app in a Mac window. Cancelling changes nothing. */
+  suspend fun enterLinkedInApp(): LinkedInAccount
+  /** Opens LinkedIn's sign-in in the browser and waits for the answer. */
+  suspend fun connectLinkedIn(): LinkedInAccount
+  fun cancelLinkedInSignIn()
+  /** Forgets the connection on this Mac. */
+  suspend fun disconnectLinkedIn(): LinkedInAccount
+  /** Renders the open project and posts it. Null when it was cancelled before posting. */
+  suspend fun postToLinkedIn(projectId: String, draft: LinkedInDraft, options: ExportOptions): LinkedInPost?
+  fun linkedInProgress(): LinkedInProgress
+  /** Does nothing any more once LinkedIn was asked to post. */
+  fun cancelLinkedInUpload()
+  suspend fun linkedInPost(projectId: String): LinkedInPost?
+  /** Changes only what RECedit remembers, never the post. Null forgets it. */
+  suspend fun setLinkedInPost(projectId: String, url: String?)
+  fun openLinkedInPage(page: LinkedInPage, url: String?)
+
+  companion object {
+    /** The codec used by LinkedInApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      RecorderPigeonCodec()
+    }
+    /** Sets up an instance of `LinkedInApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: LinkedInApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.LinkedInApi.linkedInAccount$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.linkedInAccount())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.LinkedInApi.enterLinkedInApp$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.enterLinkedInApp())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.LinkedInApi.connectLinkedIn$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.connectLinkedIn())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.LinkedInApi.cancelLinkedInSignIn$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.cancelLinkedInSignIn()
+              listOf(null)
+            } catch (exception: Throwable) {
+              RecorderPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.LinkedInApi.disconnectLinkedIn$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.disconnectLinkedIn())
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.LinkedInApi.postToLinkedIn$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val draftArg = args[1] as LinkedInDraft
+            val optionsArg = args[2] as ExportOptions
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.postToLinkedIn(projectIdArg, draftArg, optionsArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.LinkedInApi.linkedInProgress$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.linkedInProgress())
+            } catch (exception: Throwable) {
+              RecorderPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.LinkedInApi.cancelLinkedInUpload$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.cancelLinkedInUpload()
+              listOf(null)
+            } catch (exception: Throwable) {
+              RecorderPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.LinkedInApi.linkedInPost$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.linkedInPost(projectIdArg))
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.LinkedInApi.setLinkedInPost$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val projectIdArg = args[0] as String
+            val urlArg = args[1] as String?
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.setLinkedInPost(projectIdArg, urlArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                RecorderPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.recedit.LinkedInApi.openLinkedInPage$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pageArg = args[0] as LinkedInPage
+            val urlArg = args[1] as String?
+            val wrapped: List<Any?> = try {
+              api.openLinkedInPage(pageArg, urlArg)
               listOf(null)
             } catch (exception: Throwable) {
               RecorderPigeonUtils.wrapError(exception)

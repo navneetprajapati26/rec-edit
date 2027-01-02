@@ -77,10 +77,7 @@ class YouTubeSettings extends ConsumerWidget {
       _ => (
         'YouTube is connected',
         <Widget>[
-          const Text(
-            'To upload, open a project, choose the Project tab and press '
-            'Upload to YouTube.',
-          ),
+          const Text('To upload, open a project and choose the Publish tab.'),
           if (!account.canEdit) ...[
             const SizedBox(height: 8),
             const Text(
