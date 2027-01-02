@@ -409,7 +409,7 @@ class WebRecorderHostApi implements RecorderHostApi {
   );
 
   @override
-  Future<String> getNativeVersion() async => '1.4.0-web';
+  Future<String> getNativeVersion() async => '1.5.0-web';
 
   @override
   Future<RecorderPermissions> checkPermissions() async {

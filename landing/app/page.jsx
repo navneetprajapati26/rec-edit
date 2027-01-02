@@ -46,7 +46,7 @@ const publishingMore=[
 
 const questions=[
   ['Is RECedit really free?','Yes. It is open source under the MIT licence. There is no account, subscription or watermark.'],
-  ['Where do my recordings go?','They stay with you. On a Mac they are in the app’s library, or in a folder you choose. In the browser they are in the browser’s own storage, so clearing site data removes them: export anything you want to keep. The Mac app can also send a finished video to your own YouTube channel or Instagram account, and soon to LinkedIn, only when you connect it and press the button.'],
+  ['Where do my recordings go?','They stay with you. On a Mac they are in the app’s library, or in a folder you choose. In the browser they are in the browser’s own storage, so clearing site data removes them: export anything you want to keep. The Mac app can also send a finished video to your own YouTube channel, Instagram account or LinkedIn profile, only when you connect it and press the button.'],
   ['Which browser should I use?','A desktop browser such as Chrome or Edge. You get MP4 when the browser can encode H.264 and AAC at the size you choose, and WebM otherwise.'],
   ['Why does macOS block the first launch?','The Mac app is not notarized by Apple yet. Open System Settings → Privacy & Security and choose Open Anyway. You only do this once.'],
   ['Does an AI see my videos?','Not unless you connect one. MCP starts turned off and you choose the projects. A connected assistant can receive the still frames, transcripts and project details you allow, but never your raw recordings.'],
@@ -91,10 +91,10 @@ export default function Home(){return <>
 </section>
 
 <section id="publish" className="panel publish">
-  <div className="intro"><div><small>New: the Publish tab</small><h2>One edit. Every feed.</h2></div><p>Finish the cut, then send it to YouTube, Instagram and LinkedIn from the editor. No export, no browser tabs, no copying the same text three times.</p></div>
+  <div className="intro"><div><small>New in {release}: the Publish tab</small><h2>One edit. Every feed.</h2></div><p>Finish the cut, then send it to YouTube, Instagram and LinkedIn from the editor. No export, no browser tabs, no copying the same text three times.</p></div>
   <ol className="publishSteps">{publishing.map(([file,title,body,alt])=><li key={file}><div className="sheet"><Crop name={file} width={680} height={1500} alt={alt}/>{file==='publish-running'&&<Crop name="notice" width={760} height={300} className="notice" alt="Message: Your video is on YouTube, with its link"/>}</div><h3>{title}</h3><p>{body}</p></li>)}</ol>
   <div className="extras">{publishingMore.map(([name,text])=><article key={name}><h3>{name}</h3><p>{text}</p></article>)}</div>
-  <p className="fine">Mac app only. Version {release} uploads to YouTube and Instagram; the Publish tab and LinkedIn come with the next version. You connect each platform once, with a free app or client of your own: <a href={github+'/blob/HEAD/docs/YOUTUBE_SETUP.md'}>YouTube guide ↗</a> <a href={github+'/blob/HEAD/docs/INSTAGRAM_SETUP.md'}>Instagram guide ↗</a> <a href={github+'/blob/HEAD/docs/LINKEDIN_SETUP.md'}>LinkedIn guide ↗</a></p>
+  <p className="fine">Mac app only. Instagram also needs a professional account and a Facebook Page. You connect each platform once, with a free app or client of your own: <a href={github+'/blob/HEAD/docs/YOUTUBE_SETUP.md'}>YouTube guide ↗</a> <a href={github+'/blob/HEAD/docs/INSTAGRAM_SETUP.md'}>Instagram guide ↗</a> <a href={github+'/blob/HEAD/docs/LINKEDIN_SETUP.md'}>LinkedIn guide ↗</a></p>
 </section>
 
 <section id="features" className="block">

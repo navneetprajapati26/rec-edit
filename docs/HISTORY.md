@@ -1432,3 +1432,6 @@ backup, then merged together with LinkedIn. Not released.
 shows the Publish tab in three steps: choose, check, keep working. The pictures are the real interface with made-up
 accounts. LinkedIn is among the platforms. The small print says that v1.4.0 does not have the Publish tab or LinkedIn
 yet. Checked in the built-in browser at 1280, 900 and 390 px, light and dark; the static build passes.
+
+**Release v1.5.0 (2 January 2027).** LinkedIn posts, the Publish tab and the new homepage. The user chose to release before
+trying the Publish tab with real accounts; the release notes say so.

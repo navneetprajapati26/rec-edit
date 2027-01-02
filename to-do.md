@@ -2,7 +2,7 @@
 
 Changes that must come first go in [IMPORTANT_TODO.md](IMPORTANT_TODO.md); it is empty now.
 
-Everything that is left after release 1.4.0 (2 January 2027). Pick one item at a time. When it
+Everything that is left after release 1.5.0 (2 January 2027). Pick one item at a time. When it
 is done, remove it here and add the details to the end of [docs/HISTORY.md](docs/HISTORY.md).
 
 ## Next phases
@@ -13,11 +13,11 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
    [TIMELINE_PROMPT.md](docs/TIMELINE_PROMPT.md).
 3. **Timeline, phase 4: precision.** Sync lock, ripple, roll, slip, marquee, copy and paste.
 
-4. **Publish tab** (merged, not released; with LinkedIn): upload one test video to all three platforms at
+4. **Publish tab** (released in v1.5.0 with LinkedIn, before a test with real accounts): upload one test video to all three platforms at
    once with real accounts, cancel one of them, close the project meanwhile, and quit during an upload.
-   Then release and write the handoff for both.
-   **LinkedIn**: connecting and one post worked with a real account. Add it to
-   the landing page. Still to check: connections only, thumbnail, cancelling in every step,
+   Then write the handoff for both.
+   **LinkedIn**: connecting and one post worked with a real account.
+   Still to check: connections only, thumbnail, cancelling in every step,
    disconnecting. Open questions: [LINKEDIN_SETUP.md](docs/LINKEDIN_SETUP.md).
 5. **Publishing for everyone.** YouTube works with the user's own Google client. One button for all users
    needs an External Google project, a privacy policy page and Google's review.
@@ -60,8 +60,7 @@ is done, remove it here and add the details to the end of [docs/HISTORY.md](docs
 
 - The user tried it with the real YouTube. Still worth a check: cancelling in both steps, Wi-Fi off and on
   during the upload, a video of more than an hour, disconnect.
-- Landing page: after the release with the Publish tab, correct the small print there and take new whole-window
-  screenshots (they still show the editor without that tab). `share.jpg` still has the old headline.
+- Landing page: take new whole-window screenshots (they still show the editor without the Publish tab). `share.jpg` still has the old headline.
 
 ## Instagram Reels (released in v1.4.0)
 
